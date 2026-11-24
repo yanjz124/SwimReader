@@ -177,7 +177,6 @@
 </header>
 <div class="subhead">
   <div class="sub">Select an ARTCC and sectors. Live track counts update every 5 seconds. Click <b>LAUNCH</b> to start or <b>RESUME</b> your last session.</div>
-  <div class="sub" style="margin-top:4px; color:#666; font-size:10px;">Sector boundary maps sourced from <a href="https://www.weather.gov" target="_blank" rel="noopener" style="color:#888835;">weather.gov</a></div>
 </div>
 <div class="layout">
   <div class="col">
@@ -326,7 +325,7 @@ function clearFacility() {
 function renderSectors(fac) {
   $("sectors-empty").style.display = "none";
   $("sectors-content").style.display = "block";
-  $("sec-hint").textContent = `${fac.facility} · ${fac.sectorCount} sector${fac.sectorCount === 1 ? "" : "s"} · ${fac.totalTracks} active tracks. Click sectors you're working. (None selected = facility-wide view, no Quick Look.)`;
+  $("sec-hint").textContent = `${fac.facility} · ${fac.sectorCount} sector${fac.sectorCount === 1 ? "" : "s"} · ${fac.totalTracks} active tracks. Click sectors to add to view. (None selected = facility-wide view, no Quick Look.)`;
   const sorted = [...fac.sectors].sort((a, b) => a.id.localeCompare(b.id));
   $("sec-grid").innerHTML = sorted.map(s => {
     const handoffs = (s.handoffsIn || 0) + (s.handoffsOut || 0);

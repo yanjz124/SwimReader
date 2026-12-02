@@ -16,8 +16,8 @@ this project, check those terms yourself, or remove these files.
 ## Ported code
 
 The STARS scope (`tools/SwimServer/wwwroot/stars/`) and the DGScope adapter in
-`src/SwimReader.Server` port algorithms and behavior from **DGScope**. That code stays subject to
-DGScope's own license as well as this one.
+`src/SwimReader.Server` port algorithms and behavior from **DGScope** ([k2fc/scope](https://github.com/k2fc/scope)),
+which is licensed under GPL-3.0. That is why this project is GPL-3.0 as well.
 
 ## Data
 

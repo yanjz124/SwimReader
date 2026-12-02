@@ -101,3 +101,13 @@ If you run it, those obligations are yours to meet.
 for each feed, display behavior and command sets, data pipelines, persistence and budgets, the
 deployment setup, and the reasoning behind the non-obvious decisions. `docs/` holds the CRC/vNAS
 ERAM, STARS and ASDE-X specifications the displays are built against.
+
+## License
+
+SwimReader is free software: you can redistribute it and/or modify it under the terms of the
+[GNU General Public License v3.0](LICENSE). It is distributed in the hope that it will be useful,
+but **without any warranty**, without even the implied warranty of merchantability or fitness for a
+particular purpose.
+
+Fonts, documentation screenshots and other third-party files in this repository are not covered by
+that license, and neither is any data the software receives; see [THIRD-PARTY.md](THIRD-PARTY.md).

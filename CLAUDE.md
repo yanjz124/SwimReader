@@ -2113,10 +2113,15 @@ Three causes, each confirmed in code:
   enumerated first, and two track numbers for one callsign reporting a few seconds apart traded
   places every scan. `_dedupPrimary` keeps last frame's choice while it is still reporting.
 
-Suspected and not fixed: `TaisMessageParser` stamps `Timestamp = receivedAt`, not TAIS
-`mrtTime`, so with `SCDS_FLOWS > 1` a delayed message on one flow could overwrite a newer
-position. That would show as a backward jump rather than a disappearance; it needs `mrtTime`
-parsed and an "ignore if older" guard in `ConvertTrack`.
+**Out-of-order positions (guarded, effect unmeasured).** `TaisMessageParser` stamped only
+`Timestamp = receivedAt`, so with `SCDS_FLOWS > 1` a message delayed on one flow could overwrite
+a newer position and the target jumped backward. The parser now also reads TAIS `<mrtTime>` into
+`TrackPositionEvent.FixTime`, and `DgScopeAdapter` drops a position whose fix time is strictly
+older than the last one it broadcast for that track (equal passes; no time on either side never
+drops). **Nothing in this repo had read `mrtTime` before and there is no captured TAIS XML here,
+so whether the live feed carries it was not verified.** `GET /diag` → `Ordering` says:
+`fixTimePresent` 0 with `fixTimeAbsent` climbing means the field is absent and the guard is inert;
+`outOfOrderDropped` is how often it fired. `TrackOrderingTests` pins the rule and the parse.
 
 ### The empty SITE submenu is intentional — don't wire it up
 `starsState.asrSites` reads `fac.starsConfiguration.areas.flatMap(a => a.asrSites)` and always

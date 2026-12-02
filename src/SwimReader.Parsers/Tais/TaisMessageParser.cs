@@ -110,6 +110,7 @@ public sealed class TaisMessageParser : IStddsMessageParser
             return new TrackPositionEvent
             {
                 Timestamp = receivedAt,
+                FixTime = ParseUtc(track.Element("mrtTime")?.Value),
                 Source = "TAIS",
                 Position = new GeoPosition(lat, lon),
                 TrackNumber = track.Element("trackNum")?.Value,
@@ -204,6 +205,17 @@ public sealed class TaisMessageParser : IStddsMessageParser
 
         return int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code) && code > 0
             ? code
+            : null;
+    }
+
+    // TAIS <mrtTime>: the time of the most recent radar report for this track, ISO 8601 UTC.
+    // Missing or unparseable → null, and the ordering guard downstream simply does not apply.
+    internal static DateTime? ParseUtc(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return DateTime.TryParse(value, CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t)
+            ? DateTime.SpecifyKind(t, DateTimeKind.Utc)
             : null;
     }
 

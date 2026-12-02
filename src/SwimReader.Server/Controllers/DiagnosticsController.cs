@@ -15,13 +15,16 @@ public sealed class DiagnosticsController : ControllerBase
     private readonly SwimReader.Server.Profile.ProfileStore _profiles;
     private readonly SwimReader.Scds.ScdsHostedService _scds;
     private readonly SwimReader.Server.AdsbFi.CallsignEnrichmentService? _enrich;
+    private readonly DgScopeAdapter? _adapter;
 
     public DiagnosticsController(TrackStateManager trackState, ClientConnectionManager clients,
         SwimReader.Server.Profile.ProfileStore profiles, SwimReader.Scds.ScdsHostedService scds,
         // Nullable: enrichment is only registered when AdsbFi:CallsignEnrichmentEnabled is set,
         // and /diag must still answer when it isn't.
-        SwimReader.Server.AdsbFi.CallsignEnrichmentService? enrich = null)
+        SwimReader.Server.AdsbFi.CallsignEnrichmentService? enrich = null,
+        DgScopeAdapter? adapter = null)
     {
+        _adapter = adapter;
         _trackState = trackState;
         _clients = clients;
         _profiles = profiles;
@@ -98,6 +101,8 @@ public sealed class DiagnosticsController : ControllerBase
             // isn't working" can only be investigated by raising the log level on a box whose
             // journal is capped — and silence from the service looks the same as no matches.
             Enrichment = _enrich is null ? null : _enrich.Stats(),
+            // Out-of-order TAIS positions dropped by sensor time (see DgScopeAdapter._lastFixTime).
+            Ordering = _adapter?.OrderingStats(),
         });
     }
 }

@@ -131,27 +131,20 @@ function mountPreview() {
   document.addEventListener("keyup", (e) => {
     if (e.key === "F1") window.showAllCallsigns = false;
   });
-  // End-key Min Sep tool (RadarWindow.cs:2579-2605).
-  // 1st End on plane = arm with that plane as Plane1.
-  // 2nd End on plane = commit MinSep(Plane1, Plane2). End with no clicked + Enter clears.
+  // End = MIN key (CRC Table 17). It inserts "MIN" into the preview area; the
+  // tool itself runs from executeCommand: MIN + slew track 1 arms, MIN + slew
+  // track 2 commits the pair (RadarWindow.cs:2579-2605), MIN + Enter with no
+  // track clears every min-sep line. This used to act on PA.clickedPlane at
+  // the moment End was pressed — a plane remembered from whatever was clicked
+  // last — so the "no track = clear all" branch was unreachable after the
+  // first click of the session.
   document.addEventListener("keydown", (e) => {
     if (e.key !== "End") return;
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     e.preventDefault();
-    const ms = window.starsState.minSeps ||= [];
-    const clicked = PA.clickedPlane;
-    if (clicked) {
-      window.starsState.tempLine = null;
-      if (!window.starsState.tempMinSep) {
-        window.starsState.tempMinSep = { plane1: clicked, plane2: null };
-      } else {
-        ms.push({ plane1: window.starsState.tempMinSep.plane1, plane2: clicked });
-        window.starsState.tempMinSep = null;
-      }
-    } else {
-      // No clicked plane + End = clear all min seps
-      ms.length = 0;
-      window.starsState.tempMinSep = null;
-    }
+    PA.buffer = "MIN";
+    PA.f7Initiated = false;
+    refreshPreview();
   });
   refreshPreview();
 }
@@ -237,7 +230,10 @@ function onKeyDown(e) {
 
   if (e.key === "Enter") {
     e.preventDefault();
-    executeCommand(PA.buffer.trim());
+    // Enter never carries a slewed track: DGScope's enter path runs ProcessCommand
+    // with clickedplane = false. Passing the last-clicked plane here turned every
+    // "clear all" form (*T, MIN, **J …) into a per-track action on a stale target.
+    executeCommand(PA.buffer.trim(), { clickedPlane: null, enter: true });
     PA.buffer = "";
     PA.f7Initiated = false;
     refreshPreview();
@@ -245,9 +241,7 @@ function onKeyDown(e) {
   }
   if (e.key === "Escape") {
     e.preventDefault();
-    PA.buffer = "";
-    PA.f7Initiated = false;
-    refreshPreview();
+    clearPreviewAndTools();
     return;
   }
   if (e.key === "Backspace") {
@@ -300,6 +294,30 @@ function onKeyDown(e) {
 //
 // IMPORTANT: This is a partial port. Sections marked TODO(test-in-crc) need
 // you to test the WPF/CRC behavior so we can match it exactly.
+
+// Esc / CLR: empty the preview area, drop any readout still on screen, and
+// abandon a tool that is waiting for its second slew (an open *T line that
+// follows the cursor, an armed MIN pair). Without this an open range/bearing
+// line could only be finished, never cancelled.
+function clearPreviewAndTools() {
+  PA.buffer = "";
+  PA.response = "";
+  PA.f7Initiated = false;
+  PA.clickedPlane = null;
+  cancelPendingTools();
+  refreshPreview();
+}
+function cancelPendingTools() {
+  const st = window.starsState;
+  if (!st) return;
+  if (st.tempLine) {
+    const rbls = st.rangeBearingLines || [];
+    const i = rbls.indexOf(st.tempLine);
+    if (i >= 0 && !st.tempLine.endPlane && !st.tempLine.end) rbls.splice(i, 1);
+    st.tempLine = null;
+  }
+  st.tempMinSep = null;
+}
 
 function setResponse(msg, seconds = 5) {
   // DisplayPreviewMessage (RadarWindow.cs:2935-2940): store message + expiry and
@@ -359,7 +377,9 @@ function illTrk(plane, fp) {
 // (or null). `enter` distinguishes Enter-pressed (true) from click-executed
 // (false) - matches the WPF `enter` flag (RadarWindow.cs:1421-1431).
 function executeCommand(line, opts = {}) {
-  const clicked = opts.clickedPlane || PA.clickedPlane;
+  // The slewed track for THIS command only. Never fall back to a plane remembered
+  // from an earlier click — see the Enter handler.
+  const clicked = opts.clickedPlane || null;
   const clickedplane = clicked != null;
   const enter = opts.enter !== false;     // default = Enter-key path
 
@@ -376,6 +396,21 @@ function executeCommand(line, opts = {}) {
   const keys = parts.map(s => s.split(""));
   const first = keys[0]?.[0];
   if (first == null) return;
+
+  // ── MIN (End key) — minimum separation tool (RadarWindow.cs:2579-2605) ──
+  if (parts[0] === "MIN") {
+    const st = window.starsState;
+    const ms = st.minSeps ||= [];
+    if (clickedplane) {
+      if (!st.tempMinSep) { st.tempMinSep = { plane1: clicked, plane2: null }; return "keep"; }
+      if (st.tempMinSep.plane1 === clicked) return "keep";      // same track twice: wait for the other one
+      ms.push({ plane1: st.tempMinSep.plane1, plane2: clicked });
+      st.tempMinSep = null;
+      return;
+    }
+    if (enter) { ms.length = 0; st.tempMinSep = null; }
+    return;
+  }
 
   // ── Single-digit leader direction on clicked target (1505-1593) ─────────
   if (keys[0].length === 1 && /^[1-9]$/.test(first)) {
@@ -602,10 +637,19 @@ function processSplat(k, parts, clicked, clickedplane, enter) {
     const rbls = window.starsState.rangeBearingLines ||= [];
     const tokenAfterStar = k.slice(1).join("");           // "T" + optional suffix
     if (clickedplane) {
+      // Second slew: an open line exists, so bind its far end to this track and
+      // finish it. Without this branch a plain "*T" + slew could start a line
+      // but never complete one — it followed the cursor until the page reloaded.
+      if (window.starsState.tempLine && k.length === 2) {
+        window.starsState.tempLine.endPlane = clicked;
+        window.starsState.tempLine = null;
+        return;
+      }
       // Create an open RBL anchored to the clicked plane if we don't have one yet.
       if (!window.starsState.tempLine) {
-        window.starsState.tempLine = { startPlane: clicked, end: window.mouseGeo?.() };
+        window.starsState.tempLine = { startPlane: clicked };
         rbls.push(window.starsState.tempLine);
+        if (k.length === 2) return "keep";    // keep "*T" up for the second slew
       }
       if (k.length > 2) {
         // *T<wpt> anchored to the clicked plane: resolve the waypoint (fix/navaid/airport) via
@@ -613,7 +657,10 @@ function processSplat(k, parts, clicked, clickedplane, enter) {
         const entered = k.slice(2).join("");                           // waypoint id after "*T"
         resolveStarsWaypoint(entered).then(wp => {
           if (!window.starsState.tempLine) return;
-          if (wp) window.starsState.tempLine.startGeo = { lat: wp.lat, lon: wp.lon };
+          if (wp) {
+            window.starsState.tempLine.startGeo = { lat: wp.lat, lon: wp.lon };
+            delete window.starsState.tempLine.startPlane;   // render prefers startPlane: plane→plane = zero length
+          }
           window.starsState.tempLine.endPlane = clicked;
           window.starsState.tempLine = null;
         });
@@ -621,7 +668,8 @@ function processSplat(k, parts, clicked, clickedplane, enter) {
       return;
     }
     if (enter) {
-      if (k.length === 2) { rbls.length = 0; return; }                  // cs:1762
+      if (k.length === 2) { rbls.length = 0; window.starsState.tempLine = null; return; }  // cs:1762
+      // (tempLine must go too: left pointing at a deleted line it blocked every new *T.)
       if (k.length > 2) {
         const entered = k.slice(2).join("");                            // strip "*T"
         const idx = parseInt(entered, 10);
@@ -637,10 +685,14 @@ function processSplat(k, parts, clicked, clickedplane, enter) {
       return;
     }
     // No clicked plane and no Enter → user clicked an empty map location.
+    const here = opts_mapGeo();
     if (!window.starsState.tempLine) {                                  // cs:1793-1798
-      window.starsState.tempLine = { startGeo: window.mouseGeo?.() };
+      if (!here) return;
+      window.starsState.tempLine = { startGeo: here };
       rbls.push(window.starsState.tempLine);
+      return "keep";
     }
+    if (here) { window.starsState.tempLine.end = here; window.starsState.tempLine = null; }
     return;
   }
   // *J<miles> + clicked plane (cs:1802-1828): JRing TPA of N miles.
@@ -1224,13 +1276,30 @@ window.previewSetClickedPlane = (plane) => {
     // clear pointout, beacon readout, toggle FDB) — RadarWindow.cs:2708-2768.
     processImplied(plane);
   } else {
-    // Buffer + click = execute command with this plane appended.
-    const before = PA.buffer;
-    const plid = (plane.Callsign || plane.Squawk || "");
-    PA.buffer = (before + " " + plid).trim();
-    executeCommand(PA.buffer);
-    PA.buffer = "";
+    // Buffer + slew = run the typed command against this track (DGScope
+    // ProcessCommand(Preview, clickedplane, enter: false)). The callsign used to
+    // be appended to the text first, so "2A" became "2A AAL123" and every
+    // length-routed slew command (handoff, scratchpad, type, SPC) did nothing.
+    const r = executeCommand(PA.buffer.trim(), { clickedPlane: plane, enter: false });
+    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; }
   }
+  PA.clickedPlane = null;
   refreshPreview();
 };
+// Slew of an empty map location with something in the preview area (*T from a
+// point, F P / F S / F D * placement, …). With an empty preview a map click is
+// just a click.
+let _mapClickGeo = null;
+function opts_mapGeo() { return _mapClickGeo || window.mouseGeo?.() || null; }
+window.previewMapClick = (geo) => {
+  if (!PA.buffer) return false;
+  _mapClickGeo = geo;
+  try {
+    const r = executeCommand(PA.buffer.trim(), { clickedPlane: null, enter: false });
+    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; }
+  } finally { _mapClickGeo = null; }
+  refreshPreview();
+  return true;
+};
+window.previewClearAll = clearPreviewAndTools;
 window.mountPreview = mountPreview;

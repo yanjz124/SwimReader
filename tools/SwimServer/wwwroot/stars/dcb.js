@@ -268,6 +268,7 @@ class DCB {
       document.head.appendChild(style);
     }
 
+    this._installEscape();
     rootEl.addEventListener("click", (e) => this._onClick(e));
     rootEl.addEventListener("contextmenu", (e) => this._onRClick(e));
     rootEl.addEventListener("wheel",     (e) => this._onWheel(e), { passive: false });
@@ -740,45 +741,46 @@ const el = this._btn(e.target);
     this.emit("numAdjust", el.dataset.id, dir);
   }
 
-  _setupBriteSelection() {
-    // Setup Escape key handler to deselect
-    if (!this._escapeKeyListener) {
-      this._escapeKeyListener = (e) => {
-        if (e.key === "Escape") {
-          if (this.selectedBrite) {
-            this._deselectBrite();
-            this.render();
-          } else if (this.selectedRange) {
-            this._deselectRange();
-            this.render();
-          }
-        }
-      };
-      document.addEventListener("keydown", this._escapeKeyListener);
+  // Esc backs out one level, innermost first (CRC: "click the DONE button or
+  // press Esc to return to the main DCB"): an adjustment in progress, then an
+  // armed PLACE CNTR / PLACE RR, then an open submenu. The old listener existed
+  // only while a brightness/range button was selected, so Esc did nothing in an
+  // open MAPS / BRITE / CHAR SIZE / SITE menu or in place mode. preview.js clears
+  // the preview area on the same keypress.
+  escape() {
+    if (this.selectedBrite || this.selectedRange) {
+      this._deselectBrite(); this._deselectRange();
+    } else if (this.placeMode) {
+      this.placeMode = null;
+    } else if (this.popout) {
+      this.popout = null; this.popoutAnchorId = null;
+    } else {
+      return false;
     }
+    this.render();
+    return true;
+  }
+  _installEscape() {
+    if (this._escapeKeyListener) return;
+    this._escapeKeyListener = (e) => {
+      if (e.key !== "Escape") return;
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+      this.escape();
+    };
+    document.addEventListener("keydown", this._escapeKeyListener);
   }
 
-  _setupRangeSelection() {
-    // Reuse same Escape handler as brightness
-    this._setupBriteSelection();
-  }
+  _setupBriteSelection() { this._installEscape(); }
+  _setupRangeSelection() { this._installEscape(); }
 
   _deselectBrite() {
     this.selectedBrite = null;
     this.selectedBriteEl = null;
-    if (this._escapeKeyListener) {
-      document.removeEventListener("keydown", this._escapeKeyListener);
-      this._escapeKeyListener = null;
-    }
   }
 
   _deselectRange() {
     this.selectedRange = null;
     this.selectedRangeEl = null;
-    if (this._escapeKeyListener) {
-      document.removeEventListener("keydown", this._escapeKeyListener);
-      this._escapeKeyListener = null;
-    }
   }
 
   exitPlaceMode() {

@@ -33,6 +33,13 @@ public sealed class DgScopeAdapter : BackgroundService
     /// known tracks immediately instead of waiting for the next sweep.
     /// </summary>
     private readonly ConcurrentDictionary<Guid, string> _lastTrackJson = new();
+    // When each guid's last track update was broadcast. GetSnapshot skips anything older than
+    // SnapshotMaxTrackAge: PurgeStale only drops a target 45 s after its last position (and runs every
+    // 10 s), so a connect snapshot could carry targets up to ~55 s dead. The client stamps every update
+    // with its arrival time, so each reconnect re-drew those already-vanished targets for another 30 s
+    // before they vanished again.
+    private readonly ConcurrentDictionary<Guid, DateTime> _lastTrackAt = new();
+    private static readonly TimeSpan SnapshotMaxTrackAge = TimeSpan.FromSeconds(25);
 
     /// <summary>
     /// Caches the most-recently broadcast FlightPlan JSON per Guid.
@@ -199,6 +206,7 @@ public sealed class DgScopeAdapter : BackgroundService
                         if (kind == "T")
                         {
                             _lastTrackJson[g] = json;
+                            _lastTrackAt[g] = DateTime.UtcNow;
                             _facilityTracks.GetOrAdd(facility, _ => new())[g] = 0;
                         }
                         else if (kind == "F")
@@ -305,9 +313,12 @@ public sealed class DgScopeAdapter : BackgroundService
         }
         if (_facilityTracks.TryGetValue(facility, out var tGuids))
         {
+            var cutoff = DateTime.UtcNow - SnapshotMaxTrackAge;
             foreach (var g in tGuids.Keys)
             {
                 if (!_lastTrackJson.TryGetValue(g, out var json)) continue;
+                // Restored-from-cache targets have no stamp; they were freshness-filtered on load.
+                if (_lastTrackAt.TryGetValue(g, out var at) && at < cutoff) continue;
                 // Inject the cached history trail (snapshot only) by splicing it
                 // into the flat JSON object before the closing brace. Reading the
                 // array reference is atomic (it's swapped, never mutated).
@@ -866,6 +877,7 @@ public sealed class DgScopeAdapter : BackgroundService
                     _lastFpJson.TryRemove(guid, out _);
                     _lastFpJsonOut.TryRemove(guid, out _);
                     _lastTrackJson.TryRemove(guid, out _);
+                    _lastTrackAt.TryRemove(guid, out _);
                     _trackHistory.TryRemove(guid, out _);
                     _trackHistoryTime.TryRemove(guid, out _);
                     _taisHasCallsign.TryRemove(guid, out _);

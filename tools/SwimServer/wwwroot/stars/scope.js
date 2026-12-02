@@ -1014,7 +1014,17 @@ function startTaisReplay() {
     onStart:    (iso)  => { _replayActive = true; clearReplayTracks();
                             if (window.SSA && iso) window.SSA.replayTime = iso; },
     onTime:     (iso)  => { if (window.SSA) window.SSA.replayTime = iso; },   // SSA clock → replay time
-    onSnapshot: (list) => { clearReplayTracks(); (list || []).forEach(applyTaisRecord); replayAutoCenter(list); },
+    // Reconcile, like ERAM's applyReplaySnapshot. The recorder writes a full snapshot every 2 min
+    // and the replay re-sends it mid-playback (and again on every viewport re-snapshot); clearing
+    // here wiped every history trail, leader override and owned/quick-look state each time, and
+    // every target came back "fresh". Only tracks the snapshot no longer lists are dropped.
+    // onStart / onStop still clear, so a seek or a new session starts clean.
+    onSnapshot: (list) => {
+      const keep = new Set();
+      for (const r of (list || [])) if (r && r.trackNum != null) keep.add(replayGuid(r.facility, r.trackNum));
+      for (const g of [...tracks.keys()]) if (!keep.has(g)) handleDeletion({ Guid: g });
+      (list || []).forEach(applyTaisRecord); replayAutoCenter(list);
+    },
     onBatch:    (list) => { (list || []).forEach(applyTaisRecord); replayAutoCenter(list); },
     onRemove:   (d)    => { if (d && d.trackNum != null) handleDeletion({ Guid: replayGuid(d.facility, d.trackNum) }); },
     onStop:     ()     => { _replayActive = false; if (window.SSA) window.SSA.replayTime = null; clearReplayTracks(); },
@@ -2599,6 +2609,8 @@ window.starsMinSepClear = () => { minSepPair = null; };
 // has-value with sibling fallback. Without these helpers, the same plane
 // would render as two ghost tracks with split data.
 let _siblingsByPrimary = new Map();   // primary guid -> [sibling guids]
+let _dedupPrimary = new Map();        // dedup key -> primary guid chosen LAST frame (real hysteresis)
+const DEDUP_HOLD_MS = 8000;           // last frame's primary keeps the slot while it reported this recently
 // Two tracks farther apart than this are never the same plane, however their keys match.
 const DEDUP_MAX_NM = 1.5;
 
@@ -2636,8 +2648,16 @@ function dedupByCallsign(now) {
         && distanceNM(incumbent.Location, t.Location) > DEDUP_MAX_NM) {
       continue;   // different aircraft sharing a code — both stay on the scope
     }
-    const gap = fresh - cur.fresh;
-    if (gap > 3000) {
+    // Hysteresis across FRAMES. byKey is rebuilt every frame, so "incumbent" used to mean only
+    // "enumerated first": two track numbers for one callsign reporting a few seconds apart traded
+    // the primary on every scan, and the target, its data block and history jumped between them.
+    // Last frame's primary now holds the slot while it is still reporting.
+    const prevGuid = _dedupPrimary.get(key);
+    let takeOver;
+    if (t.Guid === prevGuid) takeOver = now - fresh <= DEDUP_HOLD_MS || fresh - cur.fresh > 3000;
+    else if (cur.primaryGuid === prevGuid && now - cur.fresh <= DEDUP_HOLD_MS) takeOver = false;
+    else takeOver = fresh - cur.fresh > 3000;
+    if (takeOver) {
       // Demote the old primary, keep its history as a sibling.
       suppressed.add(cur.primaryGuid);
       cur.siblings.push(cur.primaryGuid);
@@ -2680,6 +2700,8 @@ function dedupByCallsign(now) {
     }
   }
 
+  _dedupPrimary = new Map();
+  for (const [k, v] of byKey) _dedupPrimary.set(k, v.primaryGuid);
   // Build the primary->siblings map for mergedFp() lookups.
   _siblingsByPrimary = new Map();
   for (const v of byKey.values()) {
@@ -3560,8 +3582,9 @@ function handleDcbClick(id) {
     case "DCB_RIGHT":  prefSet.DCBLocation = "Right"; break;
     case "DCB_BOTTOM": prefSet.DCBLocation = "Bottom"; break;
     case "PLACE_CNTR":
-      // RadarWindow.cs PLACE CNTR: next map click sets ScreenCenterPoint.
-      pendingMapAction = "PLACE_CNTR";
+      // RadarWindow.cs PLACE CNTR: next map click sets ScreenCenterPoint. The
+      // armed state is dcb.placeMode itself (read in the canvas click handler),
+      // so un-clicking the button or pressing Esc really disarms it.
       break;
     case "OFF_CNTR":
       // Toggle off-center: restore screen center to facility location.
@@ -3574,7 +3597,6 @@ function handleDcbClick(id) {
       _afterPrefChange();
       break;
     case "PLACE_RR":
-      pendingMapAction = "PLACE_RR";
       break;
   }
   if (dcb) dcb.render();
@@ -3583,8 +3605,12 @@ function handleDcbClick(id) {
 // PLACE CNTR / PLACE RR: next click on map sets the corresponding location.
 // Aircraft hit detection: find the closest track within 12 px and pass to MCA.
 // Middle-click (button 1) toggles claimed status (light blue tag).
-let pendingMapAction = null;
+// The armed place action is read from the DCB's own placeMode rather than kept in
+// a second variable here: the copy was set on every PLACE click, including the
+// click that cancels, so a button showing "off" still moved the scope on the
+// next click — and nothing but that click could ever disarm it.
 cv.addEventListener("click", (e) => {
+  const pendingMapAction = dcb?.placeMode || null;
   if (pendingMapAction) {
     const g = screenToGeo(e.clientX, e.clientY);
     if (pendingMapAction === "PLACE_CNTR") prefSet.ScreenCenterPoint = g;
@@ -3592,7 +3618,6 @@ cv.addEventListener("click", (e) => {
       prefSet.RangeRingLocation = g;
       prefSet.RangeRingsCentered = false;
     }
-    pendingMapAction = null;
     dcb.exitPlaceMode();
     _afterPrefChange();   // PLACE CNTR / PLACE RR moved the view — remember it
     return;
@@ -3610,6 +3635,10 @@ cv.addEventListener("click", (e) => {
     }
   } else if (hit && window.previewSetClickedPlane) {
     window.previewSetClickedPlane(hit);
+  } else if (!hit && window.previewMapClick) {
+    // Slew of an empty location: *T from a point, second end of an open *T,
+    // F P / F S placement. A no-op when the preview area is empty.
+    window.previewMapClick(screenToGeo(e.clientX, e.clientY));
   }
 });
 function pickAircraft(px, py) {

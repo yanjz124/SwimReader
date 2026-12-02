@@ -2061,6 +2061,63 @@ healthy, and the scope was correct to show nothing: it was told nothing. The dia
 settled it in one step was dumping `/dstars/{fac}/updates` and counting **track** records carrying a
 callsign — not flight-plan records, which looked fine.
 
+### Nothing in the STARS scope could be cleared, and slew commands did nothing
+
+Reported as "it works but I can't clear anything or get out of it". Four separate bugs, all in
+`preview.js`, `dcb.js` and the canvas click handler:
+
+- **The slewed track was remembered forever.** `PA.clickedPlane` was set on every click and never
+  reset, and `executeCommand` fell back to it on the **Enter** path. DGScope's enter path runs with
+  `clickedplane = false`, and every "clear all" form depends on that: `*T` Enter (clear all
+  range/bearing lines), End (MIN) with no track (clear all min-sep), and so on. After the first
+  click of a session those forms instead acted on whatever was clicked last. Enter now passes no
+  track; a slew passes exactly the one track it hit.
+- **A slew appended the callsign to the typed text.** `2A` + slew became `2A AAL123`, so every
+  length-routed slew command (handoff, scratchpad, aircraft type, SPC) silently matched nothing.
+  DGScope hands the track over as an argument, never as text.
+- **`*T` could start a line but never finish or cancel one.** The second slew did nothing unless a
+  waypoint had been typed, so the line followed the cursor until reload; clearing reset the list but
+  left `tempLine` pointing at a deleted line, which blocked every later `*T`. Now `*T` + slew opens
+  (the `*T` stays in the preview), a second slew of a track **or an empty location** finishes, and
+  Esc abandons it. Empty-location slews are routed to the preview area at all now
+  (`window.previewMapClick`), which also makes `F P` / `F S` placement by click work.
+- **Esc did nothing in the DCB** unless a brightness/range button was selected. CRC: "click the
+  DONE button or press Esc to return to the main DCB." `DCB.escape()` backs out one level: an
+  adjustment in progress, then an armed PLACE CNTR/RR, then an open submenu. And the armed place
+  action was a *second* variable in scope.js, set on every PLACE click including the one that
+  cancels — so a button showing "off" still moved the scope on the next click. The canvas reads
+  `dcb.placeMode` directly now.
+
+End is the **MIN** key per CRC Table 17: it inserts `MIN`; MIN + two slews draws the pair, MIN +
+Enter clears them. It used to act on `PA.clickedPlane` at keypress time.
+
+None of this is visible to a browser smoke test — the page loads, nothing throws, and each failure
+is a command that quietly does nothing. It was verified by running the real `preview.js` in Node
+with a stubbed DOM: the previous file fails the slew-handoff and every `*T` / Esc case.
+
+### Targets vanishing and coming back
+
+Three causes, each confirmed in code:
+
+- **Connect snapshots carried dead targets.** `GetSnapshot` replayed every cached track, and
+  `PurgeStale` only drops one 45 s after its last position (on a 10 s timer), so a snapshot held
+  targets up to ~55 s dead. The client stamps each update with its arrival time, so every page load
+  or reconnect re-drew already-vanished targets for 30 s, then dropped them again.
+  `DgScopeAdapter` now stamps each track broadcast and leaves anything older than 25 s out.
+- **STARS replay wiped the picture every 2 minutes.** The recorder writes a full TAIS snapshot every
+  2 min and the replay re-sends it mid-playback; `onSnapshot` called `clearReplayTracks()`, losing
+  every history trail, leader override and owned state each time. It reconciles now, as ERAM's
+  `applyReplaySnapshot` always has.
+- **`dedupByCallsign` flipped its primary every scan.** Its "keep the incumbent unless 3 s newer"
+  rule had no memory: `byKey` is rebuilt each frame, so the incumbent was just whichever track was
+  enumerated first, and two track numbers for one callsign reporting a few seconds apart traded
+  places every scan. `_dedupPrimary` keeps last frame's choice while it is still reporting.
+
+Suspected and not fixed: `TaisMessageParser` stamps `Timestamp = receivedAt`, not TAIS
+`mrtTime`, so with `SCDS_FLOWS > 1` a delayed message on one flow could overwrite a newer
+position. That would show as a backward jump rather than a disappearance; it needs `mrtTime`
+parsed and an "ignore if older" guard in `ConvertTrack`.
+
 ### The empty SITE submenu is intentional — don't wire it up
 `starsState.asrSites` reads `fac.starsConfiguration.areas.flatMap(a => a.asrSites)` and always
 comes back **empty**, because STARS areas carry no `asrSites` key at all. The ASR list lives at

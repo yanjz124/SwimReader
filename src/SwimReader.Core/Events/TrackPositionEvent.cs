@@ -9,6 +9,14 @@ namespace SwimReader.Core.Events;
 public sealed class TrackPositionEvent : ISwimEvent
 {
     public required DateTime Timestamp { get; init; }
+
+    /// <summary>
+    /// When the sensor actually measured this position (TAIS &lt;mrtTime&gt;), as opposed to
+    /// <see cref="Timestamp"/>, which is when we received the message. Null when the feed did
+    /// not carry one. With several Solace flows bound to one queue, messages can arrive out of
+    /// order, and only this time can tell an older position from a newer one.
+    /// </summary>
+    public DateTime? FixTime { get; init; }
     public required string Source { get; init; }
 
     // Track identification

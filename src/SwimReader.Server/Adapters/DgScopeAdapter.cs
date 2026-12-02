@@ -39,6 +39,28 @@ public sealed class DgScopeAdapter : BackgroundService
     // with its arrival time, so each reconnect re-drew those already-vanished targets for another 30 s
     // before they vanished again.
     private readonly ConcurrentDictionary<Guid, DateTime> _lastTrackAt = new();
+    // Sensor time (TAIS mrtTime) of the newest position broadcast per track. With SCDS_FLOWS > 1
+    // the queue's competing flows can deliver a message late, after a newer one for the same
+    // track; without this the older position overwrote the newer and the target jumped backward.
+    private readonly ConcurrentDictionary<Guid, DateTime> _lastFixTime = new();
+    private long _fixTimePresent, _fixTimeAbsent, _outOfOrderDropped;
+
+    /// <summary>Counters for GET /diag. <c>fixTimeAbsent</c> large and <c>fixTimePresent</c> zero
+    /// means the feed carries no per-track time and the guard is doing nothing.</summary>
+    public object OrderingStats() => new
+    {
+        fixTimePresent = Interlocked.Read(ref _fixTimePresent),
+        fixTimeAbsent = Interlocked.Read(ref _fixTimeAbsent),
+        outOfOrderDropped = Interlocked.Read(ref _outOfOrderDropped),
+    };
+
+    /// <summary>
+    /// True when <paramref name="incoming"/> is strictly older than the newest fix already sent.
+    /// Equal times are allowed through (a re-send of the same report). No time on either side
+    /// means order cannot be judged, so nothing is dropped.
+    /// </summary>
+    internal static bool IsOlderFix(DateTime? last, DateTime? incoming)
+        => last is DateTime l && incoming is DateTime i && i < l;
     private static readonly TimeSpan SnapshotMaxTrackAge = TimeSpan.FromSeconds(25);
 
     /// <summary>
@@ -337,6 +359,17 @@ public sealed class DgScopeAdapter : BackgroundService
             case TrackPositionEvent track:
             {
                 var guid = _trackState.GetTrackGuid(track.ModeSCode, track.TrackNumber, track.Facility);
+                if (track.FixTime is DateTime fix)
+                {
+                    Interlocked.Increment(ref _fixTimePresent);
+                    if (IsOlderFix(_lastFixTime.TryGetValue(guid, out var last) ? last : null, fix))
+                    {
+                        Interlocked.Increment(ref _outOfOrderDropped);
+                        return (null, null, "", null);     // a newer position is already out
+                    }
+                    _lastFixTime[guid] = fix;
+                }
+                else Interlocked.Increment(ref _fixTimeAbsent);
                 return (ConvertTrack(track), track.Facility, "T", guid);
             }
             case FlightPlanDataEvent fp:
@@ -878,6 +911,7 @@ public sealed class DgScopeAdapter : BackgroundService
                     _lastFpJsonOut.TryRemove(guid, out _);
                     _lastTrackJson.TryRemove(guid, out _);
                     _lastTrackAt.TryRemove(guid, out _);
+                    _lastFixTime.TryRemove(guid, out _);
                     _trackHistory.TryRemove(guid, out _);
                     _trackHistoryTime.TryRemove(guid, out _);
                     _taisHasCallsign.TryRemove(guid, out _);

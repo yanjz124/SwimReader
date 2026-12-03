@@ -206,7 +206,17 @@ class TaisBridge
                 var fp = El(record, "flightPlan");
                 if (fp is not null)
                 {
-                    track.Callsign = ElVal(fp, "acid") ?? track.Callsign;
+                    // A track number is a slot STARS recycles. A different ACID on the same
+                    // slot is a different flight, so the previous flight's scratchpad history
+                    // must not be carried over onto it.
+                    var acid = NullIfEmpty(ElVal(fp, "acid"));
+                    if (acid is not null && track.Callsign is not null
+                        && !string.Equals(acid, track.Callsign, StringComparison.OrdinalIgnoreCase))
+                    {
+                        track.ResetScratchpadHistory();
+                        prevSp1 = prevSp2 = null;
+                    }
+                    track.Callsign = acid ?? track.Callsign;
                     track.AircraftType = ElVal(fp, "acType") ?? track.AircraftType;
                     track.FlightRules = ElVal(fp, "flightRules") ?? track.FlightRules;
                     track.EntryFix = ElVal(fp, "entryFix") ?? track.EntryFix;
@@ -214,8 +224,12 @@ class TaisBridge
                     track.AssignedSquawk = ElVal(fp, "assignedBeaconCode") ?? track.AssignedSquawk;
                     track.RequestedAltitude = ParseInt(ElVal(fp, "requestedAltitude")) ?? track.RequestedAltitude;
                     track.Runway = CleanRunway(AsciiOnly(ElVal(fp, "runway"))) ?? track.Runway;
-                    track.Scratchpad1 = NullIfEmpty(AsciiOnly(ElVal(fp, "scratchPad1"))) ?? track.Scratchpad1;
-                    track.Scratchpad2 = NullIfEmpty(AsciiOnly(ElVal(fp, "scratchPad2"))) ?? track.Scratchpad2;
+                    // Scratchpads REPLACE rather than merge non-null: a <flightPlan> carries the
+                    // whole plan, so an empty or absent scratchpad means the controller cleared
+                    // it (the STARS service's DgScopeAdapter has always applied it this way).
+                    // The old `?? previous` merge meant a cleared scratchpad was never cleared.
+                    track.Scratchpad1 = MergeScratchpad(ElVal(fp, "scratchPad1"), track.Scratchpad1);
+                    track.Scratchpad2 = MergeScratchpad(ElVal(fp, "scratchPad2"), track.Scratchpad2);
                     track.Owner = NullIfUnassigned(ElVal(fp, "cps")) ?? track.Owner;
                     track.WakeCategory = NullIfEmpty(ElVal(fp, "category")) ?? track.WakeCategory;
                     track.EquipmentSuffix = NullIfUnavailable(ElVal(fp, "eqptSuffix")) ?? track.EquipmentSuffix;
@@ -243,12 +257,16 @@ class TaisBridge
                     track.Destination = ElVal(enhanced, "destinationAirport") ?? track.Destination;
                 }
 
-                // Rule discovery: record the scratchpad combination whenever it changes for
-                // this track, so each distinct iteration a facility applies is captured
-                // (keyed on facility + the scratchpad entries).
-                if ((track.Scratchpad1 != prevSp1 || track.Scratchpad2 != prevSp2)
-                    && (!string.IsNullOrEmpty(track.Scratchpad1) || !string.IsNullOrEmpty(track.Scratchpad2)))
-                    RecordScratchpad(facility, track);
+                // Every change (including a clear) goes into the track's own history, so a
+                // value that was replaced before anyone polled the page is still visible.
+                // Rule discovery records the combination whenever it changes to something
+                // non-empty (keyed on facility + the scratchpad entries).
+                if (track.Scratchpad1 != prevSp1 || track.Scratchpad2 != prevSp2)
+                {
+                    track.NoteScratchpadChange(DateTime.UtcNow);
+                    if (!string.IsNullOrEmpty(track.Scratchpad1) || !string.IsNullOrEmpty(track.Scratchpad2))
+                        RecordScratchpad(facility, track);
+                }
             }
 
             _dirty.TryAdd(facility, 0);
@@ -262,6 +280,18 @@ class TaisBridge
     // ── Helpers ─────────────────────────────────────────────────────────────────
 
     private static int? ParseInt(string? v) => int.TryParse(v, out var i) ? i : null;
+
+    /// <summary>
+    /// New scratchpad value from a &lt;flightPlan&gt;: empty or absent clears it, printable text
+    /// replaces it. Non-ASCII content is the handoff-TCP byte encoding TAIS puts in
+    /// &lt;scratchPad2&gt; on inter-facility handoffs (see HexIfNonAscii) — not a scratchpad, and
+    /// not a clear either — so the previous value stands.
+    /// </summary>
+    internal static string? MergeScratchpad(string? raw, string? previous)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        return AsciiOnly(raw) is null ? previous : raw.Trim();
+    }
     private static string? NullIfEmpty(string? v) => string.IsNullOrWhiteSpace(v) ? null : v;
     private static string? NullIfUnavailable(string? v) => v is null or "unavailable" ? null : v;
     private static string? NullIfUnassigned(string? v) => v is null or "unassigned" ? null : v;
@@ -357,17 +387,40 @@ class TaisBridge
         }
     }
 
+    // Tracks purged in the last DroppedRetention that carried a scratchpad at some point, so the
+    // scratchpad collector keeps a flight's scratchpads after it lands or leaves the TRACON
+    // (the live table otherwise loses them 60 s after the last radar return). Bounded.
+    private readonly ConcurrentQueue<(DateTime dropped, TaisTrack track)> _dropped = new();
+    internal static readonly TimeSpan DroppedRetention = TimeSpan.FromMinutes(30);
+    private const int DroppedMax = 5000;
+
+    /// <summary>Recently purged tracks that had a scratchpad, newest last.</summary>
+    public List<(string facility, TaisTrack track, DateTime dropped)> RecentlyDropped()
+    {
+        var cutoff = DateTime.UtcNow - DroppedRetention;
+        var result = new List<(string, TaisTrack, DateTime)>();
+        foreach (var (dropped, t) in _dropped)
+            if (dropped >= cutoff) result.Add((t.Facility, t, dropped));
+        return result;
+    }
+
     /// <summary>Called every 10s. Removes tracks not seen in 60s.</summary>
     public void PurgeStaleTracks()
     {
-        var cutoff = DateTime.UtcNow.AddSeconds(-60);
+        var now = DateTime.UtcNow;
+        while (_dropped.TryPeek(out var head)
+               && (head.dropped < now - DroppedRetention || _dropped.Count > DroppedMax))
+            _dropped.TryDequeue(out _);
+
+        var cutoff = now.AddSeconds(-60);
         foreach (var (facility, tracks) in _state)
         {
             var stale = tracks.Where(kv => kv.Value.LastSeen < cutoff)
                               .Select(kv => kv.Key).ToList();
             foreach (var trackNum in stale)
             {
-                tracks.TryRemove(trackNum, out _);
+                if (tracks.TryRemove(trackNum, out var gone) && gone.HadScratchpad)
+                    _dropped.Enqueue((now, gone));
                 GetRecorder(facility)?.RecordRemove(new { facility, trackNum }, DateTime.UtcNow);
                 if (_clients.TryGetValue(facility, out var fc))
                 {
@@ -556,6 +609,38 @@ class TaisTrack
     public string? ScratchPad2Hex { get; set; }
     public string? RunwayHex { get; set; }
 
+    // Every scratchpad value this flight has carried on this track, oldest first, so a value
+    // replaced between two polls of the collector is not lost. Bounded: the first entry is
+    // kept (the original assignment) and the oldest of the rest are dropped.
+    private readonly List<ScratchpadChange> _spHistory = new();
+    internal const int SpHistoryMax = 20;
+
+    public bool HadScratchpad
+    {
+        get { lock (_spHistory) return _spHistory.Exists(h => h.Sp1 is not null || h.Sp2 is not null); }
+    }
+
+    public void NoteScratchpadChange(DateTime at)
+    {
+        lock (_spHistory)
+        {
+            // A first observation of "no scratchpad" is not a change worth recording.
+            if (_spHistory.Count == 0 && Scratchpad1 is null && Scratchpad2 is null) return;
+            _spHistory.Add(new ScratchpadChange(at, Scratchpad1, Scratchpad2));
+            if (_spHistory.Count > SpHistoryMax) _spHistory.RemoveAt(1);
+        }
+    }
+
+    public void ResetScratchpadHistory()
+    {
+        lock (_spHistory) _spHistory.Clear();
+    }
+
+    public List<ScratchpadChange> ScratchpadHistory()
+    {
+        lock (_spHistory) return new List<ScratchpadChange>(_spHistory);
+    }
+
     // Track (from track element)
     public double Latitude { get; set; }
     public double Longitude { get; set; }
@@ -604,6 +689,9 @@ class TaisTrack
         ageSec = (int)(DateTime.UtcNow - LastSeen).TotalSeconds
     };
 }
+
+/// <summary>One scratchpad state of a track: both pads as they stood from <c>At</c>.</summary>
+record ScratchpadChange(DateTime At, string? Sp1, string? Sp2);
 
 /// <summary>
 /// Aggregated scratchpad usage for one (facility, sp1, sp2) combination — the rule-discovery

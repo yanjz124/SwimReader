@@ -42,6 +42,9 @@
   td.dim { color:#7a7a55; }
   .dir { font-weight:bold; font-size:10px; }
   .dir.OUT { color:#7fd07f; } .dir.IN { color:#6cc0ff; } .dir.q { color:#888835; }
+  td.sphist { color:#d8b860; max-width:360px; overflow:hidden; text-overflow:ellipsis; }
+  .gone { color:#b07a50; }
+  tr.dropped td { opacity:.6; }
   td.route { color:#b8b884; max-width:340px; overflow:hidden; text-overflow:ellipsis; }
   .ladd { color:#b06060; }
   .empty { padding:24px 16px; color:#888835; font-style:italic; }
@@ -72,7 +75,7 @@
     <button class="vb on" data-v="live" title="Live snapshot of every current TAIS track">LIVE</button>
     <button class="vb" data-v="rules" title="Distinct scratchpad codes each facility uses, accumulated over time">RULES</button>
   </span>
-  <span class="sub" id="sub">Live snapshot of every TAIS track</span>
+  <span class="sub" id="sub">Every TAIS track, plus scratchpads of tracks dropped in the last 30 min</span>
   <button class="tool" id="clearAll" title="Clear all column filters">CLEAR FILTERS</button>
   <button class="tool" id="refresh" title="Refresh the snapshot now">REFRESH</button>
   <span class="stats" id="stats">—</span>
@@ -97,6 +100,10 @@ const COLS_LIVE = [
   { k:'dest',     h:'DEST' },
   { k:'sp1',      h:'SP1', cls:'sp' },
   { k:'sp2',      h:'SP2', cls:'sp' },
+  // Every scratchpad state the track has carried, oldest first (server-side history), so a
+  // value replaced between two 30 s polls is still captured. Filterable like any column.
+  { k:'spHist',   h:'SP HISTORY', cls:'sphist', title:r => r.spHistTitle },
+  { k:'state',    h:'STATE', render:v => v==='DROPPED' ? '<span class="gone">DROPPED</span>' : v },
   { k:'runway',   h:'RWY' },
   { k:'owner',    h:'OWN' },
   { k:'entryFix', h:'ENTRY' },
@@ -135,7 +142,7 @@ let dropCol = null;
 
 const $ = id => document.getElementById(id);
 const val = (r,k) => { const v = r[k]; return (v==null || v==='') ? BLANK : String(v); };
-function esc(s){ return (s==null?'':String(s)).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function esc(s){ return (s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function wildcard(pat, v){
   v = String(v).toLowerCase(); pat = pat.toLowerCase();
   if (!pat.includes('*')) return v.includes(pat);
@@ -241,25 +248,46 @@ function render(){
     $('stats').innerHTML = `<b>${rows.length}</b> / ${data.length} rules · <b>${obs.toLocaleString()}</b> observations`;
   } else {
     const out = rows.filter(r=>r.dir==='OUT').length, inn = rows.filter(r=>r.dir==='IN').length;
-    const sp = rows.filter(r=>r.sp1||r.sp2).length;
-    $('stats').innerHTML = `<b>${rows.length}</b> / ${data.length} tracks · <b>${out}</b> out · <b>${inn}</b> in · <b>${sp}</b> w/ scratchpad`;
+    const sp = rows.filter(r=>r.sp1||r.sp2||r.spChanges>0).length;
+    const chg = rows.filter(r=>r.spChanges>0).length;
+    const gone = rows.filter(r=>r.dropped).length;
+    $('stats').innerHTML = `<b>${rows.length}</b> / ${data.length} tracks · <b>${out}</b> out · <b>${inn}</b> in · <b>${sp}</b> w/ scratchpad · <b>${chg}</b> changed · <b>${gone}</b> dropped`;
   }
   $('empty').hidden = rows.length>0;
   $('rows').innerHTML = rows.map(r => {
     const ladd = r.callsign==='LADD';
-    return '<tr title="'+esc(r.route||'')+'">' + COLS.map(c => {
+    return '<tr'+(r.dropped?' class="dropped"':'')+' title="'+esc(r.route||'')+'">' + COLS.map(c => {
       const v = r[c.k];
       let cell = c.render ? c.render(v) : esc(v);
       let cls = c.cls || '';
       if (c.k==='callsign' && ladd) cls += ' ladd';
       if ((v==null||v==='') && !c.render) cls += ' dim';
-      return `<td class="${cls}">${cell||''}</td>`;
+      const tip = c.title ? c.title(r) : '';
+      return `<td class="${cls}"${tip?` title="${esc(tip)}"`:''}>${cell||''}</td>`;
     }).join('') + '</tr>';
   }).join('');
 }
 
+// "sp1/sp2" for one history entry; a cleared pad reads as "-", both cleared as "(none)".
+function spPair(h){
+  if (!h.sp1 && !h.sp2) return '(none)';
+  return (h.sp1||'-') + (h.sp2 ? '/'+h.sp2 : '');
+}
+// Derive the flat, filterable columns from the server's per-track history.
+function prepLive(rows){
+  for (const r of rows){
+    const hist = r.spHistory || [];
+    r.spHist = hist.length > 1 ? hist.map(spPair).join(' > ') : '';
+    r.spHistTitle = hist.map(h => fmtTime(h.t)+'  '+spPair(h)).join('\n');
+    r.state = r.dropped ? 'DROPPED' : 'LIVE';
+  }
+  return rows;
+}
 async function load(){
-  try { const r = await fetch(VIEWS[view].url); if (r.ok){ data = await r.json(); render(); } } catch {}
+  try {
+    const r = await fetch(VIEWS[view].url);
+    if (r.ok){ const d = await r.json(); data = view==='live' ? prepLive(d) : d; render(); }
+  } catch {}
 }
 function setView(v){
   if (view===v) return;
@@ -269,7 +297,7 @@ function setView(v){
   document.querySelectorAll('#viewToggle .vb').forEach(b => b.classList.toggle('on', b.dataset.v===v));
   $('sub').textContent = v==='rules'
     ? 'Distinct scratchpad codes each facility uses'
-    : 'Live snapshot of every TAIS track';
+    : 'Every TAIS track, plus scratchpads of tracks dropped in the last 30 min';
   buildHead(); render(); load();
 }
 document.querySelectorAll('#viewToggle .vb').forEach(b => b.onclick = () => setView(b.dataset.v));

@@ -36,16 +36,23 @@ static class ScratchpadRoutes
             }
 
             var rows = new List<object>();
-            foreach (var (facility, t) in ctx.Tais.AllTracks())
+            var now = DateTime.UtcNow;
+            void Add(string facility, TaisTrack t, DateTime? dropped)
             {
-                if (string.IsNullOrWhiteSpace(t.Callsign)) continue;
+                var history = t.ScratchpadHistory();
+                // A track with no callsign is skipped unless it carried a scratchpad: the
+                // collector exists to capture scratchpads, so one must never be hidden here.
+                if (string.IsNullOrWhiteSpace(t.Callsign) && history.Count == 0
+                    && t.Scratchpad1 is null && t.Scratchpad2 is null) return;
 
                 var dir = Direction(t, facility);
-                routeByCs.TryGetValue(t.Callsign!, out var route);
+                string? route = null;
+                if (t.Callsign is not null) routeByCs.TryGetValue(t.Callsign, out route);
 
                 rows.Add(new
                 {
                     facility,
+                    trackNum = t.TrackNum,
                     // Mask only the identity (callsign) for LADD; scratchpads/route are
                     // operational data, consistent with the other feeds.
                     callsign = LaddService.MaskCallsign(t.Callsign, null, reveal),
@@ -55,8 +62,12 @@ static class ScratchpadRoutes
                     dir,                                   // "OUT" | "IN" | "?"
                     origin = t.Origin,
                     dest = t.Destination,
-                    sp1 = t.Scratchpad1,                   // primary scratchpad
-                    sp2 = t.Scratchpad2,                   // secondary scratchpad
+                    sp1 = t.Scratchpad1,                   // primary scratchpad (current)
+                    sp2 = t.Scratchpad2,                   // secondary scratchpad (current)
+                    // Every scratchpad state this track has carried, oldest first, so a
+                    // value changed between two polls of the page is still captured.
+                    spHistory = history.Select(h => new { t = h.At, sp1 = h.Sp1, sp2 = h.Sp2 }).ToArray(),
+                    spChanges = Math.Max(0, history.Count - 1),
                     runway = t.Runway,
                     owner = t.Owner,                       // CPS controller
                     entryFix = t.EntryFix,
@@ -67,9 +78,15 @@ static class ScratchpadRoutes
                     // Route trimmed to the relevant end (out → first N, in → last N fixes).
                     routeKey = RouteKey(route, dir),
                     route,                                 // full filed route (for expand)
-                    ageSec = (int)(DateTime.UtcNow - t.LastSeen).TotalSeconds,
+                    ageSec = (int)(now - t.LastSeen).TotalSeconds,
+                    // Purged from the live picture (landed / left the TRACON) but kept so its
+                    // scratchpads are not lost; null for a live track.
+                    dropped,
                 });
             }
+
+            foreach (var (facility, t) in ctx.Tais.AllTracks()) Add(facility, t, null);
+            foreach (var (facility, t, dropped) in ctx.Tais.RecentlyDropped()) Add(facility, t, dropped);
 
             return Results.Json(rows, ctx.JsonOpts);
         });

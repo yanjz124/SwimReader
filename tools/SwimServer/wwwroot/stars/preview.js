@@ -305,6 +305,7 @@ function clearPreviewAndTools() {
   PA.f7Initiated = false;
   PA.clickedPlane = null;
   cancelPendingTools();
+  if (window.starsState) window.starsState.findMarker = null;   // Esc also drops a .find highlight
   refreshPreview();
 }
 function cancelPendingTools() {
@@ -396,6 +397,35 @@ function executeCommand(line, opts = {}) {
   const keys = parts.map(s => s.split(""));
   const first = keys[0]?.[0];
   if (first == null) return;
+
+  // ── Dot commands (CRC Table 39) ────────────────────────────────────────
+  //   .find <fix>     highlight an airport, navaid or fix
+  //   .center <fix>   center the display on it
+  //   .rings <fix>    center the range rings on it
+  // These had no handler at all: ".FIND KDCA" fell through to the slew catch-all and did nothing.
+  // Typed with or without a space after the verb isn't distinguished by CRC; we require the space.
+  if (first === "." && keys[0].length > 1) {
+    const verb = parts[0].toUpperCase();
+    const ident = parts.slice(1).join("").toUpperCase();
+    if (verb === ".FIND" || verb === ".CENTER" || verb === ".RINGS") {
+      if (!ident) { setResponse("FORMAT"); return; }
+      resolveStarsWaypoint(ident).then(wp => {
+        if (!wp) { setResponse("ILL FIX"); return; }
+        if (verb === ".FIND") {
+          window.starsState.findMarker = { id: ident, lat: wp.lat, lon: wp.lon, until: Date.now() + 30000 };
+        } else if (verb === ".CENTER") {
+          prefSet.ScreenCenterPoint = { Latitude: wp.lat, Longitude: wp.lon };
+          window.afterPrefChange?.();
+        } else {
+          prefSet.RangeRingLocation = { Latitude: wp.lat, Longitude: wp.lon };
+          prefSet.RangeRingsCentered = false;
+          window.afterPrefChange?.();
+        }
+      });
+      return;
+    }
+    // .autotrack is listed by CRC but needs the VATSIM/CRC tracking model; not ported.
+  }
 
   // ── MIN (End key) — minimum separation tool (RadarWindow.cs:2579-2605) ──
   if (parts[0] === "MIN") {

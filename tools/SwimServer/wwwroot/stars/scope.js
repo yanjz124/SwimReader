@@ -2274,6 +2274,29 @@ function rblBearing(a, b) {
   const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(dλ);
   return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
 }
+// .find highlight: a blinking box over the fix with its name under it, for 30 s or until Esc.
+// Same shape and timing as the ERAM scope's .find. CRC says only "highlights"; the exact STARS
+// appearance isn't documented, so this uses the tools color and size like the other overlays.
+function drawFindMarker() {
+  const m = window.starsState?.findMarker;
+  if (!m) return;
+  if (Date.now() > m.until) { window.starsState.findMarker = null; return; }
+  const p = geoToScreen({ Latitude: m.lat, Longitude: m.lon });
+  if (!p) return;
+  const sz = Math.max(8, Math.round(prefSet.CharSize.Tools * 0.8));
+  const bright = Math.floor(Date.now() / 500) % 2 === 0;
+  ctx.save();
+  ctx.strokeStyle = ctx.fillStyle = adjusted(COLORS.RBL, prefSet.Brightness.Tools);
+  ctx.globalAlpha = bright ? 1 : 0.4;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+  ctx.globalAlpha = 0.9;
+  ctx.font = `${prefSet.CharSize.Tools}px FixedDemiBold, ui-monospace, monospace`;
+  ctx.textAlign = "center";
+  ctx.fillText(m.id, p.x, p.y + sz / 2 + prefSet.CharSize.Tools + 2);
+  ctx.restore();
+}
+
 function drawRBLs() {
   const lines = window.starsState?.rangeBearingLines;
   if (!lines || !lines.length) return;
@@ -2871,6 +2894,7 @@ function frame() {
   drawJRings();
   drawCones();
   drawRBLs();
+  drawFindMarker();
   drawTracks();
   drawMinSep();
   // v2 profile-manager overlay (existing + in-progress CA/MSAW/ATPA volumes). No-op on /stars.
@@ -3225,6 +3249,7 @@ function handleWxToggle(n) {
   _afterPrefChange();
 }
 
+window.afterPrefChange = () => _afterPrefChange();   // preview.js .center / .rings persist through this
 function _afterPrefChange() {
   if (window.pushUrlState) window.pushUrlState();
   savePrefsToLocalStorage();

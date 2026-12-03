@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Traffic Heatmap</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='78' font-size='78'>&#128293;</text></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/shared/common.css">
+<link rel="stylesheet" href="/heatmap/heatmap.css">
+</head>
+<body>
+
+<a class="nav-home" href="/">&larr; HOME</a>
+
+<div id="map"></div>
+
+<!-- Controls. A recording is reduced per hour on the server and cached, so the first look at a
+     facility can take a moment; later looks at the same hours are quick. -->
+<div class="panel" id="panel">
+    <div class="ptitle">TRAFFIC HEATMAP</div>
+    <label>SOURCE
+        <select id="source">
+            <option value="stars">STARS (TRACON)</option>
+            <option value="asdex">ASDE-X (airport surface)</option>
+            <option value="eram">ERAM (ARTCC)</option>
+        </select>
+    </label>
+    <label>FACILITY <select id="facility"></select></label>
+    <label>HOURS
+        <select id="hours">
+            <option value="1">1</option><option value="3" selected>3</option><option value="6">6</option>
+            <option value="12">12</option><option value="24">24</option><option value="48">48</option>
+        </select>
+    </label>
+    <label title="UTC. Blank means the newest recorded hour.">ENDING (UTC) <input type="datetime-local" id="end" step="3600"></label>
+    <button id="load">LOAD</button>
+    <hr>
+    <label title="Inbound and outbound are judged against this airport. Changing it recolors at once; no reload.">AIRPORT
+        <input id="apt" list="aptList" maxlength="4" spellcheck="false" placeholder="DCA">
+        <datalist id="aptList"></datalist>
+    </label>
+    <label>COLOR
+        <select id="color">
+            <option value="dir">inbound / outbound / helicopter</option>
+            <option value="cls">traffic class</option>
+            <option value="alt">altitude</option>
+            <option value="one">single color</option>
+        </select>
+    </label>
+    <hr>
+    <div class="ptitle">FILTER <button id="fReset" class="mini" type="button">RESET</button></div>
+    <fieldset title="From the callsign shape and the type: three letters and a digit is an operator callsign (airline, cargo, charter, much military), N and a digit is a US registration.">
+        <legend>TRAFFIC CLASS</legend>
+        <label class="chk"><input type="checkbox" name="fcls" value="0" checked> operator callsign</label>
+        <label class="chk"><input type="checkbox" name="fcls" value="1" checked> N-number (GA)</label>
+        <label class="chk"><input type="checkbox" name="fcls" value="2" checked> helicopter</label>
+        <label class="chk"><input type="checkbox" name="fcls" value="3" checked> other identified</label>
+        <label class="chk"><input type="checkbox" name="fcls" value="4" checked> untagged</label>
+        <label class="chk"><input type="checkbox" name="fcls" value="5" checked> vehicle</label>
+    </fieldset>
+    <fieldset title="Against the AIRPORT above. Helicopters and vehicles have their own entries.">
+        <legend>DIRECTION</legend>
+        <label class="chk"><input type="checkbox" name="fdir" value="1" checked> inbound</label>
+        <label class="chk"><input type="checkbox" name="fdir" value="2" checked> outbound</label>
+        <label class="chk"><input type="checkbox" name="fdir" value="0" checked> neither</label>
+        <label class="chk"><input type="checkbox" name="fdir" value="3" checked> helicopter</label>
+        <label class="chk"><input type="checkbox" name="fdir" value="4" checked> vehicle</label>
+    </fieldset>
+    <label title="Comma or space separated; * and ? are wildcards. B73*, A32? E75*">AIRCRAFT TYPE
+        <input id="fType" list="typeList" spellcheck="false" placeholder="B73*, A32?"><datalist id="typeList"></datalist>
+    </label>
+    <label title="Callsign or operator prefix, with wildcards. AAL*, N*, UAL123">CALLSIGN / OPERATOR
+        <input id="fCs" list="csList" spellcheck="false" placeholder="AAL*, N*"><datalist id="csList"></datalist>
+    </label>
+    <label>ORIGIN <input id="fOrig" list="origList" spellcheck="false" placeholder="any"><datalist id="origList"></datalist></label>
+    <label>DESTINATION <input id="fDest" list="destList" spellcheck="false" placeholder="any"><datalist id="destList"></datalist></label>
+    <label title="Feet or hundreds: 50 and 5000 both mean 5,000 ft. A floor hides points with no altitude.">ALTITUDE
+        <span class="pair"><input id="altLo" inputmode="numeric" placeholder="min"><input id="altHi" inputmode="numeric" placeholder="max"></span>
+    </label>
+    <label title="Only STARS and ERAM recordings carry flight rules.">RULES
+        <select id="fRules"><option value="">any</option><option value="IFR">IFR</option><option value="VFR">VFR</option><option value="?">unknown</option></select>
+    </label>
+    <div class="status" id="filterNote"></div>
+    <hr>
+    <label>DOT <select id="dot"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+    <label>OPACITY <input type="range" id="alpha" min="5" max="100" value="55"></label>
+    <label>MAP
+        <select id="base">
+            <option value="dark">dark</option>
+            <option value="light">light</option>
+            <option value="voyager">voyager</option>
+            <option value="none">none</option>
+        </select>
+    </label>
+    <div class="status" id="status">Pick a facility.</div>
+</div>
+
+<div class="legend" id="legend"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/heatmap/heatmap.js"></script>
+</body>
+</html>

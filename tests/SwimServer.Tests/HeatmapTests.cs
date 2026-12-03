@@ -1,0 +1,98 @@
+using System.IO.Compression;
+using System.Text;
+using SwimServer;
+
+namespace SwimServer.Tests;
+
+/// <summary>
+/// The heatmap reduces replay recordings to sampled points per track and colors each track by what
+/// it was doing. Every rule here renders as a plausible picture when wrong (a wrong airport match
+/// just paints arrivals gray), so a browser cannot check it.
+/// </summary>
+public class HeatmapTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "heatmap-test-" + Guid.NewGuid().ToString("N"));
+    public HeatmapTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    private string WriteHour(params string[] lines)
+    {
+        var path = Path.Combine(_dir, "2026-12-03T14.jsonl.gz");
+        using var fs = File.Create(path);
+        using var gz = new GZipStream(fs, CompressionLevel.Fastest);
+        var bytes = Encoding.UTF8.GetBytes(string.Join("\n", lines) + "\n");
+        gz.Write(bytes);
+        return path;
+    }
+
+    [Fact]
+    public void StarsTrackIsSampledAndKeepsItsFlightPlan()
+    {
+        var f = WriteHour(
+            """{"t":0,"k":"S","d":[{"trackNum":"12","lat":38.9,"lon":-77.0,"altFt":3000,"origin":"KIAD","dest":"KDCA","acType":"B738"}]}""",
+            """{"t":2000,"k":"B","d":[{"trackNum":"12","lat":38.91,"lon":-77.0,"altFt":2900}]}""",   // inside the 5 s step: dropped
+            """{"t":6000,"k":"B","d":[{"trackNum":"12","lat":38.92,"lon":-77.0,"altFt":2800}]}""",
+            """{"t":7000,"k":"R","d":{"trackNum":"12"}}""",
+            """{"t":8000,"k":"B","d":[{"trackNum":"12","lat":38.92""");   // truncated live line: ignored
+        var tracks = HeatmapRoutes.Reduce(new[] { f }, "stars", 5);
+        var t = Assert.Single(tracks);
+        Assert.Equal(6, t.P.Count);                 // two points kept
+        Assert.Equal(3892000, t.P[3]);
+        Assert.Equal(28, t.P[5]);                    // hundreds of feet
+        Assert.Equal("KDCA", t.D);
+        Assert.Equal(1, HeatmapRoutes.Category(t, "DCA"));   // KDCA and DCA are the same airport
+        Assert.Equal(2, HeatmapRoutes.Category(t, "IAD"));
+        Assert.Equal(0, HeatmapRoutes.Category(t, null));
+    }
+
+    [Fact]
+    public void RepeatedPositionIsOneDot()
+    {
+        var f = WriteHour(
+            """{"t":0,"k":"S","d":[{"trackId":"7","lat":38.85,"lon":-77.04,"tgtType":"vehicle"}]}""",
+            """{"t":60000,"k":"S","d":[{"trackId":"7","lat":38.85,"lon":-77.04,"tgtType":"vehicle"}]}""");
+        var t = Assert.Single(HeatmapRoutes.Reduce(new[] { f }, "asdex", 3));
+        Assert.Equal(3, t.P.Count);
+        Assert.Equal(4, HeatmapRoutes.Category(t, "DCA"));   // vehicle wins
+    }
+
+    [Fact]
+    public void EramSplitsByArtccAndFlagsHelicopters()
+    {
+        var f = WriteHour(
+            """{"t":0,"k":"S","d":[{"gufi":"a","latitude":38.9,"longitude":-77.0,"reportedAltitude":1500,"reportingFacility":"ZDC","aircraftType":"EC35"},{"gufi":"b","latitude":40.6,"longitude":-73.8,"reportingFacility":"ZNY","origin":"KJFK"}]}""");
+        var by = HeatmapRoutes.ReduceEram(new[] { f }, 12);
+        Assert.Equal(3, HeatmapRoutes.Category(Assert.Single(by["ZDC"]), "DCA"));
+        Assert.Equal(2, HeatmapRoutes.Category(Assert.Single(by["ZNY"]), "JFK"));
+    }
+
+    [Fact]
+    public void LidStripsOnlyALeadingK() =>
+        Assert.Equal(new[] { "DCA", "PANC", "DCA" }, new[] { "KDCA", "PANC", "dca" }.Select(HeatmapRoutes.Lid).ToArray());
+
+    [Fact]
+    public void FlattenThinsEvenlyAboveTheCap()
+    {
+        var t = new HeatmapRoutes.Trk();
+        for (int i = 0; i < 10; i++) { t.P.Add(i); t.P.Add(i); t.P.Add(-1); }
+        var (pts, table) = HeatmapRoutes.Flatten(new List<HeatmapRoutes.Trk> { t }, 5);
+        Assert.Equal(5 * 4, pts.Length);   // every second point
+        Assert.Single(table);
+        Assert.Equal(0, pts[3]);           // the track index, not a precomputed color
+    }
+
+    [Fact]
+    public void TrackTableKeepsIdentityForFiltering()
+    {
+        var f = WriteHour(
+            """{"t":0,"k":"S","d":[{"trackNum":"1","lat":38.9,"lon":-77.0,"callsign":"aal123","acType":"b738","origin":"KCLT","dest":"KDCA","wake":"D","rules":"ifr"},{"trackNum":"2","lat":38.8,"lon":-77.1,"callsign":"LADD","acType":"C172"},{"trackNum":"3","lat":38.7,"lon":-77.2,"acType":"EC35"}]}""");
+        var tracks = HeatmapRoutes.Reduce(new[] { f }, "stars", 5).OrderBy(t => t.P[0]).ToList();
+        var (_, table) = HeatmapRoutes.Flatten(tracks, 100);
+        var heli = Assert.IsType<object?[]>(table[0]);
+        Assert.Equal(2, heli[6]);                                    // helicopter flag
+        var ladd = Assert.IsType<object?[]>(table[1]);
+        Assert.Null(ladd[0]);                                        // the LADD label is not a callsign
+        var aal = Assert.IsType<object?[]>(table[2]);
+        Assert.Equal(new object?[] { "AAL123", "B738", "CLT", "DCA", "D", "IFR", 0 }, aal);
+    }
+}

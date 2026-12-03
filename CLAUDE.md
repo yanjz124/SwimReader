@@ -2157,6 +2157,48 @@ now returns early when SFDPS was never started (no `SFDPS_USER`, or `FeedGuard.L
 A no-op in production, where both are true, and it is what makes verifying a change locally
 possible at all.
 
+## The scratchpad collector (`/scratchpads`) kept only the latest value
+
+Reported as "it isn't capturing all the scratchpads, especially if they get changed." Four causes
+in code, plus one that no code here can fix.
+
+- **No history.** `TaisTrack` held one `Scratchpad1`/`Scratchpad2` and the page polls every 30 s,
+  so any value replaced between two polls was never shown. Each track now keeps every scratchpad
+  state it has carried (`ScratchpadHistory()`, oldest first, capped at 20 with the first
+  assignment always kept), returned as `spHistory`/`spChanges` by `/api/scratchpads` and shown in
+  the page's SP HISTORY column (hover for times).
+- **A cleared scratchpad was never cleared.** The merge was `NullIfEmpty(value) ?? previous`, so an
+  empty pad kept the old value forever, on this page and on everything else reading `TaisTrack`
+  (`/tais`, `/track`, the NAS index). `MergeScratchpad` now **replaces**: a `<flightPlan>` with an
+  empty or absent pad clears it, which is how the STARS service's `DgScopeAdapter` has always
+  applied it (`fp.Scratchpad1 ?? ""`). Non-ASCII content in `scratchPad2` is the handoff-TCP byte
+  encoding, not a value and not a clear, so the previous value stands. A record with no
+  `<flightPlan>` at all still leaves both pads alone. **Unverified against live XML:** no TAIS
+  capture is in the repo, so "absent means cleared" rests on the STARS scope working with that
+  rule. If a partial `<flightPlan>` ever omits the pads, this will show as A > (none) > A
+  flicker in SP HISTORY, which is the thing to look for.
+- **Dropped tracks vanished with their scratchpads.** `PurgeStaleTracks` removes a track 60 s after
+  its last return, so a flight that landed or left the TRACON took its scratchpads with it. Purged
+  tracks that ever carried a scratchpad are kept 30 min (cap 5,000) and returned with `dropped`
+  set; STATE = DROPPED on the page, filterable like any column.
+- **A recycled track number inherited the previous flight's history.** A different ACID on the same
+  `trackNum` now resets the history (and counts toward RULES as a new flight's observation). Tracks
+  with no callsign but a scratchpad are no longer skipped by the route.
+
+`TaisScratchpadTests` pins all of the above. **Not run here** (no `dotnet` in the container that
+made this change).
+
+**What the page cannot fix: SwimServer sees only part of the STDDS queue.** `sfdps-eram` and
+`swimreader-stdds` are competing consumers on one queue (see "Two of our own services share one
+STDDS queue"); measured there, SwimServer's share was 149 msg/s against the neighbor's 496, i.e.
+**~23% of STDDS messages** (all sub-services together; the TAIS-only split was not measured). A
+scratchpad change carried in only one TAIS message therefore reaches this page roughly one time
+in four; one repeated in N messages is seen with probability about 1 - 0.77^N. How often TAIS
+repeats an unchanged `<flightPlan>` is not known here. The real fix is a second STDDS queue for
+SwimServer, or reading scratchpads from the STARS service, which receives the other ~77%.
+Suspected but not addressed: with `STDDS_FLOWS=3`, records can arrive out of order across flows,
+so an older scratchpad could briefly overwrite a newer one; TaisBridge does not read `mrtTime`.
+
 ## The fused NAS index — one airplane once, across SFDPS + STARS + ASDE-X
 
 `NasFusion` (`tools/SwimServer/Services/NasFusion.cs`) + `GET /api/nas/stats` and
@@ -2817,6 +2859,45 @@ So the check split in two, and the split is the reusable part:
 - **A numeric control read as `+el.value` returns NaN** for a blank or unrecognised option, and
   `4 * NaN` draws every symbol at radius NaN — an empty map with nothing in the console. Found by
   a probe setting size to `"1.0"` when the option value is `"1"`. `num(id, fallback)` guards them.
+
+## Traffic heatmap (`/heatmap`)
+
+Every recorded position at one facility over a window of hours, as dots: STARS (one TRACON),
+ASDE-X (one airport) or ERAM (one ARTCC). Colored inbound / outbound against a chosen airport,
+helicopter, ground vehicle and other, or by altitude. `Routes/HeatmapRoutes.cs` +
+`wwwroot/heatmap/`, card under TOOLS.
+
+**It reads the replay recordings; nothing new is recorded.** `replay/tais/{fac}`,
+`replay/asdex/{apt}` and `replay/eram` (the whole NAS, split by `reportingFacility`, else
+`controllingFacility`). A busy TRACON hour is ~200 MB of JSON and an ERAM hour is every flight
+in the country, so each **closed** hour is reduced once to per-track points (one per 5 s STARS,
+3 s ASDE-X, 12 s ERAM, and never the same position twice) and cached gzipped under
+`heatmap-cache/{source}/{fac}/{hour}.json.gz`. One ERAM pass writes all 24 ARTCCs. Builds run
+one at a time below normal priority, at most 6 per request; the response reports
+`pendingHours` and the page re-requests until it is zero. The hour still being written is built
+but never cached. Cache files older than 45 days are deleted at startup.
+
+**Classification happens in the page, not the server.** Each cached track keeps its raw identity
+(callsign, type, origin, dest, wake, rules; `Trk`), and the response is a track table plus points
+that index into it. So the airport, the color mode (direction / traffic class / altitude) and every
+filter (traffic class, direction, type and callsign wildcards, origin, destination, altitude band,
+IFR/VFR) recolor at once with no reload. Traffic class is read from the callsign shape: three
+letters and a digit is an operator callsign (airline, cargo, charter, much military), N and a digit
+is a US registration; no feed states it. LADD-masked callsigns are stored as null. **Adding a field
+to `Trk` needs `CacheVersion` bumped**, or older cache files deserialize with it null and that
+traffic silently drops out of any filter on it.
+
+Things the data cannot do, by construction:
+- **Helicopters are a list of ICAO type designators** (`HeliTypes`), because no feed says
+  "rotorcraft". An unlisted type falls into "other".
+- **ERAM only started carrying origin, aircraft type and flight rules in its recording with this
+  change** (`FlightState.ToReplaySummary`, masked for LADD like the callsign). Older ERAM hours have
+  destination only, so outbound and helicopter cannot be told apart there.
+- Inbound/outbound need an airport. ASDE-X defaults to its own; STARS and ERAM offer the most
+  common airports in the loaded data.
+
+Not verified against live recordings in this container (no .NET and no replay data here):
+`HeatmapTests` pins the reduction, sampling, airport match and categories on synthetic files.
 
 ## The home page rate was a lifetime average
 

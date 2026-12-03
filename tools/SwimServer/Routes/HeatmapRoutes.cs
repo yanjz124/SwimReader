@@ -1,0 +1,441 @@
+using System.Collections.Concurrent;
+using System.IO.Compression;
+using System.Text.Json;
+
+namespace SwimServer;
+
+/// <summary>
+/// Traffic heatmap per facility: every recorded position over a time window, drawn as dots and
+/// colored by what the aircraft was doing (inbound / outbound / helicopter / other) or by altitude.
+///
+/// The positions come from the replay recordings we already keep, so nothing new is recorded:
+///   STARS   replay/tais/{facility}/{hour}   one TRACON per directory
+///   ASDE-X  replay/asdex/{airport}/{hour}   one airport per directory
+///   ERAM    replay/eram/{hour}              the whole NAS in one file; filtered to an ARTCC by
+///                                           the reporting (else controlling) facility
+///
+/// Reading a recording is the expensive part: a busy TRACON hour is ~200 MB of JSON and an ERAM
+/// hour carries every flight in the country. So each CLOSED hour is reduced once to per-track
+/// points sampled every few seconds and cached to heatmap-cache/, and a request only stitches
+/// cached hours together. Building runs one hour at a time behind a gate, capped per request,
+/// and the response says how many hours are still pending so the page can ask again. The hour in
+/// progress is never cached, since it is still being written.
+/// </summary>
+static class HeatmapRoutes
+{
+    // Seconds between kept points for one track. Roughly each source's own update cadence, so a
+    // straight leg is a dotted line rather than a smear, and a circling helicopter still shows
+    // its circles.
+    private static readonly Dictionary<string, int> StepSec = new()
+    {
+        ["stars"] = 5, ["asdex"] = 3, ["eram"] = 12,
+    };
+    private static readonly Dictionary<string, int> MaxHours = new()
+    {
+        ["stars"] = 48, ["asdex"] = 24, ["eram"] = 12,
+    };
+    private const int MaxBuildsPerRequest = 6;     // uncached hours built per request
+    private const int MaxPoints = 750_000;         // per response; thinned evenly above this
+    // Bump when Trk gains a field: an older cache file would deserialize with it null and quietly
+    // hide that traffic from every filter on it. Old versions age out with PruneCache.
+    private const string CacheVersion = "v2";
+
+    private static readonly string[] Artccs =
+    {
+        "ZAB","ZAN","ZAU","ZBW","ZDC","ZDV","ZFW","ZHN","ZHU","ZID","ZJX","ZKC",
+        "ZLA","ZLC","ZMA","ZME","ZMP","ZNY","ZOA","ZOB","ZSE","ZSU","ZTL","ZUA",
+    };
+
+    // ICAO type designators for common helicopters. Neither TAIS, ASDE-X nor SFDPS says "this is
+    // a rotorcraft", so this is a list, and an unlisted type simply falls into "other".
+    internal static readonly HashSet<string> HeliTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "R22","R44","R66","B06","B06T","B407","B412","B427","B429","B430","B47G","B505","B212",
+        "B222","B230","BK17","AS32","AS50","AS55","AS65","AS3B","A109","A119","A139","A149",
+        "A169","A189","EC20","EC25","EC30","EC35","EC45","EC55","EC75","H160","H175","S76",
+        "S92","S61","S64","S70","H60","UH1","UH1Y","H1","H47","H53","H64","H72","MD52","MD60",
+        "H500","EN28","EN48","EXPL","AW09","GAZL","LYNX","PUMA","SUCO",
+    };
+
+    private static readonly SemaphoreSlim BuildGate = new(1, 1);
+    private static readonly JsonSerializerOptions CacheJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static string _replayDir = "", _cacheDir = "";
+
+    /// <summary>One track's points within one hour. P is flat [lat*1e5, lon*1e5, altHundreds|-1, ...].
+    /// The identity fields are kept raw rather than reduced to a color, so the page can filter and
+    /// recolor by traffic type, operator, rules or airport without another trip to the recordings.</summary>
+    internal sealed class Trk
+    {
+        public string? C { get; set; }   // callsign (null when LADD-masked or untagged)
+        public string? O { get; set; }   // origin
+        public string? D { get; set; }   // destination
+        public string? T { get; set; }   // aircraft type
+        public string? W { get; set; }   // wake category, as the source spells it
+        public string? R { get; set; }   // flight rules (IFR / VFR), where the source has them
+        public bool V { get; set; }      // ground vehicle (ASDE-X)
+        public List<int> P { get; set; } = new();
+        public long LastMs;              // not serialized: sampling state while building
+    }
+
+    public static void Register(WebApplication app, ServerContext ctx, string replayDir)
+    {
+        _replayDir = replayDir;
+        _cacheDir = Path.Combine(Directory.GetCurrentDirectory(), "heatmap-cache");
+        PruneCache(TimeSpan.FromDays(45));
+
+        app.MapGet("/heatmap", async (HttpContext c) =>
+        {
+            var dir = Path.Combine(ctx.WebRootPath, "heatmap");
+            var html = await File.ReadAllTextAsync(Path.Combine(dir, "index.html"));
+            long ver = 0;
+            foreach (var f in Directory.EnumerateFiles(dir).Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
+                ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+            c.Response.Headers.CacheControl = "no-cache";
+            c.Response.ContentType = "text/html";
+            await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
+        });
+
+        // Facilities with recordings, and the span of hours each one has.
+        app.MapGet("/api/heatmap/facilities", (string source) =>
+        {
+            source = (source ?? "").ToLowerInvariant();
+            var list = new List<object>();
+            if (source == "eram")
+            {
+                var hours = HoursIn(Path.Combine(_replayDir, "eram"));
+                if (hours.Count > 0)
+                    foreach (var a in Artccs)
+                        list.Add(new { id = a, first = hours.Keys.Min(), last = hours.Keys.Max(), hours = hours.Count });
+            }
+            else if (source is "stars" or "asdex")
+            {
+                var root = Path.Combine(_replayDir, source == "stars" ? "tais" : "asdex");
+                if (Directory.Exists(root))
+                    foreach (var d in Directory.GetDirectories(root).OrderBy(d => d))
+                    {
+                        var hours = HoursIn(d);
+                        if (hours.Count == 0) continue;
+                        list.Add(new { id = Path.GetFileName(d), first = hours.Keys.Min(), last = hours.Keys.Max(), hours = hours.Count });
+                    }
+            }
+            else return Results.BadRequest(new { error = "source must be stars, asdex or eram" });
+            return Results.Ok(list);
+        });
+
+        // The points. end = last hour included (ISO, default newest); hours = how many back from it;
+        // apt = the airport inbound/outbound is judged against (ASDE-X defaults to its own airport).
+        app.MapGet("/api/heatmap/{source}/{facility}", async (string source, string facility,
+            DateTime? end, int? hours, string? apt) =>
+        {
+            source = source.ToLowerInvariant();
+            if (!StepSec.ContainsKey(source)) return Results.BadRequest(new { error = "source must be stars, asdex or eram" });
+            facility = facility.ToUpperInvariant();
+            if (facility.Length is < 2 or > 5 || !facility.All(char.IsLetterOrDigit))
+                return Results.BadRequest(new { error = "bad facility" });
+
+            var dir = source switch
+            {
+                "stars" => Path.Combine(_replayDir, "tais", facility),
+                "asdex" => Path.Combine(_replayDir, "asdex", facility),
+                _ => Path.Combine(_replayDir, "eram"),
+            };
+            var available = HoursIn(dir);
+            if (available.Count == 0) return Results.Ok(new { points = Array.Empty<int>(), hours = 0, pendingHours = 0, note = "no recordings" });
+
+            var n = Math.Clamp(hours ?? 3, 1, MaxHours[source]);
+            var last = end.HasValue ? Floor(end.Value.ToUniversalTime()) : available.Keys.Max();
+            var wanted = available.Keys.Where(h => h <= last && h > last.AddHours(-n)).OrderBy(h => h).ToList();
+
+            var tracks = new List<Trk>();
+            int pending = 0, built = 0;
+            var currentHour = Floor(DateTime.UtcNow);
+            foreach (var h in wanted)
+            {
+                var cached = ReadCache(source, facility, h);
+                if (cached != null) { tracks.AddRange(cached); continue; }
+                bool live = h >= currentHour;   // still being written: build, never cache
+                if (!live && built >= MaxBuildsPerRequest) { pending++; continue; }
+                var fresh = await BuildHour(source, facility, h, available[h], cache: !live);
+                tracks.AddRange(fresh);
+                if (!live) built++;
+            }
+
+            var airport = Lid(string.IsNullOrWhiteSpace(apt) ? (source == "asdex" ? facility : null) : apt);
+            var (points, table) = Flatten(tracks, MaxPoints);
+            var topAirports = tracks
+                .SelectMany(t => new[] { Lid(t.O), Lid(t.D) })
+                .Where(a => a != null).GroupBy(a => a!).OrderByDescending(g => g.Count())
+                .Take(12).Select(g => g.Key).ToList();
+
+            return Results.Ok(new
+            {
+                source, facility, airport,
+                from = wanted.Count > 0 ? wanted[0] : (DateTime?)null,
+                to = wanted.Count > 0 ? wanted[^1].AddHours(1) : (DateTime?)null,
+                hours = wanted.Count, pendingHours = pending,
+                tracks = tracks.Count, topAirports,
+                // Per track: [callsign, type, origin, dest, wake, rules, flags (1 vehicle, 2 helicopter)].
+                trackTable = table,
+                // Flat [lat*1e5, lon*1e5, altHundreds (-1 unknown), trackIndex] per point.
+                points,
+            });
+        });
+    }
+
+    // ── Building one hour ───────────────────────────────────────────────────────────────────
+
+    private static async Task<List<Trk>> BuildHour(string source, string facility, DateTime hour, List<string> files, bool cache)
+    {
+        await BuildGate.WaitAsync();
+        try
+        {
+            // Another request may have built it while we waited.
+            if (cache && ReadCache(source, facility, hour) is { } done) return done;
+
+            return await Task.Factory.StartNew(() =>
+            {
+                Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+                if (source == "eram")
+                {
+                    // One pass over the NAS file yields every ARTCC at once; cache them all, or
+                    // looking at a second center would read the same few hundred MB again.
+                    var byArtcc = ReduceEram(files, StepSec["eram"]);
+                    if (cache)
+                        foreach (var a in Artccs)
+                            WriteCache("eram", a, hour, byArtcc.TryGetValue(a, out var l) ? l : new List<Trk>());
+                    return byArtcc.TryGetValue(facility, out var mine) ? mine : new List<Trk>();
+                }
+                var list = Reduce(files, source, StepSec[source]);
+                if (cache) WriteCache(source, facility, hour, list);
+                return list;
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+        finally { BuildGate.Release(); }
+    }
+
+    /// <summary>STARS (TAIS) and ASDE-X: one facility per file.</summary>
+    internal static List<Trk> Reduce(IEnumerable<string> files, string source, int stepSec)
+    {
+        var byKey = new Dictionary<string, Trk>();
+        ForEachItem(files, (t, item) =>
+        {
+            if (!Num(item, "lat", out var lat) || !Num(item, "lon", out var lon)) return;
+            var key = source == "stars" ? Str(item, "trackNum") : Str(item, "trackId");
+            if (key == null) return;
+            if (!byKey.TryGetValue(key, out var trk)) byKey[key] = trk = new Trk();
+            Fill(trk, Str(item, "callsign"), Str(item, "origin"), Str(item, "dest"), Str(item, "acType"),
+                 Str(item, "wake"), Str(item, "rules"));
+            if (source == "asdex" && Str(item, "tgtType") == "vehicle") trk.V = true;
+            Add(trk, t, lat, lon, Num(item, "altFt", out var alt) ? alt : (double?)null, stepSec);
+        });
+        return byKey.Values.Where(v => v.P.Count > 0).ToList();
+    }
+
+    /// <summary>ERAM: one NAS-wide file, split by ARTCC.</summary>
+    internal static Dictionary<string, List<Trk>> ReduceEram(IEnumerable<string> files, int stepSec)
+    {
+        var byKey = new Dictionary<string, (string fac, Trk trk)>();
+        ForEachItem(files, (t, item) =>
+        {
+            if (!Num(item, "latitude", out var lat) || !Num(item, "longitude", out var lon)) return;
+            var gufi = Str(item, "gufi");
+            var fac = Str(item, "reportingFacility") ?? Str(item, "controllingFacility");
+            if (gufi == null || fac == null) return;
+            // A flight crossing centers is a separate track in each, so it lands in both maps.
+            var key = fac + "|" + gufi;
+            if (!byKey.TryGetValue(key, out var e)) byKey[key] = e = (fac.ToUpperInvariant(), new Trk());
+            Fill(e.trk, Str(item, "callsign"), Str(item, "origin"), Str(item, "destination"),
+                 Str(item, "aircraftType"), null, Str(item, "flightRules"));
+            Add(e.trk, t, lat, lon, Num(item, "reportedAltitude", out var alt) ? alt : (double?)null, stepSec);
+        });
+        return byKey.Values.Where(v => v.trk.P.Count > 0)
+            .GroupBy(v => v.fac).ToDictionary(g => g.Key, g => g.Select(v => v.trk).ToList());
+    }
+
+    private static void Fill(Trk t, string? cs, string? o, string? d, string? ty, string? wake, string? rules)
+    {
+        // A LADD-masked callsign is the label, not an identity; the track stays, unnamed.
+        if (cs != null && !cs.Equals(LaddService.Label, StringComparison.OrdinalIgnoreCase)) t.C ??= cs.ToUpperInvariant();
+        t.O ??= o; t.D ??= d; t.T ??= ty?.ToUpperInvariant(); t.W ??= wake;
+        if (rules != null) t.R ??= rules.ToUpperInvariant();
+    }
+
+    private static void Add(Trk t, long ms, double lat, double lon, double? alt, int stepSec)
+    {
+        if (t.P.Count > 0 && ms - t.LastMs < stepSec * 1000L) return;
+        int la = (int)Math.Round(lat * 1e5), lo = (int)Math.Round(lon * 1e5);
+        // The same position again is a parked target or a stale snapshot entry re-sent every
+        // two minutes; one dot says it, and repeats only inflate the count.
+        if (t.P.Count >= 3 && t.P[^3] == la && t.P[^2] == lo) return;
+        t.LastMs = ms;
+        t.P.Add(la);
+        t.P.Add(lo);
+        t.P.Add(alt.HasValue ? (int)Math.Round(alt.Value / 100.0) : -1);
+    }
+
+    // ── Output ─────────────────────────────────────────────────────────────────────────────
+
+    internal static int Category(Trk t, string? airport)
+    {
+        if (t.V) return 4;
+        if (t.T != null && HeliTypes.Contains(t.T)) return 3;
+        if (airport != null)
+        {
+            if (Lid(t.D) == airport) return 1;
+            if (Lid(t.O) == airport) return 2;
+        }
+        return 0;
+    }
+
+    /// <summary>Points as flat [lat*1e5, lon*1e5, altHundreds|-1, trackIndex], thinned evenly
+    /// above <paramref name="maxPoints"/>, plus the per-track identity table the index points into.
+    /// Classification happens in the page, so changing the airport or a filter needs no reload.</summary>
+    internal static (int[] points, object[] table) Flatten(List<Trk> tracks, int maxPoints)
+    {
+        long total = tracks.Sum(t => (long)t.P.Count / 3);
+        int keepEvery = total > maxPoints ? (int)Math.Ceiling(total / (double)maxPoints) : 1;
+        var outp = new List<int>((int)Math.Min(total, maxPoints) * 4 + 16);
+        var table = new object[tracks.Count];
+        for (int ti = 0; ti < tracks.Count; ti++)
+        {
+            var t = tracks[ti];
+            // [callsign, type, origin, dest, wake, rules, flags]; flags: 1 vehicle, 2 helicopter
+            int flags = (t.V ? 1 : 0) | (t.T != null && HeliTypes.Contains(t.T) ? 2 : 0);
+            table[ti] = new object?[] { t.C, t.T, Lid(t.O), Lid(t.D), t.W, t.R, flags };
+            for (int i = 0, k = 0; i + 2 < t.P.Count; i += 3, k++)
+            {
+                if (k % keepEvery != 0) continue;
+                outp.Add(t.P[i]); outp.Add(t.P[i + 1]); outp.Add(t.P[i + 2]); outp.Add(ti);
+            }
+        }
+        return (outp.ToArray(), table);
+    }
+
+    /// <summary>FAA LID form, so KDCA and DCA compare equal. Only a leading K is dropped:
+    /// PANC and PHNL are not ANC and HNL in every feed, and stripping any first letter breaks them.</summary>
+    internal static string? Lid(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        id = id.Trim().ToUpperInvariant();
+        return id.Length == 4 && id[0] == 'K' ? id[1..] : id;
+    }
+
+    // ── Files ──────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Hour → files for that hour (a restart mid-hour starts a "-1" file beside the first).</summary>
+    private static Dictionary<DateTime, List<string>> HoursIn(string dir)
+    {
+        var map = new Dictionary<DateTime, List<string>>();
+        if (!Directory.Exists(dir)) return map;
+        foreach (var f in ReplayFiles.List(dir))
+        {
+            if (ReplayFiles.Hour(f) is not DateTime h) continue;
+            if (!map.TryGetValue(h, out var l)) map[h] = l = new List<string>();
+            l.Add(f);
+        }
+        return map;
+    }
+
+    private static IEnumerable<string> Lines(IEnumerable<string> files)
+    {
+        foreach (var f in files.OrderBy(f => f))
+        {
+            Stream s;
+            try { s = ReplayFiles.OpenRead(f); } catch { continue; }
+            using var r = new StreamReader(s);
+            while (true)
+            {
+                string? line;
+                try { line = r.ReadLine(); } catch { break; }   // live gzip ends mid-block
+                if (line == null) break;
+                yield return line;
+            }
+        }
+    }
+
+    /// <summary>Every item of every snapshot/batch record, visited while its document is still
+    /// open. Cloning each item out instead costs a document per item, thousands per ERAM snapshot.</summary>
+    private static void ForEachItem(IEnumerable<string> files, Action<long, JsonElement> onItem)
+    {
+        foreach (var line in Lines(files))
+        {
+            if (line.Length < 20) continue;
+            JsonDocument doc;
+            try { doc = JsonDocument.Parse(line); }
+            catch { continue; }   // a truncated final line in the hour still being written
+            using (doc)
+            {
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) continue;
+                var k = root.TryGetProperty("k", out var ke) && ke.ValueKind == JsonValueKind.String ? ke.GetString() : null;
+                if (k is not ("S" or "B")) continue;   // removes and hold bars carry no position
+                if (!root.TryGetProperty("t", out var te) || !te.TryGetInt64(out var t)) continue;
+                if (!root.TryGetProperty("d", out var d) || d.ValueKind != JsonValueKind.Array) continue;
+                foreach (var item in d.EnumerateArray())
+                    if (item.ValueKind == JsonValueKind.Object) onItem(t, item);
+            }
+        }
+    }
+
+    private static bool Num(JsonElement e, string name, out double v)
+    {
+        v = 0;
+        return e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDouble(out v);
+    }
+
+    private static string? Str(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var p)) return null;
+        return p.ValueKind switch
+        {
+            JsonValueKind.String => string.IsNullOrWhiteSpace(p.GetString()) ? null : p.GetString(),
+            JsonValueKind.Number => p.GetRawText(),
+            _ => null,
+        };
+    }
+
+    private static DateTime Floor(DateTime t) => new(t.Year, t.Month, t.Day, t.Hour, 0, 0, DateTimeKind.Utc);
+
+    private static string CachePath(string source, string facility, DateTime hour) =>
+        Path.Combine(_cacheDir, CacheVersion, source, facility, hour.ToString("yyyy-MM-dd'T'HH") + ".json.gz");
+
+    private static List<Trk>? ReadCache(string source, string facility, DateTime hour)
+    {
+        var p = CachePath(source, facility, hour);
+        if (!File.Exists(p)) return null;
+        try
+        {
+            using var fs = File.OpenRead(p);
+            using var gz = new GZipStream(fs, CompressionMode.Decompress);
+            return JsonSerializer.Deserialize<List<Trk>>(gz, CacheJson);
+        }
+        catch { return null; }   // a half-written cache file is rebuilt
+    }
+
+    private static void WriteCache(string source, string facility, DateTime hour, List<Trk> tracks)
+    {
+        try
+        {
+            var p = CachePath(source, facility, hour);
+            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+            var tmp = p + ".tmp";
+            using (var fs = File.Create(tmp))
+            using (var gz = new GZipStream(fs, CompressionLevel.Fastest))
+                JsonSerializer.Serialize(gz, tracks, CacheJson);
+            File.Move(tmp, p, overwrite: true);   // tmp+rename: never a half file under the real name
+        }
+        catch (Exception ex) { Console.WriteLine($"[HEATMAP] cache write failed: {ex.Message}"); }
+    }
+
+    private static void PruneCache(TimeSpan maxAge)
+    {
+        try
+        {
+            if (!Directory.Exists(_cacheDir)) return;
+            var cutoff = DateTime.UtcNow - maxAge;
+            foreach (var f in Directory.EnumerateFiles(_cacheDir, "*.json.gz", SearchOption.AllDirectories))
+                if (File.GetLastWriteTimeUtc(f) < cutoff) File.Delete(f);
+        }
+        catch { }
+    }
+}

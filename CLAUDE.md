@@ -2123,6 +2123,15 @@ so whether the live feed carries it was not verified.** `GET /diag` → `Orderin
 `fixTimePresent` 0 with `fixTimeAbsent` climbing means the field is absent and the guard is inert;
 `outOfOrderDropped` is how often it fired. `TrackOrderingTests` pins the rule and the parse.
 
+### STARS had no dot commands
+
+`.find`, `.center` and `.rings` (CRC Table 39) had no handler: `.FIND KDCA` fell through to the
+slew catch-all and silently did nothing, while the same command worked on the ERAM scope. They
+resolve through the same NASR lookup `*T` uses (`resolveStarsWaypoint`, `/api/nasr/find`), answer
+`ILL FIX` on a miss, and `.find` draws a blinking box plus the name for 30 s or until Esc (the ERAM
+shape; CRC says only "highlights", so the exact STARS look is undocumented). `.autotrack` is listed
+by CRC and not ported.
+
 ### The empty SITE submenu is intentional — don't wire it up
 `starsState.asrSites` reads `fac.starsConfiguration.areas.flatMap(a => a.asrSites)` and always
 comes back **empty**, because STARS areas carry no `asrSites` key at all. The ASR list lives at

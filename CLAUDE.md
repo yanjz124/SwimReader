@@ -2818,6 +2818,35 @@ So the check split in two, and the split is the reusable part:
   `4 * NaN` draws every symbol at radius NaN — an empty map with nothing in the console. Found by
   a probe setting size to `"1.0"` when the option value is `"1"`. `num(id, fallback)` guards them.
 
+## Traffic heatmap (`/heatmap`)
+
+Every recorded position at one facility over a window of hours, as dots: STARS (one TRACON),
+ASDE-X (one airport) or ERAM (one ARTCC). Colored inbound / outbound against a chosen airport,
+helicopter, ground vehicle and other, or by altitude. `Routes/HeatmapRoutes.cs` +
+`wwwroot/heatmap/`, card under TOOLS.
+
+**It reads the replay recordings; nothing new is recorded.** `replay/tais/{fac}`,
+`replay/asdex/{apt}` and `replay/eram` (the whole NAS, split by `reportingFacility`, else
+`controllingFacility`). A busy TRACON hour is ~200 MB of JSON and an ERAM hour is every flight
+in the country, so each **closed** hour is reduced once to per-track points (one per 5 s STARS,
+3 s ASDE-X, 12 s ERAM, and never the same position twice) and cached gzipped under
+`heatmap-cache/{source}/{fac}/{hour}.json.gz`. One ERAM pass writes all 24 ARTCCs. Builds run
+one at a time below normal priority, at most 6 per request; the response reports
+`pendingHours` and the page re-requests until it is zero. The hour still being written is built
+but never cached. Cache files older than 45 days are deleted at startup.
+
+Things the data cannot do, by construction:
+- **Helicopters are a list of ICAO type designators** (`HeliTypes`), because no feed says
+  "rotorcraft". An unlisted type falls into "other".
+- **ERAM only started carrying origin and aircraft type in its recording with this change**
+  (`FlightState.ToReplaySummary`, masked for LADD like the callsign). Older ERAM hours have
+  destination only, so outbound and helicopter cannot be told apart there.
+- Inbound/outbound need an airport. ASDE-X defaults to its own; STARS and ERAM offer the most
+  common airports in the loaded data.
+
+Not verified against live recordings in this container (no .NET and no replay data here):
+`HeatmapTests` pins the reduction, sampling, airport match and categories on synthetic files.
+
 ## The home page rate was a lifetime average
 
 "The website shows 44 msg/s but the portal shows 93 — where is half the feed going?" Nowhere.

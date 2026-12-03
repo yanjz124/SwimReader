@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Traffic Heatmap</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='78' font-size='78'>&#128293;</text></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/shared/common.css">
+<link rel="stylesheet" href="/heatmap/heatmap.css">
+</head>
+<body>
+
+<a class="nav-home" href="/">&larr; HOME</a>
+
+<div id="map"></div>
+
+<!-- Controls. A recording is reduced per hour on the server and cached, so the first look at a
+     facility can take a moment; later looks at the same hours are quick. -->
+<div class="panel" id="panel">
+    <div class="ptitle">TRAFFIC HEATMAP</div>
+    <label>SOURCE
+        <select id="source">
+            <option value="stars">STARS (TRACON)</option>
+            <option value="asdex">ASDE-X (airport surface)</option>
+            <option value="eram">ERAM (ARTCC)</option>
+        </select>
+    </label>
+    <label>FACILITY <select id="facility"></select></label>
+    <label>HOURS
+        <select id="hours">
+            <option value="1">1</option><option value="3" selected>3</option><option value="6">6</option>
+            <option value="12">12</option><option value="24">24</option><option value="48">48</option>
+        </select>
+    </label>
+    <label title="UTC. Blank means the newest recorded hour.">ENDING (UTC) <input type="datetime-local" id="end" step="3600"></label>
+    <label title="Inbound and outbound are judged against this airport.">AIRPORT
+        <input id="apt" list="aptList" maxlength="4" spellcheck="false" placeholder="DCA">
+        <datalist id="aptList"></datalist>
+    </label>
+    <button id="load">LOAD</button>
+    <hr>
+    <label>COLOR
+        <select id="color">
+            <option value="cat">inbound / outbound / helicopter</option>
+            <option value="alt">altitude</option>
+            <option value="one">single color</option>
+        </select>
+    </label>
+    <label>DOT <select id="dot"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+    <label>OPACITY <input type="range" id="alpha" min="5" max="100" value="55"></label>
+    <label>MAP
+        <select id="base">
+            <option value="dark">dark</option>
+            <option value="light">light</option>
+            <option value="voyager">voyager</option>
+            <option value="none">none</option>
+        </select>
+    </label>
+    <div class="status" id="status">Pick a facility.</div>
+</div>
+
+<div class="legend" id="legend"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/heatmap/heatmap.js"></script>
+</body>
+</html>

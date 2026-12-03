@@ -395,6 +395,10 @@ class FlightState
             Gufi,
             Callsign = _ladd ? LaddService.Label : Callsign,
             Destination,
+            // Origin and type feed the /heatmap inbound/outbound/helicopter coloring. Masked with
+            // the callsign: a LADD aircraft's type and origin narrow down who it is.
+            Origin = _ladd ? null : Origin,
+            AircraftType = _ladd ? null : AircraftType,
             AssignedAltitude, AssignedVfr, BlockFloor, BlockCeiling,
             InterimAltitude, ReportedAltitude,
             Latitude, Longitude, GroundSpeed, Squawk, AssignedSquawk,

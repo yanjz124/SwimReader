@@ -681,6 +681,7 @@ TaisRoutes.Register(app, serverCtx);
 
 // Scratchpad collector: /scratchpads page + /api/scratchpads (TAIS controller data + SFDPS route)
 ScratchpadRoutes.Register(app, serverCtx);
+HeatmapRoutes.Register(app, serverCtx, replayDir);   // /heatmap: per-facility traffic dot maps from replay recordings
 
 // TFMS: WebSocket flight + TMI streams + /api/tfms/* REST
 TfmsRoutes.Register(app, serverCtx);

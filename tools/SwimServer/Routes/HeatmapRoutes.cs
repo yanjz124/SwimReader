@@ -36,6 +36,9 @@ static class HeatmapRoutes
     };
     private const int MaxBuildsPerRequest = 6;     // uncached hours built per request
     private const int MaxPoints = 750_000;         // per response; thinned evenly above this
+    // Bump when Trk gains a field: an older cache file would deserialize with it null and quietly
+    // hide that traffic from every filter on it. Old versions age out with PruneCache.
+    private const string CacheVersion = "v2";
 
     private static readonly string[] Artccs =
     {
@@ -58,12 +61,17 @@ static class HeatmapRoutes
     private static readonly JsonSerializerOptions CacheJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static string _replayDir = "", _cacheDir = "";
 
-    /// <summary>One track's points within one hour. P is flat [lat*1e5, lon*1e5, altHundreds|-1, ...].</summary>
+    /// <summary>One track's points within one hour. P is flat [lat*1e5, lon*1e5, altHundreds|-1, ...].
+    /// The identity fields are kept raw rather than reduced to a color, so the page can filter and
+    /// recolor by traffic type, operator, rules or airport without another trip to the recordings.</summary>
     internal sealed class Trk
     {
+        public string? C { get; set; }   // callsign (null when LADD-masked or untagged)
         public string? O { get; set; }   // origin
         public string? D { get; set; }   // destination
         public string? T { get; set; }   // aircraft type
+        public string? W { get; set; }   // wake category, as the source spells it
+        public string? R { get; set; }   // flight rules (IFR / VFR), where the source has them
         public bool V { get; set; }      // ground vehicle (ASDE-X)
         public List<int> P { get; set; } = new();
         public long LastMs;              // not serialized: sampling state while building
@@ -153,7 +161,7 @@ static class HeatmapRoutes
             }
 
             var airport = Lid(string.IsNullOrWhiteSpace(apt) ? (source == "asdex" ? facility : null) : apt);
-            var (points, counts) = Flatten(tracks, airport, MaxPoints);
+            var (points, table) = Flatten(tracks, MaxPoints);
             var topAirports = tracks
                 .SelectMany(t => new[] { Lid(t.O), Lid(t.D) })
                 .Where(a => a != null).GroupBy(a => a!).OrderByDescending(g => g.Count())
@@ -165,9 +173,10 @@ static class HeatmapRoutes
                 from = wanted.Count > 0 ? wanted[0] : (DateTime?)null,
                 to = wanted.Count > 0 ? wanted[^1].AddHours(1) : (DateTime?)null,
                 hours = wanted.Count, pendingHours = pending,
-                tracks = tracks.Count, counts, topAirports,
-                // Flat [lat*1e5, lon*1e5, altHundreds (-1 unknown), category] per point.
-                // category: 0 other, 1 inbound, 2 outbound, 3 helicopter, 4 vehicle
+                tracks = tracks.Count, topAirports,
+                // Per track: [callsign, type, origin, dest, wake, rules, flags (1 vehicle, 2 helicopter)].
+                trackTable = table,
+                // Flat [lat*1e5, lon*1e5, altHundreds (-1 unknown), trackIndex] per point.
                 points,
             });
         });
@@ -214,7 +223,8 @@ static class HeatmapRoutes
             var key = source == "stars" ? Str(item, "trackNum") : Str(item, "trackId");
             if (key == null) return;
             if (!byKey.TryGetValue(key, out var trk)) byKey[key] = trk = new Trk();
-            Fill(trk, Str(item, "origin"), Str(item, "dest"), Str(item, "acType"));
+            Fill(trk, Str(item, "callsign"), Str(item, "origin"), Str(item, "dest"), Str(item, "acType"),
+                 Str(item, "wake"), Str(item, "rules"));
             if (source == "asdex" && Str(item, "tgtType") == "vehicle") trk.V = true;
             Add(trk, t, lat, lon, Num(item, "altFt", out var alt) ? alt : (double?)null, stepSec);
         });
@@ -234,16 +244,20 @@ static class HeatmapRoutes
             // A flight crossing centers is a separate track in each, so it lands in both maps.
             var key = fac + "|" + gufi;
             if (!byKey.TryGetValue(key, out var e)) byKey[key] = e = (fac.ToUpperInvariant(), new Trk());
-            Fill(e.trk, Str(item, "origin"), Str(item, "destination"), Str(item, "aircraftType"));
+            Fill(e.trk, Str(item, "callsign"), Str(item, "origin"), Str(item, "destination"),
+                 Str(item, "aircraftType"), null, Str(item, "flightRules"));
             Add(e.trk, t, lat, lon, Num(item, "reportedAltitude", out var alt) ? alt : (double?)null, stepSec);
         });
         return byKey.Values.Where(v => v.trk.P.Count > 0)
             .GroupBy(v => v.fac).ToDictionary(g => g.Key, g => g.Select(v => v.trk).ToList());
     }
 
-    private static void Fill(Trk t, string? o, string? d, string? ty)
+    private static void Fill(Trk t, string? cs, string? o, string? d, string? ty, string? wake, string? rules)
     {
-        t.O ??= o; t.D ??= d; t.T ??= ty;
+        // A LADD-masked callsign is the label, not an identity; the track stays, unnamed.
+        if (cs != null && !cs.Equals(LaddService.Label, StringComparison.OrdinalIgnoreCase)) t.C ??= cs.ToUpperInvariant();
+        t.O ??= o; t.D ??= d; t.T ??= ty?.ToUpperInvariant(); t.W ??= wake;
+        if (rules != null) t.R ??= rules.ToUpperInvariant();
     }
 
     private static void Add(Trk t, long ms, double lat, double lon, double? alt, int stepSec)
@@ -273,23 +287,28 @@ static class HeatmapRoutes
         return 0;
     }
 
-    internal static (int[] points, int[] counts) Flatten(List<Trk> tracks, string? airport, int maxPoints)
+    /// <summary>Points as flat [lat*1e5, lon*1e5, altHundreds|-1, trackIndex], thinned evenly
+    /// above <paramref name="maxPoints"/>, plus the per-track identity table the index points into.
+    /// Classification happens in the page, so changing the airport or a filter needs no reload.</summary>
+    internal static (int[] points, object[] table) Flatten(List<Trk> tracks, int maxPoints)
     {
         long total = tracks.Sum(t => (long)t.P.Count / 3);
         int keepEvery = total > maxPoints ? (int)Math.Ceiling(total / (double)maxPoints) : 1;
         var outp = new List<int>((int)Math.Min(total, maxPoints) * 4 + 16);
-        var counts = new int[5];
-        foreach (var t in tracks)
+        var table = new object[tracks.Count];
+        for (int ti = 0; ti < tracks.Count; ti++)
         {
-            var cat = Category(t, airport);
-            counts[cat]++;
+            var t = tracks[ti];
+            // [callsign, type, origin, dest, wake, rules, flags]; flags: 1 vehicle, 2 helicopter
+            int flags = (t.V ? 1 : 0) | (t.T != null && HeliTypes.Contains(t.T) ? 2 : 0);
+            table[ti] = new object?[] { t.C, t.T, Lid(t.O), Lid(t.D), t.W, t.R, flags };
             for (int i = 0, k = 0; i + 2 < t.P.Count; i += 3, k++)
             {
                 if (k % keepEvery != 0) continue;
-                outp.Add(t.P[i]); outp.Add(t.P[i + 1]); outp.Add(t.P[i + 2]); outp.Add(cat);
+                outp.Add(t.P[i]); outp.Add(t.P[i + 1]); outp.Add(t.P[i + 2]); outp.Add(ti);
             }
         }
-        return (outp.ToArray(), counts);
+        return (outp.ToArray(), table);
     }
 
     /// <summary>FAA LID form, so KDCA and DCA compare equal. Only a leading K is dropped:
@@ -378,7 +397,7 @@ static class HeatmapRoutes
     private static DateTime Floor(DateTime t) => new(t.Year, t.Month, t.Day, t.Hour, 0, 0, DateTimeKind.Utc);
 
     private static string CachePath(string source, string facility, DateTime hour) =>
-        Path.Combine(_cacheDir, source, facility, hour.ToString("yyyy-MM-dd'T'HH") + ".json.gz");
+        Path.Combine(_cacheDir, CacheVersion, source, facility, hour.ToString("yyyy-MM-dd'T'HH") + ".json.gz");
 
     private static List<Trk>? ReadCache(string source, string facility, DateTime hour)
     {

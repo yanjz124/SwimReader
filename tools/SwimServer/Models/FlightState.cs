@@ -399,6 +399,7 @@ class FlightState
             // the callsign: a LADD aircraft's type and origin narrow down who it is.
             Origin = _ladd ? null : Origin,
             AircraftType = _ladd ? null : AircraftType,
+            FlightRules = _ladd ? null : FlightRules,
             AssignedAltitude, AssignedVfr, BlockFloor, BlockCeiling,
             InterimAltitude, ReportedAltitude,
             Latitude, Longitude, GroundSpeed, Squawk, AssignedSquawk,

@@ -2877,11 +2877,21 @@ one at a time below normal priority, at most 6 per request; the response reports
 `pendingHours` and the page re-requests until it is zero. The hour still being written is built
 but never cached. Cache files older than 45 days are deleted at startup.
 
+**Classification happens in the page, not the server.** Each cached track keeps its raw identity
+(callsign, type, origin, dest, wake, rules; `Trk`), and the response is a track table plus points
+that index into it. So the airport, the color mode (direction / traffic class / altitude) and every
+filter (traffic class, direction, type and callsign wildcards, origin, destination, altitude band,
+IFR/VFR) recolor at once with no reload. Traffic class is read from the callsign shape: three
+letters and a digit is an operator callsign (airline, cargo, charter, much military), N and a digit
+is a US registration; no feed states it. LADD-masked callsigns are stored as null. **Adding a field
+to `Trk` needs `CacheVersion` bumped**, or older cache files deserialize with it null and that
+traffic silently drops out of any filter on it.
+
 Things the data cannot do, by construction:
 - **Helicopters are a list of ICAO type designators** (`HeliTypes`), because no feed says
   "rotorcraft". An unlisted type falls into "other".
-- **ERAM only started carrying origin and aircraft type in its recording with this change**
-  (`FlightState.ToReplaySummary`, masked for LADD like the callsign). Older ERAM hours have
+- **ERAM only started carrying origin, aircraft type and flight rules in its recording with this
+  change** (`FlightState.ToReplaySummary`, masked for LADD like the callsign). Older ERAM hours have
   destination only, so outbound and helicopter cannot be told apart there.
 - Inbound/outbound need an airport. ASDE-X defaults to its own; STARS and ERAM offer the most
   common airports in the loaded data.

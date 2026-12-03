@@ -75,8 +75,24 @@ public class HeatmapTests : IDisposable
     {
         var t = new HeatmapRoutes.Trk();
         for (int i = 0; i < 10; i++) { t.P.Add(i); t.P.Add(i); t.P.Add(-1); }
-        var (pts, counts) = HeatmapRoutes.Flatten(new List<HeatmapRoutes.Trk> { t }, null, 5);
+        var (pts, table) = HeatmapRoutes.Flatten(new List<HeatmapRoutes.Trk> { t }, 5);
         Assert.Equal(5 * 4, pts.Length);   // every second point
-        Assert.Equal(1, counts[0]);
+        Assert.Single(table);
+        Assert.Equal(0, pts[3]);           // the track index, not a precomputed color
+    }
+
+    [Fact]
+    public void TrackTableKeepsIdentityForFiltering()
+    {
+        var f = WriteHour(
+            """{"t":0,"k":"S","d":[{"trackNum":"1","lat":38.9,"lon":-77.0,"callsign":"aal123","acType":"b738","origin":"KCLT","dest":"KDCA","wake":"D","rules":"ifr"},{"trackNum":"2","lat":38.8,"lon":-77.1,"callsign":"LADD","acType":"C172"},{"trackNum":"3","lat":38.7,"lon":-77.2,"acType":"EC35"}]}""");
+        var tracks = HeatmapRoutes.Reduce(new[] { f }, "stars", 5).OrderBy(t => t.P[0]).ToList();
+        var (_, table) = HeatmapRoutes.Flatten(tracks, 100);
+        var heli = Assert.IsType<object?[]>(table[0]);
+        Assert.Equal(2, heli[6]);                                    // helicopter flag
+        var ladd = Assert.IsType<object?[]>(table[1]);
+        Assert.Null(ladd[0]);                                        // the LADD label is not a callsign
+        var aal = Assert.IsType<object?[]>(table[2]);
+        Assert.Equal(new object?[] { "AAL123", "B738", "CLT", "DCA", "D", "IFR", 0 }, aal);
     }
 }

@@ -27,9 +27,17 @@ html, body { height: 100%; background: var(--bg); color: var(--text); font-famil
 .panel button:disabled { opacity: 0.5; cursor: progress; }
 .panel hr { border: 0; border-top: 1px solid var(--line); }
 .status { color: var(--muted); line-height: 1.45; white-space: pre-line; }
+.panel fieldset { border: 1px solid var(--line); padding: 4px 6px 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; }
+.panel fieldset legend { color: var(--muted); padding: 0 3px; }
+.panel label.chk { flex-direction: row; align-items: center; gap: 5px; color: var(--text); }
+.panel label.chk input { margin: 0; }
+.panel .pair { display: flex; gap: 5px; }
+.panel .pair input { width: 50%; min-width: 0; }
+.ptitle { display: flex; align-items: center; justify-content: space-between; }
+.panel button.mini { padding: 1px 6px; font-size: 10px; }
 
 .legend {
-    position: absolute; right: 8px; bottom: 18px; z-index: 1000;
+    position: absolute; left: 8px; bottom: 18px; z-index: 1000;
     background: var(--panel); border: 1px solid var(--line); padding: 8px 10px;
     font-size: 11px; line-height: 1.6; display: none;
 }

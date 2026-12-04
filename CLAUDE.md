@@ -2896,6 +2896,19 @@ Things the data cannot do, by construction:
 - Inbound/outbound need an airport. ASDE-X defaults to its own; STARS and ERAM offer the most
   common airports in the loaded data.
 
+**Ownership** is per point, not per track, because it changes at every handoff: STARS records the
+owning TCP (`owner`), ERAM the controlling `FAC/SECTOR`. The point stride is 5
+(`lat, lon, alt, track, owner`) with a global `owners` table. ASDE-X carries no ownership.
+
+**Density: warm vs cold** bins points per screen cell, box-blurs twice, log-scales to the 99th
+percentile, and mixes a warm and a cool ramp by each cell's share of the two chosen groups
+(direction, class or owner), so where both share airspace the color goes pale.
+
+**Video maps** come from vNAS through `GET /api/heatmap/videomaps` (the facility's ARTCC catalog,
+STARS-bound maps first; ARTCC resolved by StarsBridge, else NASR) and the existing
+`/api/stars/videoMap/{artcc}/{id}` geometry. Any number can be on at once; the URL keeps them as
+`vm=id1.id2`.
+
 Not verified against live recordings in this container (no .NET and no replay data here):
 `HeatmapTests` pins the reduction, sampling, airport match and categories on synthetic files.
 

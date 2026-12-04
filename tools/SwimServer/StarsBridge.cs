@@ -890,6 +890,55 @@ class StarsBridge
 
     /// <summary>The airports a TRACON works, from its vNAS config — the candidates for a feed id
     /// when the facility's own id isn't what the track feed publishes.</summary>
+    /// <summary>
+    /// Every video map one ARTCC publishes (id, name, shortName, starsId), with <c>facility</c> set
+    /// on the ones a given STARS facility binds. The facility may be named by its vNAS id or by the
+    /// id the TRACK feed uses (DJT for Palm Beach): a STARS facility whose <c>internalAirports</c>
+    /// lists the id counts as a match, the same rule <c>ResolveFeedId</c> applies in reverse.
+    /// Built for the heatmap's map picker; maps marked starsAlwaysVisible are included, since a
+    /// runway or airport diagram is exactly what a surface heatmap wants under it.
+    /// </summary>
+    public async Task<List<object>?> VideoMapCatalogAsync(string artccId, string? facilityId)
+    {
+        var doc = await GetArtccAsync(artccId);
+        if (doc is null) return null;
+        var root = doc.RootElement;
+        var bound = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(facilityId) && root.TryGetProperty("facility", out var tree))
+            CollectBoundMaps(tree, facilityId!, bound);
+        var list = new List<object>();
+        if (!root.TryGetProperty("videoMaps", out var all) || all.ValueKind != JsonValueKind.Array) return list;
+        foreach (var m in all.EnumerateArray())
+        {
+            var id = m.TryGetProperty("id", out var i) ? i.GetString() : null;
+            if (id is null) continue;
+            list.Add(new
+            {
+                id,
+                name = m.TryGetProperty("name", out var n) ? n.GetString() : null,
+                shortName = m.TryGetProperty("shortName", out var sn) ? sn.GetString() : null,
+                starsId = m.TryGetProperty("starsId", out var sid) && sid.ValueKind == JsonValueKind.Number ? (int?)sid.GetInt32() : null,
+                facility = bound.Contains(id),
+            });
+        }
+        return list;
+    }
+
+    private static void CollectBoundMaps(JsonElement node, string facilityId, HashSet<string> into)
+    {
+        var id = node.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+        if (node.TryGetProperty("starsConfiguration", out var sc) && sc.ValueKind == JsonValueKind.Object)
+        {
+            bool match = string.Equals(id, facilityId, StringComparison.OrdinalIgnoreCase)
+                || InternalAirports(sc).Contains(facilityId, StringComparer.OrdinalIgnoreCase);
+            if (match && sc.TryGetProperty("videoMapIds", out var ids) && ids.ValueKind == JsonValueKind.Array)
+                foreach (var e in ids.EnumerateArray())
+                    if (e.GetString() is { Length: > 0 } v) into.Add(v);
+        }
+        if (node.TryGetProperty("childFacilities", out var kids) && kids.ValueKind == JsonValueKind.Array)
+            foreach (var k in kids.EnumerateArray()) CollectBoundMaps(k, facilityId, into);
+    }
+
     private static string[] InternalAirports(JsonElement? starsConfig)
     {
         if (starsConfig is not { } sc || sc.ValueKind != JsonValueKind.Object

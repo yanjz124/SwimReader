@@ -53,3 +53,13 @@ canvas.dots { position: absolute; top: 0; left: 0; pointer-events: none; }
     .panel { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 45dvh; }
     .legend { bottom: auto; top: 44px; left: 8px; right: auto; }
 }
+
+.heat-only { display: none !important; }
+body.heat-mode .heat-only { display: flex !important; }
+.vmlist { max-height: 180px; overflow-y: auto; border: 1px solid var(--line); padding: 3px 5px; display: flex; flex-direction: column; gap: 1px; }
+.vmlist:empty { display: none; }
+.vmlist label.chk { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.vmlist label.chk input { margin-right: 5px; vertical-align: middle; }
+.vmlist label.own { color: #fff; }
+.panel input[type=color] { padding: 0; height: 22px; width: 40px; flex: none; }
+#vmSearch { width: 100%; box-sizing: border-box; }

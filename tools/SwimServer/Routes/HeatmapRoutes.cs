@@ -86,6 +86,7 @@ static class HeatmapRoutes
         _replayDir = replayDir;
         _cacheDir = Path.Combine(Directory.GetCurrentDirectory(), "heatmap-cache");
         PruneCache(TimeSpan.FromDays(45));
+        StartPreload();
 
         app.MapGet("/heatmap", async (HttpContext c) =>
         {
@@ -214,6 +215,100 @@ static class HeatmapRoutes
                 points,
             });
         });
+    }
+
+    // ── Overnight pre-build ─────────────────────────────────────────────────────────────────
+
+    /// <summary>Builds the cache for every facility's closed hours ahead of time, so a page asks
+    /// for hours that are already reduced instead of waiting on SD-card reads. Runs only inside a
+    /// quiet window (UTC hours, default 04-11, i.e. US night) and only while the load average is
+    /// under one per core: the box is CPU-bound and its watchdog reboots on load, so this backs
+    /// off rather than competing with the SWIM feeds. Newest hours first, because those are what
+    /// people open. Every build goes through the same gate and priority as an on-request build.
+    /// HEATMAP_PRELOAD=0 disables; HEATMAP_PRELOAD_DAYS (default 7) sets how far back;
+    /// HEATMAP_PRELOAD_HOURS ("4-11") sets the window.</summary>
+    private static void StartPreload()
+    {
+        if (Environment.GetEnvironmentVariable("HEATMAP_PRELOAD") == "0") return;
+        var days = int.TryParse(Environment.GetEnvironmentVariable("HEATMAP_PRELOAD_DAYS"), out var d) ? Math.Clamp(d, 1, 45) : 7;
+        var (from, to) = PreloadWindow(Environment.GetEnvironmentVariable("HEATMAP_PRELOAD_HOURS"));
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromMinutes(10));   // let a restart settle first
+            while (true)
+            {
+                try
+                {
+                    if (!InWindow(DateTime.UtcNow.Hour, from, to)) { await Task.Delay(TimeSpan.FromMinutes(10)); continue; }
+                    int built = await PreloadPass(days, from, to);
+                    if (built > 0) Console.WriteLine($"[HEATMAP] preload pass built {built} hour(s)");
+                    await Task.Delay(TimeSpan.FromMinutes(built > 0 ? 1 : 30));
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[HEATMAP] preload error: {ex.Message}");
+                    await Task.Delay(TimeSpan.FromMinutes(15));
+                }
+            }
+        });
+    }
+
+    private static async Task<int> PreloadPass(int days, int from, int to)
+    {
+        var now = DateTime.UtcNow;
+        var currentHour = Floor(now);
+        var oldest = currentHour.AddDays(-days);
+
+        // (source, facility, hours) for everything recorded.
+        var jobs = new List<(string src, string fac, Dictionary<DateTime, List<string>> hours)>();
+        var eram = HoursIn(Path.Combine(_replayDir, "eram"));
+        if (eram.Count > 0) jobs.Add(("eram", Artccs[0], eram));
+        foreach (var (src, sub) in new[] { ("stars", "tais"), ("asdex", "asdex") })
+        {
+            var root = Path.Combine(_replayDir, sub);
+            if (!Directory.Exists(root)) continue;
+            foreach (var dir in Directory.GetDirectories(root).OrderBy(x => x))
+                jobs.Add((src, Path.GetFileName(dir).ToUpperInvariant(), HoursIn(dir)));
+        }
+
+        int built = 0;
+        for (var h = currentHour.AddHours(-1); h >= oldest; h = h.AddHours(-1))
+            foreach (var (src, fac, hours) in jobs)
+            {
+                if (!hours.TryGetValue(h, out var files)) continue;
+                if (File.Exists(CachePath(src, fac, h))) continue;   // ERAM: one ARTCC stands for the pass
+                if (!InWindow(DateTime.UtcNow.Hour, from, to)) return built;
+                while (Load1() > Environment.ProcessorCount)
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(2));
+                    if (!InWindow(DateTime.UtcNow.Hour, from, to)) return built;
+                }
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                await BuildHour(src, fac, h, files, cache: true);
+                built++;
+                // Rest at least as long as the build took: half the box at most, never all of it.
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(2000, sw.ElapsedMilliseconds)));
+            }
+        return built;
+    }
+
+    internal static (int from, int to) PreloadWindow(string? spec)
+    {
+        var parts = (spec ?? "").Split('-');
+        if (parts.Length == 2 && int.TryParse(parts[0], out var a) && int.TryParse(parts[1], out var b)
+            && a is >= 0 and <= 23 && b is >= 0 and <= 24)
+            return (a, b);
+        return (4, 11);
+    }
+
+    /// <summary>True when hour is in [from, to), wrapping past midnight when from &gt; to.</summary>
+    internal static bool InWindow(int hour, int from, int to) =>
+        from == to ? true : from < to ? hour >= from && hour < to : hour >= from || hour < to;
+
+    private static double Load1()
+    {
+        try { return double.Parse(File.ReadAllText("/proc/loadavg").Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture); }
+        catch { return 0; }   // not Linux: no load signal, the window alone governs
     }
 
     // ── Building one hour ───────────────────────────────────────────────────────────────────

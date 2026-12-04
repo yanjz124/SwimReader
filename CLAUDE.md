@@ -2909,6 +2909,12 @@ STARS-bound maps first; ARTCC resolved by StarsBridge, else NASR) and the existi
 `/api/stars/videoMap/{artcc}/{id}` geometry. Any number can be on at once; the URL keeps them as
 `vm=id1.id2`.
 
+**Pre-built overnight.** `StartPreload` walks every facility's closed hours, newest first, back
+`HEATMAP_PRELOAD_DAYS` (7), and builds whatever is not cached, so a page reads reduced hours
+instead of waiting on SD-card reads. It runs only inside `HEATMAP_PRELOAD_HOURS` (UTC, default
+`4-11`, US night) and only while load1 is under one per core, resting at least as long as each
+build took: the box is CPU-bound and its watchdog reboots on load. `HEATMAP_PRELOAD=0` disables.
+
 Not verified against live recordings in this container (no .NET and no replay data here):
 `HeatmapTests` pins the reduction, sampling, airport match and categories on synthetic files.
 

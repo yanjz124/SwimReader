@@ -528,6 +528,10 @@ async function load(isRetry = false) {
         const r = await fetch(`/api/heatmap/${source}/${encodeURIComponent(fac)}?${q}`);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const resp = await r.json();
+        // No airport yet (a TRACON like PCT has no single one): use the busiest in the data.
+        if (!$('apt').value.trim() && source !== 'eram' && resp.topAirports && resp.topAirports[0]) {
+            $('apt').value = resp.topAirports[0]; aptPrefilled = true;
+        }
         ingest(resp);
         const secs = ((performance.now() - t0) / 1000).toFixed(1);
         const span = resp.from ? `${fmt(resp.from)} to ${fmt(resp.to)} UTC` : '';
@@ -616,111 +620,242 @@ const FILTER_TEXT = ['fType', 'fCs', 'fOrig', 'fDest', 'fOwn', 'altLo', 'altHi']
 function onFilter() { applyFilters(); saveUrl(); }
 
 // ── Video maps ────────────────────────────────────────────────────────────────────────────
-// The vNAS video maps the STARS scope draws, picked from a searchable list, any number at once.
-// Lines go in their own pane under the dots, on one shared canvas renderer, and are not
-// interactive so they never take the pointer from anything.
+// The vNAS video maps the STARS scope draws, any number at once and from any center, picked in a
+// browser that filters by center, facility and type (vNAS tags each map: STARS / ERAM / TOWER /
+// IAP / SID / STAR / MVA ... plus the facilities it belongs to). Lines go in their own pane under
+// the dots, on one shared canvas renderer, and are not interactive so they never take the pointer.
 const VideoMaps = (() => {
     map.createPane('vmaps').style.zIndex = 350;
     const renderer = L.canvas({ pane: 'vmaps', padding: 0.3 });
-    let artcc = null, catalog = [];
-    const selected = new Set(), layers = new Map(), cache = new Map();
+    // Map tags that say what a map IS; any other short tag names a facility or airport.
+    const TYPE_TAGS = new Set(['STARS', 'ERAM', 'TOWER', 'CAB', 'IAP', 'SID', 'STAR', 'MVA', 'ASDEX', 'ASDE-X',
+        'SECTOR', 'RESTRICTIVE', 'VFR', 'ASSC', 'FE', 'GEO', 'MIA', 'MEA', 'AIRWAY', 'AIRWAYS', 'BOUNDARY',
+        'SUA', 'MOA', 'TRSA', 'CLASS B', 'CLASS C', 'RUNWAY', 'RUNWAYS', 'TAXIWAY', 'VIDEO']);
+    const isType = t => TYPE_TAGS.has(t) || t.length > 4 || t.includes(' ');
+    let home = null, artccs = [], browsing = null, catalog = [], airportHint = null, lastError = null;
+    const selected = new Map();                 // "ZDC/id" -> {artcc, id, name}
+    const layers = new Map(), cache = new Map(), catalogs = new Map();
+    const key = (artcc, id) => artcc + '/' + id;
     const style = () => ({ color: $('vmColor').value, weight: 1, opacity: (+$('vmAlpha').value || 70) / 100 });
 
-    async function load(source, facility, wanted) {
-        catalog = [];
-        $('vmNote').textContent = 'Loading map list…';
-        let resp = null;
-        try {
-            const r = await fetch(`/api/heatmap/videomaps?source=${source}&facility=${encodeURIComponent(facility)}`);
-            if (r.ok) resp = await r.json();
-        } catch { /* note below */ }
-        const newArtcc = resp && resp.artcc;
-        // A different center's maps are a different catalog: drop what was drawn from the old one.
-        if (newArtcc !== artcc) { for (const id of [...selected]) remove(id); artcc = newArtcc; }
-        catalog = (resp && resp.maps) || [];
-        // This TRACON's own maps first, then the rest of the center's, each by name.
-        catalog.sort((a, b) => (b.facility - a.facility) || (a.name || '').localeCompare(b.name || ''));
-        for (const id of wanted || []) if (catalog.some(m => m.id === id)) add(id);
-        $('vmNote').textContent = artcc ? `${catalog.length} maps in ${artcc}` : (resp && resp.note) || 'No video maps available';
-        renderList();
+    async function fetchCatalog(source, facility, artcc) {
+        const q = new URLSearchParams({ source, facility });
+        if (artcc) q.set('artcc', artcc);
+        const r = await fetch(`/api/heatmap/videomaps?${q}`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
     }
 
-    function renderList() {
-        const q = $('vmSearch').value.trim().toUpperCase();
-        const words = q.split(/\s+/).filter(Boolean);
-        const hit = m => { const t = `${m.name || ''} ${m.shortName || ''} ${m.starsId ?? ''}`.toUpperCase(); return words.every(w => t.includes(w)); };
-        // Selected maps always stay listed, so they can be turned off whatever the search says.
-        const rows = catalog.filter(m => selected.has(m.id) || !words.length || hit(m));
-        const shown = rows.slice(0, 250);
+    // The facility changed: learn its home center and airport, restore any maps the URL named.
+    async function load(source, facility, wanted) {
+        lastError = null; home = null; airportHint = null;
+        $('vmNote').textContent = 'Loading map list…';
+        try {
+            const resp = await fetchCatalog(source, facility);
+            home = resp.artcc; artccs = resp.artccs || artccs; airportHint = resp.airport || null;
+            if (home) catalogs.set(home + '|' + source + '|' + facility, resp.maps || []);
+            for (const w of wanted || []) {
+                const [c, id] = w.includes(':') ? w.split(':') : [home, w];
+                if (c && id) add(c, id, nameFor(resp.maps, id));
+            }
+            $('vmNote').textContent = home ? `${facility} is in ${home}; ${(resp.maps || []).length} maps there` : (resp.note || 'No video maps for this facility');
+        } catch (e) {
+            lastError = e.message;
+            $('vmNote').textContent = `Map list failed to load (${e.message}). BROWSE retries.`;
+        }
+        renderSelected();
+        return airportHint;
+    }
+    const nameFor = (maps, id) => { const m = (maps || []).find(x => x.id === id); return m ? label(m) : id; };
+    const label = m => (m.starsId != null ? m.starsId + ' ' : '') + (m.name || m.shortName || m.id);
+
+    function renderSelected() {
         const el = $('vmList');
-        el.replaceChildren(...shown.map(m => {
-            const lab = document.createElement('label'); lab.className = 'chk';
-            const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: selected.has(m.id) });
-            cb.addEventListener('change', () => { cb.checked ? add(m.id) : remove(m.id); saveUrl(); updateCount(); });
-            const txt = (m.starsId != null ? m.starsId + ' ' : '') + (m.name || m.shortName || m.id);
-            lab.title = txt + (m.facility ? ' (this facility)' : '');
-            lab.append(cb, document.createTextNode(txt));
-            if (m.facility) lab.classList.add('own');
+        el.replaceChildren(...[...selected.values()].map(s => {
+            const row = document.createElement('div'); row.className = 'vmsel';
+            const x = Object.assign(document.createElement('button'), { type: 'button', className: 'mini', textContent: 'X', title: 'Remove' });
+            x.addEventListener('click', () => { remove(s.artcc, s.id); renderSelected(); saveUrl(); });
+            const t = document.createElement('span'); t.textContent = `${s.artcc}  ${s.name}`; t.title = t.textContent;
+            row.append(x, t);
+            return row;
+        }));
+        $('vmCount').textContent = selected.size ? `${selected.size} on` : '';
+    }
+
+    // ── The browser ──
+    async function openBrowser() {
+        $('vmModal').hidden = false;
+        const sel = $('vbArtcc');
+        if (!sel.options.length || sel.dataset.home !== home) {
+            sel.replaceChildren(...(artccs.length ? artccs : [home].filter(Boolean)).map(a =>
+                Object.assign(document.createElement('option'), { value: a, textContent: a === home ? `${a} (this facility)` : a })));
+            sel.dataset.home = home || '';
+        }
+        if (!browsing) browsing = home || sel.value;
+        if (browsing) sel.value = browsing;
+        await showCenter(sel.value);
+        $('vbSearch').focus();
+    }
+    async function showCenter(artcc) {
+        browsing = artcc;
+        const source = $('source').value, facility = $('facility').value;
+        const ck = artcc + '|' + source + '|' + facility;
+        $('vbNote').textContent = 'Loading…';
+        catalog = [];
+        renderBrowser();
+        try {
+            if (!catalogs.has(ck)) {
+                const resp = await fetchCatalog(source, facility, artcc);
+                if (!artccs.length && resp.artccs) artccs = resp.artccs;
+                catalogs.set(ck, resp.maps || []);
+            }
+            catalog = catalogs.get(ck);
+        } catch (e) {
+            $('vbNote').textContent = `Failed to load ${artcc}'s maps (${e.message}). Pick the center again to retry.`;
+            return;
+        }
+        if (browsing !== artcc) return;   // the user moved on while this loaded
+        fillFacets();
+        renderBrowser();
+    }
+    function fillFacets() {
+        const facs = new Map(), types = new Map();
+        for (const m of catalog) {
+            for (const f of m.facilities || []) facs.set(f, (facs.get(f) || 0) + 1);
+            for (const t of m.tags || []) (isType(t) ? types : facs).set(t, ((isType(t) ? types : facs).get(t) || 0) + 1);
+        }
+        const fill = (id, entries, first) => {
+            const el = $(id), keep = el.value;
+            el.replaceChildren(...first.map(([v, t]) => Object.assign(document.createElement('option'), { value: v, textContent: t })),
+                ...[...entries].sort((a, b) => a[0].localeCompare(b[0]))
+                    .map(([v, n]) => Object.assign(document.createElement('option'), { value: v, textContent: `${v} (${n})` })));
+            el.value = [...el.options].some(o => o.value === keep) ? keep : el.options[0].value;
+        };
+        const own = catalog.some(m => m.facility);
+        fill('vbFac', facs, own ? [['', 'all facilities'], ['@own', `${$('facility').value}'s own`]] : [['', 'all facilities']]);
+        fill('vbType', types, [['', 'all types']]);
+        if (own && !$('vbFac').dataset.touched) $('vbFac').value = '@own';
+    }
+    function renderBrowser() {
+        const fac = $('vbFac').value, type = $('vbType').value, onlySel = $('vbSel').checked;
+        const words = $('vbSearch').value.trim().toUpperCase().split(/\s+/).filter(Boolean);
+        const rows = catalog.filter(m => {
+            if (onlySel && !selected.has(key(browsing, m.id))) return false;
+            if (fac === '@own' && !m.facility) return false;
+            if (fac && fac !== '@own' && !(m.facilities || []).includes(fac) && !(m.tags || []).includes(fac)) return false;
+            if (type && !(m.tags || []).includes(type)) return false;
+            if (words.length) {
+                const t = `${m.name || ''} ${m.shortName || ''} ${m.starsId ?? ''} ${(m.tags || []).join(' ')}`.toUpperCase();
+                if (!words.every(w => t.includes(w))) return false;
+            }
+            return true;
+        }).sort((a, b) => (b.facility - a.facility) || (a.name || '').localeCompare(b.name || ''));
+        const shown = rows.slice(0, 400);
+        $('vbList').replaceChildren(...shown.map(m => {
+            const lab = document.createElement('label'); lab.className = 'vbrow' + (m.facility ? ' own' : '');
+            const k = key(browsing, m.id);
+            const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: selected.has(k) });
+            cb.addEventListener('change', () => { cb.checked ? add(browsing, m.id, label(m)) : remove(browsing, m.id); renderSelected(); saveUrl(); vbCount(); });
+            const name = document.createElement('span'); name.className = 'nm'; name.textContent = label(m);
+            const meta = document.createElement('span'); meta.className = 'tags';
+            meta.textContent = [...(m.tags || []), ...(m.facilities || []).filter(f => !(m.tags || []).includes(f))].join(' ');
+            lab.title = `${label(m)}\ntags: ${(m.tags || []).join(', ') || 'none'}\nbound by: ${(m.facilities || []).join(', ') || 'no STARS facility'}`;
+            lab.append(cb, name, meta);
             return lab;
         }));
-        if (rows.length > shown.length) {
-            const more = document.createElement('div'); more.className = 'status';
-            more.textContent = `${rows.length - shown.length} more; type to narrow`;
-            el.append(more);
-        }
-        updateCount();
+        $('vbNote').textContent = catalog.length
+            ? `${rows.length} of ${catalog.length} maps in ${browsing}` + (rows.length > shown.length ? `; showing ${shown.length}, narrow the filters for the rest` : '')
+            : (browsing ? `${browsing} publishes no video maps` : 'No center for this facility');
+        vbCount();
     }
-    function updateCount() { $('vmCount').textContent = selected.size ? `${selected.size} on` : ''; }
+    const vbCount = () => { $('vbCount').textContent = `${selected.size} selected`; };
+    const closeBrowser = () => { $('vmModal').hidden = true; };
 
-    async function add(id) {
-        if (selected.has(id) || !artcc) return;
-        selected.add(id);
-        let gj = cache.get(artcc + '/' + id);
+    async function add(artcc, id, name) {
+        const k = key(artcc, id);
+        if (selected.has(k)) return;
+        selected.set(k, { artcc, id, name: name || id });
+        let gj = cache.get(k);
         if (!gj) {
             try {
                 const r = await fetch(`/api/stars/videoMap/${encodeURIComponent(artcc)}/${encodeURIComponent(id)}`);
                 if (!r.ok) throw new Error(`HTTP ${r.status}`);
                 gj = await r.json();
-                cache.set(artcc + '/' + id, gj);
+                cache.set(k, gj);
             } catch (e) {
-                $('vmNote').textContent = `Map failed to load: ${e.message}`;
-                selected.delete(id); renderList(); return;
+                $('vmNote').textContent = `${name || id} failed to load: ${e.message}`;
+                selected.delete(k); renderSelected(); if (!$('vmModal').hidden) renderBrowser(); return;
             }
         }
-        if (!selected.has(id) || layers.has(id)) return;   // turned off while loading
-        layers.set(id, L.geoJSON(gj, {
+        if (!selected.has(k) || layers.has(k)) return;   // turned off while loading
+        const layer = L.geoJSON(gj, {
             renderer, pane: 'vmaps', interactive: false, style,
             filter: f => !!f.geometry && !/Point/.test(f.geometry.type),   // text markers, not lines
-        }).addTo(map));
+        }).addTo(map);
+        layers.set(k, layer);
+        // With no traffic on screen yet, show where the map is rather than leave it off-screen.
+        if (!tracks.length) { const bb = layer.getBounds(); if (bb.isValid() && !map.getBounds().intersects(bb)) map.fitBounds(bb, { padding: [20, 20] }); }
     }
-    function remove(id) {
-        selected.delete(id);
-        const l = layers.get(id);
-        if (l) { map.removeLayer(l); layers.delete(id); }
+    function remove(artcc, id) {
+        const k = key(artcc, id);
+        selected.delete(k);
+        const l = layers.get(k);
+        if (l) { map.removeLayer(l); layers.delete(k); }
     }
     function restyle() { for (const l of layers.values()) l.setStyle(style()); }
-    function clear() { for (const id of [...selected]) remove(id); renderList(); saveUrl(); }
+    function clear() { for (const s of [...selected.values()]) remove(s.artcc, s.id); renderSelected(); if (!$('vmModal').hidden) renderBrowser(); saveUrl(); }
 
-    $('vmSearch').addEventListener('input', debounce(renderList, 150));
+    $('vmBrowse').addEventListener('click', openBrowser);
+    $('vmClear').addEventListener('click', clear);
     $('vmColor').addEventListener('input', restyle);
     $('vmAlpha').addEventListener('input', restyle);
-    $('vmClear').addEventListener('click', clear);
-    return { load, selectedIds: () => [...selected] };
+    $('vbArtcc').addEventListener('change', e => showCenter(e.target.value));
+    $('vbFac').addEventListener('change', () => { $('vbFac').dataset.touched = '1'; renderBrowser(); });
+    $('vbType').addEventListener('change', renderBrowser);
+    $('vbSel').addEventListener('change', renderBrowser);
+    $('vbSearch').addEventListener('input', debounce(renderBrowser, 120));
+    $('vbClose').addEventListener('click', closeBrowser);
+    $('vbDone').addEventListener('click', closeBrowser);
+    $('vmModal').addEventListener('click', e => { if (e.target === $('vmModal')) closeBrowser(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('vmModal').hidden) closeBrowser(); });
+    return {
+        load,
+        // URL form: "ZDC:id" per map (a bare id is read as the facility's own center).
+        selectedIds: () => [...selected.values()].map(s => s.artcc + ':' + s.id),
+        resetBrowse: () => { browsing = null; $('vbFac').dataset.touched = ''; },
+    };
 })();
 
 // ── Wiring ────────────────────────────────────────────────────────────────────────────────
-const loadMaps = wanted => VideoMaps.load($('source').value, $('facility').value, wanted || VideoMaps.selectedIds());
-$('source').addEventListener('change', async () => {
+// Nothing loads until LOAD is pressed: a busy facility's hours are tens of MB to reduce, and
+// picking a facility just to look at its video maps should not pay for that.
+async function facilityChanged(wanted) {
+    showEmpty();
+    VideoMaps.resetBrowse();
+    const hint = await VideoMaps.load($('source').value, $('facility').value, wanted || VideoMaps.selectedIds());
+    // Prefill the airport inbound/outbound is judged against, unless one was already given.
+    if (!$('apt').value.trim()) {
+        const src = $('source').value, fac = $('facility').value;
+        const guess = src === 'asdex' ? (fac.length === 4 && fac[0] === 'K' ? fac.slice(1) : fac) : (src === 'stars' ? hint : null);
+        if (guess) { $('apt').value = guess; aptPrefilled = true; }
+    }
+    saveUrl();
+}
+let aptPrefilled = false;
+function showEmpty() {
+    ingest({ points: [], trackTable: [], owners: [] });
     fittedFor = null;
-    $('apt').value = '';
+    $('status').textContent = `${$('facility').value || 'No facility'} selected. Choose HOURS and ENDING, then press LOAD.`;
+}
+$('source').addEventListener('change', async () => {
+    $('apt').value = ''; aptPrefilled = false;
     await loadFacilities();
-    load();
-    loadMaps();
+    facilityChanged();
 });
-$('facility').addEventListener('change', () => { if ($('source').value === 'asdex') $('apt').value = ''; load(); loadMaps(); });
+$('facility').addEventListener('change', () => { if (aptPrefilled) { $('apt').value = ''; aptPrefilled = false; } facilityChanged(); });
 $('load').addEventListener('click', () => load());
 // The airport only changes how tracks are classified, which happens here: no reload.
-$('apt').addEventListener('input', onFilter);
+$('apt').addEventListener('input', () => { aptPrefilled = false; onFilter(); });
 function onColor() {
     document.body.classList.toggle('heat-mode', $('color').value === 'heat');
     groupCache.key = null; dots.redraw(); renderLegend(); saveUrl();
@@ -765,6 +900,5 @@ $('base').addEventListener('change', () => { setBase(); saveUrl(); });
     }
     setBase();
     await loadFacilities(q.get('fac'));
-    if (q.get('fac')) load();
-    if ($('facility').value) loadMaps((q.get('vm') || '').split('.').filter(Boolean));
+    if ($('facility').value) await facilityChanged((q.get('vm') || '').split('.').filter(Boolean));
 })();

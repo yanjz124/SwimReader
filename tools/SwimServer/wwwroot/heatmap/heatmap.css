@@ -56,10 +56,28 @@ canvas.dots { position: absolute; top: 0; left: 0; pointer-events: none; }
 
 .heat-only { display: none !important; }
 body.heat-mode .heat-only { display: flex !important; }
-.vmlist { max-height: 180px; overflow-y: auto; border: 1px solid var(--line); padding: 3px 5px; display: flex; flex-direction: column; gap: 1px; }
+.vmlist { flex: none; max-height: 180px; overflow-y: auto; border: 1px solid var(--line); padding: 3px 5px; display: flex; flex-direction: column; gap: 1px; }
 .vmlist:empty { display: none; }
-.vmlist label.chk { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
-.vmlist label.chk input { margin-right: 5px; vertical-align: middle; }
-.vmlist label.own { color: #fff; }
+.vmsel { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.vmsel span { overflow: hidden; text-overflow: ellipsis; }
+.vmsel .mini { padding: 0 4px; flex: none; }
 .panel input[type=color] { padding: 0; height: 22px; width: 40px; flex: none; }
-#vmSearch { width: 100%; box-sizing: border-box; }
+
+
+/* Video map browser */
+.vmmodal { position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.vmmodal[hidden] { display: none; }
+.vmbox { background: var(--panel); border: 1px solid var(--line); width: min(760px, 100%); max-height: min(80dvh, 720px);
+         display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; box-sizing: border-box; }
+.vmbox .ptitle { display: flex; justify-content: space-between; align-items: center; }
+.vbbar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.vbbar label { display: flex; gap: 6px; align-items: center; }
+.vbbar select { max-width: 220px; }
+#vbSearch { flex: 1; min-width: 160px; }
+.vblist { flex: 1; min-height: 120px; overflow-y: auto; border: 1px solid var(--line); padding: 3px 6px; }
+.vbrow { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.9fr); gap: 8px; align-items: center; padding: 1px 0; cursor: pointer; }
+.vbrow .nm, .vbrow .tags { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.vbrow .tags { color: var(--muted); font-size: 10px; }
+.vbrow.own .nm { color: #fff; }
+.vbfoot { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+@media (max-width: 560px) { .vbrow { grid-template-columns: auto minmax(0, 1fr); } .vbrow .tags { display: none; } }

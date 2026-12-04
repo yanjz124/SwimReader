@@ -44,7 +44,7 @@
         <select id="color">
             <option value="dir">inbound / outbound / helicopter</option>
             <option value="cls">traffic class</option>
-            <option value="own">track ownership (STARS / ERAM)</option>
+            <option value="own">owning position / sector</option>
             <option value="heat">density: warm vs cold</option>
             <option value="alt">altitude</option>
             <option value="one">single color</option>
@@ -104,13 +104,29 @@
         </select>
     </label>
     <hr>
-    <div class="ptitle">VIDEO MAPS <span><span class="status" id="vmCount"></span> <button id="vmClear" class="mini" type="button">CLEAR</button></span></div>
-    <input id="vmSearch" spellcheck="false" placeholder="search maps by name or number">
+    <div class="ptitle">VIDEO MAPS <span><span class="status" id="vmCount"></span> <button id="vmBrowse" class="mini" type="button">BROWSE</button> <button id="vmClear" class="mini" type="button">CLEAR</button></span></div>
     <div class="vmlist" id="vmList"></div>
     <label title="Line color and brightness">LINES <span class="pair"><input type="color" id="vmColor" value="#8c8c8c"><input type="range" id="vmAlpha" min="10" max="100" value="70"></span></label>
     <div class="status" id="vmNote"></div>
     <hr>
-    <div class="status" id="status">Pick a facility.</div>
+    <div class="status" id="status">Pick a facility, then press LOAD.</div>
+</div>
+
+<div class="vmmodal" id="vmModal" hidden>
+  <div class="vmbox" role="dialog" aria-label="Video maps">
+    <div class="ptitle">VIDEO MAPS <button id="vbClose" class="mini" type="button">CLOSE</button></div>
+    <div class="vbbar">
+      <label>CENTER <select id="vbArtcc"></select></label>
+      <label>FACILITY <select id="vbFac"></select></label>
+      <label>TYPE <select id="vbType"></select></label>
+    </div>
+    <div class="vbbar">
+      <input id="vbSearch" spellcheck="false" placeholder="search name, number or tag">
+      <label class="chk"><input type="checkbox" id="vbSel"> selected only</label>
+    </div>
+    <div class="vblist" id="vbList"></div>
+    <div class="vbfoot"><span class="status" id="vbNote"></span><span><span class="status" id="vbCount"></span> <button id="vbDone" class="mini" type="button">DONE</button></span></div>
+  </div>
 </div>
 
 <div class="legend" id="legend"></div>

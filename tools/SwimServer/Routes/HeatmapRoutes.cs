@@ -130,29 +130,42 @@ static class HeatmapRoutes
         // Video maps to draw under the dots, from the vNAS catalog (the same maps the STARS scope
         // uses, served by /api/stars/videoMap/{artcc}/{id}). STARS lists its TRACON's own maps
         // first; ERAM and ASDE-X get the whole ARTCC catalog to search.
-        app.MapGet("/api/heatmap/videomaps", async (string source, string facility) =>
+        app.MapGet("/api/heatmap/videomaps", async (string source, string facility, string? artcc) =>
         {
             source = (source ?? "").ToLowerInvariant();
             facility = (facility ?? "").Trim().ToUpperInvariant();
             if (facility.Length is < 2 or > 5 || !facility.All(char.IsLetterOrDigit))
                 return Results.BadRequest(new { error = "bad facility" });
-            string? artcc = null;
-            if (source == "eram") artcc = facility;
+            // The browser may look at another center's maps than the facility's own.
+            string? center = string.IsNullOrWhiteSpace(artcc) ? null : artcc.Trim().ToUpperInvariant();
+            if (center != null && !Artccs.Contains(center)) return Results.BadRequest(new { error = "unknown ARTCC" });
+            string? home = null;
+            if (source == "eram") home = facility;
             else
             {
-                if (source == "stars") artcc = await ctx.Stars.ResolveArtccForFacilityAsync(facility);
+                if (source == "stars") home = await ctx.Stars.ResolveArtccForFacilityAsync(facility);
                 // An airport, or a TRACON vNAS only knows by another id (DJT is PBI there): NASR
                 // knows which center the field sits in.
-                if (artcc == null && ctx.GetNasr() is { } nasr)
+                if (home == null && ctx.GetNasr() is { } nasr)
                 {
                     if (nasr.AirportInfo.TryGetValue(Lid(facility) ?? facility, out var ai) ||
                         nasr.AirportInfoIcao.TryGetValue(facility, out ai))
-                        artcc = string.IsNullOrWhiteSpace(ai.Artcc) ? null : ai.Artcc.ToUpperInvariant();
+                        home = string.IsNullOrWhiteSpace(ai.Artcc) ? null : ai.Artcc.ToUpperInvariant();
                 }
             }
-            if (artcc == null) return Results.Ok(new { artcc = (string?)null, maps = Array.Empty<object>(), note = "no ARTCC found for this facility" });
-            var maps = await ctx.Stars.VideoMapCatalogAsync(artcc, source == "stars" ? facility : null);
-            return Results.Ok(new { artcc, maps = (object?)maps ?? Array.Empty<object>() });
+            center ??= home;
+            if (center == null)
+                return Results.Ok(new { artcc = (string?)null, home, artccs = Artccs, maps = Array.Empty<object>(), note = "no ARTCC found for this facility" });
+            // "Own" maps: STARS by its facility id; ASDE-X by its airport, which a TRACON lists
+            // among its internal airports (DCA marks PCT's maps).
+            string? ownKey = source switch { "stars" => facility, "asdex" => Lid(facility), _ => null };
+            var cat = await ctx.Stars.VideoMapCatalogAsync(center, ownKey);
+            return Results.Ok(new
+            {
+                artcc = center, home, artccs = Artccs,
+                maps = (object?)cat?.maps ?? Array.Empty<object>(),
+                airport = source == "asdex" ? Lid(facility) : cat?.airport,
+            });
         });
 
         // The points. end = last hour included (ISO, default newest); hours = how many back from it;

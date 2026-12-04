@@ -19,14 +19,14 @@ public class TbfmBridgeTests
     private string T(int minutesFromNow) =>
         _now.AddMinutes(minutesFromNow).ToString("yyyy-MM-ddTHH:mm:ssZ");
 
-    private static string Air(string ctr, string aid, string tmaId, string body,
+    private string Air(string ctr, string aid, string tmaId, string body,
                               string apt = "OAK", string airType = "AMD") =>
         $"<env xmlns=\"{Ns}\" envSrce=\"TMA.{ctr}.FAA.GOV\" envTime=\"{T(0)}\">" +
         $"<tma msgId=\"1\" msgTime=\"{T(0)}\">" +
         $"<air airType=\"{airType}\" aid=\"{aid}\" dap=\"SAN\" apt=\"{apt}\" tmaId=\"{tmaId}\" gufi=\"KX000000AA\">" +
         body + "</air></tma></env>";
 
-    private static string Adp(string ctr, string mrns) =>
+    private string Adp(string ctr, string mrns) =>
         $"<env xmlns=\"{Ns}\" envSrce=\"TMA.{ctr}.FAA.GOV\" envTime=\"{T(0)}\">" +
         $"<tma msgId=\"2\" msgTime=\"{T(0)}\"><adp><tra>EDC</tra><mrns>{mrns}</mrns></adp></tma></env>";
 

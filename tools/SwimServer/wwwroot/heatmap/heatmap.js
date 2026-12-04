@@ -632,7 +632,7 @@ const VideoMaps = (() => {
         'SECTOR', 'RESTRICTIVE', 'VFR', 'ASSC', 'FE', 'GEO', 'MIA', 'MEA', 'AIRWAY', 'AIRWAYS', 'BOUNDARY',
         'SUA', 'MOA', 'TRSA', 'CLASS B', 'CLASS C', 'RUNWAY', 'RUNWAYS', 'TAXIWAY', 'VIDEO']);
     const isType = t => TYPE_TAGS.has(t) || t.length > 4 || t.includes(' ');
-    let home = null, artccs = [], browsing = null, catalog = [], airportHint = null, lastError = null;
+    let home = null, artccs = [], browsing = null, catalog = [], airportHint = null;
     const selected = new Map();                 // "ZDC/id" -> {artcc, id, name}
     const layers = new Map(), cache = new Map(), catalogs = new Map();
     const key = (artcc, id) => artcc + '/' + id;
@@ -648,7 +648,7 @@ const VideoMaps = (() => {
 
     // The facility changed: learn its home center and airport, restore any maps the URL named.
     async function load(source, facility, wanted) {
-        lastError = null; home = null; airportHint = null;
+        home = null; airportHint = null;
         $('vmNote').textContent = 'Loading map list…';
         try {
             const resp = await fetchCatalog(source, facility);
@@ -660,7 +660,6 @@ const VideoMaps = (() => {
             }
             $('vmNote').textContent = home ? `${facility} is in ${home}; ${(resp.maps || []).length} maps there` : (resp.note || 'No video maps for this facility');
         } catch (e) {
-            lastError = e.message;
             $('vmNote').textContent = `Map list failed to load (${e.message}). BROWSE retries.`;
         }
         renderSelected();

@@ -13,8 +13,11 @@ public class TbfmBridgeTests
 
     private static TbfmBridge NewBridge() => new("u", "p", "q", "h", "v");
 
-    private static string T(int minutesFromNow) =>
-        DateTime.UtcNow.AddMinutes(minutesFromNow).ToString("yyyy-MM-ddTHH:mm:ssZ");
+    // One instant per test (xUnit builds a new instance per test), so a test that writes T(27) and
+    // later asserts T(27) cannot read two different seconds when the clock ticks in between.
+    private readonly DateTime _now = DateTime.UtcNow;
+    private string T(int minutesFromNow) =>
+        _now.AddMinutes(minutesFromNow).ToString("yyyy-MM-ddTHH:mm:ssZ");
 
     private static string Air(string ctr, string aid, string tmaId, string body,
                               string apt = "OAK", string airType = "AMD") =>

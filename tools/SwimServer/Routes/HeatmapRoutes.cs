@@ -38,7 +38,7 @@ static class HeatmapRoutes
     private const int MaxPoints = 750_000;         // per response; thinned evenly above this
     // Bump when Trk gains a field: an older cache file would deserialize with it null and quietly
     // hide that traffic from every filter on it. Old versions age out with PruneCache.
-    private const string CacheVersion = "v2";
+    private const string CacheVersion = "v3";
 
     private static readonly string[] Artccs =
     {
@@ -74,6 +74,10 @@ static class HeatmapRoutes
         public string? R { get; set; }   // flight rules (IFR / VFR), where the source has them
         public bool V { get; set; }      // ground vehicle (ASDE-X)
         public List<int> P { get; set; } = new();
+        // Owner per point, as an index into Ow (-1 none). Ownership changes along a track at every
+        // handoff, so it cannot be a per-track field. STARS: the owning TCP; ERAM: "FAC/SECTOR".
+        public List<string> Ow { get; set; } = new();
+        public List<int> OI { get; set; } = new();
         public long LastMs;              // not serialized: sampling state while building
     }
 
@@ -122,6 +126,34 @@ static class HeatmapRoutes
             return Results.Ok(list);
         });
 
+        // Video maps to draw under the dots, from the vNAS catalog (the same maps the STARS scope
+        // uses, served by /api/stars/videoMap/{artcc}/{id}). STARS lists its TRACON's own maps
+        // first; ERAM and ASDE-X get the whole ARTCC catalog to search.
+        app.MapGet("/api/heatmap/videomaps", async (string source, string facility) =>
+        {
+            source = (source ?? "").ToLowerInvariant();
+            facility = (facility ?? "").Trim().ToUpperInvariant();
+            if (facility.Length is < 2 or > 5 || !facility.All(char.IsLetterOrDigit))
+                return Results.BadRequest(new { error = "bad facility" });
+            string? artcc = null;
+            if (source == "eram") artcc = facility;
+            else
+            {
+                if (source == "stars") artcc = await ctx.Stars.ResolveArtccForFacilityAsync(facility);
+                // An airport, or a TRACON vNAS only knows by another id (DJT is PBI there): NASR
+                // knows which center the field sits in.
+                if (artcc == null && ctx.GetNasr() is { } nasr)
+                {
+                    if (nasr.AirportInfo.TryGetValue(Lid(facility) ?? facility, out var ai) ||
+                        nasr.AirportInfoIcao.TryGetValue(facility, out ai))
+                        artcc = string.IsNullOrWhiteSpace(ai.Artcc) ? null : ai.Artcc.ToUpperInvariant();
+                }
+            }
+            if (artcc == null) return Results.Ok(new { artcc = (string?)null, maps = Array.Empty<object>(), note = "no ARTCC found for this facility" });
+            var maps = await ctx.Stars.VideoMapCatalogAsync(artcc, source == "stars" ? facility : null);
+            return Results.Ok(new { artcc, maps = (object?)maps ?? Array.Empty<object>() });
+        });
+
         // The points. end = last hour included (ISO, default newest); hours = how many back from it;
         // apt = the airport inbound/outbound is judged against (ASDE-X defaults to its own airport).
         app.MapGet("/api/heatmap/{source}/{facility}", async (string source, string facility,
@@ -161,7 +193,7 @@ static class HeatmapRoutes
             }
 
             var airport = Lid(string.IsNullOrWhiteSpace(apt) ? (source == "asdex" ? facility : null) : apt);
-            var (points, table) = Flatten(tracks, MaxPoints);
+            var (points, table, owners) = Flatten(tracks, MaxPoints);
             var topAirports = tracks
                 .SelectMany(t => new[] { Lid(t.O), Lid(t.D) })
                 .Where(a => a != null).GroupBy(a => a!).OrderByDescending(g => g.Count())
@@ -176,7 +208,9 @@ static class HeatmapRoutes
                 tracks = tracks.Count, topAirports,
                 // Per track: [callsign, type, origin, dest, wake, rules, flags (1 vehicle, 2 helicopter)].
                 trackTable = table,
-                // Flat [lat*1e5, lon*1e5, altHundreds (-1 unknown), trackIndex] per point.
+                // Owning position per point: STARS TCP, ERAM "FAC/SECTOR".
+                owners,
+                // Flat [lat*1e5, lon*1e5, altHundreds (-1 unknown), trackIndex, ownerIndex (-1 none)] per point.
                 points,
             });
         });
@@ -226,7 +260,8 @@ static class HeatmapRoutes
             Fill(trk, Str(item, "callsign"), Str(item, "origin"), Str(item, "dest"), Str(item, "acType"),
                  Str(item, "wake"), Str(item, "rules"));
             if (source == "asdex" && Str(item, "tgtType") == "vehicle") trk.V = true;
-            Add(trk, t, lat, lon, Num(item, "altFt", out var alt) ? alt : (double?)null, stepSec);
+            Add(trk, t, lat, lon, Num(item, "altFt", out var alt) ? alt : (double?)null, stepSec,
+                source == "stars" ? Str(item, "owner") : null);
         });
         return byKey.Values.Where(v => v.P.Count > 0).ToList();
     }
@@ -246,7 +281,10 @@ static class HeatmapRoutes
             if (!byKey.TryGetValue(key, out var e)) byKey[key] = e = (fac.ToUpperInvariant(), new Trk());
             Fill(e.trk, Str(item, "callsign"), Str(item, "origin"), Str(item, "destination"),
                  Str(item, "aircraftType"), null, Str(item, "flightRules"));
-            Add(e.trk, t, lat, lon, Num(item, "reportedAltitude", out var alt) ? alt : (double?)null, stepSec);
+            var cf = Str(item, "controllingFacility");
+            var cs = Str(item, "controllingSector");
+            string? owner = cf == null ? null : cs == null ? cf.ToUpperInvariant() : $"{cf.ToUpperInvariant()}/{cs}";
+            Add(e.trk, t, lat, lon, Num(item, "reportedAltitude", out var alt) ? alt : (double?)null, stepSec, owner);
         });
         return byKey.Values.Where(v => v.trk.P.Count > 0)
             .GroupBy(v => v.fac).ToDictionary(g => g.Key, g => g.Select(v => v.trk).ToList());
@@ -260,7 +298,7 @@ static class HeatmapRoutes
         if (rules != null) t.R ??= rules.ToUpperInvariant();
     }
 
-    private static void Add(Trk t, long ms, double lat, double lon, double? alt, int stepSec)
+    private static void Add(Trk t, long ms, double lat, double lon, double? alt, int stepSec, string? owner = null)
     {
         if (t.P.Count > 0 && ms - t.LastMs < stepSec * 1000L) return;
         int la = (int)Math.Round(lat * 1e5), lo = (int)Math.Round(lon * 1e5);
@@ -271,6 +309,14 @@ static class HeatmapRoutes
         t.P.Add(la);
         t.P.Add(lo);
         t.P.Add(alt.HasValue ? (int)Math.Round(alt.Value / 100.0) : -1);
+        int oi = -1;
+        if (!string.IsNullOrWhiteSpace(owner))
+        {
+            owner = owner.Trim().ToUpperInvariant();
+            oi = t.Ow.IndexOf(owner);   // a track sees a handful of owners, so a list is fine
+            if (oi < 0) { t.Ow.Add(owner); oi = t.Ow.Count - 1; }
+        }
+        t.OI.Add(oi);
     }
 
     // ── Output ─────────────────────────────────────────────────────────────────────────────
@@ -287,14 +333,17 @@ static class HeatmapRoutes
         return 0;
     }
 
-    /// <summary>Points as flat [lat*1e5, lon*1e5, altHundreds|-1, trackIndex], thinned evenly
-    /// above <paramref name="maxPoints"/>, plus the per-track identity table the index points into.
-    /// Classification happens in the page, so changing the airport or a filter needs no reload.</summary>
-    internal static (int[] points, object[] table) Flatten(List<Trk> tracks, int maxPoints)
+    /// <summary>Points as flat [lat*1e5, lon*1e5, altHundreds|-1, trackIndex, ownerIndex|-1],
+    /// thinned evenly above <paramref name="maxPoints"/>, plus the per-track identity table and the
+    /// owner table the indexes point into. Classification happens in the page, so changing the
+    /// airport, a filter or the color mode needs no reload.</summary>
+    internal static (int[] points, object[] table, List<string> owners) Flatten(List<Trk> tracks, int maxPoints)
     {
+        var owners = new List<string>();
+        var ownerIdx = new Dictionary<string, int>();
         long total = tracks.Sum(t => (long)t.P.Count / 3);
         int keepEvery = total > maxPoints ? (int)Math.Ceiling(total / (double)maxPoints) : 1;
-        var outp = new List<int>((int)Math.Min(total, maxPoints) * 4 + 16);
+        var outp = new List<int>((int)Math.Min(total, maxPoints) * 5 + 16);
         var table = new object[tracks.Count];
         for (int ti = 0; ti < tracks.Count; ti++)
         {
@@ -302,13 +351,21 @@ static class HeatmapRoutes
             // [callsign, type, origin, dest, wake, rules, flags]; flags: 1 vehicle, 2 helicopter
             int flags = (t.V ? 1 : 0) | (t.T != null && HeliTypes.Contains(t.T) ? 2 : 0);
             table[ti] = new object?[] { t.C, t.T, Lid(t.O), Lid(t.D), t.W, t.R, flags };
+            var map = new int[t.Ow.Count];
+            for (int o = 0; o < t.Ow.Count; o++)
+            {
+                if (!ownerIdx.TryGetValue(t.Ow[o], out var g)) { g = owners.Count; owners.Add(t.Ow[o]); ownerIdx[t.Ow[o]] = g; }
+                map[o] = g;
+            }
             for (int i = 0, k = 0; i + 2 < t.P.Count; i += 3, k++)
             {
                 if (k % keepEvery != 0) continue;
+                int local = k < t.OI.Count ? t.OI[k] : -1;   // older shape without owners: none
                 outp.Add(t.P[i]); outp.Add(t.P[i + 1]); outp.Add(t.P[i + 2]); outp.Add(ti);
+                outp.Add(local >= 0 && local < map.Length ? map[local] : -1);
             }
         }
-        return (outp.ToArray(), table);
+        return (outp.ToArray(), table, owners);
     }
 
     /// <summary>FAA LID form, so KDCA and DCA compare equal. Only a leading K is dropped:

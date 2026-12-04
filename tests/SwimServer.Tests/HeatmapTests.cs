@@ -75,10 +75,11 @@ public class HeatmapTests : IDisposable
     {
         var t = new HeatmapRoutes.Trk();
         for (int i = 0; i < 10; i++) { t.P.Add(i); t.P.Add(i); t.P.Add(-1); }
-        var (pts, table) = HeatmapRoutes.Flatten(new List<HeatmapRoutes.Trk> { t }, 5);
-        Assert.Equal(5 * 4, pts.Length);   // every second point
+        var (pts, table, _) = HeatmapRoutes.Flatten(new List<HeatmapRoutes.Trk> { t }, 5);
+        Assert.Equal(5 * 5, pts.Length);   // every second point
         Assert.Single(table);
         Assert.Equal(0, pts[3]);           // the track index, not a precomputed color
+        Assert.Equal(-1, pts[4]);          // no owner recorded
     }
 
     [Fact]
@@ -87,12 +88,37 @@ public class HeatmapTests : IDisposable
         var f = WriteHour(
             """{"t":0,"k":"S","d":[{"trackNum":"1","lat":38.9,"lon":-77.0,"callsign":"aal123","acType":"b738","origin":"KCLT","dest":"KDCA","wake":"D","rules":"ifr"},{"trackNum":"2","lat":38.8,"lon":-77.1,"callsign":"LADD","acType":"C172"},{"trackNum":"3","lat":38.7,"lon":-77.2,"acType":"EC35"}]}""");
         var tracks = HeatmapRoutes.Reduce(new[] { f }, "stars", 5).OrderBy(t => t.P[0]).ToList();
-        var (_, table) = HeatmapRoutes.Flatten(tracks, 100);
+        var (_, table, _) = HeatmapRoutes.Flatten(tracks, 100);
         var heli = Assert.IsType<object?[]>(table[0]);
         Assert.Equal(2, heli[6]);                                    // helicopter flag
         var ladd = Assert.IsType<object?[]>(table[1]);
         Assert.Null(ladd[0]);                                        // the LADD label is not a callsign
         var aal = Assert.IsType<object?[]>(table[2]);
         Assert.Equal(new object?[] { "AAL123", "B738", "CLT", "DCA", "D", "IFR", 0 }, aal);
+    }
+
+    [Fact]
+    public void OwnershipIsPerPointAndChangesAtTheHandoff()
+    {
+        var f = WriteHour(
+            """{"t":0,"k":"S","d":[{"trackNum":"5","lat":38.9,"lon":-77.0,"owner":"1k"}]}""",
+            """{"t":6000,"k":"B","d":[{"trackNum":"5","lat":38.95,"lon":-77.0,"owner":"1K"}]}""",
+            """{"t":12000,"k":"B","d":[{"trackNum":"5","lat":39.0,"lon":-77.0,"owner":"2A"}]}""",
+            """{"t":18000,"k":"B","d":[{"trackNum":"5","lat":39.05,"lon":-77.0}]}""");
+        var tracks = HeatmapRoutes.Reduce(new[] { f }, "stars", 5);
+        var (pts, _, owners) = HeatmapRoutes.Flatten(tracks, 100);
+        Assert.Equal(new[] { "1K", "2A" }, owners);
+        Assert.Equal(new[] { 0, 0, 1, -1 }, new[] { pts[4], pts[9], pts[14], pts[19] });
+    }
+
+    [Fact]
+    public void EramOwnerIsFacilityAndSector()
+    {
+        var f = WriteHour(
+            """{"t":0,"k":"S","d":[{"gufi":"a","latitude":38.9,"longitude":-77.0,"reportingFacility":"ZDC","controllingFacility":"ZDC","controllingSector":"32"}]}""");
+        var by = HeatmapRoutes.ReduceEram(new[] { f }, 12);
+        var (pts, _, owners) = HeatmapRoutes.Flatten(by["ZDC"], 100);
+        Assert.Equal("ZDC/32", Assert.Single(owners));
+        Assert.Equal(0, pts[4]);
     }
 }

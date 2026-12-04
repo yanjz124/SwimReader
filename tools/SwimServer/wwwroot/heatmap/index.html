@@ -44,9 +44,16 @@
         <select id="color">
             <option value="dir">inbound / outbound / helicopter</option>
             <option value="cls">traffic class</option>
+            <option value="own">track ownership (STARS / ERAM)</option>
+            <option value="heat">density: warm vs cold</option>
             <option value="alt">altitude</option>
             <option value="one">single color</option>
         </select>
+    </label>
+    <label class="heat-only" title="Drawn in warm colors, darker to brighter as traffic builds.">WARM GROUP <select id="hA"></select></label>
+    <label class="heat-only" title="Drawn in cold colors. Where both groups fly the same airspace the colors blend by their share.">COLD GROUP <select id="hB"></select></label>
+    <label class="heat-only">SMOOTH
+        <select id="smooth"><option value="0">none</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="5">5</option><option value="8">8</option></select>
     </label>
     <hr>
     <div class="ptitle">FILTER <button id="fReset" class="mini" type="button">RESET</button></div>
@@ -74,6 +81,9 @@
         <input id="fCs" list="csList" spellcheck="false" placeholder="AAL*, N*"><datalist id="csList"></datalist>
     </label>
     <label>ORIGIN <input id="fOrig" list="origList" spellcheck="false" placeholder="any"><datalist id="origList"></datalist></label>
+    <label title="STARS: owning TCP (1K, 2A). ERAM: controlling sector (32, or ZNY/10 for another center). Wildcards allowed.">OWNER
+        <input id="fOwn" list="ownList" spellcheck="false" placeholder="any"><datalist id="ownList"></datalist>
+    </label>
     <label>DESTINATION <input id="fDest" list="destList" spellcheck="false" placeholder="any"><datalist id="destList"></datalist></label>
     <label title="Feet or hundreds: 50 and 5000 both mean 5,000 ft. A floor hides points with no altitude.">ALTITUDE
         <span class="pair"><input id="altLo" inputmode="numeric" placeholder="min"><input id="altHi" inputmode="numeric" placeholder="max"></span>
@@ -93,6 +103,13 @@
             <option value="none">none</option>
         </select>
     </label>
+    <hr>
+    <div class="ptitle">VIDEO MAPS <span><span class="status" id="vmCount"></span> <button id="vmClear" class="mini" type="button">CLEAR</button></span></div>
+    <input id="vmSearch" spellcheck="false" placeholder="search maps by name or number">
+    <div class="vmlist" id="vmList"></div>
+    <label title="Line color and brightness">LINES <span class="pair"><input type="color" id="vmColor" value="#8c8c8c"><input type="range" id="vmAlpha" min="10" max="100" value="70"></span></label>
+    <div class="status" id="vmNote"></div>
+    <hr>
     <div class="status" id="status">Pick a facility.</div>
 </div>
 

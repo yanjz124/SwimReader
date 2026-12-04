@@ -898,45 +898,69 @@ class StarsBridge
     /// Built for the heatmap's map picker; maps marked starsAlwaysVisible are included, since a
     /// runway or airport diagram is exactly what a surface heatmap wants under it.
     /// </summary>
-    public async Task<List<object>?> VideoMapCatalogAsync(string artccId, string? facilityId)
+    /// <summary>One ARTCC's video-map catalog for the heatmap's map browser: every map with its
+    /// vNAS tags and the STARS facilities whose adaptation binds it, plus, for
+    /// <paramref name="facilityId"/>, whether each map is that facility's own and an airport to
+    /// prefill (the facility's id when it is also one of its internal airports, the common
+    /// ATCT/TRACON case; null otherwise, e.g. PCT, whose airports list is alphabetical).</summary>
+    public async Task<(List<object> maps, string? airport)?> VideoMapCatalogAsync(string artccId, string? facilityId)
     {
         var doc = await GetArtccAsync(artccId);
         if (doc is null) return null;
         var root = doc.RootElement;
-        var bound = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!string.IsNullOrWhiteSpace(facilityId) && root.TryGetProperty("facility", out var tree))
-            CollectBoundMaps(tree, facilityId!, bound);
+        var boundBy = new Dictionary<string, SortedSet<string>>(StringComparer.OrdinalIgnoreCase);
+        var own = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? airport = null;
+        if (root.TryGetProperty("facility", out var tree))
+            CollectBoundMaps(tree, facilityId, boundBy, own, ref airport);
         var list = new List<object>();
-        if (!root.TryGetProperty("videoMaps", out var all) || all.ValueKind != JsonValueKind.Array) return list;
+        if (!root.TryGetProperty("videoMaps", out var all) || all.ValueKind != JsonValueKind.Array) return (list, airport);
         foreach (var m in all.EnumerateArray())
         {
             var id = m.TryGetProperty("id", out var i) ? i.GetString() : null;
             if (id is null) continue;
+            var tags = new List<string>();
+            if (m.TryGetProperty("tags", out var tg) && tg.ValueKind == JsonValueKind.Array)
+                foreach (var t in tg.EnumerateArray())
+                    if (t.ValueKind == JsonValueKind.String && t.GetString() is { Length: > 0 } tv) tags.Add(tv.ToUpperInvariant());
             list.Add(new
             {
                 id,
                 name = m.TryGetProperty("name", out var n) ? n.GetString() : null,
                 shortName = m.TryGetProperty("shortName", out var sn) ? sn.GetString() : null,
                 starsId = m.TryGetProperty("starsId", out var sid) && sid.ValueKind == JsonValueKind.Number ? (int?)sid.GetInt32() : null,
-                facility = bound.Contains(id),
+                tags,
+                facilities = boundBy.TryGetValue(id, out var fs) ? fs.ToList() : new List<string>(),
+                facility = own.Contains(id),
             });
         }
-        return list;
+        return (list, airport);
     }
 
-    private static void CollectBoundMaps(JsonElement node, string facilityId, HashSet<string> into)
+    private static void CollectBoundMaps(JsonElement node, string? facilityId,
+        Dictionary<string, SortedSet<string>> boundBy, HashSet<string> own, ref string? airport)
     {
         var id = node.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
-        if (node.TryGetProperty("starsConfiguration", out var sc) && sc.ValueKind == JsonValueKind.Object)
+        if (id != null && node.TryGetProperty("starsConfiguration", out var sc) && sc.ValueKind == JsonValueKind.Object)
         {
-            bool match = string.Equals(id, facilityId, StringComparison.OrdinalIgnoreCase)
-                || InternalAirports(sc).Contains(facilityId, StringComparer.OrdinalIgnoreCase);
-            if (match && sc.TryGetProperty("videoMapIds", out var ids) && ids.ValueKind == JsonValueKind.Array)
+            var airports = InternalAirports(sc);
+            bool mine = !string.IsNullOrWhiteSpace(facilityId)
+                && (string.Equals(id, facilityId, StringComparison.OrdinalIgnoreCase)
+                    || airports.Contains(facilityId, StringComparer.OrdinalIgnoreCase));
+            if (mine && airport == null)
+                airport = airports.FirstOrDefault(a => string.Equals(a, facilityId, StringComparison.OrdinalIgnoreCase))
+                       ?? airports.FirstOrDefault(a => string.Equals(a, id, StringComparison.OrdinalIgnoreCase));
+            if (sc.TryGetProperty("videoMapIds", out var ids) && ids.ValueKind == JsonValueKind.Array)
                 foreach (var e in ids.EnumerateArray())
-                    if (e.GetString() is { Length: > 0 } v) into.Add(v);
+                    if (e.GetString() is { Length: > 0 } v)
+                    {
+                        if (!boundBy.TryGetValue(v, out var set)) boundBy[v] = set = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+                        set.Add(id);
+                        if (mine) own.Add(v);
+                    }
         }
         if (node.TryGetProperty("childFacilities", out var kids) && kids.ValueKind == JsonValueKind.Array)
-            foreach (var k in kids.EnumerateArray()) CollectBoundMaps(k, facilityId, into);
+            foreach (var k in kids.EnumerateArray()) CollectBoundMaps(k, facilityId, boundBy, own, ref airport);
     }
 
     private static string[] InternalAirports(JsonElement? starsConfig)

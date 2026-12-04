@@ -2904,10 +2904,25 @@ owning TCP (`owner`), ERAM the controlling `FAC/SECTOR`. The point stride is 5
 percentile, and mixes a warm and a cool ramp by each cell's share of the two chosen groups
 (direction, class or owner), so where both share airspace the color goes pale.
 
-**Video maps** come from vNAS through `GET /api/heatmap/videomaps` (the facility's ARTCC catalog,
-STARS-bound maps first; ARTCC resolved by StarsBridge, else NASR) and the existing
-`/api/stars/videoMap/{artcc}/{id}` geometry. Any number can be on at once; the URL keeps them as
-`vm=id1.id2`.
+**Nothing loads until LOAD is pressed.** Picking a source or facility clears the dots, fetches only
+the video-map catalog and prefills AIRPORT (ASDE-X: its own field; STARS: the facility id when it
+is one of its own internal airports, else the busiest airport in the data once loaded; ERAM: left
+empty). A shared URL restores the settings but still waits for LOAD.
+
+**Video maps** come from vNAS through `GET /api/heatmap/videomaps?source=&facility=[&artcc=]` and
+the existing `/api/stars/videoMap/{artcc}/{id}` geometry. The catalog carries each map's vNAS
+`tags` and the STARS `facilities` that bind it; the BROWSE pop-up filters by center (any of the
+24), facility (the selected one's own maps by default, else a binding facility or facility tag)
+and type (the type tags: STARS / ERAM / IAP / SID / STAR / MVA ...). Which tag is a type is a
+client-side list plus "longer than 4 characters"; anything else short is read as a facility.
+Selections are center-qualified and any number can be on at once; the URL keeps them as
+`vm=ZDC:id1.ZNY:id2` (a bare id is read as the facility's own center).
+
+**Pre-built overnight.** `StartPreload` walks every facility's closed hours, newest first, back
+`HEATMAP_PRELOAD_DAYS` (7), and builds whatever is not cached, so a page reads reduced hours
+instead of waiting on SD-card reads. It runs only inside `HEATMAP_PRELOAD_HOURS` (UTC, default
+`4-11`, US night) and only while load1 is under one per core, resting at least as long as each
+build took: the box is CPU-bound and its watchdog reboots on load. `HEATMAP_PRELOAD=0` disables.
 
 Not verified against live recordings in this container (no .NET and no replay data here):
 `HeatmapTests` pins the reduction, sampling, airport match and categories on synthetic files.

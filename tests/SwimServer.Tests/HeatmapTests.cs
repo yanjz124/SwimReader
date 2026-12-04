@@ -121,4 +121,23 @@ public class HeatmapTests : IDisposable
         Assert.Equal("ZDC/32", Assert.Single(owners));
         Assert.Equal(0, pts[4]);
     }
+
+    [Theory]
+    [InlineData(4, 4, 11, true)]
+    [InlineData(10, 4, 11, true)]
+    [InlineData(11, 4, 11, false)]
+    [InlineData(3, 4, 11, false)]
+    [InlineData(23, 22, 3, true)]
+    [InlineData(2, 22, 3, true)]
+    [InlineData(12, 22, 3, false)]
+    public void PreloadWindowIsHalfOpenAndWraps(int hour, int from, int to, bool expected)
+        => Assert.Equal(expected, HeatmapRoutes.InWindow(hour, from, to));
+
+    [Fact]
+    public void PreloadWindowSpecFallsBackToUsNight()
+    {
+        Assert.Equal((4, 11), HeatmapRoutes.PreloadWindow(null));
+        Assert.Equal((4, 11), HeatmapRoutes.PreloadWindow("junk"));
+        Assert.Equal((22, 3), HeatmapRoutes.PreloadWindow("22-3"));
+    }
 }

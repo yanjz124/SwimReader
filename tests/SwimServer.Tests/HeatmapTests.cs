@@ -46,6 +46,23 @@ public class HeatmapTests : IDisposable
     }
 
     [Fact]
+    public void RecycledTrackNumberStartsANewTrack()
+    {
+        // TAIS reissues a track number once its target is gone. Joined, the two aircraft draw a
+        // straight line from where one left to where the next appeared.
+        var f = WriteHour(
+            """{"t":0,"k":"B","d":[{"trackNum":"40","lat":38.90,"lon":-77.00,"callsign":"AAL1"}]}""",
+            """{"t":6000,"k":"B","d":[{"trackNum":"40","lat":38.91,"lon":-77.00,"callsign":"AAL1"}]}""",
+            """{"t":12000,"k":"B","d":[{"trackNum":"40","lat":39.50,"lon":-76.00,"callsign":"UAL2"}]}""",   // new callsign
+            """{"t":18000,"k":"B","d":[{"trackNum":"40","lat":39.51,"lon":-76.00}]}""",                     // untagged update: same track
+            """{"t":300000,"k":"B","d":[{"trackNum":"40","lat":38.00,"lon":-78.00}]}""");                   // after a long silence
+        var tracks = HeatmapRoutes.Reduce(new[] { f }, "stars", 5);
+        Assert.Equal(3, tracks.Count);
+        Assert.Equal(new[] { 6, 6, 3 }, tracks.Select(t => t.P.Count));
+        Assert.Equal(new[] { "AAL1", "UAL2", null }, tracks.Select(t => t.C));
+    }
+
+    [Fact]
     public void RepeatedPositionIsOneDot()
     {
         var f = WriteHour(

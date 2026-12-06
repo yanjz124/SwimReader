@@ -64,13 +64,17 @@ const SCHEMES = {
         dir: ['#6b5f5f', '#ffb347', '#ff5f6d', '#ffe08a', '#9fdf7a'],
         cls: ['#ffb347', '#ff5f6d', '#ffe08a', '#c38dff', '#6b5f5f', '#9fdf7a'],
         alt: ['#fff3c4', '#ffe08a', '#ffc15e', '#ff9a3c', '#ff6f4a', '#ff4f6d', '#e0428f', '#a948b8', '#6a4fc8'],
-        own: OWN_DEFAULT, one: '#ff9a3c', warmHex: '#ff6a2e', coolHex: '#9b4dff',
+        own: ['#ffb347', '#ff5f6d', '#ffe08a', '#c38dff', '#ff8a3d', '#e0428f', '#fff3c4',
+              '#a948b8', '#ffc15e', '#ff4f6d', '#f7a8b8', '#6a4fc8', '#d98f5f', '#ffffff'],
+        one: '#ff9a3c', warmHex: '#ff6a2e', coolHex: '#9b4dff',
     },
     ice: {
         dir: ['#4b5663', '#ffffff', '#5fb7ff', '#ff6b6b', '#7fe0c4'],
         cls: ['#ffffff', '#5fb7ff', '#ff6b6b', '#a3b8ff', '#4b5663', '#7fe0c4'],
         alt: ['#ffffff', '#e3f6ff', '#c2ebff', '#9fdcff', '#7cc8ff', '#5fb0ff', '#4a90f0', '#3a6fd8', '#2e50b8'],
-        own: OWN_DEFAULT, one: '#9fd8ff', warmHex: '#ff8a5c', coolHex: '#4fc3ff',
+        own: ['#ffffff', '#5fb7ff', '#7fe0c4', '#a3b8ff', '#2e7dd8', '#c2ebff', '#4fd1e8',
+              '#8f9cff', '#b8fff0', '#3a6fd8', '#e3f6ff', '#6fa8c8', '#9fdcff', '#5c7fa8'],
+        one: '#9fd8ff', warmHex: '#ff8a5c', coolHex: '#4fc3ff',
     },
     mono: {
         dir: ['#5c5c5c', '#ffffff', '#b8b8b8', '#ffffff', '#858585'],
@@ -733,7 +737,39 @@ function computeJoins(stepSec) {
         const nm = Math.hypot(mx[i] - mx[i - 1], my[i] - my[i - 1]) * NM_PER_MERC * cosLat;
         if (nm <= maxNm) joinPrev[i] = 1;
     }
+    // A hop that doubles back on the one before it is radar jitter or two returns sharing a track,
+    // not a turn: an aircraft cannot reverse in one sample. Left joined, a parked target or a noisy
+    // primary return draws a hairball of short spikes.
+    for (let i = 2; i < n; i++) {
+        if (!joinPrev[i] || !joinPrev[i - 1]) continue;
+        const ax = mx[i - 1] - mx[i - 2], ay = my[i - 1] - my[i - 2];
+        const bx = mx[i] - mx[i - 1], by = my[i] - my[i - 1];
+        const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+        if (la && lb && (ax * bx + ay * by) / (la * lb) < REVERSAL_COS) joinPrev[i] = 0;
+    }
+    // A run of only a few joined points is a fragment, not a flown path, and one that never gets
+    // further than half a hop from where it started is a target milling about in its own noise.
+    // Both stay dots.
+    const minSpread = maxNm / 2;
+    let start = 0;
+    for (let i = 1; i <= n; i++) {
+        if (i < n && joinPrev[i]) continue;
+        let drop = i - start < MIN_RUN;
+        if (!drop) {
+            let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+            for (let j = start; j < i; j++) {
+                if (mx[j] < x0) x0 = mx[j]; if (mx[j] > x1) x1 = mx[j];
+                if (my[j] < y0) y0 = my[j]; if (my[j] > y1) y1 = my[j];
+            }
+            const cosLat = 1 / Math.cosh(Math.PI * (1 - 2 * (y0 + y1) / 2));
+            drop = Math.hypot(x1 - x0, y1 - y0) * NM_PER_MERC * cosLat < minSpread;
+        }
+        if (drop) for (let j = start + 1; j < i; j++) joinPrev[j] = 0;
+        start = i;
+    }
 }
+const REVERSAL_COS = -0.5;   // a turn sharper than 120 degrees between consecutive hops
+const MIN_RUN = 4;           // points
 
 // Fit to where the traffic is, ignoring the few percent of strays (an ERAM center's handoff
 // partners, a TRACON's long-range edge returns) so the picture is not mostly empty map.
@@ -1013,8 +1049,8 @@ const VideoMaps = (() => {
 })();
 
 // ── Export ────────────────────────────────────────────────────────────────────────────────
-// What is on screen, as a PNG: background, basemap tiles, video maps, traffic, and optionally the
-// legend and a caption. At 2x or 4x the traffic and video maps are redrawn at that resolution (the
+// What is on screen, as a PNG: background, basemap tiles, video maps and traffic. No page UI goes
+// in unless asked for: the legend and caption are opt-in. At 2x or 4x the traffic and video maps are redrawn at that resolution (the
 // basemap tiles are only scaled, so they soften). Capped at 16 million pixels, which is about
 // where phone browsers refuse to make a canvas at all.
 const EXPORT_MAX_PX = 16e6;

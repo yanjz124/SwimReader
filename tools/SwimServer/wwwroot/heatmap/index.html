@@ -93,7 +93,16 @@
     </label>
     <div class="status" id="filterNote"></div>
     <hr>
-    <label>DOT <select id="dot"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+    <label class="pts-only" title="Trails join each point to the next on the same track. Glow adds overlapping trails together, so the most-flown paths burn brightest; it looks best on a dark or plain background.">DRAW
+        <select id="draw"><option value="dots">dots</option><option value="trails">trails</option><option value="glow">trails, glowing</option></select>
+    </label>
+    <label title="Dot size, trail width, or density cell size">SIZE <select id="dot"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+    <label title="Click any color in the legend to change it; that makes a custom scheme, kept in this browser and in the link.">COLORS
+        <select id="scheme">
+            <option value="default">default</option><option value="neon">neon</option><option value="sunset">sunset</option>
+            <option value="ice">ice</option><option value="mono">mono</option><option value="custom">custom</option>
+        </select>
+    </label>
     <label>OPACITY <input type="range" id="alpha" min="5" max="100" value="55"></label>
     <label>MAP
         <select id="base">
@@ -103,6 +112,15 @@
             <option value="none">none</option>
         </select>
     </label>
+    <label title="Shows where the map has no tiles, or everywhere with MAP set to none">BACKGROUND <input type="color" id="bg" value="#05070a"></label>
+    <hr>
+    <div class="ptitle">EXPORT IMAGE</div>
+    <label title="Traffic and video maps are redrawn at this resolution; basemap tiles are only scaled up.">SIZE
+        <select id="xRes"><option value="1">screen</option><option value="2" selected>2x</option><option value="4">4x</option></select>
+    </label>
+    <span class="pair"><label class="chk"><input type="checkbox" id="xLegend" checked> legend</label><label class="chk"><input type="checkbox" id="xCaption" checked> caption</label></span>
+    <button id="xGo" type="button">EXPORT PNG</button>
+    <div class="status" id="xNote"></div>
     <hr>
     <div class="ptitle">VIDEO MAPS <span><span class="status" id="vmCount"></span> <button id="vmBrowse" class="mini" type="button">BROWSE</button> <button id="vmClear" class="mini" type="button">CLEAR</button></span></div>
     <div class="vmlist" id="vmList"></div>

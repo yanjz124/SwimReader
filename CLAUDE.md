@@ -2918,6 +2918,21 @@ client-side list plus "longer than 4 characters"; anything else short is read as
 Selections are center-qualified and any number can be on at once; the URL keeps them as
 `vm=ZDC:id1.ZNY:id2` (a bare id is read as the facility's own center).
 
+**Trails, color schemes, export.** DRAW (dots / trails / trails, glowing) joins each point to the
+one before it on the same track, but only when the hop is within three sample steps at the
+source's top speed (`computeJoins`; the response's `stepSec` is the sample step after
+server-side thinning, so the threshold widens when a big window is thinned). A longer hop is a
+lost-and-reacquired target, or one flight split across two recorded hours, and is left open
+instead of drawn as a straight line across the map. Glow strokes with `lighter`, so the paths
+flown most often burn brightest. COLORS picks a scheme (default / neon / sunset / ice / mono).
+Every legend swatch is a color picker; editing one copies the current scheme into **custom**,
+which is kept in localStorage and, while selected, in the URL as `cc=` (all 37 colors, fixed
+order). BACKGROUND sets the plain-map color. EXPORT PNG composes background, basemap tiles,
+video maps, traffic, legend and caption into one canvas at 1x/2x/4x. Traffic and video maps are
+redrawn at that resolution, while basemap tiles are only scaled. The total is capped at
+16 million pixels, roughly where phone browsers refuse to create a canvas. Both the page legend
+and the export draw from one `legendModel()`.
+
 **Pre-built overnight.** `StartPreload` walks every facility's closed hours, newest first, back
 `HEATMAP_PRELOAD_DAYS` (7), and builds whatever is not cached, so a page reads reduced hours
 instead of waiting on SD-card reads. It runs only inside `HEATMAP_PRELOAD_HOURS` (UTC, default

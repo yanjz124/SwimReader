@@ -220,6 +220,9 @@ static class HeatmapRoutes
                 to = wanted.Count > 0 ? wanted[^1].AddHours(1) : (DateTime?)null,
                 hours = wanted.Count, pendingHours = pending,
                 tracks = tracks.Count, topAirports,
+                // Nominal seconds between two kept points of one track, after thinning. The page
+                // joins consecutive points into trails and uses this to tell a gap from a leg.
+                stepSec = StepSec[source] * ThinFactor(tracks.Sum(t => (long)t.P.Count / 3), MaxPoints),
                 // Per track: [callsign, type, origin, dest, wake, rules, flags (1 vehicle, 2 helicopter)].
                 trackTable = table,
                 // Owning position per point: STARS TCP, ERAM "FAC/SECTOR".
@@ -450,7 +453,7 @@ static class HeatmapRoutes
         var owners = new List<string>();
         var ownerIdx = new Dictionary<string, int>();
         long total = tracks.Sum(t => (long)t.P.Count / 3);
-        int keepEvery = total > maxPoints ? (int)Math.Ceiling(total / (double)maxPoints) : 1;
+        int keepEvery = ThinFactor(total, maxPoints);
         var outp = new List<int>((int)Math.Min(total, maxPoints) * 5 + 16);
         var table = new object[tracks.Count];
         for (int ti = 0; ti < tracks.Count; ti++)
@@ -475,6 +478,10 @@ static class HeatmapRoutes
         }
         return (outp.ToArray(), table, owners);
     }
+
+    /// <summary>Keep one point in this many so a response stays under <paramref name="maxPoints"/>.</summary>
+    internal static int ThinFactor(long total, int maxPoints) =>
+        total > maxPoints ? (int)Math.Ceiling(total / (double)maxPoints) : 1;
 
     /// <summary>FAA LID form, so KDCA and DCA compare equal. Only a leading K is dropped:
     /// PANC and PHNL are not ANC and HNL in every feed, and stripping any first letter breaks them.</summary>

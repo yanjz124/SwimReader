@@ -140,4 +140,16 @@ public class HeatmapTests : IDisposable
         Assert.Equal((4, 11), HeatmapRoutes.PreloadWindow("junk"));
         Assert.Equal((22, 3), HeatmapRoutes.PreloadWindow("22-3"));
     }
+
+    [Theory]
+    [InlineData(100, 750, 1)]
+    [InlineData(750, 750, 1)]
+    [InlineData(751, 750, 2)]
+    [InlineData(2250, 750, 3)]
+    [InlineData(2251, 750, 4)]
+    public void ThinFactorKeepsTheResponseUnderTheCap(long total, int max, int expected)
+    {
+        Assert.Equal(expected, HeatmapRoutes.ThinFactor(total, max));
+        Assert.True(total / HeatmapRoutes.ThinFactor(total, max) <= max);
+    }
 }

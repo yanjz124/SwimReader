@@ -44,6 +44,12 @@ html, body { height: 100%; background: var(--bg); color: var(--text); font-famil
 .legend .row { display: flex; align-items: center; gap: 8px; }
 .legend .sw { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .legend .ramp { width: 160px; height: 8px; margin: 4px 0 2px; }
+.legend input.sw.pick { width: 14px; height: 14px; padding: 0; border: 1px solid #555; border-radius: 3px; background: none; cursor: pointer; }
+.legend input.sw.pick::-webkit-color-swatch-wrapper { padding: 0; }
+.legend input.sw.pick::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.legend input.sw.pick::-moz-color-swatch { border: 0; border-radius: 2px; }
+.legend .segs { display: flex; gap: 2px; margin: 4px 0 2px; }
+.legend .segs input.sw.pick { width: 16px; height: 12px; border-radius: 1px; }
 .legend .ends { display: flex; justify-content: space-between; color: var(--muted); }
 
 canvas.dots { position: absolute; top: 0; left: 0; pointer-events: none; }
@@ -56,6 +62,7 @@ canvas.dots { position: absolute; top: 0; left: 0; pointer-events: none; }
 
 .heat-only { display: none !important; }
 body.heat-mode .heat-only { display: flex !important; }
+body.heat-mode .pts-only { display: none !important; }
 .vmlist { flex: none; max-height: 180px; overflow-y: auto; border: 1px solid var(--line); padding: 3px 5px; display: flex; flex-direction: column; gap: 1px; }
 .vmlist:empty { display: none; }
 .vmsel { display: flex; gap: 6px; align-items: center; white-space: nowrap; }

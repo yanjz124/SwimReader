@@ -213,10 +213,13 @@ static class HeatmapRoutes
                 .SelectMany(t => new[] { Lid(t.O), Lid(t.D) })
                 .Where(a => a != null).GroupBy(a => a!).OrderByDescending(g => g.Count())
                 .Take(12).Select(g => g.Key).ToList();
+            var localAirports = LocalAirports(source, facility, tracks, ctx.GetNasr());
 
             return Results.Ok(new
             {
                 source, facility, airport,
+                // What AIRPORT = ALL stands for: the fields this facility actually works.
+                localAirports,
                 from = wanted.Count > 0 ? wanted[0] : (DateTime?)null,
                 to = wanted.Count > 0 ? wanted[^1].AddHours(1) : (DateTime?)null,
                 hours = wanted.Count, pendingHours = pending,
@@ -507,6 +510,36 @@ static class HeatmapRoutes
 
     /// <summary>FAA LID form, so KDCA and DCA compare equal. Only a leading K is dropped:
     /// PANC and PHNL are not ANC and HNL in every feed, and stripping any first letter breaks them.</summary>
+    /// <summary>The airports a facility works, for AIRPORT = ALL. An origin or destination in the
+    /// data is not enough: a TRACON sees overflights bound for fields a thousand miles away, and
+    /// counting those would paint every overflight inbound. ASDE-X is its own field; ERAM is every
+    /// field NASR puts in that center; STARS is every field inside the box its own traffic covers
+    /// (2nd to 98th percentile, so a few long-range returns do not stretch it).</summary>
+    internal static List<string> LocalAirports(string source, string facility, List<Trk> tracks, NasrData? nasr)
+    {
+        if (source == "asdex") return new List<string> { Lid(facility)! };
+        var seen = tracks.SelectMany(t => new[] { Lid(t.O), Lid(t.D) }).Where(a => a != null)
+            .GroupBy(a => a!).ToDictionary(g => g.Key, g => g.Count());
+        if (nasr == null || seen.Count == 0) return new List<string>();
+        AirportInfo? Info(string id) =>
+            nasr.AirportInfo.TryGetValue(id, out var a) ? a : nasr.AirportInfoIcao.TryGetValue(id, out a) ? a : null;
+        Func<AirportInfo, bool> inside;
+        if (source == "eram") inside = a => string.Equals(a.Artcc, facility, StringComparison.OrdinalIgnoreCase);
+        else
+        {
+            var lats = new List<double>(); var lons = new List<double>();
+            foreach (var t in tracks)
+                for (int i = 0; i + 2 < t.P.Count; i += 3 * 8) { lats.Add(t.P[i] / 1e5); lons.Add(t.P[i + 1] / 1e5); }
+            if (lats.Count == 0) return new List<string>();
+            lats.Sort(); lons.Sort();
+            double Q(List<double> v, double f) => v[Math.Min(v.Count - 1, (int)(v.Count * f))];
+            double s = Q(lats, 0.02), n = Q(lats, 0.98), w = Q(lons, 0.02), e = Q(lons, 0.98);
+            inside = a => a.Lat >= s && a.Lat <= n && a.Lon >= w && a.Lon <= e;
+        }
+        return seen.Where(kv => Info(kv.Key) is { } a && inside(a))
+            .OrderByDescending(kv => kv.Value).Select(kv => kv.Key).ToList();
+    }
+
     internal static string? Lid(string? id)
     {
         if (string.IsNullOrWhiteSpace(id)) return null;

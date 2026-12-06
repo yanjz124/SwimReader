@@ -38,7 +38,7 @@ static class HeatmapRoutes
     private const int MaxPoints = 750_000;         // per response; thinned evenly above this
     // Bump when Trk gains a field: an older cache file would deserialize with it null and quietly
     // hide that traffic from every filter on it. Old versions age out with PruneCache.
-    private const string CacheVersion = "v3";
+    private const string CacheVersion = "v4";
 
     private static readonly string[] Artccs =
     {
@@ -79,6 +79,7 @@ static class HeatmapRoutes
         public List<string> Ow { get; set; } = new();
         public List<int> OI { get; set; } = new();
         public long LastMs;              // not serialized: sampling state while building
+        public long LastSeenMs;          // not serialized: last record of any kind, kept or not
     }
 
     public static void Register(WebApplication app, ServerContext ctx, string replayDir)
@@ -362,20 +363,40 @@ static class HeatmapRoutes
     internal static List<Trk> Reduce(IEnumerable<string> files, string source, int stepSec)
     {
         var byKey = new Dictionary<string, Trk>();
+        var done = new List<Trk>();
         ForEachItem(files, (t, item) =>
         {
             if (!Num(item, "lat", out var lat) || !Num(item, "lon", out var lon)) return;
             var key = source == "stars" ? Str(item, "trackNum") : Str(item, "trackId");
             if (key == null) return;
-            if (!byKey.TryGetValue(key, out var trk)) byKey[key] = trk = new Trk();
-            Fill(trk, Str(item, "callsign"), Str(item, "origin"), Str(item, "dest"), Str(item, "acType"),
+            var cs = Str(item, "callsign");
+            if (byKey.TryGetValue(key, out var trk) && StartsNewTrack(trk, t, cs))
+            {
+                done.Add(trk);
+                trk = null;
+            }
+            if (trk == null) byKey[key] = trk = new Trk();
+            Fill(trk, cs, Str(item, "origin"), Str(item, "dest"), Str(item, "acType"),
                  Str(item, "wake"), Str(item, "rules"));
             if (source == "asdex" && Str(item, "tgtType") == "vehicle") trk.V = true;
             Add(trk, t, lat, lon, Num(item, "altFt", out var alt) ? alt : (double?)null, stepSec,
                 source == "stars" ? Str(item, "owner") : null);
         });
-        return byKey.Values.Where(v => v.P.Count > 0).ToList();
+        return done.Concat(byKey.Values).Where(v => v.P.Count > 0).ToList();
     }
+
+    /// <summary>A facility recycles a track number, or an ASDE-X track id, once its target is
+    /// gone, so one key can carry several aircraft in an hour. Joining them draws a line from where
+    /// one left to where the next appeared. A different callsign, or a silence long enough that the
+    /// slot was certainly reissued, starts a new track.</summary>
+    internal static bool StartsNewTrack(Trk trk, long ms, string? callsign)
+    {
+        if (trk.P.Count == 0) return false;
+        if (ms - trk.LastSeenMs > RecycleGapMs) return true;
+        if (callsign == null || trk.C == null || callsign.Equals(LaddService.Label, StringComparison.OrdinalIgnoreCase)) return false;
+        return !callsign.Equals(trk.C, StringComparison.OrdinalIgnoreCase);
+    }
+    internal const long RecycleGapMs = 120_000;
 
     /// <summary>ERAM: one NAS-wide file, split by ARTCC.</summary>
     internal static Dictionary<string, List<Trk>> ReduceEram(IEnumerable<string> files, int stepSec)
@@ -411,6 +432,7 @@ static class HeatmapRoutes
 
     private static void Add(Trk t, long ms, double lat, double lon, double? alt, int stepSec, string? owner = null)
     {
+        if (ms > t.LastSeenMs) t.LastSeenMs = ms;
         if (t.P.Count > 0 && ms - t.LastMs < stepSec * 1000L) return;
         int la = (int)Math.Round(lat * 1e5), lo = (int)Math.Round(lon * 1e5);
         // The same position again is a parked target or a stale snapshot entry re-sent every

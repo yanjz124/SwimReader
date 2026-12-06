@@ -2923,12 +2923,23 @@ one before it on the same track, but only when the hop is within three sample st
 source's top speed (`computeJoins`; the response's `stepSec` is the sample step after
 server-side thinning, so the threshold widens when a big window is thinned). A longer hop is a
 lost-and-reacquired target, or one flight split across two recorded hours, and is left open
-instead of drawn as a straight line across the map. Glow strokes with `lighter`, so the paths
-flown most often burn brightest. COLORS picks a scheme (default / neon / sunset / ice / mono).
+instead of drawn as a straight line across the map. Two more rules break a join: a hop that
+turns back more than 120 degrees on the one before it (jitter, or two returns sharing one track;
+an aircraft cannot reverse in one sample), and any run shorter than 4 points or never spreading
+further than half the hop limit from where it began; those stay dots.
+Without them a parked target or a noisy primary return drew a hairball of short spikes. The
+server also splits a recycled key: a STARS track number or ASDE-X track id that changes
+callsign, or goes silent for over 2 minutes, starts a new track (`StartsNewTrack`), so two
+aircraft that shared a slot are never joined. Glow strokes with `lighter`, so the paths
+flown most often burn brightest. COLORS picks a scheme (default / neon / sunset / ice / mono);
+each has its own owner palette, which sunset and ice at first borrowed from default and so looked
+identical in owner mode.
 Every legend swatch is a color picker; editing one copies the current scheme into **custom**,
 which is kept in localStorage and, while selected, in the URL as `cc=` (all 37 colors, fixed
 order). BACKGROUND sets the plain-map color. EXPORT PNG composes background, basemap tiles,
-video maps, traffic, legend and caption into one canvas at 1x/2x/4x. Traffic and video maps are
+video maps and traffic into one canvas, with no page UI unless the legend or caption box is
+ticked (both off by default; the first version drew them in, and an exported picture is wanted
+clean), at 1x/2x/4x. Traffic and video maps are
 redrawn at that resolution, while basemap tiles are only scaled. The total is capped at
 16 million pixels, roughly where phone browsers refuse to create a canvas. Both the page legend
 and the export draw from one `legendModel()`.

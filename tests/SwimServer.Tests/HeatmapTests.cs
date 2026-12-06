@@ -63,6 +63,27 @@ public class HeatmapTests : IDisposable
     }
 
     [Fact]
+    public void AllAirportsMeansTheFieldsInsideTheFacility()
+    {
+        // A TRACON's overflights name fields far away; ALL must not count them as local.
+        static AirportInfo A(string id, double lat, double lon, string artcc) =>
+            new(id, "K" + id, id, "", "", lat, lon, null, null, artcc, "");
+        var nasr = new NasrData();
+        foreach (var a in new[] { A("DFW", 32.90, -97.04, "ZFW"), A("DAL", 32.85, -96.85, "ZFW"), A("ORD", 41.98, -87.90, "ZAU") })
+            nasr.AirportInfo[a.Lid] = a;
+        var tracks = new List<HeatmapRoutes.Trk>();
+        for (int i = 0; i < 20; i++)
+        {
+            var t = new HeatmapRoutes.Trk { O = i % 2 == 0 ? "KDAL" : "KORD", D = "KDFW" };
+            for (int k = 0; k < 10; k++) { t.P.Add((int)((32.6 + 0.04 * k) * 1e5)); t.P.Add((int)((-97.3 + 0.06 * k) * 1e5)); t.P.Add(50); }
+            tracks.Add(t);
+        }
+        Assert.Equal(new[] { "DFW", "DAL" }, HeatmapRoutes.LocalAirports("stars", "D10", tracks, nasr));
+        Assert.Equal(new[] { "ORD" }, HeatmapRoutes.LocalAirports("eram", "ZAU", tracks, nasr));
+        Assert.Equal(new[] { "DFW" }, HeatmapRoutes.LocalAirports("asdex", "KDFW", tracks, nasr));
+    }
+
+    [Fact]
     public void RepeatedPositionIsOneDot()
     {
         var f = WriteHour(

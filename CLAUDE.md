@@ -2894,7 +2894,12 @@ Things the data cannot do, by construction:
   change** (`FlightState.ToReplaySummary`, masked for LADD like the callsign). Older ERAM hours have
   destination only, so outbound and helicopter cannot be told apart there.
 - Inbound/outbound need an airport. ASDE-X defaults to its own; STARS and ERAM offer the most
-  common airports in the loaded data.
+  common airports in the loaded data. AIRPORT takes one field, a list (`DFW DAL ADS`), or `ALL`.
+  ALL is the response's `localAirports` (`LocalAirports`), not every origin and destination in the
+  data: a TRACON sees overflights bound for fields a thousand miles away, and counting those would
+  paint every overflight inbound. ASDE-X is its own field, ERAM every field NASR puts in that
+  center, STARS every field inside the 2nd-98th percentile box of its own traffic. A hop between
+  two chosen fields (DAL to DFW) counts as inbound.
 
 **Ownership** is per point, not per track, because it changes at every handoff: STARS records the
 owning TCP (`owner`), ERAM the controlling `FAC/SECTOR`. The point stride is 5

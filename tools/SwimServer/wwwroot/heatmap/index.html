@@ -36,8 +36,8 @@
     <label title="UTC. Blank means the newest recorded hour.">ENDING (UTC) <input type="datetime-local" id="end" step="3600"></label>
     <button id="load">LOAD</button>
     <hr>
-    <label title="Inbound and outbound are judged against this airport. Changing it recolors at once; no reload.">AIRPORT
-        <input id="apt" list="aptList" maxlength="4" spellcheck="false" placeholder="DCA">
+    <label title="Inbound and outbound are judged against these airports: one (DFW), several (DFW DAL ADS), or ALL for every field this facility works. Changing it recolors at once; no reload.">AIRPORT
+        <input id="apt" list="aptList" maxlength="80" spellcheck="false" placeholder="DFW, or DFW DAL, or ALL">
         <datalist id="aptList"></datalist>
     </label>
     <label>COLOR

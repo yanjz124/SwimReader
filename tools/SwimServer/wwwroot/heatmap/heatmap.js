@@ -425,8 +425,8 @@ function fillHeatGroups() {
     }
     const has = (id, v) => [...$(id).options].some(o => o.value === v);
     const apt = currentAirport();
-    $('hA').value = has('hA', keepA) ? keepA : (apt ? 'dir:1' : 'cls:0');
-    $('hB').value = has('hB', keepB) ? keepB : (apt ? 'dir:2' : 'cls:1');
+    $('hA').value = has('hA', keepA) ? keepA : (apt.size ? 'dir:1' : 'cls:0');
+    $('hB').value = has('hB', keepB) ? keepB : (apt.size ? 'dir:2' : 'cls:1');
 }
 
 // Owners ranked by how many points they hold, for colors and suggestion lists.
@@ -457,17 +457,28 @@ function classify(t) {
     return 4;
 }
 const lid = s => { s = (s || '').trim().toUpperCase(); return s.length === 4 && s[0] === 'K' ? s.slice(1) : s; };
+// AIRPORT takes one field, a list ("DFW DAL ADS"), or ALL for every field this facility works
+// (the server's localAirports: an overflight's destination a thousand miles away is not one).
+// Returns a Set, empty when inbound/outbound cannot be judged.
+const ALL_RE = /^(ALL|\*)$/;
 function currentAirport() {
-    const a = lid($('apt').value);
-    if (a) return a;
-    return $('source').value === 'asdex' ? lid($('facility').value) : '';
+    const toks = $('apt').value.toUpperCase().split(/[\s,]+/).filter(Boolean);
+    if (toks.some(x => ALL_RE.test(x))) return new Set((lastResp && lastResp.localAirports) || []);
+    if (toks.length) return new Set(toks.map(lid));
+    return new Set($('source').value === 'asdex' ? [lid($('facility').value)] : []);
 }
+function airportLabel(set) {
+    if (ALL_RE.test($('apt').value.trim().toUpperCase())) return `all ${set.size}`;
+    const a = [...set];
+    return a.length > 3 ? a.slice(0, 3).join(' ') + ` +${a.length - 3}` : a.join(' ');
+}
+// A hop between two chosen fields (DAL to DFW) ends at one of them, so it counts as inbound.
 function direction(t, apt) {
     const flags = t[6];
     if (flags & 1) return 4;
     if (flags & 2) return 3;
-    if (apt && t[3] === apt) return 1;
-    if (apt && t[2] === apt) return 2;
+    if (apt.has(t[3])) return 1;
+    if (apt.has(t[2])) return 2;
     return 0;
 }
 
@@ -517,7 +528,7 @@ function applyFilters() {
         trkKeep[i] = ok ? 1 : 0;
         if (ok) { kept++; shown[c]++; shownDir[d]++; }
     }
-    lastStats = { apt, kept, shown, shownDir };
+    lastStats = { apt: apt.size ? airportLabel(apt) : '', kept, shown, shownDir };
     filterGen++;
     dots.redraw();
     renderLegend();
@@ -541,8 +552,8 @@ function fillSuggestions() {
         .map(o => Object.assign(document.createElement('option'), { value: ownerLabel(owners[o]) })));
     const aps = new Map();
     for (const t of tracks) for (const a of [t[2], t[3]]) if (a) aps.set(a, (aps.get(a) || 0) + 1);
-    $('aptList').replaceChildren(...[...aps].sort((a, b) => b[1] - a[1]).slice(0, 15)
-        .map(([v]) => Object.assign(document.createElement('option'), { value: v })));
+    $('aptList').replaceChildren(...['ALL', ...[...aps].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([v]) => v)]
+        .map(v => Object.assign(document.createElement('option'), { value: v })));
 }
 
 // ── Basemap ───────────────────────────────────────────────────────────────────────────────

@@ -2864,7 +2864,7 @@ So the check split in two, and the split is the reusable part:
 
 Every recorded position at one facility over a window of hours, as dots: STARS (one TRACON),
 ASDE-X (one airport) or ERAM (one ARTCC). Colored inbound / outbound against a chosen airport,
-helicopter, ground vehicle and other, or by altitude. `Routes/HeatmapRoutes.cs` +
+helicopter, ground vehicle and other, by altitude, or by energy (altitude plus speed). `Routes/HeatmapRoutes.cs` +
 `wwwroot/heatmap/`, card under TOOLS.
 
 **It reads the replay recordings; nothing new is recorded.** `replay/tais/{fac}`,
@@ -2902,8 +2902,16 @@ Things the data cannot do, by construction:
   two chosen fields (DAL to DFW) counts as inbound.
 
 **Ownership** is per point, not per track, because it changes at every handoff: STARS records the
-owning TCP (`owner`), ERAM the controlling `FAC/SECTOR`. The point stride is 5
-(`lat, lon, alt, track, owner`) with a global `owners` table. ASDE-X carries no ownership.
+owning TCP (`owner`), ERAM the controlling `FAC/SECTOR`. The point stride is 6
+(`lat, lon, alt, track, owner, gs`, `HeatmapRoutes.Stride` / `STRIDE` in the page) with a global
+`owners` table. ASDE-X carries no ownership.
+
+**Energy** colors by specific energy height `h + v²/2g` (the same quantity the NAS map's energy
+mode uses), banded in `ENERGY_EDGES` on the altitude palette. Ground speed is a per-point list
+`Trk.S` beside `P` (kept out of `P` so its three-wide shape and every test on it stand), read from
+`gs` (TAIS), `spdKts` (ASDE-X) and `groundSpeed` (ERAM). A point missing altitude or speed is
+drawn as unknown, never as low energy. Adding it bumped `CacheVersion` to v5, so every cached
+hour rebuilds on request or in the overnight pre-build.
 
 **Density: warm vs cold** bins points per screen cell, box-blurs twice, log-scales to the 99th
 percentile, and mixes a warm and a cool ramp by each cell's share of the two chosen groups

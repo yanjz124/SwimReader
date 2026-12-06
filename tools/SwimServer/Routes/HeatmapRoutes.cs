@@ -38,7 +38,7 @@ static class HeatmapRoutes
     private const int MaxPoints = 750_000;         // per response; thinned evenly above this
     // Bump when Trk gains a field: an older cache file would deserialize with it null and quietly
     // hide that traffic from every filter on it. Old versions age out with PruneCache.
-    private const string CacheVersion = "v4";
+    private const string CacheVersion = "v5";
 
     private static readonly string[] Artccs =
     {
@@ -78,6 +78,9 @@ static class HeatmapRoutes
         // handoff, so it cannot be a per-track field. STARS: the owning TCP; ERAM: "FAC/SECTOR".
         public List<string> Ow { get; set; } = new();
         public List<int> OI { get; set; } = new();
+        // Ground speed per point, knots (-1 unknown). Kept beside P rather than in it so P keeps
+        // its three-wide shape; feeds the page's energy color (altitude plus speed).
+        public List<int> S { get; set; } = new();
         public long LastMs;              // not serialized: sampling state while building
         public long LastSeenMs;          // not serialized: last record of any kind, kept or not
     }
@@ -231,7 +234,8 @@ static class HeatmapRoutes
                 trackTable = table,
                 // Owning position per point: STARS TCP, ERAM "FAC/SECTOR".
                 owners,
-                // Flat [lat*1e5, lon*1e5, altHundreds (-1 unknown), trackIndex, ownerIndex (-1 none)] per point.
+                // Flat [lat*1e5, lon*1e5, altHundreds (-1 unknown), trackIndex, ownerIndex (-1 none),
+                // groundSpeedKt (-1 unknown)] per point.
                 points,
             });
         });
@@ -383,7 +387,8 @@ static class HeatmapRoutes
                  Str(item, "wake"), Str(item, "rules"));
             if (source == "asdex" && Str(item, "tgtType") == "vehicle") trk.V = true;
             Add(trk, t, lat, lon, Num(item, "altFt", out var alt) ? alt : (double?)null, stepSec,
-                source == "stars" ? Str(item, "owner") : null);
+                source == "stars" ? Str(item, "owner") : null,
+                Num(item, source == "stars" ? "gs" : "spdKts", out var gs) ? gs : (double?)null);
         });
         return done.Concat(byKey.Values).Where(v => v.P.Count > 0).ToList();
     }
@@ -419,7 +424,8 @@ static class HeatmapRoutes
             var cf = Str(item, "controllingFacility");
             var cs = Str(item, "controllingSector");
             string? owner = cf == null ? null : cs == null ? cf.ToUpperInvariant() : $"{cf.ToUpperInvariant()}/{cs}";
-            Add(e.trk, t, lat, lon, Num(item, "reportedAltitude", out var alt) ? alt : (double?)null, stepSec, owner);
+            Add(e.trk, t, lat, lon, Num(item, "reportedAltitude", out var alt) ? alt : (double?)null, stepSec, owner,
+                Num(item, "groundSpeed", out var gs) ? gs : (double?)null);
         });
         return byKey.Values.Where(v => v.trk.P.Count > 0)
             .GroupBy(v => v.fac).ToDictionary(g => g.Key, g => g.Select(v => v.trk).ToList());
@@ -433,7 +439,7 @@ static class HeatmapRoutes
         if (rules != null) t.R ??= rules.ToUpperInvariant();
     }
 
-    private static void Add(Trk t, long ms, double lat, double lon, double? alt, int stepSec, string? owner = null)
+    private static void Add(Trk t, long ms, double lat, double lon, double? alt, int stepSec, string? owner = null, double? gs = null)
     {
         if (ms > t.LastSeenMs) t.LastSeenMs = ms;
         if (t.P.Count > 0 && ms - t.LastMs < stepSec * 1000L) return;
@@ -453,6 +459,7 @@ static class HeatmapRoutes
             if (oi < 0) { t.Ow.Add(owner); oi = t.Ow.Count - 1; }
         }
         t.OI.Add(oi);
+        t.S.Add(gs is >= 0 and < 2000 ? (int)Math.Round(gs.Value) : -1);
     }
 
     // ── Output ─────────────────────────────────────────────────────────────────────────────
@@ -469,7 +476,7 @@ static class HeatmapRoutes
         return 0;
     }
 
-    /// <summary>Points as flat [lat*1e5, lon*1e5, altHundreds|-1, trackIndex, ownerIndex|-1],
+    /// <summary>Points as flat [lat*1e5, lon*1e5, altHundreds|-1, trackIndex, ownerIndex|-1, gsKt|-1],
     /// thinned evenly above <paramref name="maxPoints"/>, plus the per-track identity table and the
     /// owner table the indexes point into. Classification happens in the page, so changing the
     /// airport, a filter or the color mode needs no reload.</summary>
@@ -479,7 +486,7 @@ static class HeatmapRoutes
         var ownerIdx = new Dictionary<string, int>();
         long total = tracks.Sum(t => (long)t.P.Count / 3);
         int keepEvery = ThinFactor(total, maxPoints);
-        var outp = new List<int>((int)Math.Min(total, maxPoints) * 5 + 16);
+        var outp = new List<int>((int)Math.Min(total, maxPoints) * Stride + 16);
         var table = new object[tracks.Count];
         for (int ti = 0; ti < tracks.Count; ti++)
         {
@@ -499,10 +506,14 @@ static class HeatmapRoutes
                 int local = k < t.OI.Count ? t.OI[k] : -1;   // older shape without owners: none
                 outp.Add(t.P[i]); outp.Add(t.P[i + 1]); outp.Add(t.P[i + 2]); outp.Add(ti);
                 outp.Add(local >= 0 && local < map.Length ? map[local] : -1);
+                outp.Add(k < t.S.Count ? t.S[k] : -1);
             }
         }
         return (outp.ToArray(), table, owners);
     }
+
+    /// <summary>Ints per point in the response's flat points array.</summary>
+    internal const int Stride = 6;
 
     /// <summary>Keep one point in this many so a response stays under <paramref name="maxPoints"/>.</summary>
     internal static int ThinFactor(long total, int maxPoints) =>

@@ -140,10 +140,19 @@ function schemeFromUrl(v) {
 }
 
 const CARTO = n => `/basemap/${n}/{z}/{x}/{y}{r}.png`;
+const FAA = n => `https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`;
 const BASEMAPS = {
     dark: { url: CARTO('dark_all'), opacity: 1 },
     light: { url: CARTO('light_all'), opacity: 0.85 },
     voyager: { url: CARTO('rastertiles/voyager'), opacity: 0.85 },
+    // FAA Aeronautical Information Services' own chart tiles. Fetched straight from ArcGIS, not
+    // through /basemap/: proxying tiles is what once rebooted the Pi, and these answer CORS, so
+    // the PNG export can still draw them. Each service exists only over its own zoom range;
+    // below it the layer shows nothing, since scaling z8 tiles down to a CONUS view would be
+    // thousands of requests. Above it the deepest level is scaled up.
+    sectional: { url: FAA('VFR_Sectional'), opacity: 0.6, faa: true, minZoom: 8, maxNative: 12 },
+    ifrlo: { url: FAA('IFR_AreaLow'), opacity: 0.6, faa: true, minZoom: 7, maxNative: 12 },
+    ifrhi: { url: FAA('IFR_High'), opacity: 0.6, faa: true, minZoom: 5, maxNative: 9 },
     none: null,
 };
 
@@ -560,7 +569,10 @@ function fillSuggestions() {
 function setBase() {
     if (baseLayer) { map.removeLayer(baseLayer); baseLayer = null; }
     const b = BASEMAPS[$('base').value];
-    if (b) baseLayer = L.tileLayer(b.url, { maxZoom: 19, opacity: b.opacity, subdomains: 'abcd' }).addTo(map);
+    if (!b) return;
+    const opt = { maxZoom: 19, opacity: b.opacity, subdomains: 'abcd' };
+    if (b.faa) Object.assign(opt, { crossOrigin: 'anonymous', minZoom: b.minZoom, maxNativeZoom: b.maxNative });
+    baseLayer = L.tileLayer(b.url, opt).addTo(map);
 }
 
 // ── Legend ────────────────────────────────────────────────────────────────────────────────

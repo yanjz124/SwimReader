@@ -2949,6 +2949,17 @@ redrawn at that resolution, while basemap tiles are only scaled. The total is ca
 16 million pixels, roughly where phone browsers refuse to create a canvas. Both the page legend
 and the export draw from one `legendModel()`.
 
+**FAA charts as basemaps.** MAP also offers the FAA's own VFR sectional, IFR enroute low and IFR
+enroute high, from Aeronautical Information Services' public ArcGIS tile services
+(`tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/.../{VFR_Sectional,IFR_AreaLow,IFR_High}/MapServer`,
+note the `{z}/{y}/{x}` order). They are fetched directly, not through `/basemap/`, because tile
+proxying is what once rebooted the Pi; they answer CORS for any origin, so the layer sets
+`crossOrigin` and the PNG export can still draw them. Each service exists only over its own zoom
+range (sectional 8-12, IFR low 7-12, IFR high 5-9): below it the layer is hidden rather than
+scaling deep tiles down (thousands of requests at a CONUS view), above it the deepest level is
+scaled up. The terminal area chart (`VFR_Terminal`) is 404 and `Helicopter` serves an HTML page,
+so neither is offered.
+
 **Pre-built overnight.** `StartPreload` walks every facility's closed hours, newest first, back
 `HEATMAP_PRELOAD_DAYS` (7), and builds whatever is not cached, so a page reads reduced hours
 instead of waiting on SD-card reads. It runs only inside `HEATMAP_PRELOAD_HOURS` (UTC, default

@@ -1,6 +1,7 @@
 // Traffic heatmap: every recorded position at one facility over a window of hours, drawn as dots.
 // Server: GET /api/heatmap/facilities?source=  and  GET /api/heatmap/{source}/{facility}.
-// Points arrive flat as [lat*1e5, lon*1e5, altHundreds|-1, trackIndex] per point, with a track table
+// Points arrive flat as [lat*1e5, lon*1e5, altHundreds|-1, trackIndex, ownerIndex|-1, gsKt|-1] per
+// point (STRIDE ints), with a track table
 // [callsign, type, origin, dest, wake, rules, flags] the index points into.
 'use strict';
 
@@ -28,6 +29,13 @@ const CLS = [
 const CLS_ORDER = [4, 5, 3, 1, 0, 2];
 // Altitude bands in hundreds of feet. Surface and approach get the finest bands.
 const ALT_EDGES = [0, 10, 30, 60, 100, 180, 240, 300, 360];
+// Energy bands: specific energy height h + v^2/2g, in hundreds of feet. It puts altitude and speed
+// on one scale, so a fast low aircraft and a slow high one compare: the speed term alone is about
+// 9,000 ft at 450 kt and 1,400 ft at 180 kt. Shares the altitude palette.
+const ENERGY_EDGES = [0, 20, 50, 100, 150, 250, 320, 400, 480];
+const KT_FPS = 1.68781, G2 = 2 * 32.174;
+const energyHundreds = (altH, kt) => altH + (kt * KT_FPS) ** 2 / G2 / 100;
+const STRIDE = 6;
 const OWN_OTHER = '#6c737d', OWN_NONE = '#3a4048';
 
 // ── Color schemes ─────────────────────────────────────────────────────────────────────────
@@ -163,7 +171,7 @@ let baseLayer = null;
 
 // ── State ─────────────────────────────────────────────────────────────────────────────────
 let mx = new Float32Array(0), my = new Float32Array(0);   // Web Mercator, 0..1
-let alt = new Int16Array(0), ptTrk = new Uint32Array(0);
+let alt = new Int16Array(0), ptTrk = new Uint32Array(0), spd = new Int16Array(0);   // spd: knots, -1 unknown
 let joinPrev = new Uint8Array(0);      // 1 where a point continues the previous point's leg
 let tracks = [];                // [callsign, type, origin, dest, wake, rules, flags] per track
 let owners = [], ptOwn = new Int32Array(0), ownerKeep = new Uint8Array(0), ownerColor = [];
@@ -272,15 +280,18 @@ function groupIndices(mode) {
         const all = [];
         for (let i = 0; i < mx.length; i++) if (keep(i)) all.push(i);
         groups = [{ color: P.one, idx: all }];
-    } else if (mode === 'alt') {
+    } else if (mode === 'alt' || mode === 'energy') {
         const buckets = P.alt.map(() => []);
         const unknown = [];
+        const energy = mode === 'energy', edges = energy ? ENERGY_EDGES : ALT_EDGES;
         for (let i = 0; i < alt.length; i++) {
             if (!keep(i)) continue;
             const a = alt[i];
-            if (a < 0) { unknown.push(i); continue; }
+            // Energy needs both terms: a point missing either is unknown, not low energy.
+            if (a < 0 || (energy && spd[i] < 0)) { unknown.push(i); continue; }
+            const v = energy ? energyHundreds(a, spd[i]) : a;
             let b = 0;
-            while (b + 1 < ALT_EDGES.length && a >= ALT_EDGES[b + 1]) b++;
+            while (b + 1 < edges.length && v >= edges[b + 1]) b++;
             buckets[b].push(i);
         }
         // High traffic first, low on top: the terminal picture is what this view is usually for.
@@ -614,6 +625,11 @@ function legendModel() {
         title('Altitude (ft)');
         items.push({ t: 'segs', colors: P.alt, slots: P.alt.map((_, i) => 'alt:' + i) });
         items.push({ t: 'ends', parts: ['0', '6,000', 'FL240', 'FL360+'] });
+    } else if (mode === 'energy') {
+        title('Energy height, altitude + speed (ft)');
+        items.push({ t: 'segs', colors: P.alt, slots: P.alt.map((_, i) => 'alt:' + i) });
+        items.push({ t: 'ends', parts: ['0', '10,000', '32,000', '48,000+'] });
+        note('h + v\u00b2/2g: 450 kt adds ~9,000 ft. Shares the altitude colors.');
     } else {
         row('one', P.one, 'All traffic');
     }
@@ -703,7 +719,7 @@ async function load(isRetry = false) {
         ingest(resp);
         const secs = ((performance.now() - t0) / 1000).toFixed(1);
         const span = resp.from ? `${fmt(resp.from)} to ${fmt(resp.to)} UTC` : '';
-        let s = `${(resp.points.length / 5).toLocaleString()} points, ${resp.tracks.toLocaleString()} tracks\n` +
+        let s = `${(resp.points.length / STRIDE).toLocaleString()} points, ${resp.tracks.toLocaleString()} tracks\n` +
                 `${resp.hours} h  ${span}\nloaded in ${secs}s`;
         if (resp.pendingHours > 0) {
             s += `\n${resp.pendingHours} more hour(s) still being prepared; reloading…`;
@@ -723,17 +739,17 @@ async function load(isRetry = false) {
 
 function ingest(resp) {
     lastResp = resp;
-    const p = resp.points || [], n = p.length / 5;
+    const p = resp.points || [], n = p.length / STRIDE;
     tracks = resp.trackTable || [];
     owners = resp.owners || [];
     mx = new Float32Array(n); my = new Float32Array(n);
-    alt = new Int16Array(n); ptTrk = new Uint32Array(n); ptOwn = new Int32Array(n);
-    for (let i = 0, j = 0; i < n; i++, j += 5) {
+    alt = new Int16Array(n); ptTrk = new Uint32Array(n); ptOwn = new Int32Array(n); spd = new Int16Array(n);
+    for (let i = 0, j = 0; i < n; i++, j += STRIDE) {
         const lat = p[j] / 1e5, lon = p[j + 1] / 1e5;
         const s = Math.sin(lat * Math.PI / 180);
         mx[i] = (lon + 180) / 360;
         my[i] = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
-        alt[i] = p[j + 2]; ptTrk[i] = p[j + 3]; ptOwn[i] = p[j + 4];
+        alt[i] = p[j + 2]; ptTrk[i] = p[j + 3]; ptOwn[i] = p[j + 4]; spd[i] = p[j + 5];
     }
     computeJoins(resp.stepSec);
     assignOwnerColors();

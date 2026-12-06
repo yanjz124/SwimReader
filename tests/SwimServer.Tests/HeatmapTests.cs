@@ -114,10 +114,25 @@ public class HeatmapTests : IDisposable
         var t = new HeatmapRoutes.Trk();
         for (int i = 0; i < 10; i++) { t.P.Add(i); t.P.Add(i); t.P.Add(-1); }
         var (pts, table, _) = HeatmapRoutes.Flatten(new List<HeatmapRoutes.Trk> { t }, 5);
-        Assert.Equal(5 * 5, pts.Length);   // every second point
+        Assert.Equal(5 * HeatmapRoutes.Stride, pts.Length);   // every second point
         Assert.Single(table);
         Assert.Equal(0, pts[3]);           // the track index, not a precomputed color
         Assert.Equal(-1, pts[4]);          // no owner recorded
+        Assert.Equal(-1, pts[5]);          // no speed recorded
+    }
+
+    [Fact]
+    public void GroundSpeedIsKeptPerPointForEachSource()
+    {
+        var stars = WriteHour("""{"t":0,"k":"S","d":[{"trackNum":"1","lat":38.9,"lon":-77.0,"altFt":3000,"gs":210.4}]}""");
+        var (sp, _, _) = HeatmapRoutes.Flatten(HeatmapRoutes.Reduce(new[] { stars }, "stars", 5), 100);
+        Assert.Equal(210, sp[5]);
+        var asdex = WriteHour("""{"t":0,"k":"S","d":[{"trackId":"7","lat":38.9,"lon":-77.0,"altFt":10,"spdKts":18}]}""");
+        var (ap, _, _) = HeatmapRoutes.Flatten(HeatmapRoutes.Reduce(new[] { asdex }, "asdex", 3), 100);
+        Assert.Equal(18, ap[5]);
+        var eram = WriteHour("""{"t":0,"k":"S","d":[{"gufi":"a","latitude":38.9,"longitude":-77.0,"reportingFacility":"ZDC","reportedAltitude":35000,"groundSpeed":455}]}""");
+        var (ep, _, _) = HeatmapRoutes.Flatten(HeatmapRoutes.ReduceEram(new[] { eram }, 12)["ZDC"], 100);
+        Assert.Equal(455, ep[5]);
     }
 
     [Fact]
@@ -146,7 +161,7 @@ public class HeatmapTests : IDisposable
         var tracks = HeatmapRoutes.Reduce(new[] { f }, "stars", 5);
         var (pts, _, owners) = HeatmapRoutes.Flatten(tracks, 100);
         Assert.Equal(new[] { "1K", "2A" }, owners);
-        Assert.Equal(new[] { 0, 0, 1, -1 }, new[] { pts[4], pts[9], pts[14], pts[19] });
+        Assert.Equal(new[] { 0, 0, 1, -1 }, Enumerable.Range(0, 4).Select(i => pts[i * HeatmapRoutes.Stride + 4]));
     }
 
     [Fact]

@@ -2917,6 +2917,13 @@ hour rebuilds on request or in the overnight pre-build.
 percentile, and mixes a warm and a cool ramp by each cell's share of the two chosen groups
 (direction, class or owner), so where both share airspace the color goes pale.
 
+**Density: by airport** gives each AIRPORT field its own color (the owner palette, ranked by
+shown tracks; past 14 they share one "others" gray). A track belongs to its destination when that
+is a chosen field, else its origin; anything else is not drawn. Each cell sums its points' R, G
+and B plus a count, all blurred alike (blur is linear, so sum/count stays the share-weighted mix),
+and the count alone sets brightness. Where two fields' traffic overlaps the colors blend. It
+needs AIRPORT set (a list or ALL); with none it draws nothing and the legend says so.
+
 **Nothing loads until LOAD is pressed.** Picking a source or facility clears the dots, fetches only
 the video-map catalog and prefills AIRPORT (ASDE-X: its own field; STARS: the facility id when it
 is one of its own internal airports, else the busiest airport in the data once loaded; ERAM: left

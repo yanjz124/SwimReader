@@ -176,6 +176,9 @@ let joinPrev = new Uint8Array(0);      // 1 where a point continues the previous
 let tracks = [];                // [callsign, type, origin, dest, wake, rules, flags] per track
 let owners = [], ptOwn = new Int32Array(0), ownerKeep = new Uint8Array(0), ownerColor = [];
 let trkCls = new Uint8Array(0), trkDir = new Uint8Array(0), trkKeep = new Uint8Array(0);
+// Density by airport: each track's color slot (index into P.own by the airport's rank, P.own.length
+// for the long tail, -1 when it belongs to no chosen airport), and the ranked airports themselves.
+let trkAptSlot = new Int16Array(0), aptRanked = [];
 let lastResp = null;
 let fittedFor = null;          // "source/facility" the view was last fitted to
 let retryTimer = null, retries = 0;
@@ -218,6 +221,7 @@ function drawScene(ctx, size, scale, origin, k) {
     ctx.globalAlpha = (+$('alpha').value || 55) / 100;
     const mode = $('color').value;
     if (mode === 'heat') drawHeat(ctx, size, scale, origin, k);
+    else if (mode === 'aptheat') drawAptHeat(ctx, size, scale, origin, k);
     else if ($('draw').value === 'dots') drawDots(ctx, size, scale, origin, k, groupIndices(mode));
     else drawTrails(ctx, size, scale, origin, k, groupIndices(mode), $('draw').value === 'glow');
     ctx.restore();
@@ -431,6 +435,60 @@ function drawHeat(ctx, size, scale, origin, k = 1) {
     ctx.restore();
 }
 
+// Density by airport. Each point adds its airport's color to four running sums (R, G, B and a
+// count); blurring is linear, so after the blur sum/count is the share-weighted mix of every
+// airport flying that cell, and the count alone sets how bright it is. Traffic bound for or from
+// none of the chosen airports is not drawn.
+const aptHex = s => s < P.own.length ? P.own[s] : OWN_OTHER;
+function shade(c, t) {
+    // Same shape as rampFrom(): dark at light traffic, the color itself, then toward white.
+    if (t < 0.65) { const f = 0.3 + 0.7 * t / 0.65; return c.map(v => v * f); }
+    const f = Math.min(1, (t - 0.65) / 0.35) * 0.85;
+    return c.map(v => v + (255 - v) * f);
+}
+function drawAptHeat(ctx, size, scale, origin, k = 1) {
+    if (!aptRanked.length) return;
+    const cell = (+$('dot').value || 2) * k;
+    const gw = Math.ceil(size.x / cell), gh = Math.ceil(size.y / cell), n = gw * gh;
+    let R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n), N = new Float32Array(n);
+    const rgb = Array.from({ length: P.own.length + 1 }, (_, s) => hexRgb(aptHex(s)));
+    const keep = keepFn();
+    for (let i = 0; i < mx.length; i++) {
+        const s = trkAptSlot[ptTrk[i]];
+        if (s < 0) continue;
+        const x = mx[i] * scale - origin.x, y = my[i] * scale - origin.y;
+        if (x < 0 || y < 0 || x >= size.x || y >= size.y || !keep(i)) continue;
+        const c = ((y / cell) | 0) * gw + ((x / cell) | 0), col = rgb[s];
+        R[c] += col[0]; G[c] += col[1]; B[c] += col[2]; N[c]++;
+    }
+    const r = +$('smooth').value, blur = a => boxBlur(boxBlur(a, gw, gh, r), gw, gh, r);
+    R = blur(R); G = blur(G); B = blur(B); N = blur(N);
+    const sample = [], step = Math.max(1, Math.floor(n / 40000));
+    for (let c = 0; c < n; c += step) if (N[c] > 0.01) sample.push(N[c]);
+    if (!sample.length) return;
+    sample.sort((a, b) => a - b);
+    const ref = Math.log1p(sample[Math.floor(sample.length * 0.99)] || 1);
+    const opacity = (+$('alpha').value || 55) / 100;
+    if (!heatScratch) heatScratch = document.createElement('canvas');
+    heatScratch.width = gw; heatScratch.height = gh;
+    const sctx = heatScratch.getContext('2d');
+    const img = sctx.createImageData(gw, gh), d = img.data;
+    for (let c = 0; c < n; c++) {
+        const tot = N[c];
+        if (tot < 0.02) continue;
+        const t = Math.min(1, Math.log1p(tot) / ref);
+        const col = shade([R[c] / tot, G[c] / tot, B[c] / tot], t), o = c * 4;
+        d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2];
+        d[o + 3] = 255 * Math.min(1, 0.2 + 0.8 * t) * opacity;
+    }
+    sctx.putImageData(img, 0, 0);
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(heatScratch, 0, 0, gw * cell, gh * cell);
+    ctx.restore();
+}
+
 // Choices for the two heat groups: direction, traffic class, and the busiest owners.
 function fillHeatGroups() {
     const keepA = $('hA').value, keepB = $('hB').value;
@@ -523,7 +581,7 @@ function checked(name) {
 function applyFilters() {
     const apt = currentAirport();
     const n = tracks.length;
-    if (trkCls.length !== n) { trkCls = new Uint8Array(n); trkDir = new Uint8Array(n); trkKeep = new Uint8Array(n); }
+    if (trkCls.length !== n) { trkCls = new Uint8Array(n); trkDir = new Uint8Array(n); trkKeep = new Uint8Array(n); trkAptSlot = new Int16Array(n); }
     const clsOn = checked('fcls'), dirOn = checked('fdir');
     const rules = $('fRules').value;
     const mType = matcher($('fType').value), mCs = matcher($('fCs').value);
@@ -548,6 +606,18 @@ function applyFilters() {
         trkKeep[i] = ok ? 1 : 0;
         if (ok) { kept++; shown[c]++; shownDir[d]++; }
     }
+    // An airport for each track: its destination when that is a chosen field, else its origin.
+    // Ranked by shown tracks, so the busiest fields take the first (most distinct) colors.
+    const aptOf = t => apt.has(t[3]) ? t[3] : apt.has(t[2]) ? t[2] : null;
+    const aptCount = new Map();
+    for (let i = 0; i < n; i++) {
+        if (!trkKeep[i]) continue;
+        const a = aptOf(tracks[i]);
+        if (a) aptCount.set(a, (aptCount.get(a) || 0) + 1);
+    }
+    aptRanked = [...aptCount].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    const slotOf = new Map(aptRanked.map(([a], r) => [a, Math.min(r, P.own.length)]));
+    for (let i = 0; i < n; i++) { const a = aptOf(tracks[i]); trkAptSlot[i] = a ? slotOf.get(a) : -1; }
     lastStats = { apt: apt.size ? airportLabel(apt) : '', kept, shown, shownDir };
     filterGen++;
     dots.redraw();
@@ -614,6 +684,15 @@ function legendModel() {
         rank.slice(0, P.own.length).forEach((o, k) => row('own:' + k, ownerColor[o], ownerLabel(owners[o])));
         if (rank.length > P.own.length) row(null, OWN_OTHER, `${rank.length - P.own.length} others`);
         row(null, OWN_NONE, 'unowned');
+    } else if (mode === 'aptheat') {
+        title('Traffic by airport (inbound or outbound)');
+        if (!aptRanked.length) note('Set AIRPORT to a list (DFW DAL ADS) or ALL');
+        aptRanked.slice(0, P.own.length).forEach(([a, c], s) => row('own:' + s, aptHex(s), `${a}  ${c}`));
+        if (aptRanked.length > P.own.length) {
+            const rest = aptRanked.slice(P.own.length);
+            row(null, OWN_OTHER, `${rest.length} others  ${rest.reduce((x, [, c]) => x + c, 0)}`);
+        }
+        if (aptRanked.length) note('Brighter is busier; colors blend where airports share airspace. Shares the owner colors.');
     } else if (mode === 'heat') {
         items.push({ t: 'ramp', slot: 'warm', label: specName($('hA').value), stops: P.warm });
         if ($('hB').value !== 'none') {
@@ -847,6 +926,7 @@ function saveUrl() {
     for (const id of FILTER_TEXT) if ($(id).value.trim()) q.set(id, $(id).value.trim());
     if ($('fRules').value) q.set('fRules', $('fRules').value);
     if ($('color').value === 'heat') { q.set('hA', $('hA').value); q.set('hB', $('hB').value); q.set('sm', $('smooth').value); }
+    if ($('color').value === 'aptheat') q.set('sm', $('smooth').value);
     const vm = VideoMaps.selectedIds();
     if (vm.length) q.set('vm', vm.join('.'));
     for (const name of ['fcls', 'fdir']) {
@@ -1261,8 +1341,13 @@ $('facility').addEventListener('change', () => { if (aptPrefilled) { $('apt').va
 $('load').addEventListener('click', () => load());
 // The airport only changes how tracks are classified, which happens here: no reload.
 $('apt').addEventListener('input', () => { aptPrefilled = false; onFilter(); });
+function modeClasses() {
+    const m = $('color').value;
+    document.body.classList.toggle('heat-mode', m === 'heat' || m === 'aptheat');
+    document.body.classList.toggle('apt-heat', m === 'aptheat');
+}
 function onColor() {
-    document.body.classList.toggle('heat-mode', $('color').value === 'heat');
+    modeClasses();
     groupCache.key = null; dots.redraw(); renderLegend(); saveUrl();
 }
 $('color').addEventListener('change', onColor);
@@ -1314,7 +1399,7 @@ $('base').addEventListener('change', () => { setBase(); saveUrl(); });
     // The heat groups' options depend on the loaded data; remember the request until then.
     if (q.get('hA')) $('hA').append(Object.assign(document.createElement('option'), { value: q.get('hA') })), $('hA').value = q.get('hA');
     if (q.get('hB')) $('hB').append(Object.assign(document.createElement('option'), { value: q.get('hB') })), $('hB').value = q.get('hB');
-    document.body.classList.toggle('heat-mode', $('color').value === 'heat');
+    modeClasses();
     for (const name of ['fcls', 'fdir']) {
         const v = q.get(name);
         if (v == null) continue;

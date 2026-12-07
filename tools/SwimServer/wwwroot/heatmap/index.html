@@ -46,13 +46,14 @@
             <option value="cls">traffic class</option>
             <option value="own">owning position / sector</option>
             <option value="heat">density: warm vs cold</option>
+            <option value="aptheat">density: by airport</option>
             <option value="alt">altitude</option>
             <option value="energy">energy (altitude + speed)</option>
             <option value="one">single color</option>
         </select>
     </label>
-    <label class="heat-only" title="Drawn in warm colors, darker to brighter as traffic builds.">WARM GROUP <select id="hA"></select></label>
-    <label class="heat-only" title="Drawn in cold colors. Where both groups fly the same airspace the colors blend by their share.">COLD GROUP <select id="hB"></select></label>
+    <label class="heat-only grp-only" title="Drawn in warm colors, darker to brighter as traffic builds.">WARM GROUP <select id="hA"></select></label>
+    <label class="heat-only grp-only" title="Drawn in cold colors. Where both groups fly the same airspace the colors blend by their share.">COLD GROUP <select id="hB"></select></label>
     <label class="heat-only">SMOOTH
         <select id="smooth"><option value="0">none</option><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="5">5</option><option value="8">8</option></select>
     </label>

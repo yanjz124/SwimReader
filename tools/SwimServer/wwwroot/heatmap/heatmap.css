@@ -63,6 +63,7 @@ canvas.dots { position: absolute; top: 0; left: 0; pointer-events: none; }
 .heat-only { display: none !important; }
 body.heat-mode .heat-only { display: flex !important; }
 body.heat-mode .pts-only { display: none !important; }
+body.apt-heat .grp-only { display: none !important; }
 .vmlist { flex: none; max-height: 180px; overflow-y: auto; border: 1px solid var(--line); padding: 3px 5px; display: flex; flex-direction: column; gap: 1px; }
 .vmlist:empty { display: none; }
 .vmsel { display: flex; gap: 6px; align-items: center; white-space: nowrap; }

@@ -112,11 +112,20 @@ const SLOT_LISTS = ['dir', 'cls', 'alt', 'own'];
 // "dir:1", "own:3", "one", "warm", "cool": one editable color.
 function slotColor(slot) {
     const [k, i] = slot.split(':');
+    if (k === 'apt') { const s = aptRanked.findIndex(([a]) => a === i); return aptColors[i] || (s >= 0 && s < P.own.length ? P.own[s] : OWN_OTHER); }
     if (k === 'warm') return P.warmHex;
     if (k === 'cool') return P.coolHex;
     return i == null ? P[k] : P[k][+i];
 }
 function setSlot(slot, hex) {
+    if (slot.startsWith('apt:')) {
+        // Per-airport colors leave the scheme alone.
+        aptColors[slot.slice(4)] = hex.toLowerCase();
+        try { localStorage.setItem(APT_COLORS_KEY, JSON.stringify(aptColors)); } catch { /* private mode */ }
+        paletteGen++;
+        groupCache.key = null; dots.redraw(); renderLegend(); saveUrl();
+        return;
+    }
     if ($('scheme').value !== 'custom') {
         const cur = $('scheme').value;
         customScheme = JSON.parse(JSON.stringify(SCHEMES[cur] || SCHEMES.default));
@@ -451,7 +460,22 @@ function drawHeat(ctx, size, scale, origin, k = 1) {
 // count); blurring is linear, so after the blur sum/count is the share-weighted mix of every
 // airport flying that cell, and the count alone sets how bright it is. Traffic bound for or from
 // none of the chosen airports is not drawn.
-const aptHex = s => s < P.own.length ? P.own[s] : OWN_OTHER;
+// A color picked for one airport sticks to that airport (by name, not rank), so it survives a
+// reload, a different window and a shared link (?ac=DCA:e8b923.IAD:3d8bfd). Unpicked airports
+// take the owner palette by rank.
+const APT_COLORS_KEY = 'heatmap.aptColors';
+let aptColors = {};
+try { aptColors = JSON.parse(localStorage.getItem(APT_COLORS_KEY) || '{}') || {}; } catch { aptColors = {}; }
+const aptHex = s => s < P.own.length ? (aptColors[aptRanked[s] && aptRanked[s][0]] || P.own[s]) : OWN_OTHER;
+const aptColorsToUrl = () => Object.keys(aptColors).sort().map(a => a + ':' + aptColors[a].slice(1)).join('.');
+function aptColorsFromUrl(v) {
+    const out = {};
+    for (const part of (v || '').split('.')) {
+        const m = /^([A-Z0-9]{2,5}):([0-9a-f]{6})$/i.exec(part);
+        if (m) out[m[1].toUpperCase()] = '#' + m[2].toLowerCase();
+    }
+    return out;
+}
 function shade(c, t) {
     // Same shape as rampFrom(): dark at light traffic, the color itself, then toward white.
     if (t < 0.65) { const f = 0.3 + 0.7 * t / 0.65; return c.map(v => v * f); }
@@ -704,15 +728,15 @@ function legendModel() {
     } else if (mode === 'aptheat' || mode === 'apt') {
         title('Traffic by airport (inbound or outbound)');
         if (!aptRanked.length) note('Set AIRPORT to a list (DFW DAL ADS) or ALL');
-        aptRanked.slice(0, P.own.length).forEach(([a, c], s) => row('own:' + s, aptHex(s), `${a}  ${c}`));
+        aptRanked.slice(0, P.own.length).forEach(([a, c], s) => row('apt:' + a, aptHex(s), `${a}  ${c}`));
         if (aptRanked.length > P.own.length) {
             const rest = aptRanked.slice(P.own.length);
             row(null, OWN_OTHER, `${rest.length} others  ${rest.reduce((x, [, c]) => x + c, 0)}`);
         }
         if (mode === 'apt') {
             if (aptRanked.length) row(null, OWN_NONE, `other traffic  ${aptOther}`);
-            if (aptRanked.length) note('Shares the owner colors. Hide other traffic with DIRECTION: neither.');
-        } else if (aptRanked.length) note('Brighter is busier; colors blend where airports share airspace. Shares the owner colors.');
+            if (aptRanked.length) note('Click a swatch to give that airport its own color. Hide other traffic with DIRECTION: neither.');
+        } else if (aptRanked.length) note('Brighter is busier; colors blend where airports share airspace. Click a swatch to give that airport its own color.');
     } else if (mode === 'heat') {
         items.push({ t: 'ramp', slot: 'warm', label: specName($('hA').value), stops: P.warm });
         if ($('hB').value !== 'none') {
@@ -942,6 +966,7 @@ function saveUrl() {
     if ($('draw').value !== 'dots') q.set('draw', $('draw').value);
     if ($('scheme').value !== 'default') q.set('scheme', $('scheme').value);
     if ($('scheme').value === 'custom' && customScheme) q.set('cc', schemeToUrl(customScheme));
+    if (Object.keys(aptColors).length) q.set('ac', aptColorsToUrl());
     if (bgColor().toLowerCase() !== '#05070a') q.set('bg', bgColor().slice(1));
     for (const id of FILTER_TEXT) if ($(id).value.trim()) q.set(id, $(id).value.trim());
     if ($('fRules').value) q.set('fRules', $('fRules').value);
@@ -1405,6 +1430,8 @@ $('base').addEventListener('change', () => { setBase(); saveUrl(); });
     // A shared custom scheme travels in the URL and replaces this browser's own.
     const cc = schemeFromUrl(q.get('cc'));
     if (cc && (!customScheme || schemeToUrl(customScheme) !== q.get('cc').toLowerCase())) { customScheme = cc; try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(cc)); } catch { /* private mode */ } }
+    // Shared airport colors likewise replace this browser's own.
+    if (q.get('ac')) { aptColors = aptColorsFromUrl(q.get('ac')); try { localStorage.setItem(APT_COLORS_KEY, JSON.stringify(aptColors)); } catch { /* private mode */ } }
     if (!customScheme) $('scheme').querySelector('option[value=custom]').disabled = true;
     pick('scheme', q.get('scheme'));
     if ($('scheme').value === 'custom' && !customScheme) $('scheme').value = 'default';

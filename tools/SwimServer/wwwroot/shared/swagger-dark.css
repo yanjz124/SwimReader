@@ -1,0 +1,7 @@
+/* Dark Swagger UI for /api-docs. Swagger UI has no dark theme, so the page is inverted and
+   hue-rotated back, which keeps its method colors recognizable (GET blue, POST green). Images
+   are inverted again so they keep their own colors. */
+html { background: #111; }
+body { filter: invert(0.9) hue-rotate(180deg); background: #f4f4f4; }
+img { filter: invert(1) hue-rotate(180deg); }
+.swagger-ui .topbar { background: #222; }

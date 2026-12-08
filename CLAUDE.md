@@ -1008,6 +1008,7 @@ ERAM pre-resolves the route string into fix-by-fix waypoints with estimated time
 | `GET /api/nas/targets` | The fused targets themselves — `?cls=`, `?bbox=s,w,n,e`, `?limit=`, `?delta=1`, `?held=1`, `?dedupe=1`, `?dupes=1` — **operator only** |
 | `GET /api/track/{callsign}` | Combined single-callsign snapshot across all sources — `{callsign, found, sfdps, freqs, tfms, edct, handoffHistory, tdls, tais, asdex}` |
 | `GET /t`, `GET /t/{callsign}` | **Disabled** — redirects to `/track` / `/track/{callsign}` (see Track a Flight section) |
+| `GET /api-docs/` | API reference (Swagger UI) over the generated OpenAPI document at `/api-docs/v1/openapi.json` — see API Reference below |
 
 ### Handoff Detection Logic
 Server-side in `Program.cs` ProcessFlight():
@@ -4197,6 +4198,28 @@ These are connections, not people — one person with the scope and the flight t
 `app.UseWebSockets()` runs with the default 2-minute keepalive and the receive loops have no
 application-level idle timeout, so a silently dropped connection can linger in the count for a
 couple of minutes before the ping fails.
+
+## API Reference (`/api-docs`)
+
+Generated, not hand-written: **Swashbuckle** builds an OpenAPI 3 document from the routing table
+and serves Swagger UI over it (`Services/ApiDocs.cs`, home page card under TOOLS). A new `/api/`
+route appears in the docs by itself. Only `/api/*` is documented; pages, static files and the
+WebSockets are not.
+
+Two gaps in the stock generator are filled in `AllRoutesFilter`:
+- **A handler written as `(HttpContext ctx) => ...` matches the `RequestDelegate` overload, which
+  bypasses ApiExplorer**, so about half the API was missing from a plain Swashbuckle setup. The
+  filter walks `EndpointDataSource` and adds every `/api` route the explorer did not see, with its
+  route parameters read off the pattern. Query parameters such handlers read by hand
+  (`ctx.Request.Query[...]`) cannot be discovered and are not listed; typed handler parameters are.
+- Everything is one assembly, so the default tag is "SwimServer" for all of it; operations are
+  grouped by the first path segment after `/api` instead.
+
+Summaries come from the endpoint table above, copied into `ApiDocs.Summaries` (keyed by the
+OpenAPI path, so a parameter must be named as in the route: `{eventIndex}`, not `{index}`). A route
+without one is still listed. The page is dark through `shared/swagger-dark.css` (an inverted
+Swagger UI, since it ships light only). It sits after the host gate like every other path, and
+operator-only endpoints still answer 403 from "Try it out" without the sign-in.
 
 ## Important Conventions
 

@@ -178,7 +178,7 @@ let owners = [], ptOwn = new Int32Array(0), ownerKeep = new Uint8Array(0), owner
 let trkCls = new Uint8Array(0), trkDir = new Uint8Array(0), trkKeep = new Uint8Array(0);
 // Density by airport: each track's color slot (index into P.own by the airport's rank, P.own.length
 // for the long tail, -1 when it belongs to no chosen airport), and the ranked airports themselves.
-let trkAptSlot = new Int16Array(0), aptRanked = [];
+let trkAptSlot = new Int16Array(0), aptRanked = [], aptOther = 0;
 let lastResp = null;
 let fittedFor = null;          // "source/facility" the view was last fitted to
 let retryTimer = null, retries = 0;
@@ -301,6 +301,18 @@ function groupIndices(mode) {
         // High traffic first, low on top: the terminal picture is what this view is usually for.
         groups = [{ color: '#555b63', idx: unknown }]
             .concat(buckets.map((idx, b) => ({ color: P.alt[b], idx })).reverse());
+    } else if (mode === 'apt') {
+        // Each airport's color, from the same ranking the density mode uses. Traffic bound for or
+        // from none of the chosen fields stays on the map, dim and underneath, for context; the
+        // DIRECTION "neither" box hides it.
+        const lists = Array.from({ length: P.own.length + 1 }, () => []), other = [];
+        for (let i = 0; i < mx.length; i++) {
+            if (!keep(i)) continue;
+            const s = trkAptSlot[ptTrk[i]];
+            (s < 0 ? other : lists[s]).push(i);
+        }
+        groups = [{ color: OWN_NONE, idx: other }]
+            .concat(lists.map((idx, s) => ({ color: aptHex(s), idx })).reverse());
     } else if (mode === 'own') {
         const lists = new Map();
         const push = (c, i) => { let l = lists.get(c); if (!l) lists.set(c, l = []); l.push(i); };
@@ -617,7 +629,12 @@ function applyFilters() {
     }
     aptRanked = [...aptCount].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
     const slotOf = new Map(aptRanked.map(([a], r) => [a, Math.min(r, P.own.length)]));
-    for (let i = 0; i < n; i++) { const a = aptOf(tracks[i]); trkAptSlot[i] = a ? slotOf.get(a) : -1; }
+    aptOther = 0;
+    for (let i = 0; i < n; i++) {
+        const a = aptOf(tracks[i]);
+        trkAptSlot[i] = a ? slotOf.get(a) : -1;
+        if (!a && trkKeep[i]) aptOther++;
+    }
     lastStats = { apt: apt.size ? airportLabel(apt) : '', kept, shown, shownDir };
     filterGen++;
     dots.redraw();
@@ -684,7 +701,7 @@ function legendModel() {
         rank.slice(0, P.own.length).forEach((o, k) => row('own:' + k, ownerColor[o], ownerLabel(owners[o])));
         if (rank.length > P.own.length) row(null, OWN_OTHER, `${rank.length - P.own.length} others`);
         row(null, OWN_NONE, 'unowned');
-    } else if (mode === 'aptheat') {
+    } else if (mode === 'aptheat' || mode === 'apt') {
         title('Traffic by airport (inbound or outbound)');
         if (!aptRanked.length) note('Set AIRPORT to a list (DFW DAL ADS) or ALL');
         aptRanked.slice(0, P.own.length).forEach(([a, c], s) => row('own:' + s, aptHex(s), `${a}  ${c}`));
@@ -692,7 +709,10 @@ function legendModel() {
             const rest = aptRanked.slice(P.own.length);
             row(null, OWN_OTHER, `${rest.length} others  ${rest.reduce((x, [, c]) => x + c, 0)}`);
         }
-        if (aptRanked.length) note('Brighter is busier; colors blend where airports share airspace. Shares the owner colors.');
+        if (mode === 'apt') {
+            if (aptRanked.length) row(null, OWN_NONE, `other traffic  ${aptOther}`);
+            if (aptRanked.length) note('Shares the owner colors. Hide other traffic with DIRECTION: neither.');
+        } else if (aptRanked.length) note('Brighter is busier; colors blend where airports share airspace. Shares the owner colors.');
     } else if (mode === 'heat') {
         items.push({ t: 'ramp', slot: 'warm', label: specName($('hA').value), stops: P.warm });
         if ($('hB').value !== 'none') {

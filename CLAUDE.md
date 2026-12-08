@@ -2923,6 +2923,9 @@ is a chosen field, else its origin; anything else is not drawn. Each cell sums i
 and B plus a count, all blurred alike (blur is linear, so sum/count stays the share-weighted mix),
 and the count alone sets brightness. Where two fields' traffic overlaps the colors blend. It
 needs AIRPORT set (a list or ALL); with none it draws nothing and the legend says so.
+COLOR **airport** is the same per-airport coloring for dots and trails (and the glowing trails):
+same ranking, same palette, same legend. There, traffic tied to none of the chosen fields stays
+on the map in a dim gray underneath for context, and the DIRECTION "neither" box hides it.
 
 **Nothing loads until LOAD is pressed.** Picking a source or facility clears the dots, fetches only
 the video-map catalog and prefills AIRPORT (ASDE-X: its own field; STARS: the facility id when it

@@ -363,6 +363,7 @@ builder.Services.AddResponseCompression(o =>
 });
 builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.AddApiDocs();
 var app = builder.Build();
 app.UseResponseCompression();
 
@@ -563,6 +564,8 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 app.UseWebSockets();
+// API reference at /api-docs (after the access gates above, so it is gated like everything else).
+app.UseApiDocs();
 
 // Locate repo root for KML overlay files (declared early so route classes can capture)
 var repoRoot = FindRepoRoot(app.Environment.ContentRootPath);

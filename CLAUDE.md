@@ -2926,6 +2926,11 @@ needs AIRPORT set (a list or ALL); with none it draws nothing and the legend say
 COLOR **airport** is the same per-airport coloring for dots and trails (and the glowing trails):
 same ranking, same palette, same legend. There, traffic tied to none of the chosen fields stays
 on the map in a dim gray underneath for context, and the DIRECTION "neither" box hides it.
+A color picked on an airport's legend swatch (either airport mode) belongs to that **airport by
+name**, not to its rank, and leaves the scheme and owner palette alone: it is kept in
+localStorage (`heatmap.aptColors`) and in the URL as `ac=DCA:e8b923.IAD:3d8bfd`, which on load
+replaces the browser's own, like `cc=`. Unpicked airports take the owner palette by rank. Only
+the ranked airports (the first 14) can carry one; the "others" gray is shared.
 
 **Nothing loads until LOAD is pressed.** Picking a source or facility clears the dots, fetches only
 the video-map catalog and prefills AIRPORT (ASDE-X: its own field; STARS: the facility id when it

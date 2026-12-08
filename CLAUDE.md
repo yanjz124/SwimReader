@@ -4215,7 +4215,7 @@ Two gaps in the stock generator are filled in `AllRoutesFilter`:
 - Everything is one assembly, so the default tag is "SwimServer" for all of it; operations are
   grouped by the first path segment after `/api` instead.
 
-Summaries come from the endpoint table above, copied into `ApiDocs.Summaries` (keyed by the
+Every operation has a summary in `ApiDocs.Summaries` (the first 35 from the endpoint table above, the rest written from each handler) (keyed by the
 OpenAPI path, so a parameter must be named as in the route: `{eventIndex}`, not `{index}`). A route
 without one is still listed. The page is dark through `shared/swagger-dark.css` (an inverted
 Swagger UI, since it ships light only). It sits after the host gate like every other path, and

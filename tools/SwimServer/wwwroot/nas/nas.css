@@ -11,7 +11,8 @@
     --gap: 8px;
     --sa-t: env(safe-area-inset-top, 0px);
     --sa-r: env(safe-area-inset-right, 0px);
-    --sa-b: env(safe-area-inset-bottom, 0px);
+    /* The app's bottom tab bar (shared/appnav.css) counts as inset too. */
+    --sa-b: calc(env(safe-area-inset-bottom, 0px) + var(--appnav-h, 0px));
     --sa-l: env(safe-area-inset-left, 0px);
 }
 
@@ -31,7 +32,7 @@ button, select, .nav-home { touch-action: manipulation; }
 
 #map {
     position: absolute;
-    inset: 0;
+    inset: 0 0 var(--appnav-h, 0px) 0;
     background: #05070a;
 }
 

@@ -637,3 +637,15 @@ setInterval(refreshVersion, 60000);
 let _pollTimer = setInterval(refreshStats, 10000);
 window.idleOnPause = () => { clearInterval(_pollTimer); };
 window.idleOnResume = () => { refreshStats(); _pollTimer = setInterval(refreshStats, 10000); };
+
+// Phone-width quick track: go straight to /track/{callsign}. Without this script the
+// form still works, as /track?q=, which the track page also reads.
+(function () {
+    var f = document.querySelector('.quick-track');
+    if (!f) return;
+    f.addEventListener('submit', function (e) {
+        var cs = (f.q.value || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        e.preventDefault();
+        location.href = cs ? '/track/' + cs : '/track';
+    });
+})();

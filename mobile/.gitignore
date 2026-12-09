@@ -1,0 +1,5 @@
+# The repo root ignores *.xml (.NET build noise); Android resources are XML.
+!*.xml
+node_modules/
+*.keystore
+*.jks

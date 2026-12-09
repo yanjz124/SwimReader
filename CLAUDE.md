@@ -4221,6 +4221,32 @@ without one is still listed. The page is dark through `shared/swagger-dark.css` 
 Swagger UI, since it ships light only). It sits after the host gate like every other path, and
 operator-only endpoints still answer 403 from "Try it out" without the sign-in.
 
+## Installable app: PWA + Android shell (`mobile/`)
+
+The site installs as a **PWA** (`wwwroot/manifest.webmanifest`, `wwwroot/sw.js`,
+`wwwroot/icons/`, registered by `shared/pwa.js`, which `frame.js` loads and the unframed pages
+include directly), and `mobile/` wraps it in a **Capacitor** Android shell. Both are clients of
+the server: the SWIM queues can have only one consumer, so a phone can never hold the feed.
+See `mobile/README.md` for building, signing and installing. **Private installs only.**
+
+**The service worker caches nothing but its offline page.** Every page here is live and the
+server cache-busts its assets, so a cached copy is only ever a wrong copy. It answers page
+navigations alone (network, then `offline.html` on failure); `/api`, sockets, tiles and assets
+go straight to the network. Do not turn it into an asset cache.
+
+**The gate (`Services/AccessGate.cs`) grew two things, both needed for this:**
+- **A session cookie** (`swgate`): an HMAC of the user keyed by the password, issued on any
+  request that proves the login (Basic Auth or the form). It holds no secret, cannot be forged
+  without the password, and changing `SWIM_GATE_PASS` revokes every one. An Android WebView
+  shows no Basic Auth prompt, it just renders the 401, so the shell appends `SwimReaderApp` to
+  its user agent and the server sends that user agent to **`/gate/login`** instead. Browsers
+  still get the 401 and the prompt they expect.
+- **Public paths**, exact matches only: the manifest, `sw.js`, `offline.html`, `/icons/`,
+  `/favicon.ico` and the login page. A browser fetches the manifest and the worker without
+  credentials, so behind the gate they would 401 and the site could never be installed. None
+  carries traffic data. `AccessGateTests` pins the list, the cookie, and the login form's
+  return path (same-site relative only, so the form cannot be an open redirect).
+
 ## Important Conventions
 
 - Altitudes in SFDPS/STDDS are in **feet**; displayed as flight levels (FL360 = 36,000 ft)

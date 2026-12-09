@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SwimReader</string>
+    <string name="title_activity_main">SwimReader</string>
+    <string name="package_name">org.vncrcc.swimreader</string>
+    <string name="custom_url_scheme">org.vncrcc.swimreader</string>
+</resources>

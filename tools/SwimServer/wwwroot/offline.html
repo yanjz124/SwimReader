@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<title>Offline</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d10; color: #cccc44; font: 16px system-ui, sans-serif; }
+  main { max-width: 360px; margin: 0 auto; padding: 22vh 20px 20px; text-align: center; }
+  img { width: 96px; height: 96px; }
+  h1 { font-size: 20px; letter-spacing: .08em; margin: 18px 0 10px; }
+  p { color: #999; line-height: 1.45; }
+  button { margin-top: 18px; padding: 12px 22px; font-size: 16px; background: #cccc44; color: #111; border: 0; border-radius: 6px; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/icons/icon-192.png" alt="">
+  <h1>NO CONNECTION</h1>
+  <p>SwimReader shows live data only, so there is nothing to show without a network. It will reconnect when you retry.</p>
+  <button type="button" onclick="location.reload()">Retry</button>
+</main>
+<script>window.addEventListener('online', function () { location.reload(); });</script>
+</body>
+</html>

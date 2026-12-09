@@ -1,0 +1,67 @@
+name: Android APK
+
+# Builds the Capacitor shell in mobile/ into an installable APK and attaches it to the run
+# as an artifact (Actions -> this run -> Artifacts). Private installs only: there is no
+# store upload step.
+#
+# Signing: with the four SWIM_* secrets set, a signed release APK is built, and every
+# build can be installed over the previous one. Without them it falls back to a debug APK
+# signed with that runner's throwaway debug key, which installs fine once but will not
+# update an earlier install (uninstall first).
+
+on:
+  push:
+    branches: [master]
+    paths: ['mobile/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['mobile/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install and sync
+        run: npm ci && npx cap sync android
+
+      - name: Build
+        env:
+          KEYSTORE_B64: ${{ secrets.SWIM_KEYSTORE_B64 }}
+          SWIM_KEYSTORE_PASSWORD: ${{ secrets.SWIM_KEYSTORE_PASSWORD }}
+          SWIM_KEY_ALIAS: ${{ secrets.SWIM_KEY_ALIAS }}
+          SWIM_KEY_PASSWORD: ${{ secrets.SWIM_KEY_PASSWORD }}
+        run: |
+          cd android
+          chmod +x gradlew
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/swim.keystore"
+            export SWIM_KEYSTORE="$RUNNER_TEMP/swim.keystore"
+            ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../SwimReader.apk
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../SwimReader.apk
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SwimReader-apk
+          path: mobile/SwimReader.apk
+          retention-days: 30

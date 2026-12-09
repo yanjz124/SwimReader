@@ -396,44 +396,50 @@ app.Use(async (ctx, next) =>
 // without needing Cloudflare Access. Matched by Host, so it never touches local
 // access, the DGScope feed, or any other hostname. No-op unless all three of
 // SWIM_GATE_HOST / SWIM_GATE_USER / SWIM_GATE_PASS are set.
-var gateHost = Environment.GetEnvironmentVariable("SWIM_GATE_HOST");
-var gateUser = Environment.GetEnvironmentVariable("SWIM_GATE_USER");
-var gatePass = Environment.GetEnvironmentVariable("SWIM_GATE_PASS");
-if (!string.IsNullOrWhiteSpace(gateHost) && !string.IsNullOrWhiteSpace(gateUser) && !string.IsNullOrWhiteSpace(gatePass))
+// Basic Auth for browsers, a session cookie for everything after (and for the Android app, whose
+// WebView cannot show a Basic prompt and signs in at /gate/login instead), and a few public paths
+// so the site can be installed. See Services/AccessGate.cs.
+var gate = AccessGate.FromEnvironment();
+if (gate is not null)
 {
     app.Use(async (ctx, next) =>
     {
-        if (string.Equals(ctx.Request.Host.Host, gateHost, StringComparison.OrdinalIgnoreCase))
+        if (gate.Applies(ctx) && !AccessGate.IsPublic(ctx.Request.Path.Value))
         {
-            // Parse "Basic base64(user:pass)". Username is case-insensitive; password exact.
-            // Credentials live only in the .env and are checked here server-side, so they
-            // never appear in any HTML/JS the browser can inspect. No valid login ⇒ 401,
-            // no page content at all.
-            bool ok = false;
-            var header = ctx.Request.Headers["Authorization"].ToString();
-            if (header.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+            if (gate.CheckCookie(ctx.Request.Cookies[AccessGate.CookieName])) { await next(); return; }
+            if (gate.CheckBasic(ctx.Request.Headers.Authorization.ToString()))
             {
-                try
-                {
-                    var decoded = System.Text.Encoding.UTF8.GetString(
-                        Convert.FromBase64String(header.Substring(6).Trim()));
-                    var sep = decoded.IndexOf(':');
-                    if (sep >= 0)
-                        ok = string.Equals(decoded[..sep], gateUser, StringComparison.OrdinalIgnoreCase)
-                             && decoded[(sep + 1)..] == gatePass;
-                }
-                catch { /* malformed header ⇒ not authorized */ }
-            }
-            if (!ok)
-            {
-                ctx.Response.StatusCode = 401;
-                ctx.Response.Headers["WWW-Authenticate"] = "Basic realm=\"SwimReader\", charset=\"UTF-8\"";
+                gate.IssueCookie(ctx);   // so a later request without the header still passes
+                await next();
                 return;
             }
+            if (AccessGate.WantsLoginPage(ctx.Request) && HttpMethods.IsGet(ctx.Request.Method))
+            {
+                var ret = ctx.Request.Path + ctx.Request.QueryString;
+                ctx.Response.Redirect(AccessGate.LoginPath + "?r=" + Uri.EscapeDataString(ret));
+                return;
+            }
+            ctx.Response.StatusCode = 401;
+            ctx.Response.Headers["WWW-Authenticate"] = "Basic realm=\"SwimReader\", charset=\"UTF-8\"";
+            return;
         }
         await next();
     });
-    Console.WriteLine($"[GATE] Basic-auth private gate active for host '{gateHost}'");
+    app.MapGet(AccessGate.LoginPath, (HttpContext ctx) =>
+        Results.Content(AccessGate.LoginHtml(AccessGate.SafeReturn(ctx.Request.Query["r"]), false), "text/html"));
+    app.MapPost(AccessGate.LoginPath, async (HttpContext ctx) =>
+    {
+        var form = await ctx.Request.ReadFormAsync();
+        var ret = AccessGate.SafeReturn(form["r"]);
+        if (gate.CheckCredentials(form["u"], form["p"]))
+        {
+            gate.IssueCookie(ctx);
+            return Results.Redirect(ret);
+        }
+        await Task.Delay(1000);   // slows guessing to the same pace a person types
+        return Results.Content(AccessGate.LoginHtml(ret, true), "text/html", statusCode: 401);
+    }).DisableAntiforgery();
+    Console.WriteLine("[GATE] Private gate active (Basic Auth + session cookie)");
 }
 
 // ── Local edition: setup page + config save ──────────────────────────────────

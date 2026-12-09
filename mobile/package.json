@@ -1,0 +1,18 @@
+{
+  "name": "swimreader-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Capacitor shell that opens the SwimReader server in a native window. Private installs only.",
+  "scripts": {
+    "sync": "cap sync android",
+    "apk": "cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "~8.3.8",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "~8.3.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "~8.3.8"
+  }
+}

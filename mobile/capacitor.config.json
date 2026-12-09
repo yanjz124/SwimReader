@@ -1,0 +1,19 @@
+{
+  "appId": "org.vncrcc.swimreader",
+  "appName": "SwimReader",
+  "webDir": "www",
+  "server": {
+    "url": "https://swim.vncrcc.org/",
+    "allowNavigation": ["swim.vncrcc.org"],
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "appendUserAgent": "SwimReaderApp",
+    "backgroundColor": "#0b0d10",
+    "allowMixedContent": false
+  },
+  "ios": {
+    "appendUserAgent": "SwimReaderApp",
+    "backgroundColor": "#0b0d10"
+  }
+}

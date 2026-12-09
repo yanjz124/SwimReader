@@ -32,7 +32,13 @@
   }
 
   // ── routing / search ──
-  function initialCallsign() { const m = location.pathname.match(/^\/track\/([A-Za-z0-9]+)/); return m ? m[1].toUpperCase() : ''; }
+  function initialCallsign() {
+    const m = location.pathname.match(/^\/track\/([A-Za-z0-9]+)/);
+    if (m) return m[1].toUpperCase();
+    // /track?q=AAL123: the home page's quick-track form when its script has not run.
+    const q = (new URLSearchParams(location.search).get('q') || '').replace(/[^A-Za-z0-9]/g, '');
+    return q.toUpperCase();
+  }
   $('f').addEventListener('submit', function (e) {
     e.preventDefault();
     const cs = $('cs').value.trim().toUpperCase();

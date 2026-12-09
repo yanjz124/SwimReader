@@ -18,6 +18,10 @@
         a.rel = 'apple-touch-icon'; a.href = '/icons/apple-touch-icon.png';
         document.head.appendChild(a);
     }
+    // The bottom tab bar, when this runs as an installed app (see appnav.js).
+    var n = document.createElement('script');
+    n.src = '/shared/appnav.js'; n.defer = true;
+    document.head.appendChild(n);
     if ('serviceWorker' in navigator && window.isSecureContext) {
         window.addEventListener('load', function () {
             navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});

@@ -217,6 +217,54 @@ html:not(.op-signed) #serverStat { display: none; }
     .card { padding: 10px 11px; }
 }
 
+/* ── Quick track (phone width only) ───────────────────────── */
+.quick-track { display: none; }
+@media (max-width: 760px) {
+    .quick-track { display: flex; gap: 8px; margin: 2px 0 16px; }
+    .quick-track input {
+        flex: 1; min-width: 0;
+        /* 16px: below that iOS zooms the page when the field takes focus. */
+        font: 16px 'Consolas', 'Courier New', monospace;
+        padding: 11px 12px; color: #eee; background: #111;
+        border: 1px solid #333; border-radius: 6px; text-transform: uppercase;
+    }
+    .quick-track input::placeholder { text-transform: none; color: #555; }
+    .quick-track input:focus { outline: none; border-color: #cccc44; }
+    .quick-track button {
+        font: 14px 'Consolas', 'Courier New', monospace; letter-spacing: 1px;
+        padding: 0 16px; color: #111; background: #cccc44; border: 0; border-radius: 6px;
+    }
+}
+
+/* ── Phone: one column of list rows instead of a grid of tiles ──────────────
+   Two 170px tiles per row left every description wrapping to four lines, so the
+   page was mostly descriptions. A row with the title, its live count on the right
+   and one line of description reads like an app list and fits about twice as much
+   on a screen. The operator-only cards that expand keep their own layout. */
+@media (max-width: 560px) {
+    .grid { grid-template-columns: 1fr; gap: 6px; }
+    .card:not(.server-card):not(.tcp-card) {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        column-gap: 10px;
+        min-height: 52px;
+        padding: 9px 12px;
+        border-radius: 6px;
+    }
+    .card:not(.server-card):not(.tcp-card) .title { font-size: 13.5px; grid-column: 1; }
+    .card:not(.server-card):not(.tcp-card) .desc {
+        grid-column: 1; margin-top: 2px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .card:not(.server-card):not(.tcp-card) .count {
+        grid-column: 2; grid-row: 1 / span 2;
+        margin-top: 0; min-height: 0; text-align: right; white-space: nowrap;
+    }
+    .card:not(.server-card):not(.tcp-card) .count:empty { display: none; }
+    .group { margin-bottom: 14px; }
+}
+
 /* Throughput stat tiles (home page THROUGHPUT section) */
 .stats-grid {
     display: grid;

@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="theme-color" content="#0b0d10">
 <link rel="stylesheet" href="/shared/common.css?v=3">
-<link rel="stylesheet" href="/home/home.css?v=13">
+<link rel="stylesheet" href="/home/home.css?v=14">
 <script defer src="/shared/frame.js?v=4"></script>
 </head>
 <body>
@@ -29,6 +29,13 @@
 </header>
 
 <main class="content">
+
+    <!-- Phone-width shortcut to the page people open the app for. Hidden on desktop. -->
+    <form class="quick-track" action="/track" method="get" role="search">
+        <input name="q" id="quickTrack" type="search" placeholder="Callsign or tail, e.g. AAL123"
+               autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+        <button type="submit">TRACK</button>
+    </form>
 
     <section class="group">
         <h2 class="group-title">EN ROUTE</h2>
@@ -218,7 +225,7 @@
     <div style="margin-top:4px;color:#b06060;">NOT FOR OPERATIONAL USE — for situational awareness and reference only.</div>
 </footer>
 
-<script src="/home/home.js?v=17"></script>
+<script src="/home/home.js?v=18"></script>
 <script src="/idle-timer.js?v=3"></script>
 <script src="/shared/disclaimer.js?v=3"></script>
 </body>

@@ -1,0 +1,44 @@
+/* Bottom tab bar for the installed app (Android shell or an installed PWA), at phone
+ * width only. appnav.js adds html.app-nav when it applies; everything here keys off
+ * that class AND the width, so a desktop or a plain browser tab never sees it.
+ *
+ * --appnav-h is the bar's height including the gesture-bar inset. Pages that pin
+ * something to the bottom of the screen add it (see nas.css); every other page gets
+ * body padding, which also shortens the height:100vh pages by the same amount. */
+.appnav { display: none; }
+
+@media (max-width: 760px) {
+    html.app-nav { --appnav-h: calc(56px + env(safe-area-inset-bottom, 0px)); }
+    html.app-nav body {
+        box-sizing: border-box;
+        padding-bottom: var(--appnav-h) !important;
+    }
+    html.app-nav .appnav {
+        display: flex;
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 2000;
+        height: var(--appnav-h);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        box-sizing: border-box;
+        background: #0b0d10;
+        border-top: 1px solid #2a2d33;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+    .appnav a {
+        flex: 1;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 3px;
+        color: #8a8f98; text-decoration: none;
+        font-size: 11px; letter-spacing: .04em;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .appnav a svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8;
+                    stroke-linecap: round; stroke-linejoin: round; }
+    .appnav a.on { color: #cccc44; }
+    .appnav a:active { background: #15181d; }
+
+    /* The tab bar is the way home, so the frame's floating HOME button goes, and the
+     * header gutter it needed with it. UP stays on nested pages. */
+    html.app-nav .nav-cluster .nav-home { display: none; }
+    html.app-nav body:not(.has-up) header,
+    html.app-nav body:not(.has-up) .topbar { padding-left: 12px !important; }
+}

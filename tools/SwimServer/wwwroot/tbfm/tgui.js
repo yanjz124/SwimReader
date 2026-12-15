@@ -23,8 +23,8 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
 const ms = iso => iso ? Date.parse(iso) : NaN;
 const hhmm = t => new Date(t).toISOString().slice(11, 16);
 const hhmmss = t => new Date(t).toISOString().slice(11, 19);
-const PAST_MIN = 3;           // how far below "now" the axis runs
-const TAG_H = 14;             // one tag line, px
+const PAST_MIN = 0;           // the base of the ladder is "now"
+const TAG_H = 17;             // one tag line, px
 const SVGNS = 'http://www.w3.org/2000/svg';
 
 let board = null;
@@ -187,44 +187,56 @@ function placeTags(list, yOf) {
     return placed;
 }
 
-function drawColumn(t, W, H, t0, t1) {
+function drawColumn(t, W, H, t0, t1, refName, sideSub) {
     const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'tg-svg' });
-    const top = 8, bot = H - 8;
+    const compact = W < 430;
+    const top = 12, bot = H - 50;                 // the bottom 50 px carry the timeline's labels
     const yOf = v => bot - (v - t0) / (t1 - t0) * (bot - top);
-    const ax = Math.round(W / 2) + 0.5;
+    const ax = Math.round(W / 2);
+    const half = compact ? 24 : 38;               // half the width of the minute strip
+    const tick = compact ? 22 : 36;               // how far a five-minute line reaches outward
+    const railL = ax - half + 0.5, railR = ax + half - 0.5;
 
-    // 15-minute load bands: how many STAs this timeline holds in each quarter hour. Shaded
-    // behind the axis, the count printed at the column's edge.
-    const q0 = Math.floor(t0 / 900000) * 900000;
-    for (let q = q0; q < t1; q += 900000) {
-        let n = 0;
-        for (const it of t.items) if (!isNaN(it.sta) && it.sta >= q && it.sta < q + 900000) n++;
-        const ya = yOf(Math.min(q + 900000, t1)), yb = yOf(Math.max(q, t0));
-        if (((q / 900000) & 1) === 0) svg.appendChild(el('rect', { x: 0, y: ya, width: W, height: yb - ya, class: 'tg-band' }));
-        if (n) svg.appendChild(el('text', { x: W - 3, y: ya + 11, class: 'tg-load', 'text-anchor': 'end' }, String(n)));
-    }
-
-    // axis + ticks
-    svg.appendChild(el('line', { x1: ax, x2: ax, y1: top, y2: bot, class: 'tg-axis' }));
+    // Two rails with the minute strip between them, ticks on the outside of each: a long line
+    // every five minutes, a short dash every minute. Minutes are labeled in the strip.
+    svg.appendChild(el('line', { x1: railL, x2: railL, y1: top, y2: bot, class: 'tg-rail' }));
+    svg.appendChild(el('line', { x1: railR, x2: railR, y1: top, y2: bot, class: 'tg-rail' }));
     const m0 = Math.ceil(t0 / 60000) * 60000;
     for (let m = m0; m <= t1; m += 60000) {
         const y = Math.round(yOf(m)) + 0.5;
         const min = new Date(m).getUTCMinutes();
-        const len = min % 5 === 0 ? 6 : 3;
-        svg.appendChild(el('line', { x1: ax - len, x2: ax + len, y1: y, y2: y, class: 'tg-tick' }));
         if (min % 5 === 0) {
-            const lbl = min === 0 ? hhmm(m).replace(':', '') : String(min).padStart(2, '0');
-            svg.appendChild(el('rect', { x: ax - 15, y: y - 6, width: 30, height: 12, class: 'tg-lblbg' }));
-            svg.appendChild(el('text', { x: ax, y: y + 4, class: 'tg-lbl' + (min === 0 ? ' hr' : ''), 'text-anchor': 'middle' }, lbl));
+            svg.appendChild(el('line', { x1: railL - tick, x2: railL, y1: y, y2: y, class: 'tg-tick5' }));
+            svg.appendChild(el('line', { x1: railR, x2: railR + tick, y1: y, y2: y, class: 'tg-tick5' }));
+            if (y > top + 20 && y < bot - 4) {
+                svg.appendChild(el('text', { x: ax, y: y - 7, class: 'tg-min', 'text-anchor': 'middle' },
+                    String(min).padStart(2, '0')));
+                if (min === 0 && y < bot - 16) svg.appendChild(el('text', { x: ax, y: y + 13, class: 'tg-hr', 'text-anchor': 'middle' },
+                    hhmm(m).replace(':', '') + 'Z'));
+            }
+        } else {
+            const d = Math.round(tick * 0.45);
+            svg.appendChild(el('line', { x1: railL - d - 5, x2: railL - 5, y1: y, y2: y, class: 'tg-tick' }));
+            svg.appendChild(el('line', { x1: railR + 5, x2: railR + d + 5, y1: y, y2: y, class: 'tg-tick' }));
         }
     }
-
-    // now
+    // Base line at "now", spanning both tick fields.
     const yn = Math.round(yOf(now())) + 0.5;
-    svg.appendChild(el('line', { x1: 0, x2: W, y1: yn, y2: yn, class: 'tg-now' }));
+    svg.appendChild(el('line', { x1: railL - tick, x2: railR + tick, y1: yn, y2: yn, class: 'tg-base' }));
 
-    // tags
+    // Labels under the ladder: the reference point in the middle, each side's time and stream.
     const leftKey = state.left, rightKey = state.left === 'eta' ? 'sta' : 'eta';
+    const lx = (railL - tick) / 2, rx = (railR + tick + W) / 2;
+    svg.appendChild(el('text', { x: ax, y: bot + 20, class: 'tg-ref', 'text-anchor': 'middle' }, refName));
+    svg.appendChild(el('text', { x: lx, y: bot + 20, class: 'tg-side', 'text-anchor': 'middle' }, leftKey.toUpperCase()));
+    svg.appendChild(el('text', { x: rx, y: bot + 20, class: 'tg-side', 'text-anchor': 'middle' }, rightKey.toUpperCase()));
+    if (sideSub) {
+        svg.appendChild(el('text', { x: lx, y: bot + 38, class: 'tg-sidesub', 'text-anchor': 'middle' }, sideSub));
+        svg.appendChild(el('text', { x: rx, y: bot + 38, class: 'tg-sidesub', 'text-anchor': 'middle' }, sideSub));
+    }
+
+    // Tags. Each is pushed clear of the one below it (placeTags) and joined by a leader to its
+    // true time at the end of the tick field, so a pushed tag never misstates the time.
     for (const [side, key] of [[-1, leftKey], [1, rightKey]]) {
         const list = [];
         for (const it of t.items) {
@@ -232,6 +244,7 @@ function drawColumn(t, W, H, t0, t1) {
             if (isNaN(v) || v < t0 || v > t1) continue;
             list.push({ ...it, t: v });
         }
+        const edge = side < 0 ? railL - tick : railR + tick;
         for (const { it, y, py } of placeTags(list, yOf)) {
             if (py < top - 2) continue;              // pushed off the top: past the range
             const f = it.f;
@@ -243,13 +256,13 @@ function drawColumn(t, W, H, t0, t1) {
                 state.hover === f.aid ? 'hov' : '',
                 state.pick === f.aid ? 'pick' : ''].join(' ');
             const g = el('g', { class: cls, 'data-aid': f.aid });
-            const x0 = ax + side * 5, x1 = ax + side * 18;
-            g.appendChild(el('polyline', { points: `${x0},${y} ${x1 - side * 4},${py} ${x1},${py}`, class: 'tg-lead' }));
-            const tx = el('text', { x: x1 + side * 2, y: py + 4, 'text-anchor': side < 0 ? 'end' : 'start' });
-            const parts = [];
-            parts.push(['cs', f.aid]);
+            const yy = Math.round(y) + 0.5, pp = Math.round(py) + 0.5;
+            const x1 = edge + side * 6;
+            if (Math.abs(pp - yy) > 1) g.appendChild(el('polyline', { points: `${edge},${yy} ${x1},${pp}`, class: 'tg-lead' }));
+            const tx = el('text', { x: x1 + side * 2, y: pp + 5, 'text-anchor': side < 0 ? 'end' : 'start' });
+            const parts = [['chev', side < 0 ? '\u203A' : '\u2039'], ['cs', f.aid]];
             const ty = acType(f.type);
-            if (ty) parts.push(['ty', ty]);
+            if (ty && !compact) parts.push(['ty', ty]);
             if (key === 'sta' && d != null && Math.abs(d) >= 0.5) {
                 parts.push([d >= 10 ? 'dly big' : d >= 1 ? 'dly' : d <= -1 ? 'dly neg' : 'dly sm',
                     (d > 0 ? '+' : '') + Math.round(d)]);
@@ -282,8 +295,8 @@ function render() {
     // Narrow screens get one full-width column at a time and scroll sideways; a column narrower
     // than ~290 px cuts the delay off the end of the tags.
     const W = !cols.length ? 0
-        : avail < 600 ? Math.max(290, avail - 8)
-        : Math.max(290, Math.min(480, Math.floor(avail / cols.length) - 6));
+        : avail < 600 ? Math.max(330, avail - 8)
+        : Math.max(400, Math.min(520, Math.floor(avail / cols.length) - 6));
 
     const frag = document.createDocumentFragment();
     let shown = 0;
@@ -297,13 +310,11 @@ function render() {
         const col = document.createElement('div');
         col.className = 'tg-col';
         col.style.width = W + 'px';
-        col.innerHTML = `<div class="tg-head">
-            <div class="tg-name">${esc(state.mode === 'pt' ? t.label : t.label)}</div>
-            <div class="tg-sub">${esc(t.sub)}</div>
-            <div class="tg-stats"><span>15m <b>${n15}</b></span><span>60m <b>${n60}</b></span><span>delay <b>${Math.round(dly)}</b> min</span></div>
-            <div class="tg-sides"><span>${state.left.toUpperCase()}</span><span>${state.left === 'eta' ? 'STA' : 'ETA'}</span></div>
-        </div>`;
-        col.appendChild(drawColumn(t, W, H - 74, t0, t1));
+        col.innerHTML = `<div class="tg-head"><span class="tg-name">${esc(t.label)}</span>
+            <span class="tg-sub">${esc(t.sub)}</span>
+            <span class="tg-stats">15m <b>${n15}</b> · 60m <b>${n60}</b> · dly <b>${Math.round(dly)}</b>m</span></div>`;
+        col.appendChild(drawColumn(t, W, H - 26, t0, t1, t.label.replace(/^RWY /, ''),
+            state.q ? 'FIND ' + state.q : 'ALL FLIGHTS'));
         frag.appendChild(col);
     }
     wrap.replaceChildren(frag);
@@ -383,8 +394,8 @@ $('tg-note').innerHTML =
     `Each column is one TBFM timeline, time running up from now. A flight's <b>ETA</b> and ` +
     `<b>STA</b> sit on opposite sides; the number after the type is its delay at that point in ` +
     `minutes (STA minus ETA). <span class="frz-k">White</span> tags are frozen, ` +
-    `<span class="unfrz-k">cyan</span> ones can still be rescheduled. The shaded bands are ` +
-    `quarter hours, with the STAs each one holds at the right edge. Colors are ours: the real ` +
+    `<span class="unfrz-k">cyan</span> ones can still be rescheduled. The bottom of each ladder is now; the reference point is in green. ` +
+    `Colors are ours: the real ` +
     `TGUI's are site-adapted and not published. Data is TBFM MIS, refreshed every 10 s; ` +
     `click a tag for the flight's whole metering chain.`;
 

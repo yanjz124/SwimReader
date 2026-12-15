@@ -3933,7 +3933,10 @@ and the filed route (`a10`).
 
 The per-airport traffic-management pages are one tab strip apart: **METERING** (`/tbfm/{apt}`),
 **TIMELINE** (`/tbfm/{apt}/tgui`), **DEMAND** (`/tfm/demand?apt=`), **DEP QUEUE**
-(`/tfdm/{apt}/queue`) and **SURFACE** (`/tfdm/{apt}`), the current one underlined. Each page has an
+(`/tfdm/{apt}/queue`), **SURFACE** (`/tfdm/{apt}`) and **TSD**, the current one underlined. TSD
+opens the NAS map as `/nas?color=delay&apt=ORD`: colored by delay, filtered to `>ORD` (arrivals) and
+centered on the field via `/api/airports/find`. `/nas` accepts `apt=` and `color=` for this; a
+`q=` or `lat`/`lon` in the same URL still wins. Each page has an
 empty `<nav class="aptnav" id="aptnav" hidden>` under its header and calls
 `AptNav.render(apt, key)` once it knows the airport (the demand and queue pages again when the
 airport is changed). Links use the FAA LID, which every target accepts. Styles live in

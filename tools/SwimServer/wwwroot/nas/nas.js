@@ -1792,13 +1792,34 @@ lastBase = $('base').value;
 updateBase();
 
 // Deep link: /nas?q=UAL1&lat=..&lon=..&z=..
+// Also /nas?apt=ORD&color=delay, which the airport tab strip's TSD tab sends: filter to that
+// field's arrivals and center on it. A color is applied only if it is one of the control's own
+// options, the same check a restored preference gets.
 const qs = new URLSearchParams(location.search);
+const qApt = (qs.get('apt') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 if (qs.get('q')) qEl.value = qs.get('q');
+else if (qApt) qEl.value = '>' + qApt;
+const qColor = qs.get('color');
+if (qColor && [...$('color').options].some(o => o.value === qColor)) {
+    $('color').value = qColor;
+    delayTs = 0;
+    setTimeout(loadDelays, 0);
+}
 const qlat = parseFloat(qs.get('lat')), qlon = parseFloat(qs.get('lon'));
 if (Number.isFinite(qlat) && Number.isFinite(qlon)) {
     map.setView([qlat, qlon], parseInt(qs.get('z') || '7', 10));
 } else if (savedView) {
     map.setView([savedView[0], savedView[1]], savedView[2]);
+}
+if (qApt && !(Number.isFinite(qlat) && Number.isFinite(qlon))) {
+    fetch('/api/airports/find?codes=' + encodeURIComponent(qApt))
+        .then(r => r.ok ? r.json() : null)
+        .then(j => {
+            const a = j && j.airports && j.airports[0];
+            if (a && Number.isFinite(a.lat) && Number.isFinite(a.lon))
+                map.setView([a.lat, a.lon], parseInt(qs.get('z') || '7', 10));
+        })
+        .catch(() => { /* stay on the saved view */ });
 }
 
 // Now that every declaration above exists, build the canvas layer (see the note

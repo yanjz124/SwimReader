@@ -24,37 +24,42 @@
 .tg-chip.on { background: #2a2a10; color: #eee; border-color: #888835; }
 .tg-chip.idle { opacity: .5; }
 
-.tg-wrap { display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; min-height: 360px; }
-.tg-col { flex: none; background: #030303; border: 1px solid #1c1c1c; display: flex; flex-direction: column; }
-.tg-head { height: 74px; box-sizing: border-box; padding: 5px 8px; border-bottom: 1px solid #1c1c1c; }
-.tg-name { color: #cccc44; font-size: 15px; letter-spacing: 1px; }
-.tg-sub { color: #666; font-size: 10px; height: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tg-stats { font-size: 10px; color: #777; display: flex; gap: 10px; }
+.tg-wrap { display: flex; gap: 0; padding: 6px 8px; overflow-x: auto; min-height: 360px; background: #000; }
+.tg-col { flex: none; background: #000; border: 1px solid #2a2a2a; display: flex; flex-direction: column; }
+.tg-col + .tg-col { border-left: none; }
+.tg-head {
+    height: 26px; box-sizing: border-box; padding: 0 10px; display: flex; gap: 10px; align-items: center;
+    border-bottom: 1px solid #1a1a1a; font-size: 11px; color: #777; white-space: nowrap; overflow: hidden;
+}
+.tg-name { color: #cccc44; font-size: 13px; letter-spacing: 1px; }
+.tg-sub { overflow: hidden; text-overflow: ellipsis; }
+.tg-stats { margin-left: auto; }
 .tg-stats b { color: #ccc; font-weight: normal; }
-.tg-sides { font-size: 9px; color: #555; display: flex; justify-content: space-between; letter-spacing: 2px; margin-top: 2px; }
 .tg-empty { color: #666; padding: 40px 18px; font-size: 12px; }
 
-.tg-svg { display: block; font-family: 'Consolas', 'Courier New', monospace; font-size: 11px; }
-.tg-band { fill: #0b0b0b; }
-.tg-load { fill: #555; font-size: 10px; }
-.tg-axis { stroke: #777; stroke-width: 1; }
-.tg-tick { stroke: #555; stroke-width: 1; }
-.tg-lblbg { fill: #030303; }
-.tg-lbl { fill: #888; font-size: 10px; }
-.tg-lbl.hr { fill: #cccc44; }
-.tg-now { stroke: #cc4444; stroke-width: 1; stroke-dasharray: 4 3; }
+/* The ladder itself: plain sans, white on black, after the way the TMU timeline tools read. */
+.tg-svg { display: block; font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 15px; }
+.tg-rail { stroke: #e6e6e6; stroke-width: 1.5; }
+.tg-tick5 { stroke: #e6e6e6; stroke-width: 1.5; }
+.tg-tick { stroke: #bdbdbd; stroke-width: 1.5; }
+.tg-base { stroke: #e6e6e6; stroke-width: 2.5; }
+.tg-min { fill: #f2f2f2; font-size: 17px; }
+.tg-hr { fill: #8a8a8a; font-size: 10px; letter-spacing: 1px; }
+.tg-ref { fill: #3ddc5a; font-size: 16px; letter-spacing: 1px; }
+.tg-side { fill: #f2f2f2; font-size: 15px; }
+.tg-sidesub { fill: #cfcfcf; font-size: 13px; letter-spacing: 1px; }
 
 .tg-tag { cursor: pointer; }
-.tg-tag .tg-lead { fill: none; stroke: #444; stroke-width: 1; }
-.tg-tag text { fill: #ddd; }
-.tg-tag.frz text { fill: #eeeeee; }
-.tg-tag.unfrz text { fill: #66c6d6; }
-.tg-tag.eta text { opacity: .8; }
-.tg-tag .ty { fill: #888; }
+.tg-tag .tg-lead { fill: none; stroke: #555; stroke-width: 1; }
+.tg-tag text { fill: #f2f2f2; font-size: 15px; }
+.tg-tag.unfrz text { fill: #29b6f6; }
+.tg-tag .chev { font-weight: bold; }
+.tg-tag.eta text { opacity: .85; }
+.tg-tag .ty { fill: #8f8f8f; font-size: 12px; }
 .tg-tag .dly { fill: #e0b040; }
 .tg-tag .dly.big { fill: #ff5555; font-weight: bold; }
-.tg-tag .dly.neg { fill: #6f9fe8; }
-.tg-tag .dly.sm { fill: #777; }
+.tg-tag .dly.neg { fill: #7fa8f0; }
+.tg-tag .dly.sm { fill: #888; }
 .tg-tag .fl { fill: #ff8c00; }
 .tg-tag.dim { opacity: .25; }
 .tg-tag.hit text .cs { fill: #ffff66; }
@@ -62,7 +67,7 @@
 .tg-tag.hov text .cs, .tg-tag.pick text .cs { fill: #ffff66; text-decoration: underline; }
 
 .frz-k { color: #eee; }
-.unfrz-k { color: #66c6d6; }
+.unfrz-k { color: #29b6f6; }
 
 .tg-pop {
     position: fixed; right: 12px; bottom: 12px; z-index: 50; width: 360px; max-width: calc(100vw - 24px);

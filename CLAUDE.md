@@ -3915,6 +3915,13 @@ mode, range and which side is ETA live in the URL (`?mode=pt&win=90&tl=27L,28`).
   every 2 s between 10 s refreshes.
 - **Colors are ours.** The real TGUI's are site-adapted and unpublished: white = frozen,
   cyan = can still be rescheduled, delay amber/red/blue. The note on the page says so.
+- **The look follows SimTraffic's TGUI** (from a screenshot; its public repo carries no source):
+  two white rails with the minute numbers between them, each just above its five-minute line, a
+  long tick every five minutes and a short dash every minute on the outside of each rail, the
+  base of the ladder at now (no past), and under it the reference point in green flanked by the
+  side labels (ETA / STA over ALL FLIGHTS, or the FIND filter). Tags are sans, cyan or white,
+  with a chevron pointing at the axis. The column header above it is one line: name, config, and
+  the 15 / 60 min counts.
 - **Type parsing**: TBFM's `typ` is `A321/L`, sometimes wake-prefixed `H/B763/L`; taking the
   first `/` segment shows "H". `acType()` takes the first segment longer than one character.
 

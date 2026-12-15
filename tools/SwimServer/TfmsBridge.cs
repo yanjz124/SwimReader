@@ -464,12 +464,16 @@ partial class TfmsBridge
     private void ParseRouteData(TfmsFlight flight, XElement routeData)
     {
         // ETD/ETA
+        DateTime? routeEtd = null;
         var etd = routeData.Elements().FirstOrDefault(e => e.Name.LocalName == "etd");
         if (etd is not null)
         {
             var tv = etd.Attribute("timeValue")?.Value;
             if (tv is not null && DateTime.TryParse(tv, null, DateTimeStyles.AdjustToUniversal, out var t))
+            {
                 flight.Etd = t;
+                routeEtd = t;
+            }
         }
 
         var eta = routeData.Elements().FirstOrDefault(e => e.Name.LocalName == "eta");
@@ -539,7 +543,14 @@ partial class TfmsBridge
 
         // Flight traversal data (fix-by-fix route with lat/lon waypoints + sector crossings)
         var traversal = routeData.Elements().FirstOrDefault(e => e.Name.LocalName == "flightTraversalData2");
-        if (traversal is not null) ParseTraversal(flight, traversal);
+        if (traversal is not null)
+        {
+            // Crossing times are seconds from the ETD sent beside them. airlineData can also
+            // set Etd, possibly to a different estimate, so the base the offsets were computed
+            // against is kept on its own.
+            flight.TraversalBase = routeEtd ?? flight.Etd;
+            ParseTraversal(flight, traversal);
+        }
     }
 
     private void ParseTraversal(TfmsFlight flight, XElement traversal)
@@ -1567,6 +1578,8 @@ class TfmsFlight
     public List<string>? Airways { get; set; }
     public List<TfmsSectorEntry>? Centers { get; set; }
     public List<TfmsSectorEntry>? Sectors { get; set; }
+    /// <summary>The ETD that the Centers/Sectors elapsed times count from (see ParseRouteData).</summary>
+    public DateTime? TraversalBase { get; set; }
 
     // ── New fields (CDM, status, flight plan, boundary, departure, track) ──
     // CDM / Airline times

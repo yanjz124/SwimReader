@@ -3,43 +3,67 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TFM - Sector Loading</title>
+<title>Sector load</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>📊</text></svg>">
-<link rel="stylesheet" href="/shared/common.css?v=2">
-<link rel="stylesheet" href="/tfm/sectors.css?v=4">
-<link rel="stylesheet" href="/shared/frame.css?v=4">
+<link rel="stylesheet" href="/shared/common.css">
+<link rel="stylesheet" href="/tfm/sectors.css">
+<link rel="stylesheet" href="/shared/frame.css">
 </head>
-<body>
-<a class="nav-home" href="/">&larr; HOME</a>
-<header style="padding-left:100px">
-    <h1>TFM</h1>
-    <span class="sub">SECTOR LOADING</span>
-    <div class="status-bar">
-        <span id="sectorCount">Sectors: <b>--</b></span>
-    </div>
+<body class="sl-page">
+<header>
+    <a class="nav-home" href="/">&larr; HOME</a>
+    <h1>SECTOR LOAD</h1>
+    <span class="header-label">TFMS PREDICTED</span>
+    <span id="status">&nbsp;</span>
 </header>
 
-<div class="filter-row">
-    <input type="text" id="searchInput" placeholder="Filter sectors (e.g. ZDC, ZOA13)...">
-    <label>ARTCC:</label>
-    <select id="artccFilter">
-        <option value="">ALL</option>
-    </select>
-</div>
+<form class="sl-bar" id="form" onsubmit="return false">
+    <label for="level">SHOW
+        <select id="level">
+            <option value="center">centers</option>
+            <option value="sector">sectors</option>
+        </select>
+    </label>
+    <label for="artcc">ARTCC <select id="artcc"><option value="">ALL</option></select></label>
+    <label for="hours">AHEAD
+        <select id="hours">
+            <option value="2">2 h</option>
+            <option value="4" selected>4 h</option>
+            <option value="6">6 h</option>
+            <option value="8">8 h</option>
+        </select>
+    </label>
+    <label for="metric">COUNT
+        <select id="metric">
+            <option value="n">in sector during bin</option>
+            <option value="peak">peak at once</option>
+            <option value="ent">entering</option>
+        </select>
+    </label>
+    <label for="map" title="Monitor Alert Parameter: the count a bin is compared against. Not in the SWIM feed; set one here, and per sector in its detail panel.">MAP <input id="map" type="number" min="1" max="200" placeholder="none"></label>
+    <label for="sort">SORT
+        <select id="sort">
+            <option value="name">name</option>
+            <option value="peak">busiest</option>
+            <option value="over">most over MAP</option>
+        </select>
+    </label>
+    <label for="q">FIND <input id="q" autocomplete="off" spellcheck="false" placeholder="ZDC3*"></label>
+    <label class="chk"><input type="checkbox" id="onlyOver"> over MAP only</label>
+</form>
 
-<div class="main">
-    <div class="sector-grid" id="sectorGrid"></div>
-    <div class="sidebar" id="sidebar">
-        <div class="empty-sidebar">
-            <div>Select a sector to view flights</div>
-            <div style="color:#444; font-size:10px;">Shows predicted traffic from<br>TFMS traversal data</div>
-        </div>
-    </div>
-</div>
+<div class="sl-legend" id="legend"></div>
 
-<script src="/idle-timer.js?v=2"></script>
-<script src="/tfm/sectors.js?v=3"></script>
-<script src="/shared/frame.js?v=4"></script>
-<script src="/shared/disclaimer.js?v=2"></script>
+<div class="sl-wrap"><table class="sl-mx" id="mx"></table></div>
+<div class="sl-empty" id="empty" hidden></div>
+
+<div class="sl-detail" id="detail" hidden></div>
+
+<div class="note sl-note" id="note"></div>
+
+<script src="/tfm/sectors.js"></script>
+<script src="/idle-timer.js"></script>
+<script src="/shared/frame.js"></script>
+<script src="/shared/disclaimer.js"></script>
 </body>
 </html>

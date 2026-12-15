@@ -82,7 +82,7 @@ frontends share the ERAM-yellow dark theme; the home page carries a cover title,
 - **TAIS Directory** (`/tais`) — Facility grid with live track counts, click-through to detail
 - **TAIS Detail** (`/tais/{facility}`) — Terminal radar track table with search, sort, frozen filter, expandable detail
 - **Track a Flight** (`/track`, `/track/{callsign}`) — Mobile-first single-callsign aggregator across every source (SFDPS, TFMS, EDCT, TDLS, TAIS/STARS, ASDE-X); polls `/api/track/{callsign}`
-- **TFDM Boards** (`/tfdm`, `/tfdm/{airport}`) — Terminal surface/departure boards: per-airport live board (WS) with off-block/TSAT/runway/spot/taxi/sequence/delay, proposed-vs-active state, sortable columns + wildcard filter, and an info strip (config/AAR-ADR/closures/queues/gridlock/demand/TMRs). Directory sorted alphabetically.
+- **TFDM Boards** (`/tfdm`, `/tfdm/{airport}`, `/tfdm/{airport}/queue`) — Terminal surface/departure boards: per-airport live board (WS) with off-block/TSAT/runway/spot/taxi/sequence/delay, proposed-vs-active state, sortable columns + wildcard filter, and an info strip (config/AAR-ADR/closures/queues/gridlock/demand/TMRs). Directory sorted alphabetically.
 - **TBFM Boards** (`/tbfm`, `/tbfm/{airport}`, `/tbfm/center/{ctr}`) — time-based metering: a
   directory of metered airports and the 20 center TBFM systems, one airport's arrival board (hold
   assigned, runway/point STA vs ETA, the per-center metering chain behind each flight, AAR), and one
@@ -3965,6 +3965,49 @@ shows them side by side. Auto takes the first real number per side:
 A what-if AAR/ADR can be typed in (`?rate=custom&aar=`). Hourly bins drop partial hours at the
 window's edges, which would undercount. Clicking a bar lists its flights. LADD callsigns are
 masked as in every other TFMS endpoint.
+
+## Departure queue (`/tfdm/{apt}/queue`)
+
+TFDM's surface picture as a departure tool: one card per runway with the taxi queue in departure
+order, the flights still at the gate, and measured taxi-out. `GET /api/tfdm/{apt}/queue?back=&ahead=`,
+`TfdmQueue.cs` (`DepartureQueue` is the pure part, pinned by `DepartureQueueTests`), page
+`wwwroot/tfdm/queue.*`. Linked from the TFDM airport board header and the home page
+(`/tfdm/queue` with no airport opens ATL).
+
+**The phase comes from TFDM's timestamps, not its flight state.** The `tfdmAtcFlightState` we
+parse comes out as a timestamp on the live feed, so nothing in it says "taxiing". What does:
+runway entry set = departed; movement-area entry set and no runway entry = taxiing; neither =
+at the gate, kept while its departure estimate (or TOBT) is inside the window.
+
+Four things the live ATL data forced, each of which renders as a plausible queue when wrong:
+
+- **TFDM does not close out every flight.** ATL held ~2,600 records, thousands with departure
+  estimates hours old and still being updated. A flight in the movement area for over 60 min with
+  no runway entry is dropped (`TaxiStaleMin`), and a gate flight whose estimate is over 30 min
+  behind likewise (`GatePastMin`). Without that the queue fills with airplanes that left long ago.
+- **One flight, two `tfdmId`s** (DAL186 live). One row per callsign, the most recently updated.
+- **TOBT is often hours stale**: the gate list had TOBTs of 1117 and 1430 on flights estimated at
+  0219, so it sorts by departure estimate.
+- **TFDM's closure list named a runway in heavy use** (ATL 27R closed, 19 departures an hour off
+  it). A closure on an active runway is shown as "TFDM: CLOSED", muted, not as a red CLOSED. What
+  that list means there is not known. Likewise TFDM's own per-runway queue count is shown beside
+  ours, amber where they disagree (it said 09L 3 / 08R 3 while traffic was west).
+
+**Measured taxi-out is runway entry minus movement-area entry**, ramp exit to runway: 2.5-12 min
+at ATL, median ~5. TFDM's `taxiOutEst` is a **gate-to-runway** estimate (~13 min), so the two are
+reported side by side and never averaged together. A measured value below 0 or over 90 min is
+dropped as implausible.
+
+**In trail** marks a taxiing flight with the same departure fix as the one ahead of it in that
+runway's queue (DAL1482 then DAL2945, both RESPE, on 26L). Queue order is TFDM's `depSeq`, then the
+departure estimate, then movement-area entry.
+
+**Departure history is short**: `PurgeStale` drops a TFDM flight 30 min after its last message,
+so roughly the last 45-60 minutes of departures exist. The departed window defaults to 1 h and the
+page says why earlier bins in a longer window read empty.
+
+Aircraft type is joined from TFMS by callsign (TFDM carries none), kept only when the TFMS record
+departs this airport. Callsigns are LADD-masked like the other TFM endpoints.
 
 ## ITWS: only PHL has the alerting products (queue subscription, not a bug)
 

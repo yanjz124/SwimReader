@@ -439,6 +439,16 @@ class TfdmBridge
         return null;
     }
 
+    /// <summary>One airport's flight records, looked up by LID or ICAO, plus the ICAO key TFDM
+    /// uses for it. Empty when TFDM has nothing for the field.</summary>
+    public (string? Key, List<TfdmFlight> Flights) FlightsFor(string apt)
+    {
+        var lid = SwimServer.NasRoutes.Lid(apt);
+        foreach (var (k, v) in _state)
+            if (SwimServer.NasRoutes.Lid(k) == lid) return (k, v.Values.ToList());
+        return (null, new List<TfdmFlight>());
+    }
+
     public Dictionary<string, object> FlowSnapshot()
     {
         var outp = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);

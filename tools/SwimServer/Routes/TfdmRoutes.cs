@@ -55,6 +55,23 @@ static class TfdmRoutes
             }
         });
 
+        // The departure queue page. Registered before /tfdm/{airport} for readability; the
+        // extra segment means the two can't collide anyway.
+        app.MapGet("/tfdm/queue", (HttpContext c) => QueuePage(c, ctx));
+        app.MapGet("/tfdm/{airport:regex(^[A-Za-z0-9]+$)}/queue", (HttpContext c) => QueuePage(c, ctx));
+        static async Task QueuePage(HttpContext c, ServerContext sc)
+        {
+            var dir = Path.Combine(sc.WebRootPath, "tfdm");
+            var html = await File.ReadAllTextAsync(Path.Combine(dir, "queue.html"));
+            long ver = 0;
+            foreach (var d in new[] { dir, Path.Combine(sc.WebRootPath, "shared") })
+                foreach (var f in Directory.EnumerateFiles(d).Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
+                    ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+            c.Response.Headers.CacheControl = "no-cache";
+            c.Response.ContentType = "text/html";
+            await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
+        }
+
         app.MapGet("/tfdm/{airport:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string airport) =>
         {
             c.Response.ContentType = "text/html";
@@ -64,5 +81,113 @@ static class TfdmRoutes
         app.MapGet("/api/tfdm", () => Results.Json(ctx.Tfdm.GetDirectory(), ctx.JsonOpts));
         app.MapGet("/api/tfdm/{airport}", (string airport) =>
             Results.Json(ctx.Tfdm.GetSnapshot(airport.ToUpperInvariant()), ctx.JsonOpts));
+
+        // Departure queue: per-runway taxi queues, flights at the gate, measured taxi-out.
+        // Phases come from TFDM's own timestamps; see DepartureQueue for the rules.
+        app.MapGet("/api/tfdm/{airport}/queue", (HttpContext http, string airport, int? back, int? ahead) =>
+            Results.Json(QueueSnapshot(ctx, airport, LaddService.Reveal(http),
+                Math.Clamp(back ?? 60, 30, 360), Math.Clamp(ahead ?? 120, 30, 360)), ctx.JsonOpts));
+    }
+
+    static object QueueSnapshot(ServerContext ctx, string airport, bool reveal, int backMin, int aheadMin)
+    {
+        var now = DateTime.UtcNow;
+        var (key, raw) = ctx.Tfdm.FlightsFor(airport);
+        var entries = DepartureQueue.Build(raw, now, backMin, aheadMin);
+        var info = ctx.Tfdm.InfoFor(airport);
+        var closed = new HashSet<string>(info?.ClosedRunways ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+
+        // TFMS is the only source with the aircraft type; TFDM carries none.
+        string? TypeOf(string? cs)
+        {
+            if (string.IsNullOrEmpty(cs)) return null;
+            var f = ctx.Tfms.FindByCallsign(cs);
+            if (f == null) return null;
+            return f.DepArpt == null || NasRoutes.Lid(f.DepArpt) == NasRoutes.Lid(airport) ? f.AircraftType : null;
+        }
+
+        object Row(DepartureQueue.Entry e, bool inTrail = false)
+        {
+            double? taxiMin = e.Phase == DepartureQueue.Departed ? DepartureQueue.MeasuredTaxi(e)
+                : e.MoveArea is { } m ? (now - m).TotalMinutes : null;
+            return new
+            {
+                cs = LaddService.MaskCallsign(e.Callsign, null, reveal), type = TypeOf(e.Callsign),
+                dest = e.Dest, rwy = e.Runway, fix = e.Fix, spot = e.Spot, seq = e.Seq,
+                moveArea = e.MoveArea, rwyEntry = e.RunwayEntry, est = e.EstDep, offBlock = e.OffBlock,
+                clearance = e.Clearance, delay = e.DelayMin, tfdmTaxiOut = e.TfdmTaxiOutMin,
+                tfdmElapsed = e.TfdmElapsedMin, taxiMin, apreq = e.Apreq, tmi = e.Tmi, inTrail,
+            };
+        }
+
+        var taxi = entries.Where(e => e.Phase == DepartureQueue.Taxi).ToList();
+        var gate = entries.Where(e => e.Phase == DepartureQueue.Gate).ToList();
+        var departed = entries.Where(e => e.Phase == DepartureQueue.Departed)
+            .OrderByDescending(e => e.RunwayEntry).ToList();
+
+        var rwyNames = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var e in entries) if (!string.IsNullOrEmpty(e.Runway)) rwyNames.Add(e.Runway);
+        if (info?.RunwayQueues != null) foreach (var k in info.RunwayQueues.Keys) rwyNames.Add(k);
+
+        var lastHour = now.AddHours(-1);
+        var runways = rwyNames.Select(r =>
+        {
+            var q = DepartureQueue.Order(taxi.Where(e => e.Runway == r));
+            var rows = q.Select((e, i) => Row(e, i > 0 && e.Fix != null && e.Fix == q[i - 1].Fix)).ToList();
+            var meas = departed.Where(e => e.Runway == r && e.RunwayEntry >= lastHour)
+                .Select(DepartureQueue.MeasuredTaxi).OfType<double>().ToList();
+            var queued = q.Concat(gate.Where(e => e.Runway == r));
+            return new
+            {
+                rwy = r, closed = closed.Contains(r),
+                tfdmQueue = info?.RunwayQueues != null && info.RunwayQueues.TryGetValue(r, out var n) ? n : (int?)null,
+                taxi = rows,
+                gate = gate.Count(e => e.Runway == r),
+                departedLastHour = departed.Count(e => e.Runway == r && e.RunwayEntry >= lastHour),
+                taxiAvg = meas.Count > 0 ? meas.Average() : (double?)null,
+                taxiMedian = DepartureQueue.Median(meas),
+                fixes = queued.Where(e => e.Fix != null).GroupBy(e => e.Fix!)
+                    .OrderByDescending(g => g.Count()).ToDictionary(g => g.Key, g => g.Count()),
+            };
+        }).ToList();
+
+        // Taxi-out trend: departures per 15 minutes and their measured ramp-to-runway time.
+        var allMeas = departed.Select(DepartureQueue.MeasuredTaxi).OfType<double>().ToList();
+        var bins = new List<object>();
+        var start = DemandChart.BinStart(now.AddMinutes(-backMin), 15);
+        for (var t = start; t <= now; t = t.AddMinutes(15))
+        {
+            var t0 = t; var t1 = t.AddMinutes(15);
+            var inBin = departed.Where(e => e.RunwayEntry >= t0 && e.RunwayEntry < t1).ToList();
+            var m = inBin.Select(DepartureQueue.MeasuredTaxi).OfType<double>().ToList();
+            bins.Add(new { t = t0, n = inBin.Count, avg = m.Count > 0 ? m.Average() : (double?)null });
+        }
+
+        return new
+        {
+            airport = NasRoutes.Lid(airport), key, ts = now, backMin, aheadMin,
+            staleMin = DepartureQueue.TaxiStaleMin,
+            info = info == null ? null : new
+            {
+                config = info.Config, aar = info.Aar, adr = info.Adr, departureDelay = DepartureQueue.Minutes(info.DepartureDelay),
+                closed = info.ClosedRunways, airportQueue = info.AirportQueue, gridlock = info.Gridlock,
+                ageSec = (int)(now - info.LastSeen).TotalSeconds,
+            },
+            counts = new { taxi = taxi.Count, gate = gate.Count, departed = departed.Count, records = raw.Count },
+            runways,
+            unassigned = DepartureQueue.Order(taxi.Where(e => string.IsNullOrEmpty(e.Runway))).Select(e => Row(e)),
+            // By departure estimate, not TOBT: TFDM keeps the original off-block time on flights that
+            // have slid, so TOBT order puts hours-old times at the top of the list.
+            gate = gate.OrderBy(e => e.EstDep ?? e.OffBlock ?? DateTime.MaxValue).Select(e => Row(e)),
+            departed = departed.Select(e => Row(e)),
+            taxiOut = new
+            {
+                count = allMeas.Count,
+                avg = allMeas.Count > 0 ? allMeas.Average() : (double?)null,
+                median = DepartureQueue.Median(allMeas),
+                tfdmEstAvg = departed.Select(e => e.TfdmTaxiOutMin).OfType<double>().Select(x => (double?)x).Average(),
+                bins,
+            },
+        };
     }
 }

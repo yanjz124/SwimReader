@@ -251,6 +251,8 @@ static class ApiDocs
         ["/api/tfms/msgtypes"] = "Lists the TFMS message types for which a raw XML sample has been captured.",
         ["/api/tfms/raw/{msgType}"] = "Returns a captured raw XML sample (application/xml) for a TFMS message type, or 404.",
         ["/api/tfms/sectors"] = "Lists sectors seen in TFMS predicted traversal data with the number of flights per sector.",
+        ["/api/tfms/sector-load"] = "Predicted sector (or ?level=center) load in 15-minute bins from TFMS traversal data: flights in each sector during each bin, airborne share, entries and per-minute peak. ?artcc= narrows to one center; ?hours= (1-8, default 4) and ?back= (0-30 min) set the window.",
+        ["/api/tfms/sector-load/{name}"] = "One sector's (or ?level=center center's) predicted load in 15-minute bins, plus every flight predicted in it during the window with entry and exit times.",
         ["/api/tfms/sectors/{sector}"] = "Returns flights TFMS predicts will transit one sector, with entry times, ordered by entry time.",
         ["/api/tfms/stats"] = "Returns TFMS bridge stats: connection state, message counts, flight count, TMI count and client count.",
         ["/api/tfms/tmis"] = "Lists TFMS traffic management initiatives (flow area flight lists), ordered by flight count.",

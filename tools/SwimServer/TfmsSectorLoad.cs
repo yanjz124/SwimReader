@@ -1,0 +1,147 @@
+using SwimServer;
+
+/// <summary>
+/// Predicted sector and center load from TFMS traversal data, the Monitor Alert style matrix
+/// behind <c>/tfm/sectors</c>.
+///
+/// <para>TFMS sends each flight's predicted sector and center crossings as seconds from ETD,
+/// entry times only. A flight is taken to be in a sector from its entry until it enters the next
+/// one, and in the last one until its ETA. The first sector usually has no time at all (live:
+/// the departure terminal sector, <c>ZMEMEM</c> with no elapsedEntryTime): it is entered at
+/// departure, so a missing time on the first crossing means ETD.</para>
+///
+/// <para><b>What is counted per bin</b> is every flight in the sector at any moment of that
+/// quarter hour (<c>n</c>), and the most in it at once, sampled each minute (<c>peak</c>).
+/// Monitor Alert Parameters (MAP), the per-sector thresholds a TMU compares these against,
+/// are not in this feed, so the page takes one from the user.</para>
+/// </summary>
+internal static class SectorLoad
+{
+    public sealed record Span(string Name, DateTime In, DateTime Out);
+
+    /// <summary>Longest dwell assumed in the last sector when there is no usable ETA.</summary>
+    public const int LastDwellMin = 20;
+
+    /// <summary>
+    /// The predicted time in each sector (or center) along one flight's route. Consecutive
+    /// entries of the same name are one span; a later re-entry is a span of its own. A crossing
+    /// with no time past the first is skipped, so the span before it runs to the next timed one.
+    /// </summary>
+    public static List<Span> Spans(IReadOnlyList<TfmsSectorEntry>? src, DateTime? @base, DateTime? eta)
+    {
+        var outp = new List<Span>();
+        if (src is null || src.Count == 0 || @base is null) return outp;
+        var timed = new List<(string Name, DateTime In)>();
+        for (var i = 0; i < src.Count; i++)
+        {
+            var e = src[i];
+            if (string.IsNullOrWhiteSpace(e.Name)) continue;
+            DateTime t;
+            if (e.ElapsedEntryTime is int s) t = @base.Value.AddSeconds(s);
+            else if (timed.Count == 0) t = @base.Value;
+            else continue;
+            if (timed.Count > 0 && string.Equals(timed[^1].Name, e.Name, StringComparison.OrdinalIgnoreCase)) continue;
+            timed.Add((e.Name.Trim().ToUpperInvariant(), t));
+        }
+        for (var i = 0; i < timed.Count; i++)
+        {
+            var inT = timed[i].In;
+            DateTime outT;
+            if (i + 1 < timed.Count) outT = timed[i + 1].In;
+            else if (eta is DateTime e && e > inT && e <= inT.AddHours(18)) outT = e;
+            else outT = inT.AddMinutes(LastDwellMin);
+            if (outT < inT) outT = inT;
+            outp.Add(new Span(timed[i].Name, inT, outT));
+        }
+        return outp;
+    }
+
+    /// <summary>
+    /// Whether a flight is still demand. Cancelled and completed flights are not, and neither is
+    /// one with a runway arrival time: TFMS keeps all three for 30 minutes after their last
+    /// message, and counting them would load sectors they will never cross.
+    /// </summary>
+    public static bool IsDemand(string? status, DateTime? rwyArr)
+    {
+        var s = (status ?? "").Trim().ToUpperInvariant();
+        return s is not ("CANCELED" or "CANCELLED" or "COMPLETED") && rwyArr is null;
+    }
+
+    /// <summary>The ARTCC a TFMS sector name belongs to: ZDC29 and ZDCMT1 are ZDC. Anything
+    /// not shaped like Zxx (Canadian, oceanic, military) is OTHER.</summary>
+    public static string Artcc(string name)
+    {
+        var n = (name ?? "").Trim().ToUpperInvariant();
+        return n.Length >= 3 && n[0] == 'Z' && char.IsAsciiLetter(n[1]) && char.IsAsciiLetter(n[2]) ? n[..3] : "OTHER";
+    }
+
+    /// <summary>
+    /// Per bin, how many distinct flights are in the sector at any moment of it (<c>N</c>), how
+    /// many of those are airborne (<c>Air</c>), how many enter during it (<c>Entries</c>), and
+    /// the most in it at once at any whole minute (<c>Peak</c>).
+    /// </summary>
+    public static (int[] N, int[] Air, int[] Entries, int[] Peak) Bins(
+        IReadOnlyList<(Span S, string Flight, bool Airborne)> spans, DateTime from, int bins, int binMin)
+    {
+        var n = new int[bins]; var air = new int[bins]; var ent = new int[bins]; var peak = new int[bins];
+        var seen = new HashSet<string>[bins];
+        for (var b = 0; b < bins; b++) seen[b] = new HashSet<string>(StringComparer.Ordinal);
+        var minutes = bins * binMin;
+        var occ = new int[minutes];
+        foreach (var (s, f, a) in spans)
+        {
+            var i0 = (int)Math.Floor((s.In - from).TotalMinutes / binMin);
+            // An exit exactly on a bin edge does not count toward the bin that starts there.
+            var i1 = (int)Math.Ceiling((s.Out - from).TotalMinutes / binMin) - 1;
+            if (s.Out == s.In) i1 = i0;
+            for (var b = Math.Max(0, i0); b <= Math.Min(bins - 1, i1); b++)
+                if (seen[b].Add(f)) { n[b]++; if (a) air[b]++; }
+            if (i0 >= 0 && i0 < bins) ent[i0]++;
+            // Present at minute m if in at that instant: In <= m < Out.
+            var m0 = (int)Math.Ceiling((s.In - from).TotalMinutes);
+            var m1 = (int)Math.Ceiling((s.Out - from).TotalMinutes) - 1;
+            for (var m = Math.Max(0, m0); m <= Math.Min(minutes - 1, m1); m++) occ[m]++;
+        }
+        for (var m = 0; m < minutes; m++)
+        {
+            var b = m / binMin;
+            if (occ[m] > peak[b]) peak[b] = occ[m];
+        }
+        return (n, air, ent, peak);
+    }
+}
+
+partial class TfmsBridge
+{
+    public sealed record LoadSpan(SectorLoad.Span S, string Key, string? Callsign, string? Type,
+        string? Dep, string? Arr, int? Alt, bool Airborne, string? Status);
+
+    /// <summary>
+    /// Every predicted sector (or, with <paramref name="centers"/>, center) span overlapping
+    /// [from, to), for flights still in the demand. LADD callsigns are masked; <c>Key</c> is the
+    /// flight reference, so a masked flight still counts once per bin.
+    /// </summary>
+    public List<LoadSpan> SectorLoadSpans(DateTime from, DateTime to, bool centers, bool reveal)
+    {
+        var outp = new List<LoadSpan>();
+        foreach (var f in _flights.Values)
+        {
+            var src = centers ? f.Centers : f.Sectors;
+            if (src is null || !SectorLoad.IsDemand(f.FlightStatus, f.RunwayArrival)) continue;
+            var spans = SectorLoad.Spans(src, f.TraversalBase ?? f.Etd, f.Eta);
+            if (spans.Count == 0) continue;
+            var s0 = (f.FlightStatus ?? "").Trim().ToUpperInvariant();
+            var airborne = s0 == "ACTIVE" || f.RunwayDeparture.HasValue
+                || (s0.Length == 0 && (f.Latitude != 0 || f.Longitude != 0));
+            string? cs = null;
+            foreach (var s in spans)
+            {
+                if (s.Out < from || s.In >= to) continue;
+                cs ??= LaddService.MaskCallsign(f.Callsign, null, reveal);
+                outp.Add(new LoadSpan(s, f.FlightRef, cs, f.AircraftType, f.DepArpt, f.ArrArpt,
+                    f.RequestedAltitude ?? f.Altitude, airborne, f.FlightStatus));
+            }
+        }
+        return outp;
+    }
+}

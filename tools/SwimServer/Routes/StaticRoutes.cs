@@ -129,11 +129,7 @@ static class StaticRoutes
             await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tfm", "route.html"));
         });
 
-        app.MapGet("/tfm/sectors", async (HttpContext c) =>
-        {
-            c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tfm", "sectors.html"));
-        });
+        // /tfm/sectors is served stamped from TfmsRoutes.
 
         // FIDO page intentionally unwired — keep files in wwwroot/tfm/fido.* for future work
         // app.MapGet("/tfm/fido", async (HttpContext c) =>

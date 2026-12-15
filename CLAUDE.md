@@ -3966,6 +3966,43 @@ A what-if AAR/ADR can be typed in (`?rate=custom&aar=`). Hourly bins drop partia
 window's edges, which would undercount. Clicking a bar lists its flights. LADD callsigns are
 masked as in every other TFMS endpoint.
 
+## Sector load (`/tfm/sectors`)
+
+A Monitor Alert style matrix of TFMS's predicted sector (or center) load: rows are sectors,
+columns quarter hours from now, a cell is a count compared against a MAP. `GET
+/api/tfms/sector-load?level=sector|center&artcc=&hours=` and `/api/tfms/sector-load/{name}`,
+`TfmsSectorLoad.cs` (`SectorLoad` is the pure part, pinned by `SectorLoadTests`), page
+`wwwroot/tfm/sectors.*`, now stamped through `AssetVersion` like `/tfm/demand`. It replaced a
+grid of one number per sector: every crossing TFMS had retained, with no time axis, and
+completed and cancelled flights included.
+
+**Spans come from entry times only.** TFMS sends each crossing as seconds from ETD, never an
+exit. A flight is in a sector from its entry until it enters the next one, and in the last one
+until its ETA (a fixed 20 min when there is no usable ETA). **The first crossing usually has no
+time at all** (live: `ZMEMEM` first on a MEM departure, `ZDCMT1` on a DCA one): it is the
+departure terminal sector, entered at ETD. An untimed crossing past the first is skipped.
+
+**The base is the ETD sent with the traversal**, kept as `TfmsFlight.TraversalBase`, because
+`airlineData` can also set `Etd` and the crossing offsets were computed against the one in
+`ncsmRouteData`. Whether the two ever differ on the live feed has not been measured.
+
+Three counts per bin, selectable on the page: **in sector during the bin** (any moment of it,
+each flight once), **peak at once** (most present at any whole minute), and **entering**.
+Which of these a real Monitor Alert compares to MAP was not verified here, so the page offers
+all three and defaults to the first.
+
+**MAP values are not in the SWIM feed.** The page takes one for every row and one per sector
+(kept in `localStorage['tfm.sectorMap']`). With none set, cells are shaded green by count only and
+nothing is flagged red, because a relative scale would call the busiest sector "over" on a quiet
+night.
+
+Completed, cancelled and landed (runway arrival time) flights are left out. Sector names group
+by their `Zxx` prefix (`ZDCMT1` is ZDC); anything else (Canadian, oceanic) is OTHER. A center
+row clicked twice drills into that center's sectors.
+
+Not verified against the live API in this container (no .NET here): the page was checked against
+a JavaScript port of `SectorLoad` run over 140 real ZDC traversals from `/api/track`.
+
 ## Departure queue (`/tfdm/{apt}/queue`)
 
 TFDM's surface picture as a departure tool: one card per runway with the taxi queue in departure

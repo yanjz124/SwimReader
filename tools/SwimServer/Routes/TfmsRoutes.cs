@@ -207,11 +207,81 @@ static class TfmsRoutes
             }, ctx.JsonOpts);
         });
 
-        // The page. Stamped like /nas so a returning browser never keeps an old build.
-        app.MapGet("/tfm/demand", async (HttpContext c) =>
+        // Predicted sector/center load in quarter hours (the Monitor Alert matrix at /tfm/sectors).
+        // See SectorLoad for how spans are built and what n/peak mean.
+        static (DateTime From, int Bins) LoadWindow(DateTime now, int? hours, int? back)
+        {
+            const int bin = 15;
+            var from = DemandChart.BinStart(now.AddMinutes(-Math.Clamp(back ?? 0, 0, 30)), bin);
+            var to = DemandChart.BinStart(now.AddHours(Math.Clamp(hours ?? 4, 1, 8)), bin).AddMinutes(bin);
+            return (from, (int)((to - from).TotalMinutes / bin));
+        }
+
+        app.MapGet("/api/tfms/sector-load", (HttpContext http, string? level, string? artcc, int? hours, int? back) =>
+        {
+            const int bin = 15;
+            var now = DateTime.UtcNow;
+            var centers = string.Equals(level, "center", StringComparison.OrdinalIgnoreCase);
+            var (from, nb) = LoadWindow(now, hours, back);
+            var to = from.AddMinutes(nb * bin);
+            var spans = ctx.Tfms.SectorLoadSpans(from, to, centers, LaddService.Reveal(http));
+            var want = string.IsNullOrWhiteSpace(artcc) ? null : artcc.Trim().ToUpperInvariant();
+
+            var artccs = spans.GroupBy(s => SectorLoad.Artcc(s.S.Name))
+                .Select(g => new { id = g.Key, sectors = g.Select(s => s.S.Name).Distinct().Count() })
+                .OrderBy(a => a.id == "OTHER").ThenBy(a => a.id).ToList();
+            var rows = spans.Where(s => want is null || SectorLoad.Artcc(s.S.Name) == want)
+                .GroupBy(s => s.S.Name)
+                .Select(g =>
+                {
+                    var (n, air, ent, peak) = SectorLoad.Bins(
+                        g.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
+                    return new { name = g.Key, artcc = SectorLoad.Artcc(g.Key), n, air, ent, peak, max = n.Max() };
+                })
+                .Where(r => r.max > 0)
+                .OrderBy(r => r.artcc).ThenBy(r => r.name).ToList();
+            return Results.Json(new
+            {
+                ts = now, level = centers ? "center" : "sector", artcc = want, bin, from, to, bins = nb,
+                // Flights leave the bridge 30 min after their last message, and a flight that has
+                // landed or been cancelled is not demand, so the past bins here read low.
+                pastRetainedMin = 30,
+                artccs, rows,
+            }, ctx.JsonOpts);
+        });
+
+        app.MapGet("/api/tfms/sector-load/{name}", (HttpContext http, string name, string? level, int? hours, int? back) =>
+        {
+            const int bin = 15;
+            var now = DateTime.UtcNow;
+            var centers = string.Equals(level, "center", StringComparison.OrdinalIgnoreCase);
+            var (from, nb) = LoadWindow(now, hours, back);
+            var to = from.AddMinutes(nb * bin);
+            var key = name.Trim().ToUpperInvariant();
+            var spans = ctx.Tfms.SectorLoadSpans(from, to, centers, LaddService.Reveal(http))
+                .Where(s => s.S.Name == key).ToList();
+            var (n, air, ent, peak) = SectorLoad.Bins(spans.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
+            return Results.Json(new
+            {
+                ts = now, name = key, artcc = SectorLoad.Artcc(key), level = centers ? "center" : "sector",
+                bin, from, to, bins = nb, n, air, ent, peak,
+                flights = spans.OrderBy(s => s.S.In).Select(s => new
+                {
+                    cs = s.Callsign, type = s.Type, dep = s.Dep, arr = s.Arr, alt = s.Alt,
+                    @in = s.S.In, @out = s.S.Out, air = s.Airborne, status = s.Status,
+                }),
+            }, ctx.JsonOpts);
+        });
+
+        app.MapGet("/tfm/sectors", (HttpContext c) => StampedPage(c, "sectors.html"));
+
+        // The pages. Stamped like /nas so a returning browser never keeps an old build.
+        app.MapGet("/tfm/demand", (HttpContext c) => StampedPage(c, "demand.html"));
+
+        async Task StampedPage(HttpContext c, string file)
         {
             var dir = Path.Combine(ctx.WebRootPath, "tfm");
-            var html = await File.ReadAllTextAsync(Path.Combine(dir, "demand.html"));
+            var html = await File.ReadAllTextAsync(Path.Combine(dir, file));
             long ver = 0;
             foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
                 foreach (var f in Directory.EnumerateFiles(d).Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
@@ -219,6 +289,6 @@ static class TfmsRoutes
             c.Response.Headers.CacheControl = "no-cache";
             c.Response.ContentType = "text/html";
             await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
-        });
+        }
     }
 }

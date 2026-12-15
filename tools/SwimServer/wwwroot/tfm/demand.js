@@ -261,6 +261,7 @@ async function load() {
         $('note').textContent = 'Type an airport (ATL or KATL) and press GO.';
         return;
     }
+    window.AptNav.render(apt, 'demand');
     try {
         const r = await fetch(`/api/tfms/demand/${encodeURIComponent(apt)}?hours=${$('hours').value}&back=${$('back').value}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(r.status);

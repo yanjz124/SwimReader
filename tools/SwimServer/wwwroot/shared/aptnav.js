@@ -1,0 +1,40 @@
+// Airport tab strip shared by the per-airport traffic-management pages: TBFM metering board,
+// TBFM timeline, demand chart, TFDM departure queue and TFDM surface board. Each page holds an
+// empty <nav class="aptnav" id="aptnav"> right under its header and calls
+// AptNav.render(airport, current) once it knows the airport (again if the airport changes).
+//
+// Every target accepts the FAA LID, so a leading K is dropped for the links; PANC and PHNL keep
+// all four letters, the same rule as NasRoutes.Lid.
+(function () {
+    const TABS = [
+        { key: 'tbfm',   label: 'METERING',  href: a => '/tbfm/' + a.toLowerCase() },
+        { key: 'tgui',   label: 'TIMELINE',  href: a => '/tbfm/' + a.toLowerCase() + '/tgui' },
+        { key: 'demand', label: 'DEMAND',    href: a => '/tfm/demand?apt=' + encodeURIComponent(a) },
+        { key: 'queue',  label: 'DEP QUEUE', href: a => '/tfdm/' + a.toLowerCase() + '/queue' },
+        { key: 'tfdm',   label: 'SURFACE',   href: a => '/tfdm/' + a.toLowerCase() },
+    ];
+    function lid(a) {
+        a = String(a || '').trim().toUpperCase();
+        return a.length === 4 && a[0] === 'K' ? a.slice(1) : a;
+    }
+    function render(apt, current, el) {
+        el = el || document.getElementById('aptnav');
+        if (!el) return;
+        const a = lid(apt);
+        el.replaceChildren();
+        if (!a) { el.hidden = true; return; }
+        el.hidden = false;
+        const id = document.createElement('span');
+        id.className = 'aptnav-id';
+        id.textContent = a;
+        el.appendChild(id);
+        for (const t of TABS) {
+            const link = document.createElement('a');
+            link.href = t.href(a);
+            link.textContent = t.label;
+            if (t.key === current) { link.className = 'on'; link.setAttribute('aria-current', 'page'); }
+            el.appendChild(link);
+        }
+    }
+    window.AptNav = { render: render, lid: lid };
+})();

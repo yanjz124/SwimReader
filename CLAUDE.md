@@ -3929,6 +3929,19 @@ the pages use — `tcr` (route with per-fix crossing times), `cfx`/`ctm` (coordi
 `GET /api/tbfm/flight/{callsign}` returns them today; the board shows `typ`/`acs`/`bcn`/`tds`/`ara`
 and the filed route (`a10`).
 
+### The airport tab strip (`shared/aptnav.js`)
+
+The per-airport traffic-management pages are one tab strip apart: **METERING** (`/tbfm/{apt}`),
+**TIMELINE** (`/tbfm/{apt}/tgui`), **DEMAND** (`/tfm/demand?apt=`), **DEP QUEUE**
+(`/tfdm/{apt}/queue`) and **SURFACE** (`/tfdm/{apt}`), the current one underlined. Each page has an
+empty `<nav class="aptnav" id="aptnav" hidden>` under its header and calls
+`AptNav.render(apt, key)` once it knows the airport (the demand and queue pages again when the
+airport is changed). Links use the FAA LID, which every target accepts. Styles live in
+`shared/frame.css`. It replaced a handful of inline-styled header links that differed per page,
+which is how the timeline came to be hard to find. The strip scrolls inside itself on a phone; it
+never widens the page. Both TFDM pages are now served through `AssetVersion.Stamp`, so a returning
+browser picks up a changed `frame.css`.
+
 ## Airport demand vs capacity (`/tfm/demand`)
 
 The FSM-style bar graph: one airport's arrivals and departures per quarter hour (or per whole

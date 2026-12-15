@@ -2,7 +2,6 @@
  * Loaded after tbfm.css. Colors are ours, not the real TGUI's (site-adapted, unpublished).
  * ──────────────────────────────────────────────────────────────────────────── */
 
-.tgui-page header a.header-label { color: #cccc44; text-decoration: none; border: 1px solid #444; padding: 1px 6px; }
 
 .tg-bar {
     display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center;

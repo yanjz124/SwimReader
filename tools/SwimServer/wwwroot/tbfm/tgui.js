@@ -377,7 +377,7 @@ window.addEventListener('resize', () => render());
 
 $('title').textContent = `${APT} TIMELINE`;
 document.title = `${APT} TBFM timeline`;
-$('boardlink').href = `/tbfm/${encodeURIComponent(APT.toLowerCase())}`;
+window.AptNav.render(APT, 'tgui');
 
 $('tg-note').innerHTML =
     `Each column is one TBFM timeline, time running up from now. A flight's <b>ETA</b> and ` +

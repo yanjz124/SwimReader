@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Departure queue</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>🛫</text></svg>">
+<link rel="stylesheet" href="/shared/common.css">
+<link rel="stylesheet" href="/tfdm/queue.css">
+<link rel="stylesheet" href="/shared/frame.css">
+</head>
+<body class="dq-page">
+<header>
+    <a class="nav-home" href="/">&larr; HOME</a>
+    <h1 id="title">DEPARTURE QUEUE</h1>
+    <span class="header-label" id="aptname"></span>
+    <span class="dq-links"><a id="boardlink" href="#">BOARD</a> <a id="demandlink" href="#">DEMAND</a></span>
+    <span id="status">&nbsp;</span>
+</header>
+
+<form class="dq-bar" id="form">
+    <label for="apt">AIRPORT <input id="apt" autocomplete="off" spellcheck="false" placeholder="ATL"></label>
+    <label for="back">DEPARTED
+        <select id="back">
+            <option value="30">last 30 min</option>
+            <option value="60" selected>last 1 h</option>
+            <option value="120">last 2 h</option>
+        </select>
+    </label>
+    <label for="ahead">GATE
+        <select id="ahead">
+            <option value="60">next 1 h</option>
+            <option value="120" selected>next 2 h</option>
+            <option value="240">next 4 h</option>
+        </select>
+    </label>
+    <label><input type="checkbox" id="empty"> EMPTY RUNWAYS</label>
+    <button type="submit">GO</button>
+</form>
+
+<div class="dq-strip" id="strip"></div>
+
+<div class="dq-h">TAXI QUEUES <span>by runway, in departure order</span></div>
+<div class="dq-rwys" id="rwys"></div>
+<div class="dq-idle" id="idle"></div>
+
+<div class="dq-h">AT THE GATE <span>departing within the window, by departure estimate</span></div>
+<div class="dq-wrap"><table class="dq-t" id="gate"></table></div>
+
+<div class="dq-h">TAXI-OUT <span>measured ramp exit to runway, per 15 minutes</span></div>
+<div class="dq-trend" id="trend"></div>
+<div class="dq-wrap"><table class="dq-t" id="dep"></table></div>
+
+<div class="dq-note" id="note"></div>
+
+<script src="/tfdm/queue.js"></script>
+<script src="/idle-timer.js"></script>
+<script src="/shared/frame.js"></script>
+<script src="/shared/disclaimer.js"></script>
+</body>
+</html>

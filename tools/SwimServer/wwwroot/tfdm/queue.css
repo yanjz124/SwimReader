@@ -1,0 +1,75 @@
+/* Departure queue (/tfdm/{apt}/queue). ERAM-yellow dark theme like the other TFM pages. */
+body.dq-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier New', monospace; margin: 0; font-size: 12px; }
+.dq-page a { color: #cccc44; }
+.dq-page .dim { color: #555; }
+.dq-links { display: flex; gap: 10px; font-size: 11px; letter-spacing: 1px; }
+.dq-links a { text-decoration: none; }
+
+.dq-bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 18px;
+          border-bottom: 1px solid #222; background: #060606; font-size: 11px; color: #888; }
+.dq-bar label { display: flex; gap: 6px; align-items: center; letter-spacing: 1px; }
+.dq-bar input, .dq-bar select, .dq-bar button { background: #111; color: #ddd; border: 1px solid #333; font: inherit; padding: 2px 5px; }
+.dq-bar #apt { width: 70px; text-transform: uppercase; font-size: 14px; color: #cccc44; }
+.dq-bar button { color: #cccc44; border-color: #888835; cursor: pointer; letter-spacing: 1px; }
+
+.dq-strip { display: flex; flex-wrap: wrap; border-bottom: 1px solid #222; background: #060606; }
+.dq-strip .cell { padding: 7px 16px; border-right: 1px solid #1a1a1a; }
+.dq-strip .k { display: block; font-size: 9px; letter-spacing: 1px; color: #777; }
+.dq-strip .v { font-size: 18px; color: #cccc44; }
+.dq-strip .v small { font-size: 10px; color: #888; }
+.dq-strip .v.sm { font-size: 13px; color: #bbb; }
+.dq-strip .v.warn { color: #ff9f43; }
+
+.dq-h { font-size: 11px; letter-spacing: 2px; color: #888835; margin: 14px 18px 6px; }
+.dq-h span { letter-spacing: 0; color: #666; }
+
+.dq-rwys { display: grid; grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); gap: 10px; padding: 0 18px; }
+.dq-rwy { border: 1px solid #333; background: #050505; min-width: 0; }
+.dq-rwy.closed { border-color: #5a2a2a; }
+.dq-rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 5px 8px; border-bottom: 1px solid #222; }
+.dq-rh b { font-size: 17px; color: #cccc44; font-weight: normal; }
+.dq-rh .tag { font-size: 9px; letter-spacing: 1px; padding: 1px 4px; border: 1px solid #ff5555; color: #ff7777; }
+.dq-rh .tag.soft { border-color: #6a5a2a; color: #b8a060; }
+.dq-rh .st { font-size: 10px; color: #888; }
+.dq-rh .st em { font-style: normal; color: #ddd; }
+.dq-rh .st em.mis { color: #ff9f43; }
+.dq-fix { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px; border-bottom: 1px solid #161616; }
+.dq-fix span { font-size: 10px; padding: 0 5px; border: 1px solid #2c2c2c; color: #aaa; }
+.dq-fix span i { font-style: normal; color: #cccc44; margin-left: 4px; }
+.dq-tw { overflow-x: auto; }
+.dq-empty { padding: 6px 8px; color: #555; font-size: 11px; }
+.dq-idle { padding: 6px 18px 0; font-size: 10px; color: #666; }
+
+.dq-wrap { padding: 0 18px; overflow-x: auto; }
+.dq-t { border-collapse: collapse; width: 100%; font-size: 11px; }
+.dq-rwy .dq-t { font-size: 11px; }
+.dq-t th { text-align: left; color: #666; font-weight: normal; padding: 3px 6px; white-space: nowrap; font-size: 10px; letter-spacing: 1px; }
+.dq-t td { padding: 2px 6px; border-top: 1px solid #111; white-space: nowrap; }
+.dq-t td.cs { color: #fff; }
+.dq-t td.n { text-align: right; }
+.dq-t tr.it td:first-child { box-shadow: inset 2px 0 0 #ff9f43; }
+.dq-t .it-tag { font-size: 9px; color: #ff9f43; margin-left: 4px; }
+.dq-t .warn { color: #ff9f43; }
+.dq-t .bad { color: #ff5555; }
+.dq-t .ok { color: #5fd35f; }
+.dq-t .tmi { color: #c792ea; }
+
+.dq-trend { display: flex; align-items: flex-end; gap: 3px; height: 110px; padding: 0 18px 0; overflow-x: auto; }
+.dq-bin { flex: 1 0 34px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.dq-bin .bar { width: 70%; background: #3a3a1c; border-top: 2px solid #cccc44; min-height: 1px; }
+.dq-bin .n { font-size: 10px; color: #aaa; }
+.dq-bin .avg { font-size: 10px; color: #5fd35f; }
+.dq-bin .t { font-size: 9px; color: #666; margin-top: 2px; }
+.dq-bin.now .t { color: #cccc44; }
+
+.dq-note { padding: 14px 18px; font-size: 10px; color: #666; line-height: 1.6; max-width: 1000px; }
+
+@media (max-width: 760px) {
+    .dq-bar { padding: 6px 10px; gap: 6px 10px; }
+    .dq-bar #apt { font-size: 16px; }
+    .dq-strip .cell { padding: 5px 10px; }
+    .dq-rwys { grid-template-columns: 1fr; padding: 0 8px; }
+    .dq-wrap, .dq-trend { padding-left: 8px; padding-right: 8px; }
+    .dq-h { margin-left: 10px; margin-right: 10px; }
+    .dq-links { display: none; }
+}

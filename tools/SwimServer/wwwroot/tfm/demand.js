@@ -27,7 +27,7 @@ const CATS = [
 ];
 
 const params = new URLSearchParams(location.search);
-let data = null, picked = null, timer = null;
+let data = null, picked = null;
 
 for (const [id, key] of [['hours', 'hours'], ['back', 'back'], ['binsz', 'bin'], ['src', 'rate']])
     if (params.get(key)) $(id).value = params.get(key);
@@ -293,4 +293,4 @@ for (const id of ['cAar', 'cAdr']) $(id).addEventListener('input', () => { saveU
 window.addEventListener('resize', () => render());
 
 load();
-timer = setInterval(load, 60000);
+setInterval(load, 60000);

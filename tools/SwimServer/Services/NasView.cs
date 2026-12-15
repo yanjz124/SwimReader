@@ -233,22 +233,27 @@ class NasView
 
     /// <summary>
     /// Free-text match over the fields someone actually searches a map by. <c>KJFK</c> finds both
-    /// arrivals and departures; <c>KJFK-KLAX</c> or <c>KJFK&gt;KLAX</c> finds one city pair,
+    /// arrivals and departures, <c>&gt;KJFK</c> arrivals only and <c>KJFK&gt;</c> departures
+    /// only; <c>KJFK-KLAX</c> or <c>KJFK&gt;KLAX</c> finds one city pair,
     /// which is a different question and needs its own syntax rather than matching any flight
     /// that merely touches either airport.
     /// </summary>
     internal static bool Matches(NasEntity e, string q)
     {
         var sep = q.IndexOfAny(new[] { '-', '>' });
-        if (sep > 0)
+        if (sep >= 0)
         {
             var a = q[..sep].Trim();
             var b = q[(sep + 1)..].Trim();
             if (a.Length > 0 && b.Length > 0) return Has(e.Origin, a) && Has(e.Dest, b);
-            // A half-typed pair - "KJFK-" on the way to "KJFK-KLAX" - must not blank the map
-            // for a keystroke. Match the part that IS typed, plainly; the pair rule takes over
-            // as soon as the second airport has a character in it.
-            if (a.Length > 0) q = a;
+            // One side only is a TSD question in its own right: ">KATL" is arrivals to KATL and
+            // "KATL>" departures from it. It is also what a half-typed pair looks like ("KJFK-"
+            // on the way to "KJFK-KLAX"), and departures-only is the right answer there too: it
+            // never blanks the map mid-keystroke, and the finished pair is a subset of it.
+            if (a.Length > 0) return Has(e.Origin, a);
+            if (b.Length > 0) return Has(e.Dest, b);
+            q = q.Trim('-', '>', ' ');
+            if (q.Length == 0) return true;
         }
         return Has(e.Callsign, q) || Has(e.Type, q) || Has(e.Origin, q) || Has(e.Dest, q)
             || Has(e.Registration, q) || Has(e.Owner, q) || Has(e.Airport, q)

@@ -130,6 +130,26 @@ partial class TbfmBridge
         return list;
     }
 
+    // ── NAS map delay coloring ───────────────────────────────────────────
+
+    /// <summary>
+    /// Every live metered flight's governing hold in minutes, by callsign: the chain MAXIMUM
+    /// (never the sum, see the class note), falling back to the runway delay when no meter point
+    /// carries one. LADD flights are already dropped by <see cref="IsLive"/>. A callsign metered
+    /// into two destinations keeps the larger hold.
+    /// </summary>
+    public Dictionary<string, double> HoldsByCallsign()
+    {
+        var map = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in GroupFlights(DateTime.UtcNow))
+        {
+            var d = m.DelayMin ?? m.RwyDelayMin;
+            if (!d.HasValue) continue;
+            if (!map.TryGetValue(m.Aid, out var have) || d.Value > have) map[m.Aid] = d.Value;
+        }
+        return map;
+    }
+
     // ── /api/track and the Telegram bot ──────────────────────────────────
 
     /// <summary>

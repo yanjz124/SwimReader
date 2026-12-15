@@ -33,7 +33,7 @@
 <!-- Search / filter -->
 <div class="panel search" id="searchPanel">
     <input id="q" type="search" autocomplete="off" spellcheck="false"
-           placeholder="callsign, type, operator, airport, KJFK-KLAX&hellip;">
+           placeholder="callsign, type, airport, &gt;KATL arrivals, KATL&gt; departures, KJFK-KLAX&hellip;">
     <button id="qclear" title="Clear">&times;</button>
 </div>
 
@@ -43,7 +43,8 @@
 <div class="panel scale" id="scale" style="display:none">
     <div class="scale-label" id="scaleLabel"></div>
     <div class="scale-bar" id="scaleBar"></div>
-    <div class="scale-ticks"><span>SFC</span><span>FL180</span><span>FL300</span><span>FL520</span></div>
+    <div class="scale-ticks" id="scaleTicks"><span>SFC</span><span>FL180</span><span>FL300</span><span>FL520</span></div>
+    <div class="scale-cats" id="scaleCats"></div>
 </div>
 
 <!-- Layers and display controls -->
@@ -108,6 +109,7 @@
                     <option value="class" selected>by class</option>
                     <option value="alt">by altitude</option>
                     <option value="energy">by energy</option>
+                    <option value="delay">by delay (TSD)</option>
                 </select>
             </label>
             <label for="size">Size
@@ -149,6 +151,7 @@
                 <label title="Ground speed in knots"><input type="checkbox" id="lfSpd"> SPD</label>
                 <label title="Origin and destination"><input type="checkbox" id="lfRte"> RTE</label>
                 <label title="Beacon code"><input type="checkbox" id="lfSq"> SQ</label>
+                <label title="TBFM metering hold in minutes, or E and the EDCT"><input type="checkbox" id="lfDly"> DLY</label>
             </div>
             <div class="note" id="lbNote"></div>
             <label><input type="checkbox" id="dedupe" checked> Merge cross-facility duplicates</label>

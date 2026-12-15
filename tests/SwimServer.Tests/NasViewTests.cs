@@ -319,6 +319,29 @@ public class NasViewTests
         Assert.True(NasView.Matches(e, "KJFK"));
     }
 
+    /// <summary>
+    /// One-sided filters are the TSD's "arrivals to X" / "departures from X": a leading separator
+    /// means destination only, a trailing one origin only. Each must exclude the other direction,
+    /// or the map answers "anything touching X" while saying it answered the narrower question.
+    /// </summary>
+    [Fact]
+    public void ALeadingOrTrailingSeparatorPicksOneDirection()
+    {
+        var dep = E(1, cs: "DAL1"); dep.Origin = "KATL"; dep.Dest = "KLGA";
+        var arr = E(2, cs: "DAL2"); arr.Origin = "KLGA"; arr.Dest = "KATL";
+
+        Assert.True(NasView.Matches(arr, ">KATL"));
+        Assert.False(NasView.Matches(dep, ">KATL"));
+        Assert.True(NasView.Matches(arr, "-ATL"));
+
+        Assert.True(NasView.Matches(dep, "KATL>"));
+        Assert.False(NasView.Matches(arr, "KATL>"));
+        Assert.False(NasView.Matches(arr, "KATL-"));
+
+        // A bare separator filters nothing.
+        Assert.True(NasView.Matches(dep, ">"));
+    }
+
     // ── Commands ───────────────────────────────────────────────────────────────────────
 
     /// <summary>

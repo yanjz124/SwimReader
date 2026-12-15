@@ -225,6 +225,10 @@ body.by-value .ctl .sym { color: #8b94a2; }
     height: 8px;
     border: 1px solid #2a2f38;
 }
+.scale-cats { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 10px; color: #aab2bd; max-width: 260px; }
+.scale-cats span { white-space: nowrap; }
+.scale-cats i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; vertical-align: -1px; }
+.scale-cats b { color: #6f7885; font-weight: normal; }
 .scale-ticks {
     display: flex;
     justify-content: space-between;

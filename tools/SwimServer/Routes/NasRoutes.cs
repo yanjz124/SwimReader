@@ -38,6 +38,39 @@ static class NasRoutes
         // "delay" number: TBFM's hold is airborne arrival metering (and is a chain MAXIMUM, never
         // a sum — a center that has absorbed the hold reads ~0 one point downstream), while
         // TFDM's is surface and departure constraint. An airport can have one without the other.
+        // Per-callsign delay state for the map's "by delay" (TSD) color mode: the TBFM metering
+        // hold (chain maximum) and any EDCT SFDPS carries. Polled by the page and joined to the
+        // stream by callsign, rather than added to the stream's wire rows, because it changes on
+        // a different clock and only one color mode wants it.
+        //
+        // EDCT is SFDPS's controlled departure time, which stays on the plan after takeoff: on
+        // an airborne target it means "was given a slot", not "is waiting for one". LADD flights
+        // are left out of both halves (TBFM's through IsLive), so the callsign keys cannot place
+        // a blocked aircraft.
+        app.MapGet("/api/nas/delays", () =>
+        {
+            var holds = ctx.Tbfm.HoldsByCallsign();
+            var now = DateTime.UtcNow;
+            var rows = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            var edcts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in ctx.Flights.Values)
+            {
+                if (string.IsNullOrEmpty(f.EdctTime) || string.IsNullOrEmpty(f.Callsign)) continue;
+                if (f.FlightStatus is "CANCELLED" or "COMPLETED") continue;
+                if ((now - f.LastSeen).TotalMinutes > 60) continue;
+                if (LaddService.IsBlocked(f.Callsign, f.Registration, f.ModeSCode)) continue;
+                edcts[f.Callsign] = f.EdctTime;
+            }
+            foreach (var cs in holds.Keys.Union(edcts.Keys, StringComparer.OrdinalIgnoreCase))
+            {
+                holds.TryGetValue(cs, out var h);
+                edcts.TryGetValue(cs, out var e);
+                rows[cs] = new { h = holds.ContainsKey(cs) ? Math.Round(h, 1) : (double?)null, e };
+            }
+            return Results.Json(new { ts = now.ToString("o"), metered = holds.Count, edct = edcts.Count, flights = rows },
+                                ctx.JsonOpts);
+        });
+
         app.MapGet("/api/nas/flow", (HttpContext http) =>
         {
             var nasr = ctx.GetNasr();

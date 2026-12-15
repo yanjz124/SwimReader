@@ -2726,6 +2726,29 @@ a **dark halo** rather than merely brightened: raising the color cannot help whe
 Steady state at midday: index **150 ms CPU/pass = 7.5% of one core**, ~19 GB/h allocation against
 the process's own ~273 GB/h. The stream adds a per-client diff bounded by that client's cap.
 
+### TSD mode: delay coloring, one-direction filters, the selected flight's route
+
+The TFMS Traffic Situation Display questions, answered on this map rather than a second one:
+
+- **Color by delay (TSD).** `GET /api/nas/delays` gives `{callsign: {h, e}}`: `h` is the TBFM
+  metering hold (`TbfmBridge.HoldsByCallsign`, the chain **maximum** like everywhere else, falling
+  back to the runway delay), `e` the EDCT SFDPS carries. The page polls it every 15 s while the
+  mode or the DLY label field is on, and joins by callsign. It is **not** on the stream's wire
+  rows: it changes on its own clock and only this mode wants it. Categories: no TMI, EDCT,
+  metered under 1 min, 1-5, 5-15, 15+. A live hold outranks an EDCT, because **an EDCT stays on
+  the plan after takeoff**; on an airborne target it means "was given a slot", not "is waiting".
+  The legend counts what is **on screen**, refreshed about once a second from the draw loop.
+- **`>KATL` is arrivals, `KATL>` departures** (also `-` for `>`), in `NasView.Matches`. A trailing
+  separator used to fall back to a plain match as a "half-typed pair"; departures-only serves that
+  case just as well (the finished pair is a subset of it) and is a real question in its own right.
+- **The selected flight's route** is drawn dashed from `/api/route/{gufi}`, the resolver the ERAM
+  scope's QU uses. That resolver expands a STAR with all of its transitions, so a route can
+  zig-zag near the arrival end. That is the resolver's limit, not the drawing's.
+- A **DLY** label field shows the hold (`+3`) or `E` plus the EDCT time.
+
+Not done: TFMS flights that have not departed (the TSD's "proposed" traffic). The fused index is
+built from positions, so they would need their own layer.
+
 ### The controls are remembered, and the basemap is a choice
 
 `localStorage`, **not a cookie**, which is what was asked for and the wrong store for it: a cookie

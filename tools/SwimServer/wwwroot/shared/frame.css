@@ -88,32 +88,3 @@ body.has-up .topbar { padding-left: 168px !important; }
     body.has-up header,
     body.has-up .topbar { padding-left: 12px !important; padding-top: 38px; }
 }
-
-/* ── Airport tab strip (shared/aptnav.js) ──────────────────────────────────────
- * One row under the header on the per-airport traffic-management pages, so the
- * metering board, timeline, demand chart and queues are one click apart and the
- * current page is marked. Scrolls sideways inside itself on a phone rather than
- * widening the page. */
-.aptnav {
-    display: flex; align-items: stretch; gap: 2px;
-    padding: 0 18px; background: #0a0a0a; border-bottom: 1px solid #2a2a2a;
-    overflow-x: auto; scrollbar-width: none; flex-shrink: 0;
-}
-.aptnav::-webkit-scrollbar { display: none; }
-.aptnav[hidden] { display: none; }
-.aptnav .aptnav-id {
-    color: #cccc44; font-size: 12px; letter-spacing: 2px;
-    padding: 8px 14px 7px 0; margin-right: 6px; border-right: 1px solid #2a2a2a;
-    white-space: nowrap;
-}
-.aptnav a {
-    color: #8a8a8a; text-decoration: none; white-space: nowrap;
-    font-size: 11px; letter-spacing: 1px; padding: 8px 12px 6px;
-    border-bottom: 2px solid transparent;
-}
-.aptnav a:hover { color: #e4e488; }
-.aptnav a.on { color: #cccc44; border-bottom-color: #cccc44; }
-@media (max-width: 600px) {
-    .aptnav { padding: 0 8px; }
-    .aptnav a { padding: 8px 9px 6px; }
-}

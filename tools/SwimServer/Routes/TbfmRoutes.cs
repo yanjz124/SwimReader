@@ -74,6 +74,10 @@ static class TbfmRoutes
         // Literal before parameter, so "center" can't be taken for an airport id.
         app.MapGet("/tbfm/center/{center:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string center) =>
             await Page(c, ctx, "center.html"));
+        // The TSD: the NAS map in its fixed delay-colored mode (nas.js reads the path), nationally
+        // or for one airport's arrivals. Literal "tsd" before {apt}, so it isn't an airport id.
+        app.MapGet("/tbfm/tsd", (HttpContext c) => NasPage(c, ctx));
+        app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/tsd", (HttpContext c) => NasPage(c, ctx));
         // TGUI-style timeline ("the ladder") for one airport, over the same /api/tbfm/airport data.
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/tgui", async (HttpContext c, string apt) =>
             await Page(c, ctx, "tgui.html"));
@@ -189,6 +193,27 @@ static class TbfmRoutes
     /// pages used to go out through SendFileAsync with hand-kept numbers, which is how a returning
     /// browser keeps running last week's JS after a fix ships.
     /// </summary>
+    /// <summary>
+    /// The NAS map's page, served at a TBFM path for the TSD. Versioned over nas/ and shared/,
+    /// since the page pulls its airport strip from shared/.
+    /// </summary>
+    private static async Task NasPage(HttpContext c, ServerContext ctx)
+    {
+        var dir = Path.Combine(ctx.WebRootPath, "nas");
+        var html = await File.ReadAllTextAsync(Path.Combine(dir, "index.html"));
+        long ver = 0;
+        foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
+        {
+            if (!Directory.Exists(d)) continue;
+            foreach (var f in Directory.EnumerateFiles(d)
+                         .Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
+                ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+        }
+        c.Response.Headers.CacheControl = "no-cache";
+        c.Response.ContentType = "text/html";
+        await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
+    }
+
     private static async Task Page(HttpContext c, ServerContext ctx, string file)
     {
         var dir = Path.Combine(ctx.WebRootPath, "tbfm");

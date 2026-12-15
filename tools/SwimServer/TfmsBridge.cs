@@ -17,7 +17,7 @@ using SwimServer;
 ///   fltdOutput — flight track/plan data (batches of fltdMessage): position, route traversal, ETD/ETA, sectors
 ///   fiOutput   — flow information: TMI flight lists, FCAs, ground stops, GDPs
 /// </summary>
-class TfmsBridge
+partial class TfmsBridge
 {
     private readonly string _user, _pass, _queue, _host, _vpn;
     private readonly JsonSerializerOptions _jsonOpts;

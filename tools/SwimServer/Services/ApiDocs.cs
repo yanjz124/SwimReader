@@ -125,6 +125,7 @@ static class ApiDocs
         ["/api/nas/delays"] = "Per-callsign delay state for the NAS map's TSD color mode: TBFM metering hold (chain maximum) and any SFDPS EDCT",
         ["/api/tfms/fca"] = "FEA/FCA outlines with floor/ceiling, schedule and flight count — ?all=1, ?type=FEA|FCA",
         ["/api/tfms/restrictions"] = "Published MIT / APREQ / ground-stop restrictions against named NAS elements",
+        ["/api/tfms/demand/{apt}"] = "Airport demand vs capacity in 15-minute bins: TFMS ETA/ETD split by firmness (done, active, proposed, scheduled) plus AAR/ADR from TFMS, TFDM and TBFM — ?hours=, ?back=",
         ["/api/nas/targets"] = "The fused targets themselves — ?cls=, ?bbox=s,w,n,e, ?limit=, ?delta=1, ?held=1, ?dedupe=1, ?dupes=1 Operator only (sign-in required).",
         ["/api/track/{callsign}"] = "Combined single-callsign snapshot across all sources — {callsign, found, sfdps, freqs, tfms, edct, handoffHistory, tdls, tais, asdex}",
         ["/api/aircraft/all"] = "Returns the entire aircraft database as one compact cached JSON payload for client-side sorting and filtering; identities LADD-masked unless the reveal key is present.",

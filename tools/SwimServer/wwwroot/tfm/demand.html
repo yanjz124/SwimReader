@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Airport demand</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>📊</text></svg>">
+<link rel="stylesheet" href="/shared/common.css">
+<link rel="stylesheet" href="/tfm/demand.css">
+<link rel="stylesheet" href="/shared/frame.css">
+</head>
+<body class="dm-page">
+<header>
+    <a class="nav-home" href="/">&larr; HOME</a>
+    <h1 id="title">DEMAND</h1>
+    <span class="header-label" id="aptname"></span>
+    <span id="status">&nbsp;</span>
+</header>
+
+<form class="dm-bar" id="form">
+    <label for="apt">AIRPORT <input id="apt" autocomplete="off" spellcheck="false" placeholder="ATL"></label>
+    <label for="hours">AHEAD
+        <select id="hours">
+            <option value="3">3 h</option>
+            <option value="6" selected>6 h</option>
+            <option value="9">9 h</option>
+            <option value="12">12 h</option>
+        </select>
+    </label>
+    <label for="back">BEHIND
+        <select id="back">
+            <option value="0">0 h</option>
+            <option value="1" selected>1 h</option>
+            <option value="2">2 h</option>
+        </select>
+    </label>
+    <label for="binsz">BINS
+        <select id="binsz">
+            <option value="15" selected>15 min</option>
+            <option value="60">hourly</option>
+        </select>
+    </label>
+    <label for="src">RATE
+        <select id="src">
+            <option value="auto" selected>auto</option>
+            <option value="tfms">TFMS</option>
+            <option value="tfdm">TFDM</option>
+            <option value="tbfm">TBFM</option>
+            <option value="custom">what-if</option>
+        </select>
+    </label>
+    <label class="whatif" id="whatif" hidden>AAR <input id="cAar" type="number" min="1" max="300"> ADR <input id="cAdr" type="number" min="1" max="300"></label>
+    <button type="submit">GO</button>
+</form>
+
+<div class="dm-strip" id="strip"></div>
+
+<div class="dm-chart">
+    <div class="dm-h">ARRIVALS <span id="arrNote"></span></div>
+    <div class="dm-svg" id="arrChart"></div>
+</div>
+<div class="dm-chart">
+    <div class="dm-h">DEPARTURES <span id="depNote"></span></div>
+    <div class="dm-svg" id="depChart"></div>
+</div>
+
+<div class="dm-legend" id="legend"></div>
+
+<div class="dm-list" id="list" hidden></div>
+
+<div class="note dm-note" id="note"></div>
+
+<script src="/shared/airport-names.js"></script>
+<script src="/tfm/demand.js"></script>
+<script src="/idle-timer.js"></script>
+<script src="/shared/frame.js"></script>
+<script src="/shared/disclaimer.js"></script>
+</body>
+</html>

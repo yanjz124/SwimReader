@@ -3929,6 +3929,43 @@ the pages use — `tcr` (route with per-fix crossing times), `cfx`/`ctm` (coordi
 `GET /api/tbfm/flight/{callsign}` returns them today; the board shows `typ`/`acs`/`bcn`/`tds`/`ara`
 and the filed route (`a10`).
 
+## Airport demand vs capacity (`/tfm/demand`)
+
+The FSM-style bar graph: one airport's arrivals and departures per quarter hour (or per whole
+hour) against its AAR/ADR. `GET /api/tfms/demand/{apt}?hours=&back=`, `TfmsDemand.cs`
+(`DemandChart` is the pure part, pinned by `DemandChartTests`), page `wwwroot/tfm/demand.*`.
+Linked from the home page, and from the TBFM arrival board's header as DEMAND.
+
+**Demand is TFMS's own ETA/ETD**, which exists from the moment a flight is scheduled, hours before
+it files or reaches SFDPS. Bars are stacked by how firm it is, and the words TFMS actually sends
+decided the split. Measured over 10,298 live flights: PLANNED 4,434, ACTIVE 3,851, COMPLETED 830,
+CANCELED (one L) 7, **no status at all 1,176**. There is no SCHEDULED or PROPOSED, so:
+
+| bar | rule |
+|---|---|
+| landed / departed | a runway arrival (departure) time, or COMPLETED; binned at the **actual** time |
+| airborne | ACTIVE, a runway departure time, or no status but a position (HCS track messages that beat the status) |
+| filed | PLANNED with a route of flight |
+| no flight plan | PLANNED with no route: airline schedule only, about two thirds of PLANNED |
+
+**The past undercounts**: `PurgeStale` drops a TFMS flight 30 minutes after its last message,
+so a bin more than about half an hour old holds only what is still retained. The response
+carries `pastRetainedMin` and the page says so.
+
+**Capacity has three sources and none is always there**, so all three are returned and the page
+shows them side by side. Auto takes the first real number per side:
+
+- **TFMS** airport configuration (`aptc`): the TMU's own rates and runways. **0 means not set**
+  (live: ATL arrRate 0 while TFDM said 132), so it is reported as null.
+- **TFDM** AAR/ADR, plus TFDM's **own 15-minute demand forecast**, drawn as dots over the bars.
+  It is a different estimate, not a copy: ATL arrivals agreed within one or two flights a bin,
+  departures did not (TFDM counted more), and seeing that difference is the point of drawing it.
+- **TBFM** AAR, only when restricted: 3600 is its "no restriction" default (see the TBFM section).
+
+A what-if AAR/ADR can be typed in (`?rate=custom&aar=`). Hourly bins drop partial hours at the
+window's edges, which would undercount. Clicking a bar lists its flights. LADD callsigns are
+masked as in every other TFMS endpoint.
+
 ## ITWS: only PHL has the alerting products (queue subscription, not a bug)
 
 "ITWS isn't showing anything" is usually this. The feed is healthy (~11 msg/s, no discards) and the

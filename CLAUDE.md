@@ -3933,17 +3933,25 @@ and the filed route (`a10`).
 
 The per-airport traffic-management pages are one tab strip apart: **METERING** (`/tbfm/{apt}`),
 **TIMELINE** (`/tbfm/{apt}/tgui`), **DEMAND** (`/tfm/demand?apt=`), **DEP QUEUE**
-(`/tfdm/{apt}/queue`), **SURFACE** (`/tfdm/{apt}`) and **TSD**, the current one underlined. TSD
-opens the NAS map as `/nas?color=delay&apt=ORD`: colored by delay, filtered to `>ORD` (arrivals) and
-centered on the field via `/api/airports/find`. `/nas` accepts `apt=` and `color=` for this; a
-`q=` or `lat`/`lon` in the same URL still wins. Each page has an
+(`/tfdm/{apt}/queue`), **SURFACE** (`/tfdm/{apt}`) and **TSD** (`/tbfm/{apt}/tsd`), the current one
+underlined. Styles live in `shared/aptnav.css`, linked by every page that shows the strip. Each page has an
 empty `<nav class="aptnav" id="aptnav" hidden>` under its header and calls
 `AptNav.render(apt, key)` once it knows the airport (the demand and queue pages again when the
-airport is changed). Links use the FAA LID, which every target accepts. Styles live in
-`shared/frame.css`. It replaced a handful of inline-styled header links that differed per page,
+airport is changed). Links use the FAA LID, which every target accepts. It replaced a handful of inline-styled header links that differed per page,
 which is how the timeline came to be hard to find. The strip scrolls inside itself on a phone; it
 never widens the page. Both TFDM pages are now served through `AssetVersion.Stamp`, so a returning
 browser picks up a changed `frame.css`.
+
+### The TSD (`/tbfm/tsd`, `/tbfm/{apt}/tsd`)
+
+The NAS map served at a TBFM path, in a fixed mode that `nas.js` reads off the path (`TSD_PATH`):
+colored by delay (the Color control is disabled), delay labels on by default, the TSD title, and
+a `TBFM` back link plus the airport strip in the top stack. With an airport it filters to `>APT`
+(arrivals) and centers on the field via `/api/airports/find`. Linked from the TBFM directory's
+tab row and the airport strip. It saves its settings under `tsd.prefs.v1`, apart from `/nas`'s
+`nas.prefs.v1`, so using one never changes how the other opens. `/nas?apt=&color=` still works as
+a deep link. Both routes are stamped over `nas/` **and** `shared/`, since the page pulls the strip
+from `shared/`.
 
 ## Airport demand vs capacity (`/tfm/demand`)
 

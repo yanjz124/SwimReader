@@ -112,9 +112,10 @@ static class NasRoutes
             var dir = Path.Combine(ctx.WebRootPath, "nas");
             var html = await File.ReadAllTextAsync(Path.Combine(dir, "index.html"));
             long ver = 0;
-            foreach (var f in Directory.EnumerateFiles(dir)
-                         .Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
-                ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+            foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
+                foreach (var f in Directory.EnumerateFiles(d)
+                             .Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
+                    ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
             c.Response.Headers.CacheControl = "no-cache";
             c.Response.ContentType = "text/html";
             await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));

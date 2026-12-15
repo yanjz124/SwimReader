@@ -74,6 +74,12 @@ a { color: #cccc44; }
 
 .tabs button:hover { color: #cccc44; }
 .tabs button.on { background: #161602; color: #cccc44; border-color: #cccc44; }
+/* A tab that leaves the page (the TSD), drawn like the others so it reads as a sibling view. */
+.tabs a.tablink {
+    background: #0d0d0d; border: 1px solid #2a2a08; border-bottom: none; color: #888;
+    font-size: 11px; letter-spacing: 1px; padding: 6px 14px; text-decoration: none;
+}
+.tabs a.tablink:hover { color: #cccc44; }
 
 /* ── Card grids ───────────────────────────────────────────────────────────── */
 .grid {

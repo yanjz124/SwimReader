@@ -1645,7 +1645,13 @@ function esc(s) {
 // Every access is wrapped. In a private window, or with site data blocked, the
 // accessor itself THROWS rather than returning empty -- and a map that will not
 // render without its settings is worse than one that opens on the defaults.
-const PREF_KEY = 'nas.prefs.v1';
+// The TBFM TSD (/tbfm/tsd, /tbfm/{apt}/tsd) is this same map in a fixed mode: colored by delay,
+// delay labels on, and one airport's arrivals when the URL names one. It keeps its own saved
+// settings so using the TSD never changes how /nas opens, and the reverse.
+const TSD_PATH = /^\/tbfm\/(?:([A-Za-z0-9]+)\/)?tsd\/?$/i.exec(location.pathname);
+const TSD = !!TSD_PATH;
+const TSD_APT = TSD_PATH && TSD_PATH[1] ? TSD_PATH[1].toUpperCase() : '';
+const PREF_KEY = TSD ? 'tsd.prefs.v1' : 'nas.prefs.v1';
 
 // Saved by element id, so ADDING a control needs no migration: an unknown key is
 // ignored on read and a control that no longer exists is skipped. Bump the key
@@ -1785,7 +1791,32 @@ $('ctlToggle').addEventListener('click', () => {
 // Settings come back BEFORE the deep link is read, because a URL someone was SENT
 // is a statement about where to look and has to win over wherever this browser
 // happened to be last -- otherwise every shared /nas link lands somewhere else.
+if (TSD) {
+    // First-visit defaults; a saved TSD setting still overrides them.
+    $('labels').value = 'auto';
+    $('lfDly').checked = true;
+}
 const savedView = loadPrefs();
+if (TSD) {
+    // Delay coloring is what this page is, so it is not a setting here.
+    $('color').value = 'delay';
+    $('color').disabled = true;
+    $('color').title = 'The TSD is always colored by delay; the NAS map has the other modes';
+    document.querySelector('#bar .brand').textContent = 'TSD';
+    document.title = (TSD_APT ? TSD_APT + ' ' : '') + 'TSD';
+    // The airport strip when there is an airport, and a way back to TBFM either way.
+    const nav = document.createElement('nav');
+    nav.className = 'aptnav';
+    nav.id = 'aptnav';
+    $('topStack').appendChild(nav);
+    if (TSD_APT && window.AptNav) window.AptNav.render(TSD_APT, 'tsd', nav);
+    const up = document.createElement('a');
+    up.href = '/tbfm';
+    up.textContent = 'TBFM';
+    up.className = 'aptnav-up';
+    nav.prepend(up);
+    nav.hidden = false;
+}
 setTimeout(loadDelays, 0);
 syncLabelUi();
 lastBase = $('base').value;
@@ -1796,7 +1827,7 @@ updateBase();
 // field's arrivals and center on it. A color is applied only if it is one of the control's own
 // options, the same check a restored preference gets.
 const qs = new URLSearchParams(location.search);
-const qApt = (qs.get('apt') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+const qApt = TSD_APT || (qs.get('apt') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 if (qs.get('q')) qEl.value = qs.get('q');
 else if (qApt) qEl.value = '>' + qApt;
 const qColor = qs.get('color');

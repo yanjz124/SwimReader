@@ -57,12 +57,15 @@ static class TfdmRoutes
 
         // The departure queue page. Registered before /tfdm/{airport} for readability; the
         // extra segment means the two can't collide anyway.
-        app.MapGet("/tfdm/queue", (HttpContext c) => QueuePage(c, ctx));
-        app.MapGet("/tfdm/{airport:regex(^[A-Za-z0-9]+$)}/queue", (HttpContext c) => QueuePage(c, ctx));
-        static async Task QueuePage(HttpContext c, ServerContext sc)
+        app.MapGet("/tfdm/queue", (HttpContext c) => StampedPage(c, ctx, "queue.html"));
+        app.MapGet("/tfdm/{airport:regex(^[A-Za-z0-9]+$)}/queue", (HttpContext c) => StampedPage(c, ctx, "queue.html"));
+
+        // Both TFDM pages go through AssetVersion.Stamp, so a returning browser picks up a
+        // changed shared/frame.css or aptnav.js instead of keeping its cached copy.
+        static async Task StampedPage(HttpContext c, ServerContext sc, string file)
         {
             var dir = Path.Combine(sc.WebRootPath, "tfdm");
-            var html = await File.ReadAllTextAsync(Path.Combine(dir, "queue.html"));
+            var html = await File.ReadAllTextAsync(Path.Combine(dir, file));
             long ver = 0;
             foreach (var d in new[] { dir, Path.Combine(sc.WebRootPath, "shared") })
                 foreach (var f in Directory.EnumerateFiles(d).Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
@@ -72,11 +75,7 @@ static class TfdmRoutes
             await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
         }
 
-        app.MapGet("/tfdm/{airport:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string airport) =>
-        {
-            c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tfdm", "airport.html"));
-        });
+        app.MapGet("/tfdm/{airport:regex(^[A-Za-z0-9]+$)}", (HttpContext c) => StampedPage(c, ctx, "airport.html"));
 
         app.MapGet("/api/tfdm", () => Results.Json(ctx.Tfdm.GetDirectory(), ctx.JsonOpts));
         app.MapGet("/api/tfdm/{airport}", (string airport) =>

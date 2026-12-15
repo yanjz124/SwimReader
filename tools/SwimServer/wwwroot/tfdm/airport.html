@@ -18,9 +18,9 @@
     <span class="header-label">Terminal Flight Data Manager</span>
     <div class="status-bar">
         <span id="aptName"></span>
-        <a id="queueLink" class="nav-home" style="transform:none" href="#">DEP QUEUE</a>
     </div>
 </header>
+<nav class="aptnav" id="aptnav" hidden></nav>
 <div class="infobar" id="infobar"></div>
 <div class="tmis" id="tmis" style="display:none"></div>
 <div class="filters">
@@ -36,12 +36,13 @@
 </table></div>
 <div id="empty" class="empty" style="display:none">No flights.</div>
 
+<script src="/shared/aptnav.js"></script>
 <script>
 const AP = location.pathname.split('/').pop().toUpperCase();
 document.getElementById('apt').textContent = AP;
 const NAMES = {KLAS:"Las Vegas",KMDW:"Chicago Midway",KTEB:"Teterboro",KMIA:"Miami",KSEA:"Seattle",KIAD:"Washington Dulles",KOAK:"Oakland",KLGA:"New York LaGuardia",KDFW:"Dallas-Ft Worth",KATL:"Atlanta",KBNA:"Nashville",KBOI:"Boise",KCLE:"Cleveland",KDAL:"Dallas Love Field",KDAY:"Dayton",KHOU:"Houston Hobby",KHPN:"Westchester",KIND:"Indianapolis",KPHL:"Philadelphia",KRDU:"Raleigh-Durham",KSDF:"Louisville",KSJC:"San Jose",KTPA:"Tampa"};
 document.getElementById('aptName').textContent = NAMES[AP]||'';
-document.getElementById('queueLink').href = '/tfdm/' + AP.toLowerCase() + '/queue';
+window.AptNav.render(AP, 'tfdm');
 
 let DATA = { flights:[], info:null, tmis:[] };
 let mode = 'dep';

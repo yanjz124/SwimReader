@@ -14,9 +14,9 @@
     <a class="nav-home" href="/">&larr; HOME</a>
     <h1 id="title">DEPARTURE QUEUE</h1>
     <span class="header-label" id="aptname"></span>
-    <span class="dq-links"><a id="boardlink" href="#">BOARD</a> <a id="demandlink" href="#">DEMAND</a></span>
     <span id="status">&nbsp;</span>
 </header>
+<nav class="aptnav" id="aptnav" hidden></nav>
 
 <form class="dq-bar" id="form">
     <label for="apt">AIRPORT <input id="apt" autocomplete="off" spellcheck="false" placeholder="ATL"></label>
@@ -53,6 +53,7 @@
 
 <div class="dq-note" id="note"></div>
 
+<script src="/shared/aptnav.js"></script>
 <script src="/tfdm/queue.js"></script>
 <script src="/idle-timer.js"></script>
 <script src="/shared/frame.js"></script>

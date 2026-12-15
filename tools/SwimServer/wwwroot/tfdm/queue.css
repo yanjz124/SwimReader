@@ -2,8 +2,6 @@
 body.dq-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier New', monospace; margin: 0; font-size: 12px; }
 .dq-page a { color: #cccc44; }
 .dq-page .dim { color: #555; }
-.dq-links { display: flex; gap: 10px; font-size: 11px; letter-spacing: 1px; }
-.dq-links a { text-decoration: none; }
 
 .dq-bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 18px;
           border-bottom: 1px solid #222; background: #060606; font-size: 11px; color: #888; }
@@ -71,5 +69,4 @@ body.dq-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
     .dq-rwys { grid-template-columns: 1fr; padding: 0 8px; }
     .dq-wrap, .dq-trend { padding-left: 8px; padding-right: 8px; }
     .dq-h { margin-left: 10px; margin-right: 10px; }
-    .dq-links { display: none; }
 }

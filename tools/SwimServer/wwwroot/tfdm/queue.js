@@ -47,8 +47,7 @@
     if ($('empty').checked) p.set('empty', '1');
     const q = p.toString();
     history.replaceState(null, '', '/tfdm/' + apt.toLowerCase() + '/queue' + (q ? '?' + q : ''));
-    $('boardlink').href = '/tfdm/' + apt.toLowerCase();
-    $('demandlink').href = '/tfm/demand?apt=' + encodeURIComponent(apt);
+    window.AptNav.render(apt, 'queue');
     document.title = apt + ' departure queue';
     $('title').textContent = apt + ' DEPARTURE QUEUE';
   }

@@ -1,5 +1,6 @@
 // Airport tab strip shared by the per-airport traffic-management pages: TBFM metering board,
-// TBFM timeline, demand chart, TFDM departure queue and TFDM surface board. Each page holds an
+// TBFM timeline, demand chart, TFDM departure queue and TFDM surface board, plus a TSD tab that
+// opens the NAS map colored by delay with this airport's arrivals filtered. Each page holds an
 // empty <nav class="aptnav" id="aptnav"> right under its header and calls
 // AptNav.render(airport, current) once it knows the airport (again if the airport changes).
 //
@@ -12,6 +13,7 @@
         { key: 'demand', label: 'DEMAND',    href: a => '/tfm/demand?apt=' + encodeURIComponent(a) },
         { key: 'queue',  label: 'DEP QUEUE', href: a => '/tfdm/' + a.toLowerCase() + '/queue' },
         { key: 'tfdm',   label: 'SURFACE',   href: a => '/tfdm/' + a.toLowerCase() },
+        { key: 'tsd',    label: 'TSD',       href: a => '/nas?color=delay&apt=' + encodeURIComponent(a) },
     ];
     function lid(a) {
         a = String(a || '').trim().toUpperCase();

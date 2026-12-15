@@ -11,13 +11,25 @@ public class DepartureQueueTests
     static string Iso(DateTime t) => t.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
 
     static TfdmFlight F(string cs, string? mae = null, string? rwyEntry = null, string? est = null,
-                        string origin = "KATL", string? seq = null, string? fix = null, string rwy = "26L",
-                        DateTime? seen = null) => new()
+        string origin = "KATL", string? seq = null, string? fix = null, string rwy = "26L",
+        DateTime? seen = null)
     {
-        Airport = "KATL", TfdmId = cs + (seen?.Ticks ?? 0), Callsign = cs, Origin = origin, Dest = "KDFW",
-        MoveAreaEntryTime = mae, RunwayActualEntry = rwyEntry, EstDepartureTime = est,
-        RunwayPredicted = rwy, DepSeq = seq, DepartureFix = fix, LastSeen = seen ?? Now,
-    };
+        return new TfdmFlight
+        {
+            Airport = "KATL",
+            TfdmId = cs + (seen?.Ticks ?? 0),
+            Callsign = cs,
+            Origin = origin,
+            Dest = "KDFW",
+            MoveAreaEntryTime = mae,
+            RunwayActualEntry = rwyEntry,
+            EstDepartureTime = est,
+            RunwayPredicted = rwy,
+            DepSeq = seq,
+            DepartureFix = fix,
+            LastSeen = seen ?? Now,
+        };
+    }
 
     [Fact]
     public void PhaseComesFromTimestamps()

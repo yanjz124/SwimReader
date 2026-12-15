@@ -3866,6 +3866,39 @@ kind **and first-child shape** now, so each payload survives to be read *before*
 written against it. Still unparsed — `mas` is the fact the boards most want and currently infer
 from whether schedules exist.
 
+#### The timeline ("the ladder", `/tbfm/{apt}/tgui`)
+
+A TGUI-style view of the same `/api/tbfm/airport/{apt}` data the board uses: one vertical time
+axis per timeline, **time running up from "now" at the bottom**, each flight's ETA on one side and
+its STA on the other, so the gap between a flight's two tags is its delay. `tgui.html/js/css`,
+linked from the board header as TIMELINE. No server code beyond the route.
+
+Three timeline sources, because TBFM meters one flight at several places at once:
+
+| mode | axis | times |
+|---|---|---|
+| runways (default) | the terminal link's runway | `staRwy`/`etaRwy` |
+| meter fixes | the terminal link's meter fix | that link's `sta`/`eta`, which are at `point` (`sfx`), shown as "scheduled at" when it differs |
+| every scheduled point | each center's own point **and its arcs** (OMA/OOA/O3A) | that link's or arc's own times |
+
+Runway mode defaults to the runways of the configuration the schedules say is running
+(`activeConfigs[0]` looked up in `configs`); the others default to the busiest few. Selection,
+mode, range and which side is ETA live in the URL (`?mode=pt&win=90&tl=27L,28`).
+
+- **A pushed tag keeps its true time.** Overlapping tags on one side are stacked upward rather
+  than drawn over each other, and a leader joins each to its real tick on the axis. Without the
+  leader a pushed tag would read as a later time.
+- **"Now" is the server's clock** (`ts` on the response), not the browser's, and the axis moves
+  every 2 s between 10 s refreshes.
+- **Colors are ours.** The real TGUI's are site-adapted and unpublished: white = frozen,
+  cyan = can still be rescheduled, delay amber/red/blue. The note on the page says so.
+- **Type parsing**: TBFM's `typ` is `A321/L`, sometimes wake-prefixed `H/B763/L`; taking the
+  first `/` segment shows "H". `acType()` takes the first segment longer than one character.
+
+Every TBFM page now goes through `AssetVersion.Stamp` (the `Page` helper in `TbfmRoutes`), versioned
+by the newest mtime in `tbfm/` and `shared/`; they were served with `SendFileAsync` and
+hand-kept `?v=` numbers, the stale-cache trap documented for `/stars`.
+
 #### Not surfaced yet
 `oth` is still unparsed (both payloads above, ~10.5k seen) and the `flt` block carries more than
 the pages use — `tcr` (route with per-fix crossing times), `cfx`/`ctm` (coordination fix + time),

@@ -1,0 +1,89 @@
+/* ── TGUI-style timelines (/tbfm/{apt}/tgui) ──────────────────────────────────
+ * Loaded after tbfm.css. Colors are ours, not the real TGUI's (site-adapted, unpublished).
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+.tgui-page header a.header-label { color: #cccc44; text-decoration: none; border: 1px solid #444; padding: 1px 6px; }
+
+.tg-bar {
+    display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center;
+    padding: 8px 18px; border-bottom: 1px solid #222; background: #060606;
+    font-size: 11px; color: #888;
+}
+.tg-bar label { display: flex; gap: 6px; align-items: center; letter-spacing: 1px; }
+.tg-bar select, .tg-bar input {
+    background: #111; color: #ddd; border: 1px solid #333; font: inherit; padding: 2px 4px;
+}
+.tg-bar input { width: 140px; }
+.tg-count { margin-left: auto; color: #777; }
+
+.tg-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 18px; border-bottom: 1px solid #1a1a1a; }
+.tg-chip {
+    background: #0c0c0c; color: #999; border: 1px solid #333; font: 11px inherit;
+    font-family: inherit; padding: 2px 7px; cursor: pointer;
+}
+.tg-chip b { color: #cccc44; font-weight: normal; margin-left: 3px; }
+.tg-chip.on { background: #2a2a10; color: #eee; border-color: #888835; }
+.tg-chip.idle { opacity: .5; }
+
+.tg-wrap { display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; min-height: 360px; }
+.tg-col { flex: none; background: #030303; border: 1px solid #1c1c1c; display: flex; flex-direction: column; }
+.tg-head { height: 74px; box-sizing: border-box; padding: 5px 8px; border-bottom: 1px solid #1c1c1c; }
+.tg-name { color: #cccc44; font-size: 15px; letter-spacing: 1px; }
+.tg-sub { color: #666; font-size: 10px; height: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tg-stats { font-size: 10px; color: #777; display: flex; gap: 10px; }
+.tg-stats b { color: #ccc; font-weight: normal; }
+.tg-sides { font-size: 9px; color: #555; display: flex; justify-content: space-between; letter-spacing: 2px; margin-top: 2px; }
+.tg-empty { color: #666; padding: 40px 18px; font-size: 12px; }
+
+.tg-svg { display: block; font-family: 'Consolas', 'Courier New', monospace; font-size: 11px; }
+.tg-band { fill: #0b0b0b; }
+.tg-load { fill: #555; font-size: 10px; }
+.tg-axis { stroke: #777; stroke-width: 1; }
+.tg-tick { stroke: #555; stroke-width: 1; }
+.tg-lblbg { fill: #030303; }
+.tg-lbl { fill: #888; font-size: 10px; }
+.tg-lbl.hr { fill: #cccc44; }
+.tg-now { stroke: #cc4444; stroke-width: 1; stroke-dasharray: 4 3; }
+
+.tg-tag { cursor: pointer; }
+.tg-tag .tg-lead { fill: none; stroke: #444; stroke-width: 1; }
+.tg-tag text { fill: #ddd; }
+.tg-tag.frz text { fill: #eeeeee; }
+.tg-tag.unfrz text { fill: #66c6d6; }
+.tg-tag.eta text { opacity: .8; }
+.tg-tag .ty { fill: #888; }
+.tg-tag .dly { fill: #e0b040; }
+.tg-tag .dly.big { fill: #ff5555; font-weight: bold; }
+.tg-tag .dly.neg { fill: #6f9fe8; }
+.tg-tag .dly.sm { fill: #777; }
+.tg-tag .fl { fill: #ff8c00; }
+.tg-tag.dim { opacity: .25; }
+.tg-tag.hit text .cs { fill: #ffff66; }
+.tg-tag.hov .tg-lead, .tg-tag.pick .tg-lead { stroke: #cccc44; }
+.tg-tag.hov text .cs, .tg-tag.pick text .cs { fill: #ffff66; text-decoration: underline; }
+
+.frz-k { color: #eee; }
+.unfrz-k { color: #66c6d6; }
+
+.tg-pop {
+    position: fixed; right: 12px; bottom: 12px; z-index: 50; width: 360px; max-width: calc(100vw - 24px);
+    max-height: 60vh; overflow: auto;
+    background: #0a0a0a; border: 1px solid #888835; padding: 8px 10px; font-size: 11px; color: #ccc;
+    box-shadow: 0 4px 20px #000;
+}
+.tg-pophead { font-size: 13px; color: #cccc44; display: flex; gap: 8px; align-items: baseline; }
+.tg-pophead .dim { color: #888; font-size: 11px; }
+.tg-x { margin-left: auto; background: none; border: none; color: #999; font-size: 18px; cursor: pointer; }
+.tg-popline { color: #999; margin-top: 3px; }
+.tg-chain { border-collapse: collapse; margin: 6px 0; width: 100%; }
+.tg-chain th { color: #666; font-weight: normal; text-align: left; font-size: 10px; }
+.tg-chain td, .tg-chain th { padding: 1px 6px 1px 0; }
+.tg-chain td.num { text-align: right; }
+.tg-route { color: #777; word-break: break-all; margin-bottom: 6px; }
+.tg-pop a { color: #cccc44; }
+
+@media (max-width: 760px) {
+    .tg-bar { padding: 6px 10px; }
+    .tg-count { margin-left: 0; width: 100%; }
+    .tg-chips { padding: 6px 10px; }
+}

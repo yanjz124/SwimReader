@@ -74,6 +74,9 @@ static class TbfmRoutes
         // Literal before parameter, so "center" can't be taken for an airport id.
         app.MapGet("/tbfm/center/{center:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string center) =>
             await Page(c, ctx, "center.html"));
+        // TGUI-style timeline ("the ladder") for one airport, over the same /api/tbfm/airport data.
+        app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/tgui", async (HttpContext c, string apt) =>
+            await Page(c, ctx, "tgui.html"));
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string apt) =>
             await Page(c, ctx, "airport.html"));
     }
@@ -180,9 +183,26 @@ static class TbfmRoutes
         }, ctx.JsonOpts);
     }
 
+    /// <summary>
+    /// Serves a TBFM page with its local script/style tags stamped by <see cref="AssetVersion"/>,
+    /// so the <c>?v=</c> is the newest mtime of this folder's and <c>/shared</c>'s assets. These
+    /// pages used to go out through SendFileAsync with hand-kept numbers, which is how a returning
+    /// browser keeps running last week's JS after a fix ships.
+    /// </summary>
     private static async Task Page(HttpContext c, ServerContext ctx, string file)
     {
+        var dir = Path.Combine(ctx.WebRootPath, "tbfm");
+        var html = await File.ReadAllTextAsync(Path.Combine(dir, file));
+        long ver = 0;
+        foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
+        {
+            if (!Directory.Exists(d)) continue;
+            foreach (var f in Directory.EnumerateFiles(d)
+                         .Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
+                ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+        }
+        c.Response.Headers.CacheControl = "no-cache";
         c.Response.ContentType = "text/html";
-        await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tbfm", file));
+        await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
     }
 }

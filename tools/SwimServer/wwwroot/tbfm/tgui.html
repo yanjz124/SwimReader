@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TBFM timeline</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>⏱</text></svg>">
+<link rel="stylesheet" href="/shared/common.css">
+<link rel="stylesheet" href="/tbfm/tbfm.css">
+<link rel="stylesheet" href="/tbfm/tgui.css">
+<link rel="stylesheet" href="/shared/frame.css">
+</head>
+<body class="has-up tgui-page">
+<header>
+    <a class="nav-home" href="/">&larr; HOME</a>
+    <h1 id="title">TGUI</h1>
+    <span class="header-label" id="aptname"></span>
+    <a class="header-label" id="boardlink" href="#">BOARD</a>
+    <span id="status">connecting…</span>
+</header>
+
+<div class="tg-bar">
+    <label for="tg-mode">TIMELINES
+        <select id="tg-mode">
+            <option value="rwy">runways</option>
+            <option value="mfx">meter fixes</option>
+            <option value="pt">every scheduled point</option>
+        </select>
+    </label>
+    <label for="tg-win">RANGE
+        <select id="tg-win">
+            <option value="30">30 min</option>
+            <option value="60" selected>60 min</option>
+            <option value="90">90 min</option>
+            <option value="120">120 min</option>
+            <option value="180">180 min</option>
+        </select>
+    </label>
+    <label for="tg-left">LEFT
+        <select id="tg-left">
+            <option value="eta" selected>ETA</option>
+            <option value="sta">STA</option>
+        </select>
+    </label>
+    <label for="tg-q">FIND
+        <input type="text" id="tg-q" placeholder="callsign, type, origin" autocomplete="off">
+    </label>
+    <span class="tg-count" id="tg-count"></span>
+</div>
+<div class="tg-chips" id="tg-chips"></div>
+
+<div class="tg-wrap" id="tg-wrap"></div>
+
+<div class="tg-pop" id="tg-pop" hidden></div>
+
+<div class="note tg-note" id="tg-note"></div>
+
+<script src="/shared/airport-names.js"></script>
+<script src="/tbfm/tgui.js"></script>
+<script src="/idle-timer.js"></script>
+<script src="/shared/frame.js"></script>
+<script src="/shared/disclaimer.js"></script>
+</body>
+</html>

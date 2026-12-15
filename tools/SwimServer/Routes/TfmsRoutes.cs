@@ -130,5 +130,95 @@ static class TfmsRoutes
             return xml is not null ? Results.Text(xml, "application/xml") : Results.NotFound();
         });
         app.MapGet("/api/tfms/msgtypes", () => Results.Json(ctx.Tfms.GetMessageTypes(), ctx.JsonOpts));
+
+        // Demand vs capacity for one airport (the FSM-style bar chart at /tfm/demand).
+        // Demand is TFMS ETA/ETD in quarter-hour bins split by firmness; capacity comes from
+        // whichever source has a real rate, and all three are returned so the page can show
+        // where the number came from. See DemandChart for the rules.
+        app.MapGet("/api/tfms/demand/{apt}", (HttpContext http, string apt, int? hours, int? back) =>
+        {
+            const int bin = 15;
+            var lid = NasRoutes.Lid(apt);
+            var now = DateTime.UtcNow;
+            var from = DemandChart.BinStart(now.AddHours(-Math.Clamp(back ?? 2, 0, 6)), bin);
+            var to = DemandChart.BinStart(now.AddHours(Math.Clamp(hours ?? 6, 1, 12)), bin).AddMinutes(bin);
+            var flights = ctx.Tfms.DemandFlights(lid, from, to, LaddService.Reveal(http));
+
+            var cats = new[] { DemandChart.Done, DemandChart.Active, DemandChart.Proposed, DemandChart.Scheduled };
+            var bins = new List<object>();
+            for (var t = from; t < to; t = t.AddMinutes(bin))
+            {
+                var end = t.AddMinutes(bin);
+                var inBin = flights.Where(f => f.T >= t && f.T < end).ToList();
+                bins.Add(new
+                {
+                    start = t,
+                    arr = cats.ToDictionary(c => c, c => inBin.Count(f => f.Arrival && f.Cat == c)),
+                    dep = cats.ToDictionary(c => c, c => inBin.Count(f => !f.Arrival && f.Cat == c)),
+                });
+            }
+
+            // Capacity, three ways. A TFMS rate of 0 means "not set" (live: ATL arrRate 0 while
+            // TFDM said 132), and TBFM's 3600 is its "no restriction" default, so neither is
+            // offered as a rate.
+            var aptc = ctx.Tfms.AirportConfigFor(lid);
+            var tfdm = ctx.Tfdm.InfoFor(lid);
+            object? tbfm = null;
+            foreach (var o in ctx.Tbfm.AirportsSnapshot())
+            {
+                var j = System.Text.Json.JsonSerializer.SerializeToElement(o, ctx.JsonOpts);
+                if (NasRoutes.Lid(j.GetProperty("apt").GetString() ?? "") != lid) continue;
+                int? aar = j.TryGetProperty("aar", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.Number ? a.GetInt32() : null;
+                bool restricted = j.TryGetProperty("aarRestricted", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.True;
+                tbfm = new { aar = restricted ? aar : null, restricted, metered = j.GetProperty("metered").GetInt32() };
+                break;
+            }
+            static int? Pos(int? v) => v is > 0 ? v : null;
+            static int? Num(string? v) => int.TryParse(v, out var n) && n > 0 ? n : null;
+
+            return Results.Json(new
+            {
+                apt = lid, ts = now, bin, from, to,
+                // How long the bridge keeps a flight after its last message: past bins hold only
+                // what is still retained, so they undercount, and the page says so.
+                pastRetainedMin = 30,
+                bins,
+                rates = new
+                {
+                    tfms = aptc is null ? null : new
+                    {
+                        aar = Pos(aptc.ArrRate), adr = Pos(aptc.DepRate), stratAar = Pos(aptc.StratAar),
+                        arrRwy = aptc.ArrRunwayConf, depRwy = aptc.DepRunwayConf, weather = aptc.Weather,
+                        updated = aptc.UpdateTime,
+                    },
+                    tfdm = tfdm is null ? null : new
+                    {
+                        aar = Num(tfdm.Aar), adr = Num(tfdm.Adr), config = tfdm.Config,
+                        closed = tfdm.ClosedRunways, demand = tfdm.Demand,
+                    },
+                    tbfm,
+                },
+                statuses = flights.GroupBy(f => f.Status ?? "(none)").ToDictionary(g => g.Key, g => g.Count()),
+                flights = flights.OrderBy(f => f.T).Select(f => new
+                {
+                    cs = f.Callsign, type = f.Type, other = f.Other, t = f.T,
+                    cat = f.Cat, dir = f.Arrival ? "a" : "d",
+                }),
+            }, ctx.JsonOpts);
+        });
+
+        // The page. Stamped like /nas so a returning browser never keeps an old build.
+        app.MapGet("/tfm/demand", async (HttpContext c) =>
+        {
+            var dir = Path.Combine(ctx.WebRootPath, "tfm");
+            var html = await File.ReadAllTextAsync(Path.Combine(dir, "demand.html"));
+            long ver = 0;
+            foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
+                foreach (var f in Directory.EnumerateFiles(d).Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
+                    ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+            c.Response.Headers.CacheControl = "no-cache";
+            c.Response.ContentType = "text/html";
+            await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
+        });
     }
 }

@@ -2726,6 +2726,29 @@ a **dark halo** rather than merely brightened: raising the color cannot help whe
 Steady state at midday: index **150 ms CPU/pass = 7.5% of one core**, ~19 GB/h allocation against
 the process's own ~273 GB/h. The stream adds a per-client diff bounded by that client's cap.
 
+### TSD mode: delay coloring, one-direction filters, the selected flight's route
+
+The TFMS Traffic Situation Display questions, answered on this map rather than a second one:
+
+- **Color by delay (TSD).** `GET /api/nas/delays` gives `{callsign: {h, e}}`: `h` is the TBFM
+  metering hold (`TbfmBridge.HoldsByCallsign`, the chain **maximum** like everywhere else, falling
+  back to the runway delay), `e` the EDCT SFDPS carries. The page polls it every 15 s while the
+  mode or the DLY label field is on, and joins by callsign. It is **not** on the stream's wire
+  rows: it changes on its own clock and only this mode wants it. Categories: no TMI, EDCT,
+  metered under 1 min, 1-5, 5-15, 15+. A live hold outranks an EDCT, because **an EDCT stays on
+  the plan after takeoff**; on an airborne target it means "was given a slot", not "is waiting".
+  The legend counts what is **on screen**, refreshed about once a second from the draw loop.
+- **`>KATL` is arrivals, `KATL>` departures** (also `-` for `>`), in `NasView.Matches`. A trailing
+  separator used to fall back to a plain match as a "half-typed pair"; departures-only serves that
+  case just as well (the finished pair is a subset of it) and is a real question in its own right.
+- **The selected flight's route** is drawn dashed from `/api/route/{gufi}`, the resolver the ERAM
+  scope's QU uses. That resolver expands a STAR with all of its transitions, so a route can
+  zig-zag near the arrival end. That is the resolver's limit, not the drawing's.
+- A **DLY** label field shows the hold (`+3`) or `E` plus the EDCT time.
+
+Not done: TFMS flights that have not departed (the TSD's "proposed" traffic). The fused index is
+built from positions, so they would need their own layer.
+
 ### The controls are remembered, and the basemap is a choice
 
 `localStorage`, **not a cookie**, which is what was asked for and the wrong store for it: a cookie
@@ -3866,12 +3889,82 @@ kind **and first-child shape** now, so each payload survives to be read *before*
 written against it. Still unparsed — `mas` is the fact the boards most want and currently infer
 from whether schedules exist.
 
+#### The timeline ("the ladder", `/tbfm/{apt}/tgui`)
+
+A TGUI-style view of the same `/api/tbfm/airport/{apt}` data the board uses: one vertical time
+axis per timeline, **time running up from "now" at the bottom**, each flight's ETA on one side and
+its STA on the other, so the gap between a flight's two tags is its delay. `tgui.html/js/css`,
+linked from the board header as TIMELINE. No server code beyond the route.
+
+Three timeline sources, because TBFM meters one flight at several places at once:
+
+| mode | axis | times |
+|---|---|---|
+| runways (default) | the terminal link's runway | `staRwy`/`etaRwy` |
+| meter fixes | the terminal link's meter fix | that link's `sta`/`eta`, which are at `point` (`sfx`), shown as "scheduled at" when it differs |
+| every scheduled point | each center's own point **and its arcs** (OMA/OOA/O3A) | that link's or arc's own times |
+
+Runway mode defaults to the runways of the configuration the schedules say is running
+(`activeConfigs[0]` looked up in `configs`); the others default to the busiest few. Selection,
+mode, range and which side is ETA live in the URL (`?mode=pt&win=90&tl=27L,28`).
+
+- **A pushed tag keeps its true time.** Overlapping tags on one side are stacked upward rather
+  than drawn over each other, and a leader joins each to its real tick on the axis. Without the
+  leader a pushed tag would read as a later time.
+- **"Now" is the server's clock** (`ts` on the response), not the browser's, and the axis moves
+  every 2 s between 10 s refreshes.
+- **Colors are ours.** The real TGUI's are site-adapted and unpublished: white = frozen,
+  cyan = can still be rescheduled, delay amber/red/blue. The note on the page says so.
+- **Type parsing**: TBFM's `typ` is `A321/L`, sometimes wake-prefixed `H/B763/L`; taking the
+  first `/` segment shows "H". `acType()` takes the first segment longer than one character.
+
+Every TBFM page now goes through `AssetVersion.Stamp` (the `Page` helper in `TbfmRoutes`), versioned
+by the newest mtime in `tbfm/` and `shared/`; they were served with `SendFileAsync` and
+hand-kept `?v=` numbers, the stale-cache trap documented for `/stars`.
+
 #### Not surfaced yet
 `oth` is still unparsed (both payloads above, ~10.5k seen) and the `flt` block carries more than
 the pages use — `tcr` (route with per-fix crossing times), `cfx`/`ctm` (coordination fix + time),
 `apreq`, `ina`, `est`, `fps`, `drw`/`trw`. They are all already captured raw in `TbfmFlight.Flt`, so
 `GET /api/tbfm/flight/{callsign}` returns them today; the board shows `typ`/`acs`/`bcn`/`tds`/`ara`
 and the filed route (`a10`).
+
+## Airport demand vs capacity (`/tfm/demand`)
+
+The FSM-style bar graph: one airport's arrivals and departures per quarter hour (or per whole
+hour) against its AAR/ADR. `GET /api/tfms/demand/{apt}?hours=&back=`, `TfmsDemand.cs`
+(`DemandChart` is the pure part, pinned by `DemandChartTests`), page `wwwroot/tfm/demand.*`.
+Linked from the home page, and from the TBFM arrival board's header as DEMAND.
+
+**Demand is TFMS's own ETA/ETD**, which exists from the moment a flight is scheduled, hours before
+it files or reaches SFDPS. Bars are stacked by how firm it is, and the words TFMS actually sends
+decided the split. Measured over 10,298 live flights: PLANNED 4,434, ACTIVE 3,851, COMPLETED 830,
+CANCELED (one L) 7, **no status at all 1,176**. There is no SCHEDULED or PROPOSED, so:
+
+| bar | rule |
+|---|---|
+| landed / departed | a runway arrival (departure) time, or COMPLETED; binned at the **actual** time |
+| airborne | ACTIVE, a runway departure time, or no status but a position (HCS track messages that beat the status) |
+| filed | PLANNED with a route of flight |
+| no flight plan | PLANNED with no route: airline schedule only, about two thirds of PLANNED |
+
+**The past undercounts**: `PurgeStale` drops a TFMS flight 30 minutes after its last message,
+so a bin more than about half an hour old holds only what is still retained. The response
+carries `pastRetainedMin` and the page says so.
+
+**Capacity has three sources and none is always there**, so all three are returned and the page
+shows them side by side. Auto takes the first real number per side:
+
+- **TFMS** airport configuration (`aptc`): the TMU's own rates and runways. **0 means not set**
+  (live: ATL arrRate 0 while TFDM said 132), so it is reported as null.
+- **TFDM** AAR/ADR, plus TFDM's **own 15-minute demand forecast**, drawn as dots over the bars.
+  It is a different estimate, not a copy: ATL arrivals agreed within one or two flights a bin,
+  departures did not (TFDM counted more), and seeing that difference is the point of drawing it.
+- **TBFM** AAR, only when restricted: 3600 is its "no restriction" default (see the TBFM section).
+
+A what-if AAR/ADR can be typed in (`?rate=custom&aar=`). Hourly bins drop partial hours at the
+window's edges, which would undercount. Clicking a bar lists its flights. LADD callsigns are
+masked as in every other TFMS endpoint.
 
 ## ITWS: only PHL has the alerting products (queue subscription, not a bug)
 

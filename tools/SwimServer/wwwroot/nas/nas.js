@@ -311,9 +311,51 @@ function colorOf(t) {
     switch ($('color').value) {
         case 'alt': return ramp(t.alt || 0);
         case 'energy': return ramp(energyFt(t.alt, t.gs));
+        case 'delay': return DELAY_CATS[delayCat(t)].col;
         default: return CLASS_COLOR[t.cls] || '#8b94a2';
     }
 }
+
+// ── Delay (the TSD's question: who is being held, and how much) ───────────────
+//
+// Joined by callsign from /api/nas/delays, polled while this mode or the DLY label
+// field is on. The TBFM hold is the chain MAXIMUM the server computed, never a sum.
+// An EDCT is SFDPS's controlled departure time and stays on the plan after takeoff,
+// so on an airborne target it means "was given a slot", not "is waiting for one";
+// a live metering hold outranks it because it is about now.
+const DELAY_CATS = [
+    { k: 'none',  col: '#3f4654', label: 'no TMI' },
+    { k: 'edct',  col: '#c77dff', label: 'EDCT' },
+    { k: 'met',   col: '#5ee07a', label: 'metered <1 min' },
+    { k: 'd1',    col: '#ffd84d', label: '1–5 min' },
+    { k: 'd5',    col: '#ff9f43', label: '5–15 min' },
+    { k: 'd15',   col: '#ff4d4d', label: '15+ min' },
+];
+let delays = new Map();   // CALLSIGN -> {h, e}
+let delayTs = 0;
+function delayOfT(t) { return t.cs ? delays.get(t.cs.toUpperCase()) : undefined; }
+function delayCat(t) {
+    const d = delayOfT(t);
+    if (!d) return 0;
+    if (d.h !== null && d.h !== undefined) return d.h >= 15 ? 5 : d.h >= 5 ? 4 : d.h >= 1 ? 3 : 2;
+    return d.e ? 1 : 0;
+}
+async function loadDelays() {
+    if ($('color').value !== 'delay' && !$('lfDly').checked) return;
+    if (Date.now() - delayTs < 15000) return;
+    delayTs = Date.now();
+    try {
+        const r = await fetch('/api/nas/delays', { cache: 'no-store' });
+        if (!r.ok) return;
+        const j = await r.json();
+        const m = new Map();
+        for (const [cs, v] of Object.entries(j.flights || {})) m.set(cs.toUpperCase(), v);
+        delays = m;
+        renderLegend();
+        paint();
+    } catch { /* keep the last answer */ }
+}
+setInterval(loadDelays, 5000);
 
 // ── Symbols ────────────────────────────────────────────────────────────────────
 //
@@ -490,6 +532,12 @@ function labelLines(t, f) {
     if (f.sq && t.sqk) second.push(t.sqk);
     if (second.length) lines.push(second.join(' '));
     if (f.rte && (t.org || t.dst)) lines.push(`${t.org || '?'}-${t.dst || '?'}`);
+    if (f.dly) {
+        const d = delayOfT(t);
+        if (d && d.h !== null && d.h !== undefined && Math.abs(d.h) >= 0.5)
+            lines.push((d.h > 0 ? '+' : '') + Math.round(d.h));
+        else if (d && d.e) lines.push('E' + String(d.e).slice(11, 16).replace(':', ''));
+    }
     return lines;
 }
 
@@ -508,6 +556,7 @@ function labelFields() {
     return {
         id: $('lfId').checked, type: $('lfType').checked, alt: $('lfAlt').checked,
         spd: $('lfSpd').checked, rte: $('lfRte').checked, sq: $('lfSq').checked,
+        dly: $('lfDly').checked,
     };
 }
 
@@ -585,9 +634,13 @@ function draw() {
     // Labels last so nothing is drawn over them.
     lastLabelStat = null;
     if (labels) drawLabels(g, r);
+
+    // The delay legend counts what is on screen, so it follows the view.
+    if ($('color').value === 'delay' && now - legendT > 1000) { legendT = now; renderLegend(); }
 }
 
 let lastLabelStat = null;
+let legendT = 0;
 
 function drawLabels(g, r) {
     const f = labelFields();
@@ -1230,6 +1283,18 @@ function renderLegend() {
     const bar = $('scale');
     if (mode === 'class') { bar.style.display = 'none'; return; }
     bar.style.display = '';
+    const cats = mode === 'delay';
+    $('scaleBar').style.display = cats ? 'none' : '';
+    $('scaleTicks').style.display = cats ? 'none' : '';
+    $('scaleCats').style.display = cats ? '' : 'none';
+    if (cats) {
+        const n = new Array(DELAY_CATS.length).fill(0);
+        for (const t of visList) n[delayCat(t)]++;
+        $('scaleLabel').textContent = 'DELAY  TBFM hold · EDCT';
+        $('scaleCats').innerHTML = DELAY_CATS.map((c, i) =>
+            `<span><i style="background:${c.col}"></i>${c.label} <b>${n[i]}</b></span>`).join('');
+        return;
+    }
     const stops = RAMP.map(([v, c]) =>
         `${rgb(c)} ${Math.round(100 * v / RAMP[RAMP.length - 1][0])}%`).join(', ');
     $('scaleBar').style.background = `linear-gradient(to right, ${stops})`;
@@ -1369,13 +1434,41 @@ map.on('click', ev => {
         if (compact()) setCtlOpen(false);
         return;
     }
+    if (t.id !== selId) clearRoute();
     selId = t.id;
     paint();
     openDetail(t);
 });
 
+// ── Route of the selected flight ──────────────────────────────────────────────
+// The TSD draws a selected flight's route. This is the filed SFDPS route resolved
+// through NASR by /api/route (the same resolver the ERAM scope's QU uses), so a
+// STAR shows with all of its transitions and can zig-zag near the arrival end.
+let routeLayer = null, routeFor = null;
+function clearRoute() {
+    if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+    routeFor = null;
+}
+async function showRoute(gufi, id) {
+    if (!gufi || routeFor === gufi) return;
+    routeFor = gufi;
+    try {
+        const r = await fetch('/api/route/' + encodeURIComponent(gufi));
+        if (!r.ok) return;
+        const j = await r.json();
+        if (selId !== id || routeFor !== gufi) return;   // the selection moved on
+        const wps = (j.waypoints || []).filter(p => p && isFinite(p[0]) && isFinite(p[1]));
+        if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+        if (wps.length < 2) return;
+        routeLayer = L.polyline(wps, {
+            color: '#cccc44', weight: 1.5, opacity: 0.75, dashArray: '6 4', interactive: false,
+        }).addTo(map);
+    } catch { /* no route is a fine answer */ }
+}
+
 function closeDetail() {
     detail.classList.remove('open');
+    clearRoute();
     selId = null;
     clearInterval(detailTimer);
     paint();
@@ -1470,6 +1563,7 @@ function renderDetail(d) {
         ['Handoff', sf.handoffReceivingMapped || sf.handoffReceiving],
     ]);
 
+    if (sf.gufi && t) showRoute(sf.gufi, t.id);
     if (sf.route) html += '<div class="d-sec">FILED ROUTE</div>'
                        + `<div class="d-route">${esc(sf.route)}</div>`;
 
@@ -1621,8 +1715,8 @@ function syncLabelUi() {
                 ? `${st.drawn} labels — fixed to the right of each target, overlap and all.`
                 : 'Fixed to the right of each target; they overlap rather than disappear.';
 }
-for (const id of ['lfId', 'lfType', 'lfAlt', 'lfSpd', 'lfRte', 'lfSq']) {
-    $(id).addEventListener('change', () => { paint(); setTimeout(syncLabelUi, 60); });
+for (const id of ['lfId', 'lfType', 'lfAlt', 'lfSpd', 'lfRte', 'lfSq', 'lfDly']) {
+    $(id).addEventListener('change', () => { delayTs = 0; loadDelays(); paint(); setTimeout(syncLabelUi, 60); });
 }
 $('labels').addEventListener('change', () => { paint(); setTimeout(syncLabelUi, 60); });
 setInterval(syncLabelUi, 1500);
@@ -1645,7 +1739,7 @@ for (const id of ['bFca', 'bFea']) $(id).addEventListener('change', updateFca);
 for (const id of ['trail', 'leader', 'labels', 'size']) {
     $(id).addEventListener('change', paint);
 }
-$('color').addEventListener('change', () => { renderLegend(); paint(); });
+$('color').addEventListener('change', () => { delayTs = 0; loadDelays(); renderLegend(); paint(); });
 // Altitude does double duty: it filters targets AND reshapes the sector volumes,
 // which is the thing the FAVs can do and the legacy KML cannot.
 // Altitude does triple duty: it filters targets, reshapes the sector volumes (the
@@ -1692,6 +1786,7 @@ $('ctlToggle').addEventListener('click', () => {
 // is a statement about where to look and has to win over wherever this browser
 // happened to be last -- otherwise every shared /nas link lands somewhere else.
 const savedView = loadPrefs();
+setTimeout(loadDelays, 0);
 syncLabelUi();
 lastBase = $('base').value;
 updateBase();

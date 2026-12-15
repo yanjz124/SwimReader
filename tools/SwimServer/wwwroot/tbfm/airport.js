@@ -11,6 +11,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 const APT = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '').toUpperCase();
+{ const a = document.getElementById('tguilink'); if (a) a.href = `/tbfm/${encodeURIComponent(APT.toLowerCase())}/tgui`;
+  const d = document.getElementById('demandlink'); if (d) d.href = `/tfm/demand?apt=${encodeURIComponent(APT)}`; }
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>

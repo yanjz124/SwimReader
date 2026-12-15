@@ -429,6 +429,16 @@ class TfdmBridge
     /// usually arrives under a new id without the old one being deleted, so the raw count
     /// overstates how much is in force. "UFN" entries are never aged out at all.</para>
     /// </summary>
+    /// <summary>One airport's TFDM field information (AAR/ADR, config, TFDM's own 15-minute
+    /// demand forecast), looked up by LID or ICAO: TFDM keys by ICAO (KATL).</summary>
+    public TfdmAirportInfo? InfoFor(string apt)
+    {
+        var lid = SwimServer.NasRoutes.Lid(apt);
+        foreach (var (k, v) in _airportInfo)
+            if (SwimServer.NasRoutes.Lid(k) == lid) return v;
+        return null;
+    }
+
     public Dictionary<string, object> FlowSnapshot()
     {
         var outp = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);

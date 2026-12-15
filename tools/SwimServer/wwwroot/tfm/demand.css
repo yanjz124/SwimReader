@@ -1,0 +1,63 @@
+/* Airport demand vs capacity (/tfm/demand). ERAM-yellow dark theme like the other TFM pages. */
+body.dm-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier New', monospace; margin: 0; }
+.dm-page a { color: #cccc44; }
+.dm-page .dim { color: #555; }
+
+.dm-bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 18px;
+          border-bottom: 1px solid #222; background: #060606; font-size: 11px; color: #888; }
+.dm-bar label { display: flex; gap: 6px; align-items: center; letter-spacing: 1px; }
+.dm-bar input, .dm-bar select, .dm-bar button { background: #111; color: #ddd; border: 1px solid #333; font: inherit; padding: 2px 5px; }
+.dm-bar #apt { width: 70px; text-transform: uppercase; font-size: 14px; color: #cccc44; }
+.dm-bar input[type=number] { width: 54px; }
+.dm-bar button { color: #cccc44; border-color: #888835; cursor: pointer; letter-spacing: 1px; }
+
+.dm-strip { display: flex; flex-wrap: wrap; border-bottom: 1px solid #222; background: #060606; }
+.dm-strip .cell { padding: 7px 16px; border-right: 1px solid #1a1a1a; }
+.dm-strip .k { display: block; font-size: 9px; letter-spacing: 1px; color: #777; }
+.dm-strip .v { font-size: 18px; color: #cccc44; }
+.dm-strip .v small { font-size: 10px; color: #888; }
+.dm-strip .v.sm { font-size: 13px; color: #bbb; }
+.dm-strip .v.warn { color: #ff9f43; }
+
+.dm-chart { padding: 8px 12px 0; }
+.dm-h { font-size: 11px; letter-spacing: 2px; color: #888835; margin: 4px 6px; }
+.dm-h .bad { color: #ff5555; letter-spacing: 0; }
+.dm-h span { letter-spacing: 0; color: #777; }
+.dm-svg svg { display: block; font-family: inherit; }
+.dm-svg .grid { stroke: #161616; }
+.dm-svg .ax { fill: #666; font-size: 10px; }
+.dm-svg .cnt { fill: #aaa; font-size: 9px; }
+.dm-svg .rate { stroke: #ff5555; stroke-width: 1.5; stroke-dasharray: 6 3; }
+.dm-svg .ratel { fill: #ff7777; font-size: 10px; }
+.dm-svg .now { stroke: #cccc44; stroke-width: 1; stroke-dasharray: 2 3; }
+.dm-svg .fc { fill: none; stroke: #ffffff; stroke-width: 1.2; }
+.dm-svg .bar { cursor: pointer; }
+.dm-svg .bar .hit { fill: transparent; }
+.dm-svg .bar:hover .hit { fill: #111; }
+.dm-svg .bar.pick .hit { fill: #1d1d0c; }
+.dm-svg .bar.past rect:not(.hit) { opacity: .55; }
+.dm-svg .over { fill: none; stroke: #ff5555; stroke-width: 1.5; }
+
+.dm-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 18px; font-size: 10px; color: #999; }
+.dm-legend i, .dm-list td i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+.dm-legend i.lrate { height: 0; border-top: 2px dashed #ff5555; vertical-align: 3px; }
+.dm-legend i.lover { background: none; border: 1.5px solid #ff5555; }
+.dm-legend i.lfc { border-radius: 50%; border: 1.2px solid #fff; width: 6px; height: 6px; }
+
+.dm-list { margin: 4px 18px 8px; border: 1px solid #333; background: #050505; max-width: 720px; }
+.dm-lh { padding: 5px 8px; color: #cccc44; font-size: 12px; border-bottom: 1px solid #222; display: flex; }
+.dm-lh button { margin-left: auto; background: none; border: none; color: #999; font-size: 16px; cursor: pointer; }
+.dm-list table { border-collapse: collapse; width: 100%; font-size: 11px; }
+.dm-list th { text-align: left; color: #666; font-weight: normal; padding: 3px 8px; }
+.dm-list td { padding: 2px 8px; border-top: 1px solid #111; }
+.dm-note { padding: 8px 18px; font-size: 10px; color: #666; line-height: 1.6; }
+
+@media (max-width: 760px) {
+    .dm-bar { padding: 6px 10px; gap: 6px 10px; }
+    .dm-bar #apt { font-size: 16px; }
+    .dm-strip .cell { padding: 5px 10px; }
+    .dm-chart { padding: 6px 4px 0; }
+}
+/* Overlays must not take a click from the bar under them. */
+.dm-svg .fc, .dm-svg .rate, .dm-svg .ratel, .dm-svg .now, .dm-svg .grid, .dm-svg .ax, .dm-svg .cnt { pointer-events: none; }
+.dm-bar label[hidden] { display: none; }

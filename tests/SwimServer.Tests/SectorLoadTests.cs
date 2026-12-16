@@ -120,4 +120,86 @@ public class SectorLoadTests
         Assert.Equal(new[] { 1, 0, 0 }, n);
         Assert.Equal(new[] { 0, 0, 0 }, ent);
     }
+
+    // ── combined sectors (AIXM) ─────────────────────────────────────────────
+
+    static (string, IEnumerable<string>) P(string primary, params string[] volumes) => (primary, volumes);
+
+    [Theory]
+    [InlineData("ZDC07", 7)]
+    [InlineData("ZNY102", 102)]
+    [InlineData("ZDCMT1", null)]
+    [InlineData("ZMEMEM", null)]
+    [InlineData("CZYZ12", null)]
+    public void SectorNumberReadsOnlyNumericErams(string name, int? want) =>
+        Assert.Equal(want, SectorLoad.SectorNumber(name));
+
+    /// <summary>Live ZDC: position 05 owned volumes 00101..02901; 07 owned 00701, 00702, 07201.
+    /// Each position appears twice in the feed, which must not matter.</summary>
+    [Fact]
+    public void VolumesRollUpToThePositionWorkingThem()
+    {
+        var o = SectorLoad.SectorOwners([
+            P("05", "00101", "00201", "00501", "02901", "09912"),
+            P("07", "00701", "00702", "07201"),
+            P("07", "00701", "00702", "07201"),
+        ]);
+        Assert.Equal("ZDC05", SectorLoad.GroupOf("ZDC01", o));
+        Assert.Equal("ZDC05", SectorLoad.GroupOf("ZDC29", o));
+        Assert.Equal("ZDC07", SectorLoad.GroupOf("ZDC72", o));
+        Assert.Equal("ZDC07", SectorLoad.GroupOf("ZDC07", o));
+        Assert.Equal("ZDC33", SectorLoad.GroupOf("ZDC33", o));     // not in the data: its own row
+        Assert.Equal("ZDCMT1", SectorLoad.GroupOf("ZDCMT1", o));   // terminal: its own row
+        Assert.Equal("ZDC07", SectorLoad.GroupOf("ZDC07", null));  // no AIXM data at all
+    }
+
+    /// <summary>A sector whose volumes are worked by two positions is not given to either.</summary>
+    [Fact]
+    public void ASectorSplitBetweenPositionsKeepsItsOwnRow()
+    {
+        var o = SectorLoad.SectorOwners([P("05", "01501"), P("12", "01502")]);
+        Assert.Equal("ZDC15", SectorLoad.GroupOf("ZDC15", o));
+    }
+
+    /// <summary>07 then 72, both worked by 07: one entry and never two at once.</summary>
+    [Fact]
+    public void AFlightCrossingInsideACombinedSectorCountsOnce()
+    {
+        var a = new SectorLoad.Span("ZDC07", Etd, Etd.AddMinutes(10));
+        var b = new SectorLoad.Span("ZDC72", Etd.AddMinutes(10), Etd.AddMinutes(25));
+        var m = SectorLoad.Merge([b, a], "ZDC07");
+        Assert.Single(m);
+        Assert.Equal(Etd, m[0].In);
+        Assert.Equal(Etd.AddMinutes(25), m[0].Out);
+        var (_, _, ent, peak) = SectorLoad.Bins([(m[0], "F1", true)], Etd, 2, 15);
+        Assert.Equal(new[] { 1, 0 }, ent);
+        Assert.Equal(new[] { 1, 1 }, peak);
+    }
+
+    [Fact]
+    public void SeparateVisitsStaySeparate()
+    {
+        var m = SectorLoad.Merge([
+            new SectorLoad.Span("ZDC07", Etd, Etd.AddMinutes(10)),
+            new SectorLoad.Span("ZDC72", Etd.AddMinutes(30), Etd.AddMinutes(40))], "ZDC07");
+        Assert.Equal(2, m.Count);
+    }
+
+    // ── live TRACON load ────────────────────────────────────────────────────
+
+    [Fact]
+    public void TraconLoadCountsFreshRealTargetsAtOrBelowTheCeiling()
+    {
+        var now = Etd;
+        var r = TraconLoad.Count([
+            new(17000, "AAL1", false, true, now),              // at the ceiling: counts
+            new(3000, null, false, true, now.AddSeconds(-5)),   // untagged: counts, not tagged
+            new(17100, "DAL2", false, true, now),               // above
+            new(null, "N1", false, true, now),                  // no Mode C: reported apart
+            new(5000, "SWA3", true, true, now),                 // pseudo: not traffic
+            new(5000, "UAL4", false, false, now),               // no position
+            new(5000, "JBU5", false, true, now.AddSeconds(-31)),// stale
+        ], 17000, now);
+        Assert.Equal(new TraconLoad.Result(2, 1, 1, 1), r);
+    }
 }

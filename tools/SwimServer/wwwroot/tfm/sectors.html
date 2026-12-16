@@ -48,16 +48,18 @@
             <option value="ent">entering</option>
         </select>
     </label>
-    <label for="map" title="Monitor Alert Parameter: the count a bin is compared against. Not in the SWIM feed; set one here, and per sector in its detail panel.">MAP <input id="map" type="number" min="1" max="200" placeholder="none"></label>
+    <label for="ay" title="Alert levels (MAP) for every row: yellow, then red. Not in the SWIM feed. Set per center and per row in a row's panel.">ALERT
+        <input id="ay" class="ay" type="number" min="1" max="300" placeholder="Y" aria-label="yellow level">/<input id="ar" class="ar" type="number" min="1" max="300" placeholder="R" aria-label="red level"></label>
+    <label class="chk" title="Roll each ERAM sector into the position working it now, from the AIXM position data"><input type="checkbox" id="combine"> combined</label>
     <label for="sort">SORT
         <select id="sort">
             <option value="name">name</option>
             <option value="peak">busiest</option>
-            <option value="over">most over MAP</option>
+            <option value="over">most over alert</option>
         </select>
     </label>
     <label for="q">FIND <input id="q" autocomplete="off" spellcheck="false" placeholder="ZDC3*"></label>
-    <label class="chk"><input type="checkbox" id="onlyOver"> over MAP only</label>
+    <label class="chk"><input type="checkbox" id="onlyOver"> over alert only</label>
 </form>
 
 <div class="sl-legend" id="legend"></div>
@@ -66,6 +68,25 @@
 <div class="sl-empty" id="empty" hidden></div>
 
 <div class="sl-detail" id="detail" hidden></div>
+
+<section class="sl-tracon">
+    <div class="tr-h">
+        <h2>TRACON</h2>
+        <span class="dim">live STARS targets at or below a ceiling</span>
+        <span id="trStatus" class="dim"></span>
+        <span class="tr-add">
+            <input id="trFac" list="trFacs" placeholder="PCT" autocomplete="off" spellcheck="false" aria-label="TRACON id">
+            <datalist id="trFacs"></datalist>
+            <label>CEIL <input id="trCeil" type="number" min="1" max="600" value="170" aria-label="ceiling in hundreds of feet"></label>
+            <button type="button" id="trAdd">ADD</button>
+        </span>
+    </div>
+    <div class="sl-wrap"><table class="sl-mx tr-t">
+        <thead><tr><th class="nm">TRACON</th><th title="hundreds of feet">CEIL</th><th>NOW</th><th>TAGGED</th><th>ABOVE</th><th title="no Mode C">NO ALT</th><th>LAST 10 MIN</th><th>ALERT Y/R</th><th></th></tr></thead>
+        <tbody id="trBody"></tbody>
+    </table></div>
+    <div class="sl-empty" id="trEmpty">Add a TRACON (its STARS id, such as PCT or N90) and a ceiling to count what it is working below that altitude.</div>
+</section>
 
 <div class="note sl-note" id="note"></div>
 

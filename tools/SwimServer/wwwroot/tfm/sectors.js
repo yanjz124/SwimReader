@@ -7,10 +7,16 @@
 // predicted crossing times: a flight is in a sector from its entry until it
 // enters the next one, and in the last one until its ETA (see SectorLoad).
 //
-// MAP values are not in the SWIM feed. One typed in the bar applies to every
-// row; one set in a sector's detail panel overrides it for that sector and is
-// kept in this browser. Without one, cells are shaded by count only and nothing
-// is flagged.
+// Alert thresholds (MAP) are not in the SWIM feed. Each has two levels, yellow
+// and red. The pair typed in the bar applies to every row; a pair set for a
+// center applies to all its sectors; a pair set for one sector overrides both.
+// All of it is kept in this browser. Without one, cells are shaded by count
+// only and nothing is flagged.
+//
+// COMBINED rolls each ERAM sector into the position working it, from the AIXM
+// position data (server side, SectorLoad.SectorOwners), so a row is what one
+// controller is actually working. TRACON rows below the matrix are live STARS
+// counts under a ceiling, not predictions.
 // ─────────────────────────────────────────────────────────────────────────────
 (() => {
     const $ = id => document.getElementById(id);
@@ -18,26 +24,51 @@
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const hhmm = t => new Date(t).toISOString().slice(11, 16).replace(':', '');
     const SVGNS = 'http://www.w3.org/2000/svg';
-    const MAP_KEY = 'tfm.sectorMap';
+    const ALERT_KEY = 'tfm.sectorAlert.v1', OLD_MAP_KEY = 'tfm.sectorMap', TRACON_KEY = 'tfm.tracons.v1';
     const AIR = '#4fb86a', PLAN = '#4a8fd6';
 
     const params = new URLSearchParams(location.search);
     let data = null, detail = null, sel = params.get('sel') || null, pickBin = null;
     let sortKey = 'in', sortDir = 1;
 
-    for (const id of ['level', 'hours', 'metric', 'sort', 'map', 'q'])
+    for (const id of ['level', 'hours', 'metric', 'sort', 'q'])
         if (params.get(id)) $(id).value = params.get(id);
     if (params.get('over') === '1') $('onlyOver').checked = true;
+    if (params.get('combine') === '1') $('combine').checked = true;
     let wantArtcc = (params.get('artcc') || '').toUpperCase();
 
-    // ── per-sector MAP overrides ─────────────────────────────────────────────
-    function readMaps() {
-        try { return JSON.parse(localStorage.getItem(MAP_KEY) || '{}') || {}; } catch { return {}; }
+    // ── alert thresholds: all rows, per center, per sector ───────────────────
+    const store = {
+        get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } },
+        set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } },
+    };
+    function readAlerts() {
+        const a = store.get(ALERT_KEY, null) || { all: {}, artcc: {}, sector: {} };
+        a.all = a.all || {}; a.artcc = a.artcc || {}; a.sector = a.sector || {};
+        // The single MAP this page used to keep per sector becomes that sector's red level.
+        const old = store.get(OLD_MAP_KEY, null);
+        if (old && typeof old === 'object') {
+            for (const [k, v] of Object.entries(old)) if (v > 0 && !a.sector[k]) a.sector[k] = { r: v };
+            store.set(ALERT_KEY, a);
+            try { localStorage.removeItem(OLD_MAP_KEY); } catch { /* ignore */ }
+        }
+        return a;
     }
-    function writeMaps(m) { try { localStorage.setItem(MAP_KEY, JSON.stringify(m)); } catch { /* private window */ } }
-    let maps = readMaps();
-    const globalMap = () => { const v = +$('map').value; return v > 0 ? v : null; };
-    const mapFor = name => (maps[name] > 0 ? maps[name] : globalMap());
+    let alerts = readAlerts();
+    const pos = v => (+v > 0 ? +v : null);
+    // URL y/r (and the old map=) seed the all-rows pair, so a shared link carries it.
+    if (params.get('y')) alerts.all.y = pos(params.get('y'));
+    if (params.get('r') || params.get('map')) alerts.all.r = pos(params.get('r') || params.get('map'));
+    $('ay').value = alerts.all.y || ''; $('ar').value = alerts.all.r || '';
+    const saveAlerts = () => store.set(ALERT_KEY, alerts);
+    const artccOf = name => (/^Z[A-Z]{2}/.test(name) ? name.slice(0, 3) : 'OTHER');
+    // Each level resolves on its own: a sector can set only red and inherit yellow.
+    function thresholds(name) {
+        const s = alerts.sector[name] || {}, c = data && data.level === 'sector' ? alerts.artcc[artccOf(name)] || {} : {};
+        const pick = k => pos(s[k]) || pos(c[k]) || pos(alerts.all[k]);
+        return { y: pick('y'), r: pick('r') };
+    }
+    const anyAlerts = () => !!(alerts.all.y || alerts.all.r || Object.keys(alerts.artcc).length || Object.keys(alerts.sector).length);
 
     function saveUrl() {
         const p = new URLSearchParams();
@@ -46,7 +77,9 @@
         if ($('hours').value !== '4') p.set('hours', $('hours').value);
         if ($('metric').value !== 'n') p.set('metric', $('metric').value);
         if ($('sort').value !== 'name') p.set('sort', $('sort').value);
-        if ($('map').value) p.set('map', $('map').value);
+        if (alerts.all.y) p.set('y', alerts.all.y);
+        if (alerts.all.r) p.set('r', alerts.all.r);
+        if ($('combine').checked) p.set('combine', '1');
         if ($('q').value.trim()) p.set('q', $('q').value.trim().toUpperCase());
         if ($('onlyOver').checked) p.set('over', '1');
         if (sel) p.set('sel', sel);
@@ -68,17 +101,24 @@
                        (p.includes('*') || p.includes('?') ? '$' : '')));
         return parts.length ? name => parts.some(r => r.test(name)) : null;
     }
-    // Shade: with a MAP, at or over it is red, within 80% amber; without one,
-    // only green, scaled to the busiest cell shown, so nothing is flagged.
-    function level(v, map, max) {
+    // Shade: at or over red is red, at or over yellow is yellow; under both,
+    // green, scaled to the busiest cell shown, so nothing is flagged.
+    function level(v, t, max) {
         if (!v) return 'z';
-        if (map) return v >= map ? 'lv4' : v >= 0.8 * map ? 'lv3' : v >= 0.5 * map ? 'lv2' : 'lv1';
-        return v >= 0.6 * max ? 'lv2' : 'lv1';
+        if (t.r && v >= t.r) return 'lv4';
+        if (t.y && v >= t.y) return 'lv3';
+        const ref = t.y || t.r || max;
+        return v >= 0.6 * ref ? 'lv2' : 'lv1';
     }
+    const lowest = t => Math.min(t.y || Infinity, t.r || Infinity);
     const overCount = (r, from) => {
-        const m = mapFor(r.name);
-        if (!m) return 0;
+        const m = lowest(thresholds(r.name));
+        if (!isFinite(m)) return 0;
         return series(r).slice(Math.max(0, from)).filter(v => v >= m).length;
+    };
+    const redCount = (r, from) => {
+        const m = thresholds(r.name).r;
+        return m ? series(r).slice(Math.max(0, from)).filter(v => v >= m).length : 0;
     };
 
     // ── matrix ───────────────────────────────────────────────────────────────
@@ -91,7 +131,7 @@
         const s = $('sort').value;
         const peakOf = r => Math.max(0, ...series(r).slice(Math.max(0, ni)));
         if (s === 'peak') rows.sort((a, b) => peakOf(b) - peakOf(a) || a.name.localeCompare(b.name));
-        else if (s === 'over') rows.sort((a, b) => overCount(b, ni) - overCount(a, ni) || peakOf(b) - peakOf(a));
+        else if (s === 'over') rows.sort((a, b) => redCount(b, ni) - redCount(a, ni) || overCount(b, ni) - overCount(a, ni) || peakOf(b) - peakOf(a));
         const max = Math.max(1, ...rows.map(r => Math.max(...series(r))));
 
         let h = '<thead><tr><th class="nm">' + (data.level === 'center' ? 'CENTER' : 'SECTOR') + '</th>';
@@ -105,18 +145,24 @@
                 grp = r.artcc;
                 h += `<tr class="grp"><td colspan="${data.bins + 1}">${esc(grp)}</td></tr>`;
             }
-            const m = mapFor(r.name);
+            const m = thresholds(r.name);
             const short = data.level === 'sector' && r.name.startsWith(r.artcc) && r.artcc !== 'OTHER'
                 ? `${esc(r.artcc)}<b>${esc(r.name.slice(3))}</b>` : `<b>${esc(r.name)}</b>`;
+            const own = alerts.sector[r.name];
+            const ov = own && (own.y || own.r)
+                ? `<span class="ov" title="alert levels set for this row">${own.y || '-'}/${own.r || '-'}</span>` : '';
+            const others = (r.members || []).filter(x => x !== r.name);
+            const comb = r.combined
+                ? `<span class="cmb" title="Worked by one position (AIXM): ${esc((r.members || []).join(' '))}">+${others.map(x => esc(x.slice(3))).join(' ')}</span>` : '';
             h += `<tr class="row${r.name === sel ? ' pick' : ''}" data-n="${esc(r.name)}">` +
-                 `<td class="nm">${short}${maps[r.name] ? `<span class="ov" title="MAP set for this sector">/${maps[r.name]}</span>` : ''}</td>`;
+                 `<td class="nm">${short}${comb}${ov}</td>`;
             const v = series(r);
             for (let i = 0; i < data.bins; i++) {
                 const cls = ['c', level(v[i], m, max)];
                 if (i < ni) cls.push('past');
                 if (i === ni) cls.push('now');
                 if (r.name === sel && i === pickBin) cls.push('pick');
-                h += `<td class="${cls.join(' ')}" data-i="${i}" title="${esc(r.name)} ${hhmm(binTime(i))}Z: ` +
+                h += `<td class="${cls.join(' ')}" data-i="${i}" title="${esc(r.name)}${r.combined ? ' (combined)' : ''} ${hhmm(binTime(i))}Z: ` +
                      `${r.n[i]} in sector (${r.air[i]} airborne), peak ${r.peak[i]}, ${r.ent[i]} entering">${v[i] || '·'}</td>`;
             }
             h += '</tr>';
@@ -149,20 +195,29 @@
 
     // ── legend ───────────────────────────────────────────────────────────────
     function renderLegend() {
-        const g = globalMap();
-        const nOver = Object.keys(maps).length;
-        $('legend').innerHTML = (g || nOver)
-            ? `<span><i style="background:#0f2a17"></i>under half MAP</span><span><i style="background:#1f4a2a"></i>half to 80%</span>` +
-              `<span><i style="background:#4a4310"></i>80% to MAP</span><span><i style="background:#5a1414"></i>at or over MAP</span>` +
-              `<span class="dim">MAP ${g || 'none'} for all${nOver ? `, ${nOver} set per sector` : ''}</span>`
+        const nC = Object.keys(alerts.artcc).length, nS = Object.keys(alerts.sector).length;
+        let h = anyAlerts()
+            ? `<span><i style="background:#0f2a17"></i><i style="background:#1f4a2a"></i>under yellow</span>` +
+              `<span><i style="background:#4a4310"></i>at or over yellow</span><span><i style="background:#5a1414"></i>at or over red</span>` +
+              `<span class="dim">all rows ${alerts.all.y || '-'}/${alerts.all.r || '-'}` +
+              `${nC ? `, ${nC} center${nC > 1 ? 's' : ''}` : ''}${nS ? `, ${nS} row${nS > 1 ? 's' : ''} set` : ''}</span>`
             : `<span><i style="background:#0f2a17"></i><i style="background:#1f4a2a"></i>shaded by count only</span>` +
-              `<span class="dim">set a MAP to flag busy bins (thresholds are not in the SWIM feed)</span>`;
+              `<span class="dim">set yellow/red levels to flag busy bins (thresholds are not in the SWIM feed)</span>`;
+        if (data && data.combine) {
+            const a = data.aixm || [];
+            const age = a.length ? Math.round(Math.max(...a.map(x => Date.parse(data.ts) - Date.parse(x.updatedAt))) / 60000) : null;
+            h += a.length
+                ? `<span class="dim">combined from AIXM position data for ${a.map(x => esc(x.artcc)).join(' ')}; oldest ${age} min</span>`
+                : `<span class="dim">no AIXM position data for this selection, so nothing is combined</span>`;
+        }
+        $('legend').innerHTML = h;
     }
 
     // ── detail ───────────────────────────────────────────────────────────────
     async function loadDetail() {
         if (!sel || !data) { $('detail').hidden = true; return; }
         const q = new URLSearchParams({ level: data.level, hours: $('hours').value });
+        if (data.combine) q.set('combine', 'true');
         try {
             const r = await fetch(`/api/tfms/sector-load/${encodeURIComponent(sel)}?${q}`);
             if (!r.ok) return;
@@ -179,9 +234,9 @@
     }
 
     function drawChart(host) {
-        const d = detail, m = mapFor(d.name);
+        const d = detail, t = thresholds(d.name);
         const W = Math.max(280, (host.clientWidth || 900) - 16), H = 210, padL = 30, padR = 10, padT = 12, padB = 22;
-        const top = Math.max(4, m ? m + 2 : 0, ...d.n, ...d.peak);
+        const top = Math.max(4, (t.r || t.y || 0) + 2, ...d.n, ...d.peak);
         const sy = v => padT + (H - padT - padB) * (1 - v / top);
         const bw = (W - padL - padR) / d.bins;
         const ni = nowIndex(d);
@@ -212,9 +267,10 @@
             const x = padL + (ni + (Date.parse(d.ts) - Date.parse(d.from) - ni * d.bin * 60000) / (d.bin * 60000)) * bw;
             svg.appendChild(el('line', { class: 'now', x1: x, x2: x, y1: padT, y2: H - padB }));
         }
-        if (m) {
-            svg.appendChild(el('line', { class: 'mapl', x1: padL, x2: W - padR, y1: sy(m), y2: sy(m) }));
-            svg.appendChild(el('text', { class: 'mapt', x: W - padR - 2, y: sy(m) - 4, 'text-anchor': 'end' }, `MAP ${m}`));
+        for (const [k, v] of [['y', t.y], ['r', t.r]]) {
+            if (!v) continue;
+            svg.appendChild(el('line', { class: 'mapl ' + k, x1: padL, x2: W - padR, y1: sy(v), y2: sy(v) }));
+            svg.appendChild(el('text', { class: 'mapt ' + k, x: W - padR - 2, y: sy(v) - 4, 'text-anchor': 'end' }, `${k === 'y' ? 'YELLOW' : 'RED'} ${v}`));
         }
         host.replaceChildren(svg);
     }
@@ -226,16 +282,24 @@
         box.hidden = false;
         const ni = Math.max(0, nowIndex(d));
         const peakAhead = Math.max(0, ...d.n.slice(ni));
-        const own = maps[d.name] || '';
+        const own = alerts.sector[d.name] || {};
         const isCenter = d.level === 'center';
+        const art = isCenter ? null : d.artcc !== 'OTHER' ? d.artcc : null;
+        const cen = art ? alerts.artcc[art] || {} : {};
+        const inh = thresholds(d.name);
+        const inp = (id, v, ph) => `<input id="${id}" type="number" min="1" max="300" value="${v || ''}" placeholder="${ph || '-'}">`;
+        const mem = (d.members || []).length > 1
+            ? `<div class="sl-mem">Combined: one position works ${d.members.map(esc).join(', ')} (from AIXM position data).</div>` : '';
         box.innerHTML = `
             <div class="sl-dh">
                 <h2>${esc(d.name)}</h2>
                 <span class="meta">${isCenter ? 'center' : esc(d.artcc)} · ${d.flights.length} flights in window · busiest bin ${peakAhead}</span>
-                <label>MAP <input id="ownMap" type="number" min="1" max="200" value="${own}" placeholder="${globalMap() || 'none'}"></label>
+                <label title="This row only">ROW ${inp('ownY', own.y, inh.y)}/${inp('ownR', own.r, inh.r)}</label>
+                ${art ? `<label title="Every ${esc(art)} sector without its own levels">${esc(art)} ${inp('cenY', cen.y, alerts.all.y)}/${inp('cenR', cen.r, alerts.all.r)}</label>` : ''}
                 ${isCenter ? `<button type="button" id="drill">SECTORS</button>` : ''}
                 <button type="button" class="x" id="close">CLOSE</button>
             </div>
+            ${mem}
             <div class="sl-svg" id="chart"></div>
             <div class="sl-dl">
                 <span><i style="background:${AIR}"></i>airborne</span><span><i style="background:${PLAN}"></i>not yet departed</span>
@@ -246,12 +310,13 @@
         renderList();
         $('close').onclick = () => { sel = null; pickBin = null; box.hidden = true; saveUrl(); renderMatrix(); };
         if (isCenter) $('drill').onclick = () => { $('level').value = 'sector'; wantArtcc = d.name; sel = null; pickBin = null; load(); };
-        $('ownMap').onchange = e => {
-            const v = +e.target.value;
-            if (v > 0) maps[d.name] = v; else delete maps[d.name];
-            writeMaps(maps);
-            renderLegend(); renderMatrix(); drawChart($('chart'));
+        const setPair = (bucket, key, yId, rId) => {
+            const v = { y: pos($(yId).value), r: pos($(rId).value) };
+            if (v.y || v.r) bucket[key] = v; else delete bucket[key];
+            saveAlerts(); renderLegend(); renderMatrix(); drawChart($('chart'));
         };
+        $('ownY').onchange = $('ownR').onchange = () => setPair(alerts.sector, d.name, 'ownY', 'ownR');
+        if (art) $('cenY').onchange = $('cenR').onchange = () => setPair(alerts.artcc, art, 'cenY', 'cenR');
     }
 
     const SORTS = {
@@ -290,6 +355,8 @@
     // ── load ─────────────────────────────────────────────────────────────────
     async function load() {
         const q = new URLSearchParams({ level: $('level').value, hours: $('hours').value });
+        if ($('combine').checked && $('level').value === 'sector') q.set('combine', 'true');
+        $('combine').disabled = $('level').value !== 'sector';
         const artcc = wantArtcc || $('artcc').value;
         if (artcc) q.set('artcc', artcc);
         try {
@@ -309,12 +376,16 @@
         if (sel) loadDetail();
     }
 
-    for (const id of ['level', 'artcc', 'hours'])
+    for (const id of ['level', 'artcc', 'hours', 'combine'])
         $(id).addEventListener('change', () => { if (id !== 'hours') { sel = null; pickBin = null; $('detail').hidden = true; } load(); });
     for (const id of ['metric', 'sort', 'onlyOver'])
         $(id).addEventListener('change', () => { saveUrl(); renderMatrix(); });
     $('q').addEventListener('input', () => { saveUrl(); renderMatrix(); });
-    $('map').addEventListener('input', () => { saveUrl(); renderLegend(); renderMatrix(); if (detail && sel) renderDetail(); });
+    for (const id of ['ay', 'ar'])
+        $(id).addEventListener('input', () => {
+            alerts.all = { y: pos($('ay').value), r: pos($('ar').value) };
+            saveAlerts(); saveUrl(); renderLegend(); renderMatrix(); if (detail && sel) renderDetail();
+        });
     window.addEventListener('resize', () => { if (detail && sel && !$('detail').hidden) drawChart($('chart')); });
 
     $('note').innerHTML =
@@ -323,8 +394,91 @@
         'counts every flight there at any moment of the quarter hour; <b>peak at once</b> is the most there at any whole ' +
         'minute; <b>entering</b> counts entries. Cancelled, completed and landed flights are left out. ' +
         'Flights not yet departed are included at their estimated times, so later bins move as departures firm up. ' +
-        'MAP thresholds are not published in SWIM; set your own. A center row: click once for its chart, twice for its sectors.';
+        'Alert thresholds (MAP) are not published in SWIM; set your own yellow and red levels for every row in the bar, ' +
+        'or per center and per row in a row\'s panel. <b>Combined</b> rolls each sector into the position working it now, ' +
+        'from the AIXM position data (only numbered ERAM sectors; terminal sectors stay as they are). ' +
+        '<b>TRACON</b> counts are live STARS targets at or below the ceiling you set, not predictions: TFMS carries no ' +
+        'altitude per sector crossing. A center row: click once for its chart, twice for its sectors.';
+
+    // ── TRACON rows: live STARS counts under a ceiling ───────────────────────
+    // Kept per browser: [{fac, ceil (hundreds of feet), y, r}]. The trend is the
+    // last ten minutes this page has seen; nothing is stored server side.
+    let tracons = store.get(TRACON_KEY, []);
+    if (!Array.isArray(tracons)) tracons = [];
+    const trend = {};
+    const TREND_N = 40;
+    function spark(vals, t) {
+        if (vals.length < 2) return '';
+        const W = 120, H = 22, top = Math.max(4, t.r || 0, ...vals);
+        const pts = vals.map((v, i) => `${(i / (TREND_N - 1) * W).toFixed(1)},${(H - 2 - v / top * (H - 4)).toFixed(1)}`).join(' ');
+        const line = (v, c) => (v ? `<line class="${c}" x1="0" x2="${W}" y1="${H - 2 - v / top * (H - 4)}" y2="${H - 2 - v / top * (H - 4)}"/>` : '');
+        return `<svg class="tr-sp" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${line(t.y, 'y')}${line(t.r, 'r')}<polyline points="${pts}"/></svg>`;
+    }
+    function renderTracons(res) {
+        const rows = res ? res.rows : [];
+        const byFac = Object.fromEntries(rows.map(r => [r.fac, r]));
+        if (res && res.facilities) $('trFacs').innerHTML = res.facilities.map(f => `<option value="${esc(f)}">`).join('');
+        $('trBody').innerHTML = tracons.map((t, i) => {
+            const r = byFac[t.fac], th = { y: pos(t.y), r: pos(t.r) };
+            const lv = r ? level(r.n, th, Math.max(1, r.n)) : 'z';
+            return `<tr data-i="${i}"><td class="nm"><b>${esc(t.fac)}</b></td>` +
+                `<td><input class="tr-c" type="number" min="1" max="600" value="${t.ceil}" title="ceiling, hundreds of feet"></td>` +
+                `<td class="c ${lv}">${r ? (r.live ? r.n : '<span class="dim" title="no STARS data from this facility">-</span>') : '…'}</td>` +
+                `<td>${r && r.live ? r.tagged : ''}</td><td class="dim">${r && r.live ? r.above : ''}</td>` +
+                `<td class="dim">${r && r.live ? r.noAlt : ''}</td>` +
+                `<td>${spark(trend[t.fac] || [], th)}</td>` +
+                `<td><input class="tr-y" type="number" min="1" max="300" value="${t.y || ''}" placeholder="-">/` +
+                `<input class="tr-r" type="number" min="1" max="300" value="${t.r || ''}" placeholder="-"></td>` +
+                `<td><button type="button" class="tr-x" title="remove">X</button></td></tr>`;
+        }).join('');
+        $('trEmpty').hidden = tracons.length > 0;
+    }
+    async function loadTracons() {
+        if (!tracons.length) { renderTracons(null); return; }
+        const f = tracons.map(t => `${t.fac}:${t.ceil}`).join(',');
+        try {
+            const r = await fetch('/api/tfms/tracon-load?f=' + encodeURIComponent(f));
+            if (!r.ok) return;
+            const res = await r.json();
+            for (const row of res.rows) {
+                if (!row.live) continue;
+                const a = trend[row.fac] = trend[row.fac] || [];
+                a.push(row.n);
+                if (a.length > TREND_N) a.shift();
+            }
+            renderTracons(res);
+            $('trStatus').textContent = `live · ${hhmm(res.ts)}Z`;
+        } catch { /* keep the last */ }
+    }
+    const saveTracons = () => store.set(TRACON_KEY, tracons);
+    $('trAdd').addEventListener('click', () => {
+        const fac = $('trFac').value.trim().toUpperCase();
+        const ceil = Math.min(600, Math.max(1, Math.round(+$('trCeil').value || 170)));
+        if (!/^[A-Z0-9]{2,5}$/.test(fac)) return;
+        const had = tracons.find(t => t.fac === fac);
+        if (had) had.ceil = ceil; else tracons.push({ fac, ceil });
+        delete trend[fac];
+        $('trFac').value = '';
+        saveTracons(); loadTracons();
+    });
+    $('trFac').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('trAdd').click(); } });
+    $('trBody').addEventListener('change', e => {
+        const tr = e.target.closest('tr'); if (!tr) return;
+        const t = tracons[+tr.dataset.i]; if (!t) return;
+        if (e.target.classList.contains('tr-c')) { t.ceil = Math.min(600, Math.max(1, Math.round(+e.target.value || 170))); delete trend[t.fac]; }
+        if (e.target.classList.contains('tr-y')) t.y = pos(e.target.value);
+        if (e.target.classList.contains('tr-r')) t.r = pos(e.target.value);
+        saveTracons(); loadTracons();
+    });
+    $('trBody').addEventListener('click', e => {
+        if (!e.target.classList.contains('tr-x')) return;
+        const t = tracons[+e.target.closest('tr').dataset.i];
+        tracons = tracons.filter(x => x !== t);
+        saveTracons(); loadTracons();
+    });
 
     load();
     setInterval(load, 60000);
+    loadTracons();
+    setInterval(loadTracons, 15000);
 })();

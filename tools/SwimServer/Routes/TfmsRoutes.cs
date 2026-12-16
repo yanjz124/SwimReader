@@ -217,7 +217,7 @@ static class TfmsRoutes
             return (from, (int)((to - from).TotalMinutes / bin));
         }
 
-        app.MapGet("/api/tfms/sector-load", (HttpContext http, string? level, string? artcc, int? hours, int? back) =>
+        app.MapGet("/api/tfms/sector-load", (HttpContext http, string? level, string? artcc, int? hours, int? back, bool? combine) =>
         {
             const int bin = 15;
             var now = DateTime.UtcNow;
@@ -225,6 +225,8 @@ static class TfmsRoutes
             var (from, nb) = LoadWindow(now, hours, back);
             var to = from.AddMinutes(nb * bin);
             var spans = ctx.Tfms.SectorLoadSpans(from, to, centers, LaddService.Reveal(http));
+            var comb = combine == true && !centers ? CombineSpans(spans) : null;
+            if (comb is not null) spans = comb.Value.Spans;
             var want = string.IsNullOrWhiteSpace(artcc) ? null : artcc.Trim().ToUpperInvariant();
 
             var artccs = spans.GroupBy(s => SectorLoad.Artcc(s.S.Name))
@@ -236,7 +238,9 @@ static class TfmsRoutes
                 {
                     var (n, air, ent, peak) = SectorLoad.Bins(
                         g.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
-                    return new { name = g.Key, artcc = SectorLoad.Artcc(g.Key), n, air, ent, peak, max = n.Max() };
+                    var members = comb is not null && comb.Value.Members.TryGetValue(g.Key, out var mm) ? mm.ToArray() : null;
+                    return new { name = g.Key, artcc = SectorLoad.Artcc(g.Key), n, air, ent, peak, max = n.Max(),
+                        members, combined = members is { Length: > 1 } };
                 })
                 .Where(r => r.max > 0)
                 .OrderBy(r => r.artcc).ThenBy(r => r.name).ToList();
@@ -246,11 +250,15 @@ static class TfmsRoutes
                 // Flights leave the bridge 30 min after their last message, and a flight that has
                 // landed or been cancelled is not demand, so the past bins here read low.
                 pastRetainedMin = 30,
+                combine = comb is not null,
+                // When each center's AIXM position data last changed: a combination is only as
+                // current as this.
+                aixm = comb?.Aixm,
                 artccs, rows,
             }, ctx.JsonOpts);
         });
 
-        app.MapGet("/api/tfms/sector-load/{name}", (HttpContext http, string name, string? level, int? hours, int? back) =>
+        app.MapGet("/api/tfms/sector-load/{name}", (HttpContext http, string name, string? level, int? hours, int? back, bool? combine) =>
         {
             const int bin = 15;
             var now = DateTime.UtcNow;
@@ -258,13 +266,16 @@ static class TfmsRoutes
             var (from, nb) = LoadWindow(now, hours, back);
             var to = from.AddMinutes(nb * bin);
             var key = name.Trim().ToUpperInvariant();
-            var spans = ctx.Tfms.SectorLoadSpans(from, to, centers, LaddService.Reveal(http))
-                .Where(s => s.S.Name == key).ToList();
+            var all = ctx.Tfms.SectorLoadSpans(from, to, centers, LaddService.Reveal(http));
+            var comb = combine == true && !centers ? CombineSpans(all) : null;
+            if (comb is not null) all = comb.Value.Spans;
+            var spans = all.Where(s => s.S.Name == key).ToList();
             var (n, air, ent, peak) = SectorLoad.Bins(spans.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
             return Results.Json(new
             {
                 ts = now, name = key, artcc = SectorLoad.Artcc(key), level = centers ? "center" : "sector",
                 bin, from, to, bins = nb, n, air, ent, peak,
+                members = comb is not null && comb.Value.Members.TryGetValue(key, out var mem) ? mem.ToArray() : null,
                 flights = spans.OrderBy(s => s.S.In).Select(s => new
                 {
                     cs = s.Callsign, type = s.Type, dep = s.Dep, arr = s.Arr, alt = s.Alt,
@@ -273,10 +284,81 @@ static class TfmsRoutes
             }, ctx.JsonOpts);
         });
 
+        // Live TRACON load: STARS (TAIS) targets a facility is tracking right now, at or below a
+        // ceiling. TFMS predicts terminal sectors (ZDCMT1), but carries no altitude per crossing
+        // and names them in a scheme that does not map to TRACON ids, so this is current only.
+        // f=PCT:170,N90:150 (ceiling in hundreds of feet). Counts only, so no LADD exposure.
+        app.MapGet("/api/tfms/tracon-load", (string? f) =>
+        {
+            var now = DateTime.UtcNow;
+            var want = new List<(string Fac, int Ceil)>();
+            foreach (var part in (f ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var bits = part.Split(':', 2);
+                var fac = bits[0].Trim().ToUpperInvariant();
+                if (fac.Length is < 2 or > 5 || want.Any(w => w.Fac == fac)) continue;
+                var ceil = bits.Length > 1 && int.TryParse(bits[1], out var c) && c is > 0 and <= 600 ? c : 170;
+                want.Add((fac, ceil));
+                if (want.Count >= 40) break;
+            }
+            var byFac = ctx.Tais.AllTracks().GroupBy(t => t.facility, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.track).ToList(), StringComparer.OrdinalIgnoreCase);
+            return Results.Json(new
+            {
+                ts = now,
+                staleSec = TraconLoad.FreshSec,
+                facilities = ctx.Tais.LiveFacilities().OrderBy(x => x).ToArray(),
+                rows = want.Select(w =>
+                {
+                    var tr = byFac.TryGetValue(w.Fac, out var l) ? l : [];
+                    var c = TraconLoad.Count(tr.Select(t => new TraconLoad.Target(t.AltitudeFeet, t.Callsign, t.IsPseudo,
+                        t.Latitude != 0 || t.Longitude != 0, t.LastSeen)), w.Ceil * 100, now);
+                    return new { fac = w.Fac, ceil = w.Ceil, live = byFac.ContainsKey(w.Fac), n = c.N, tagged = c.Tagged, above = c.Above, noAlt = c.NoAlt };
+                }),
+            }, ctx.JsonOpts);
+        });
+
         app.MapGet("/tfm/sectors", (HttpContext c) => StampedPage(c, "sectors.html"));
 
         // The pages. Stamped like /nas so a returning browser never keeps an old build.
         app.MapGet("/tfm/demand", (HttpContext c) => StampedPage(c, "demand.html"));
+
+        // Roll each ERAM sector up into the position working it, per the AIXM position data, and
+        // join each flight's spans inside one combined row so it counts once.
+        (List<TfmsBridge.LoadSpan> Spans, Dictionary<string, SortedSet<string>> Members, List<object> Aixm)
+            CombineSpans(List<TfmsBridge.LoadSpan> spans)
+        {
+            var owners = new Dictionary<string, Dictionary<int, int>?>(StringComparer.Ordinal);
+            var aixm = new List<object>();
+            var members = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+            var grouped = new Dictionary<(string G, string K), List<TfmsBridge.LoadSpan>>();
+            foreach (var sp in spans)
+            {
+                var a = SectorLoad.Artcc(sp.S.Name);
+                if (!owners.TryGetValue(a, out var o))
+                {
+                    var m = a == "OTHER" ? null : ctx.Airspace.Get(a);
+                    o = m is null || m.Positions.Length == 0 ? null
+                        : SectorLoad.SectorOwners(m.Positions.Select(p => (p.PrimarySector, (IEnumerable<string>)p.ControlledSectors)));
+                    owners[a] = o;
+                    if (m is not null && o is not null)
+                        aixm.Add(new { artcc = a, updatedAt = m.UpdatedAt,
+                            positions = m.Positions.Select(p => p.PrimarySector).Distinct().Count() });
+                }
+                var g = SectorLoad.GroupOf(sp.S.Name, o);
+                if (!members.TryGetValue(g, out var set)) members[g] = set = new SortedSet<string>(StringComparer.Ordinal);
+                set.Add(sp.S.Name);
+                if (!grouped.TryGetValue((g, sp.Key), out var list)) grouped[(g, sp.Key)] = list = [];
+                list.Add(sp);
+            }
+            var outp = new List<TfmsBridge.LoadSpan>(spans.Count);
+            foreach (var ((g, _), list) in grouped)
+            {
+                var first = list[0];
+                foreach (var m in SectorLoad.Merge(list.Select(x => x.S), g)) outp.Add(first with { S = m });
+            }
+            return (outp, members, aixm);
+        }
 
         async Task StampedPage(HttpContext c, string file)
         {

@@ -4026,10 +4026,34 @@ each flight once), **peak at once** (most present at any whole minute), and **en
 Which of these a real Monitor Alert compares to MAP was not verified here, so the page offers
 all three and defaults to the first.
 
-**MAP values are not in the SWIM feed.** The page takes one for every row and one per sector
-(kept in `localStorage['tfm.sectorMap']`). With none set, cells are shaded green by count only and
-nothing is flagged red, because a relative scale would call the busiest sector "over" on a quiet
-night.
+**Alert thresholds (MAP) are not in the SWIM feed.** Each is two levels, yellow and red, taken
+from the user at three scopes: every row (the bar, also `?y=&r=` in the URL), per center, and per
+row (both in a row's panel). Each level resolves on its own (row, then center, then all), so a row
+can set only red and inherit yellow. Kept in `localStorage['tfm.sectorAlert.v1']`; the old
+single-value `tfm.sectorMap` is migrated into per-row red levels on first load. With none set,
+cells are shaded green by count only and nothing is flagged, because a relative scale would call
+the busiest sector "over" on a quiet night.
+
+**COMBINED** (`?combine=true` on both endpoints, sector level only) rolls each ERAM sector into the
+position working it now, from the AIXM position data (`AirspaceBridge`). A volume id is
+`{sector:3}{volume:2}`, so `00701` is sector 7, which matches TFMS's `ZDC07` (checked live: every
+numbered ZDC sector name in TFMS has that shape). The row is named after the position's primary
+sector (`ZDC05`) and lists its members. A flight's spans inside one combined row are joined
+(`SectorLoad.Merge`), or a crossing from 07 into 72 under one position counts as two entries. A
+sector whose volumes sit under two positions keeps its own row rather than going to whichever was
+enumerated first, and so do terminal sectors (`ZDCMT1`) and any center with no AIXM data. The
+response carries each center's AIXM `updatedAt`: live it ranged from under a minute to 80 minutes
+old, and a combination is only as current as that. Each position appears twice in the AIXM data;
+that does not matter.
+
+**TRACON rows** (`GET /api/tfms/tracon-load?f=PCT:170,N90:150`, ceiling in hundreds of feet) are
+**live STARS counts, not predictions**: TFMS predicts terminal sectors but carries no altitude per
+crossing, and its terminal names (`ZDCMT1`) do not map to TRACON ids. `TraconLoad.Count` takes
+targets whose radar is under 30 s old, skips pseudo tracks and unpositioned ones, and reports
+targets with no Mode C apart rather than assuming them low. The page keeps the last ten minutes of
+counts in memory for a trend line; the list of TRACONs is `localStorage['tfm.tracons.v1']`.
+Because SwimServer sees only part of the STDDS queue (see "Two of our own services share one STDDS
+queue"), a STARS target can be missing for a scan; the counts are of what this process holds.
 
 Completed, cancelled and landed (runway arrival time) flights are left out. Sector names group
 by their `Zxx` prefix (`ZDCMT1` is ZDC); anything else (Canadian, oceanic) is OTHER. A center

@@ -75,6 +75,73 @@ internal static class SectorLoad
         return n.Length >= 3 && n[0] == 'Z' && char.IsAsciiLetter(n[1]) && char.IsAsciiLetter(n[2]) ? n[..3] : "OTHER";
     }
 
+    /// <summary>The ERAM sector number in a TFMS sector name: <c>ZDC07</c> is 7, <c>ZNY102</c>
+    /// is 102. Terminal and named sectors (<c>ZDCMT1</c>, <c>ZMEMEM</c>) have none.</summary>
+    public static int? SectorNumber(string name)
+    {
+        var n = (name ?? "").Trim();
+        if (n.Length < 4 || Artcc(n) == "OTHER") return null;
+        var rest = n[3..];
+        return rest.All(char.IsAsciiDigit) && int.TryParse(rest, out var v) ? v : null;
+    }
+
+    /// <summary>
+    /// Which open position works each ERAM sector, from the AIXM position data
+    /// (<see cref="AirspaceBridge"/>). A volume id is <c>{sector:3}{volume:2}</c>, so
+    /// <c>00701</c> is sector 7, and it matches TFMS's <c>ZDC07</c>. The value is the position's
+    /// primary sector. A sector whose volumes sit under two different positions is split
+    /// between them and is left out, so it keeps a row of its own rather than being given to
+    /// one of them by enumeration order.
+    /// </summary>
+    public static Dictionary<int, int> SectorOwners(IEnumerable<(string Primary, IEnumerable<string> Volumes)> positions)
+    {
+        var owner = new Dictionary<int, int>();
+        var split = new HashSet<int>();
+        foreach (var (primary, volumes) in positions)
+        {
+            if (!int.TryParse((primary ?? "").Trim(), out var p)) continue;
+            foreach (var v in volumes)
+            {
+                var d = new string((v ?? "").Where(char.IsAsciiDigit).ToArray());
+                if (d.Length < 4) continue;
+                d = d.PadLeft(5, '0');
+                if (!int.TryParse(d[..^2], out var sec)) continue;
+                if (owner.TryGetValue(sec, out var had) && had != p) split.Add(sec);
+                else owner[sec] = p;
+            }
+        }
+        foreach (var s in split) owner.Remove(s);
+        return owner;
+    }
+
+    /// <summary>The row a TFMS sector rolls up into: <c>ZDC07</c> worked by position 05 is
+    /// <c>ZDC05</c>. A sector with no known owner, or no sector number, is its own row.</summary>
+    public static string GroupOf(string name, IReadOnlyDictionary<int, int>? owners)
+    {
+        if (owners is null || SectorNumber(name) is not int n || !owners.TryGetValue(n, out var p)) return name;
+        return name[..3].ToUpperInvariant() + p.ToString("00");
+    }
+
+    /// <summary>
+    /// One flight's spans inside one combined sector, joined where one ends as the next begins.
+    /// Without it a flight crossing from sector 07 into 72, both worked by one position, would
+    /// count as two entries and could be present twice at the boundary minute.
+    /// </summary>
+    public static List<Span> Merge(IEnumerable<Span> spans, string name)
+    {
+        var outp = new List<Span>();
+        foreach (var s in spans.OrderBy(s => s.In))
+        {
+            if (outp.Count > 0 && s.In <= outp[^1].Out)
+            {
+                var last = outp[^1];
+                outp[^1] = last with { Out = s.Out > last.Out ? s.Out : last.Out };
+            }
+            else outp.Add(new Span(name, s.In, s.Out));
+        }
+        return outp;
+    }
+
     /// <summary>
     /// Per bin, how many distinct flights are in the sector at any moment of it (<c>N</c>), how
     /// many of those are airborne (<c>Air</c>), how many enter during it (<c>Entries</c>), and
@@ -143,5 +210,32 @@ partial class TfmsBridge
             }
         }
         return outp;
+    }
+}
+
+/// <summary>
+/// Live TRACON load for <c>/tfm/sectors</c>: STARS targets at or below a ceiling. Pure so the
+/// rules are pinned: a target counts only while its radar is current, a pseudo track is a
+/// controller placeholder and not traffic, and a target with no Mode C is reported apart
+/// rather than assumed low.
+/// </summary>
+internal static class TraconLoad
+{
+    public const int FreshSec = 30;
+    public readonly record struct Target(int? AltFt, string? Callsign, bool Pseudo, bool Positioned, DateTime LastSeen);
+    public readonly record struct Result(int N, int Tagged, int Above, int NoAlt);
+
+    public static Result Count(IEnumerable<Target> targets, int ceilingFt, DateTime now)
+    {
+        int n = 0, tagged = 0, above = 0, noAlt = 0;
+        foreach (var t in targets)
+        {
+            if (t.Pseudo || !t.Positioned || (now - t.LastSeen).TotalSeconds > FreshSec) continue;
+            if (t.AltFt is not int a) { noAlt++; continue; }
+            if (a > ceilingFt) { above++; continue; }
+            n++;
+            if (!string.IsNullOrWhiteSpace(t.Callsign)) tagged++;
+        }
+        return new Result(n, tagged, above, noAlt);
     }
 }

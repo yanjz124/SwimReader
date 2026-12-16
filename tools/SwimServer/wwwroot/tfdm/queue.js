@@ -4,7 +4,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const parts = location.pathname.split('/').filter(Boolean);
-  // /tfdm/{apt}/queue, or /tfdm/queue?apt= (the home page card, which has no airport yet)
+  // /tfdm/{apt}/queue, or /tfdm/queue?apt= (no airport yet)
   let apt = ((parts.length >= 3 ? parts[1] : null) || new URLSearchParams(location.search).get('apt') || 'ATL').toUpperCase();
   const qs = new URLSearchParams(location.search);
   if (qs.get('back')) $('back').value = qs.get('back');

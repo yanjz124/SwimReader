@@ -31,7 +31,7 @@ class TfdmBridge
     private readonly ConcurrentDictionary<string, TfdmAirportInfo> _airportInfo = new();
     // airport → tmi-id → TMI
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, TfdmTmi>> _tmis = new();
-    // airport → clientId → WebSocket client
+    // airport LID → clientId → WebSocket client. TFDM keys by ICAO (KATL) but pages link by LID (ATL).
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, WsClient>> _clients = new();
     // airports modified since last FlushDirty()
     private readonly ConcurrentDictionary<string, byte> _dirty = new();
@@ -160,7 +160,7 @@ class TfdmBridge
     }
 
     // ── Parsing ──────────────────────────────────────────────────────────────
-    private void Process(string xml)
+    internal void Process(string xml)
     {
         Interlocked.Increment(ref _msgCount);
         XElement root;
@@ -355,7 +355,7 @@ class TfdmBridge
         foreach (var airport in _dirty.Keys.ToArray())
         {
             _dirty.TryRemove(airport, out _);
-            if (!_clients.TryGetValue(airport, out var ac) || ac.IsEmpty) continue;
+            if (!_clients.TryGetValue(SwimServer.NasRoutes.Lid(airport), out var ac) || ac.IsEmpty) continue;
             var json = JsonSerializer.SerializeToUtf8Bytes(new WsMsg("snapshot", SnapshotObj(airport)), _jsonOpts);
             foreach (var (_, c) in ac)
                 if (c.Ws.State == WebSocketState.Open) c.Enqueue(json);
@@ -385,12 +385,13 @@ class TfdmBridge
     public string AddClient(string airport, WsClient client)
     {
         var id = Guid.NewGuid().ToString("N");
-        _clients.GetOrAdd(airport, _ => new ConcurrentDictionary<string, WsClient>())[id] = client;
+        _clients.GetOrAdd(SwimServer.NasRoutes.Lid(airport), _ => new ConcurrentDictionary<string, WsClient>())[id] = client;
         client.Enqueue(JsonSerializer.SerializeToUtf8Bytes(new WsMsg("snapshot", SnapshotObj(airport)), _jsonOpts));
         return id;
     }
     public void RemoveClient(string airport, string clientId)
     {
+        airport = SwimServer.NasRoutes.Lid(airport);
         if (_clients.TryGetValue(airport, out var ac)) { ac.TryRemove(clientId, out _); if (ac.IsEmpty) _clients.TryRemove(airport, out _); }
     }
 
@@ -402,8 +403,17 @@ class TfdmBridge
 
     public object GetSnapshot(string airport) => SnapshotObj(airport);
 
+    /// <summary>TFDM's own id for an airport given as either LID or ICAO; unchanged when it has none.</summary>
+    private string KeyFor(string apt)
+    {
+        var lid = SwimServer.NasRoutes.Lid(apt);
+        return _state.Keys.Concat(_airportInfo.Keys).Concat(_tmis.Keys)
+            .FirstOrDefault(k => SwimServer.NasRoutes.Lid(k) == lid) ?? apt;
+    }
+
     private object SnapshotObj(string airport)
     {
+        airport = KeyFor(airport);
         var flights = _state.TryGetValue(airport, out var fs)
             ? fs.Values.OrderBy(f => f.EstDepartureTime ?? f.OffBlockTime ?? "~").Select(f => f.ToJson()).ToArray()
             : Array.Empty<object>();

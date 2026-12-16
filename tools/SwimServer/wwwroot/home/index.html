@@ -70,7 +70,7 @@
         <div class="grid">
             <a class="card" href="/tfm">
                 <div class="title">TFM</div>
-                <div class="desc">Traffic management initiatives and flight data</div>
+                <div class="desc">Searchable list of flights in the TFMS feed</div>
                 <div class="count" id="tfmCount"></div>
             </a>
             <!-- Hidden for now (overlaps ROUTE FINDER / sector loading). Restore if it gains a unique view.
@@ -79,25 +79,14 @@
                 <div class="desc">Trace a route fix-by-fix through sectors</div>
             </a>
             -->
-            <a class="card" href="/tfm/sectors">
-                <div class="title">NAS MONITOR</div>
-                <div class="desc">Predicted sector and center load by quarter hour, TSD style</div>
-            </a>
             <a class="card" href="/tfm/tsd">
                 <div class="title">TSD</div>
-                <div class="desc">Traffic Situation Display: the TFMS scope, menus and dialogs, on live SWIM traffic</div>
+                <div class="desc">Traffic Situation Display: the TFMS scope on live SWIM traffic, with the NAS Monitor for sector load</div>
             </a>
             <a class="card" href="/tfm/flow">
                 <div class="title">FLOW ADVISORY</div>
                 <div class="desc">Flow-constrained areas and active restrictions</div>
-            </a>
-            <a class="card" href="/tfm/demand">
-                <div class="title">DEMAND</div>
-                <div class="desc">Airport arrival and departure demand against the AAR/ADR, by quarter hour</div>
-            </a>
-            <a class="card" href="/tfdm/queue">
-                <div class="title">DEP QUEUE</div>
-                <div class="desc">TFDM departure queues by runway, flights at the gate, measured taxi-out</div>
+                <div class="count" id="flowCount"></div>
             </a>
             <a class="card" href="/tfm/aptc">
                 <div class="title">APTC</div>
@@ -105,7 +94,7 @@
             </a>
             <a class="card" href="/tbfm">
                 <div class="title">TBFM</div>
-                <div class="desc">Time-based metering — arrival holds, meter points and arcs</div>
+                <div class="desc">Time-based metering, plus timeline, demand and departure queue for each airport</div>
                 <div class="count" id="tbfmCount"></div>
             </a>
             <a class="card" href="/edct">
@@ -136,7 +125,7 @@
             </a>
             <a class="card" href="/tfdm">
                 <div class="title">TFDM</div>
-                <div class="desc">Surface &amp; departure boards — off-block, TSAT, runway, taxi</div>
+                <div class="desc">Surface &amp; departure boards by airport — off-block, TSAT, runway, taxi queue</div>
                 <div class="count" id="tfdmCount"></div>
             </a>
             <!-- Hidden for now. The /dstars feed itself stays live for DGScope clients.
@@ -237,7 +226,7 @@
     <div style="margin-top:4px;color:#b06060;">NOT FOR OPERATIONAL USE — for situational awareness and reference only.</div>
 </footer>
 
-<script src="/home/home.js?v=18"></script>
+<script src="/home/home.js?v=19"></script>
 <script src="/idle-timer.js?v=3"></script>
 <script src="/shared/disclaimer.js?v=3"></script>
 </body>

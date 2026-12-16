@@ -39,10 +39,13 @@
 
 <script src="/shared/aptnav.js"></script>
 <script>
-const AP = location.pathname.split('/').pop().toUpperCase();
-document.getElementById('apt').textContent = AP;
+let AP = location.pathname.split('/').pop().toUpperCase();
 const NAMES = {KLAS:"Las Vegas",KMDW:"Chicago Midway",KTEB:"Teterboro",KMIA:"Miami",KSEA:"Seattle",KIAD:"Washington Dulles",KOAK:"Oakland",KLGA:"New York LaGuardia",KDFW:"Dallas-Ft Worth",KATL:"Atlanta",KBNA:"Nashville",KBOI:"Boise",KCLE:"Cleveland",KDAL:"Dallas Love Field",KDAY:"Dayton",KHOU:"Houston Hobby",KHPN:"Westchester",KIND:"Indianapolis",KPHL:"Philadelphia",KRDU:"Raleigh-Durham",KSDF:"Louisville",KSJC:"San Jose",KTPA:"Tampa"};
-document.getElementById('aptName').textContent = NAMES[AP]||'';
+function showAirport(){
+  document.getElementById('apt').textContent = AP;
+  document.getElementById('aptName').textContent = NAMES[AP]||'';
+}
+showAirport();
 window.AptNav.render(AP, 'tfdm');
 
 let DATA = { flights:[], info:null, tmis:[] };
@@ -166,7 +169,7 @@ function connect(){
   ws = new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/tfdm/ws/'+AP);
   ws.onopen=()=>document.getElementById('dot').classList.add('live');
   ws.onclose=()=>{ document.getElementById('dot').classList.remove('live'); setTimeout(connect,5000); };
-  ws.onmessage=e=>{ try{ const m=JSON.parse(e.data); if(m.type==='snapshot'){ DATA=m.data; render(); } }catch(x){} };
+  ws.onmessage=e=>{ try{ const m=JSON.parse(e.data); if(m.type==='snapshot'){ DATA=m.data; AP=DATA.airport||AP; showAirport(); render(); } }catch(x){} };
 }
 connect();
 </script>

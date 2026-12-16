@@ -531,7 +531,9 @@ async function refreshTfms() {
                 : `TFMS: <b>--</b>`;
             const fidoEl = document.getElementById('tfmCount');
             if (fidoEl) fidoEl.textContent =
-                `${(ts.flightCount || 0).toLocaleString()} flights  ${(ts.tmiCount || 0)} TMIs`;
+                `${(ts.flightCount || 0).toLocaleString()} flights`;
+            const flowEl = document.getElementById('flowCount');
+            if (flowEl) flowEl.textContent = `${(ts.tmiCount || 0).toLocaleString()} TMIs`;
         }
     } catch {}
 

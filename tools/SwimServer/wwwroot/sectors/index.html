@@ -203,9 +203,26 @@
   #splitLegend::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
   #splitLegend::-webkit-scrollbar-thumb:hover { background: #444; }
 
+  /* Narrow screens pick the facility from a dropdown: the full list would push the map off-screen. */
+  .fac-pick { display:none; }
   @media (max-width:900px) {
-    main { grid-template-columns:1fr; }
-    .fac-list { max-height:none; }
+    header, .controls { flex-wrap:wrap; }
+    header .sub { display:none; }
+    header .right { margin-left:0; width:100%; flex-wrap:wrap; gap:4px 14px; }
+    .controls { gap:8px 12px; }
+    .controls .lbl { margin-left:0 !important; }
+    .controls .reload-note, .wide-only { display:none; }
+    .fac-pick { display:flex; align-items:center; gap:12px; width:100%; }
+    .fac-pick select { flex:1; min-width:0; font-size:16px; padding:6px 8px; }
+    main { grid-template-columns:minmax(0, 1fr); padding:8px; }
+    .fac-list { display:none; }
+    .detail { padding:10px; }
+    .detail h2, .summary { flex-wrap:wrap; }
+    .summary { gap:10px 20px; }
+    #splitMap { height:min(420px, 60vh); }
+  }
+  @media (max-width:600px) {
+    .trans-cols { grid-template-columns:minmax(0, 1fr); }
   }
 </style>
 <script defer src="/shared/pwa.js"></script>
@@ -223,8 +240,9 @@
     </div>
 </header>
 <div class="controls">
-    <span class="lbl">FILTER</span>
-    <input type="text" id="filter" placeholder="Facility ID (e.g. ZDC, ZTL)…" autofocus>
+    <label class="fac-pick"><span class="lbl">FACILITY</span><select id="facSel"></select></label>
+    <span class="lbl wide-only">FILTER</span>
+    <input class="wide-only" type="text" id="filter" placeholder="Facility ID (e.g. ZDC, ZTL)…" autofocus>
     <span class="lbl" style="margin-left:14px;">WINDOW</span>
     <select id="rangeSel" title="Time range shown on the per-sector sparkline">
         <option value="60">1 h</option>
@@ -249,6 +267,7 @@
 const facList = document.getElementById("facList");
 const detail = document.getElementById("detail");
 const filter = document.getElementById("filter");
+const facSel = document.getElementById("facSel");   // narrow-screen stand-in for the list
 const rangeSel = document.getElementById("rangeSel");
 let data = [];        // array of facilities (was the whole body before; now from `.facilities`)
 let rangeMin = 60;    // mirrors rangeSel
@@ -302,6 +321,7 @@ async function refresh() {
         document.getElementById("totTrk").textContent = data.reduce((a, f) => a + f.totalTracks, 0).toLocaleString();
         document.getElementById("updated").textContent = new Date().toISOString().slice(11, 19) + "Z";
         renderList();
+        renderPicker();
         renderDetail();
     } catch (e) {
         facList.innerHTML = `<div class="empty">Error loading /api/sectors</div>`;
@@ -382,36 +402,68 @@ function renderList() {
 
     facList.innerHTML = html;
     facList.querySelectorAll(".row").forEach(el => {
-        el.addEventListener("click", () => {
-            const newFac = el.dataset.fac;
-            // Switching facility invalidates any sector selection from the
-            // previous facility — its transitions panel was facility-scoped.
-            if (newFac !== selected) {
-                selectedSector = null;
-                transitionsCache = null;
-                // Reset map for facility change
-                splitMap = null;
-                catControl = null;
-                lastRenderedFacility = null;
-                primaryColorMap = {};  // reset colors for new facility
-            }
-            selected = newFac;
-            const url = new URL(location.href);
-            url.searchParams.set("facility", selected);
-            url.searchParams.delete("sector");
-            history.replaceState(null, "", url);
-            renderList();
-            renderDetail();
-            // Render map after detail is rendered (only for priority facilities)
-            setTimeout(() => {
-                if (PRIORITY_FACILITIES.includes(selected)) {
-                    lastRenderedFacility = selected;
-                    ensureSplitMap();
-                    renderSplitMap(selected);
-                }
-            }, 0);
-        });
+        el.addEventListener("click", () => selectFacility(el.dataset.fac));
     });
+}
+
+// Rebuilt only when the set of facilities changes: replacing the options every refresh would
+// disturb a picker the user has open.
+let pickerKey = null;
+function renderPicker() {
+    const ids = data.map(d => d.facility);
+    if (selected && !ids.includes(selected)) ids.push(selected);
+    ids.sort((a, b) => a.localeCompare(b));
+    const key = ids.join();
+    if (key !== pickerKey) {
+        pickerKey = key;
+        const tracon = new Map(data.map(d => [d.facility, d.traconId]));
+        const group = (label, list) => {
+            const g = document.createElement("optgroup");
+            g.label = label;
+            for (const id of list) {
+                const name = ARTCC_CITIES[id] || tracon.get(id);
+                g.appendChild(new Option(name ? `${id} · ${name}` : id, id));
+            }
+            return g;
+        };
+        const prompt = new Option("Select a facility…", "");
+        prompt.disabled = true;
+        facSel.replaceChildren(prompt,
+            group("U.S. ARTCCs", ids.filter(id => PRIORITY_FACILITIES.includes(id))),
+            group("Other Facilities", ids.filter(id => !PRIORITY_FACILITIES.includes(id))));
+    }
+    if (document.activeElement !== facSel) facSel.value = selected || "";
+}
+facSel.addEventListener("change", () => { if (facSel.value) selectFacility(facSel.value); });
+
+function selectFacility(newFac) {
+    // Switching facility invalidates any sector selection from the
+    // previous facility — its transitions panel was facility-scoped.
+    if (newFac !== selected) {
+        selectedSector = null;
+        transitionsCache = null;
+        // Reset map for facility change
+        splitMap = null;
+        catControl = null;
+        lastRenderedFacility = null;
+        primaryColorMap = {};  // reset colors for new facility
+    }
+    selected = newFac;
+    facSel.value = selected;
+    const url = new URL(location.href);
+    url.searchParams.set("facility", selected);
+    url.searchParams.delete("sector");
+    history.replaceState(null, "", url);
+    renderList();
+    renderDetail();
+    // Render map after detail is rendered (only for priority facilities)
+    setTimeout(() => {
+        if (PRIORITY_FACILITIES.includes(selected)) {
+            lastRenderedFacility = selected;
+            ensureSplitMap();
+            renderSplitMap(selected);
+        }
+    }, 0);
 }
 
 let selectedSector = null;     // sector ID within the current facility
@@ -928,6 +980,25 @@ function ensureSplitMap() {
 }
 
 
+// Legend text for the shapes one position has on the map: each vNAS sector with its altitude band in
+// hundreds of feet. A sector in `shared` is split between positions at this level, so its volume
+// number is added (068/01) to tell the parts apart.
+function legendSectors(shapes, shared) {
+    const bands = new Map();   // sector -> set of bands
+    for (const s of shapes) {
+        const sector = s.favId ? s.favId.slice(0, 3) : s.sectorId;
+        const id = s.favId && shared.has(sector) ? `${sector}/${s.favId.slice(3)}` : sector;
+        if (!bands.has(id)) bands.set(id, new Set());
+        if (!s.favId) continue;   // KML altitudes are not in hundreds of feet; list the sector alone
+        const floor = s.altFloor === 0 ? 'SFC' : String(s.altFloor).padStart(3, '0');
+        const ceiling = s.altCeiling === 'ABV' ? 'ABV' : String(s.altCeiling).padStart(3, '0');
+        bands.get(id).add(`${floor}–${ceiling}`);
+    }
+    return [...bands].sort(([a], [b]) => a.localeCompare(b))
+        .map(([id, b]) => b.size ? `${id} (${[...b].join(', ')})` : id)
+        .join(' · ');
+}
+
 async function renderSplitMap(facility) {
     if (renderingMap) { renderPending = facility; return; }  // run once more when this one ends
     renderingMap = true;
@@ -941,8 +1012,6 @@ async function renderSplitMap(facility) {
         }
 
         ensureSplitMap();
-        splitMapLayer.clearLayers();
-        legend.textContent = '';  // use textContent to clear all content
 
         let useFav = bndSource === 'fav';
         const [airspace, loaded] = await Promise.all([
@@ -950,6 +1019,13 @@ async function renderSplitMap(facility) {
             useFav ? loadFavSectors(facility) : loadKmlSectors(),
             fetchSectorFreqs().then(freqs => { sectorFreqs = freqs; }),
         ]);
+        if (facility !== selected) return;   // switched away while loading; that switch draws its own
+
+        // Cleared only once the new data is here. The open popup is reopened on the redrawn shape.
+        let openSectorId = null;
+        splitMapLayer.eachLayer(l => { if (l._sectorId && l.isPopupOpen()) openSectorId = l._sectorId; });
+        splitMapLayer.clearLayers();
+        highlightedPoly = null;
 
         let sectors, note = '';
         if (useFav) {
@@ -1026,9 +1102,20 @@ async function renderSplitMap(facility) {
             const ageMin = airspace.updatedAt
                 ? Math.round((Date.now() - new Date(airspace.updatedAt).getTime()) / 60000)
                 : null;
-            meta.textContent = `${positions.length} sector(s)` +
+
+            // The feed can list a position more than once, so count and label each primary once.
+            const uniquePositions = [...new Map(positions.map(p => [p.primarySector, p])).values()];
+            const shownByPrimary = new Map();   // primary -> its shapes drawn at this altitude
+            for (const sec of sectors) {
+                const primary = primaryOf(sec);
+                if (!primary) continue;
+                if (!shownByPrimary.has(primary)) shownByPrimary.set(primary, []);
+                shownByPrimary.get(primary).push(sec);
+            }
+            meta.textContent = `${shownByPrimary.size} of ${uniquePositions.length} positions shown` +
                 (ageMin != null ? ` · updated ${ageMin < 120 ? ageMin + 'm' : Math.round(ageMin / 60) + 'h'} ago` : '');
 
+            let reopen = null;
             for (const sec of sectors) {
                 const primary = primaryOf(sec);
                 const fill = primary ? colorForPrimary(primary) : '#333333';
@@ -1049,6 +1136,8 @@ async function renderSplitMap(facility) {
                 poly.bindPopup(popupHtml, {
                     className: 'sector-popup'
                 });
+                poly._sectorId = sec.sectorId;
+                if (sec.sectorId === openSectorId) reopen = poly;
 
                 // Store original style for restoration
                 poly._originalWeight = primary ? 1.5 : 1;
@@ -1074,14 +1163,11 @@ async function renderSplitMap(facility) {
                 });
             }
 
-            // Deduplicate positions by primarySector
-            const uniquePositions = [];
-            const seenPrimaries = new Set();
-            for (const pos of positions) {
-                if (!seenPrimaries.has(pos.primarySector)) {
-                    uniquePositions.push(pos);
-                    seenPrimaries.add(pos.primarySector);
-                }
+            if (reopen) {
+                const opts = reopen.getPopup().options;
+                opts.autoPan = false;      // a redraw must not move the map
+                reopen.openPopup();
+                opts.autoPan = true;
             }
 
             // Primary-sector labels at largest inscribed circle center
@@ -1134,20 +1220,22 @@ async function renderSplitMap(facility) {
             const table = document.createElement('div');
             table.className = 'legend-table';
 
-            // Only show primaries that have visible sectors on the map
-            const visiblePrimaries = new Set();
-            for (const sec of sectors) {
-                const primary = primaryOf(sec);
-                if (primary) visiblePrimaries.add(primary);
+            const sectorOwner = new Map(), sharedSectors = new Set();
+            for (const [primary, shapes] of shownByPrimary) {
+                for (const s of shapes) {
+                    if (!s.favId) continue;
+                    const sector = s.favId.slice(0, 3);
+                    if (sectorOwner.has(sector) && sectorOwner.get(sector) !== primary) sharedSectors.add(sector);
+                    sectorOwner.set(sector, primary);
+                }
             }
 
             for (const pos of uniquePositions) {
-                if (!visiblePrimaries.has(pos.primarySector)) continue; // skip if not visible
+                const shown = shownByPrimary.get(pos.primarySector);
+                if (!shown) continue; // skip if not visible
 
                 const col = colorForPrimary(pos.primarySector);
-                const secs = useFav
-                    ? [...new Set((pos.favNumbers || []).map(f => String(f).padStart(5, '0').slice(0, 3)))].join(', ')
-                    : pos.controlledSectors.join(', ');
+                const secs = legendSectors(shown, sharedSectors);
                 const row = document.createElement('div');
                 row.className = 'legend-row';
                 row.innerHTML = `
@@ -1162,7 +1250,11 @@ async function renderSplitMap(facility) {
         if (useFav) meta.textContent += ` · vNAS FL${favLevel()}`;
         meta.textContent += note;
         const bounds = L.latLngBounds(sectors.flatMap(s => s.coords));
-        if (bounds.isValid()) splitMap.fitBounds(bounds, { padding: [16, 16] });
+        // Fit once per facility: refreshes and control changes keep the user's pan and zoom.
+        if (bounds.isValid() && splitMap._fittedFor !== facility) {
+            splitMap.fitBounds(bounds, { padding: [16, 16] });
+            splitMap._fittedFor = facility;
+        }
         setTimeout(() => splitMap.invalidateSize(), 50);
     } finally {
         renderingMap = false;

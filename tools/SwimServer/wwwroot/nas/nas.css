@@ -522,7 +522,7 @@ body.by-value .ctl .sym { color: #8b94a2; }
 .fca-lb.fea { color: #9ec9e6; border: 1px solid rgba(95, 168, 211, .3); }
 .fca-lb i { color: #8b94a2; font-style: normal; }
 
-/* The TBFM TSD (/tbfm/tsd) puts the shared airport strip in the top stack. It is a
+/* The TSD (/tfm/tsd) puts the shared airport strip in the top stack. It is a
    floating panel here rather than a full-width row under a header. */
 .topstack .aptnav {
     pointer-events: auto;

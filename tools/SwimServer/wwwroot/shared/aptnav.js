@@ -1,6 +1,6 @@
 // Airport tab strip shared by the per-airport traffic-management pages: TBFM metering board,
 // TBFM timeline, demand chart, TFDM departure queue and TFDM surface board, plus the TBFM TSD
-// (/tbfm/{apt}/tsd). Styles are in shared/aptnav.css. Each page holds an
+// (/tfm/tsd/{apt}). Styles are in shared/aptnav.css. Each page holds an
 // empty <nav class="aptnav" id="aptnav"> right under its header and calls
 // AptNav.render(airport, current) once it knows the airport (again if the airport changes).
 //
@@ -13,7 +13,7 @@
         { key: 'demand', label: 'DEMAND',    href: a => '/tfm/demand?apt=' + encodeURIComponent(a) },
         { key: 'queue',  label: 'DEP QUEUE', href: a => '/tfdm/' + a.toLowerCase() + '/queue' },
         { key: 'tfdm',   label: 'SURFACE',   href: a => '/tfdm/' + a.toLowerCase() },
-        { key: 'tsd',    label: 'TSD',       href: a => '/tbfm/' + a.toLowerCase() + '/tsd' },
+        { key: 'tsd',    label: 'TSD',       href: a => '/tfm/tsd/' + a.toLowerCase() },
     ];
     function lid(a) {
         a = String(a || '').trim().toUpperCase();

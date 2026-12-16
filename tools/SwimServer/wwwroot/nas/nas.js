@@ -1645,10 +1645,10 @@ function esc(s) {
 // Every access is wrapped. In a private window, or with site data blocked, the
 // accessor itself THROWS rather than returning empty -- and a map that will not
 // render without its settings is worse than one that opens on the defaults.
-// The TBFM TSD (/tbfm/tsd, /tbfm/{apt}/tsd) is this same map in a fixed mode: colored by delay,
+// The TSD (/tfm/tsd, /tfm/tsd/{apt}, beside sector load) is this same map in a fixed mode: colored by delay,
 // delay labels on, and one airport's arrivals when the URL names one. It keeps its own saved
 // settings so using the TSD never changes how /nas opens, and the reverse.
-const TSD_PATH = /^\/tbfm\/(?:([A-Za-z0-9]+)\/)?tsd\/?$/i.exec(location.pathname);
+const TSD_PATH = /^\/tfm\/tsd(?:\/([A-Za-z0-9]+))?\/?$/i.exec(location.pathname);
 const TSD = !!TSD_PATH;
 const TSD_APT = TSD_PATH && TSD_PATH[1] ? TSD_PATH[1].toUpperCase() : '';
 const PREF_KEY = TSD ? 'tsd.prefs.v1' : 'nas.prefs.v1';
@@ -1804,15 +1804,16 @@ if (TSD) {
     $('color').title = 'The TSD is always colored by delay; the NAS map has the other modes';
     document.querySelector('#bar .brand').textContent = 'TSD';
     document.title = (TSD_APT ? TSD_APT + ' ' : '') + 'TSD';
-    // The airport strip when there is an airport, and a way back to TBFM either way.
+    // The airport strip when there is an airport, and a way to sector load either way: the TSD
+    // and the Monitor Alert matrix answer the same TFM question from two sides.
     const nav = document.createElement('nav');
     nav.className = 'aptnav';
     nav.id = 'aptnav';
     $('topStack').appendChild(nav);
     if (TSD_APT && window.AptNav) window.AptNav.render(TSD_APT, 'tsd', nav);
     const up = document.createElement('a');
-    up.href = '/tbfm';
-    up.textContent = 'TBFM';
+    up.href = '/tfm/sectors';
+    up.textContent = 'SECTOR LOAD';
     up.className = 'aptnav-up';
     nav.prepend(up);
     nav.hidden = false;

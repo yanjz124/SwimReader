@@ -202,4 +202,26 @@ public class SectorLoadTests
         ], 17000, now);
         Assert.Equal(new TraconLoad.Result(2, 1, 1, 1), r);
     }
+
+    // ── hand-typed combine rules ────────────────────────────────────────────
+
+    [Fact]
+    public void ParseRulesPutsChildrenAndTheParentUnderTheParent()
+    {
+        var r = SectorLoad.ParseRules("ZDC:05=07,72; zdc:10 = 11 ;ZNY:42=");
+        Assert.Equal(new Dictionary<int, int> { [7] = 5, [72] = 5, [5] = 5, [11] = 10, [10] = 10 }, r["ZDC"]);
+        Assert.Equal(new Dictionary<int, int> { [42] = 42 }, r["ZNY"]);
+        Assert.Equal("ZDC05", SectorLoad.GroupOf("ZDC72", r["ZDC"]));
+        Assert.Equal("ZDCMT1", SectorLoad.GroupOf("ZDCMT1", r["ZDC"]));
+    }
+
+    [Fact]
+    public void ParseRulesDropsASectorNamedUnderTwoParentsAndIgnoresJunk()
+    {
+        var r = SectorLoad.ParseRules("ZDC:05=07;ZDC:10=07;KDC:01=02;ZDC05=06;ZDC:x=1;;");
+        Assert.False(r["ZDC"].ContainsKey(7));
+        Assert.Equal(5, r["ZDC"][5]);
+        Assert.Single(r);
+        Assert.Empty(SectorLoad.ParseRules(null));
+    }
 }

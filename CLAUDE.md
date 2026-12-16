@@ -4089,9 +4089,20 @@ the **TSD's NAS Monitor** (`wwwroot/tsd/monitor.js`): the same window opened fro
 NAS Monitor, filling the screen at `/tfm/sectors`. It is the TSD matrix: a white label column,
 beige time headers, bold Courier counts on green, yellow or red, combined rows in blue (`05+`)
 followed by their member sectors in gray (`(07)`), TRACON rows in teal. Summary view is the US
-centers; Sector view is one ARTCC. Double-click a row label for its alert levels, click a cell for
-its flights. It replaced a page with a control bar, three count modes, sorting and a detail panel,
+centers; Sector view is one ARTCC. Double-click a row label for its alert levels, right-click a
+cell for its flights (a plain-text list, as vTSD shows it), right-click a TRACON label to remove it.
+It replaced a page with a control bar, three count modes, sorting and a detail panel,
 which was more than the question needs.
+
+**The window follows vTSD's NAS Monitor control for control** (behavior only, vTSD is CC BY-NC-SA):
+an Enable/Disable split button whose menu also saves and loads the settings as a JSON file; a
+60-480 min horizon slider in 15 min steps with the ">3hr: high resource usage" warning; View
+Summary/Sector with the ARTCC picker shown in Sector view; Combine Sectors and Hide All Baselines
+always shown but disabled in Summary; the TRACON / Ceiling (99999 ft default) / Add row above the
+table; a 60 px label column and 50 px cells; the first column is the current time and then each
+quarter-hour mark inside the horizon. Two deliberate differences: no default 12/20 alert levels
+(a VATSIM-sized number that turns every real center red), and combined rows can come from the
+AIXM position data as well as typed rules.
 
 **Spans come from entry times only.** TFMS sends each crossing as seconds from ETD, never an
 exit. A flight is in a sector from its entry until it enters the next one, and in the last one
@@ -4116,7 +4127,10 @@ nothing is flagged, because a relative scale would call the busiest sector "over
 night.
 
 **COMBINED** (`?combine=true` on both endpoints, sector level only) rolls each ERAM sector into the
-position working it now, from the AIXM position data (`AirspaceBridge`). A volume id is
+position working it now, from the AIXM position data (`AirspaceBridge`). Typed rules from the
+Combine Sectors dialog travel as `&rules=ZDC:05=07,72;ZDC:10=11` (`SectorLoad.ParseRules`) and
+replace the AIXM data for their center, so a planned combination can be modeled; `&live=false`
+leaves centers with no rule uncombined. A volume id is
 `{sector:3}{volume:2}`, so `00701` is sector 7, which matches TFMS's `ZDC07` (checked live: every
 numbered ZDC sector name in TFMS has that shape). The row is named after the position's primary
 sector (`ZDC05`) and lists its members. A flight's spans inside one combined row are joined

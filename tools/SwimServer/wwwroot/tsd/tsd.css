@@ -121,6 +121,7 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .win button:hover, .btn:hover { background: #ece8e2; }
 .win button:active { background: #cfcac3; }
 .win button.on { background: #b9d6b2; }
+.win button:disabled { color: #8a8478; background: #e6e2dc; border-color: #b8b0a4; }
 
 /* Tables in dialogs (Select Flights, Overlays, map items) */
 .grid { border-collapse: collapse; font: 12px Arial, sans-serif; }
@@ -142,23 +143,44 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .fd .kv b { font-weight: normal; color: #5a5040; }
 .fd .mono { font: 12px "Courier New", monospace; white-space: pre-wrap; word-break: break-word; padding: 2px 4px; }
 
-/* ── NAS Monitor matrix ───────────────────────────────────────────────── */
-.mon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; }
-.mon-wrap { overflow: auto; max-height: calc(100dvh - 330px); background: #fff; border: 1px solid #aaa; }
-.mon { border-collapse: collapse; font: bold 11px "Courier New", monospace; }
-.mon th, .mon td { border: 1px solid #aaa; padding: 2px 5px; height: 19px; white-space: nowrap; }
-.mon th { background: var(--panel); color: #000; text-align: center; position: sticky; top: 0; z-index: 1; }
-.mon th:first-child { left: 0; z-index: 2; }
-.mon td { text-align: right; color: #000; min-width: 38px; cursor: default; }
-.mon td.lbl { text-align: left; background: #fff; position: sticky; left: 0; cursor: pointer; min-width: 74px; }
+/* ── NAS Monitor matrix (laid out after vTSD's) ───────────────────────── */
+.win.mon-win { width: 600px; height: 400px; min-width: 300px; min-height: 200px; resize: both; overflow: hidden; }
+.win.mon-win .win-body { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 4px 8px; }
+.mon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 4px; font: 11px Arial, sans-serif; flex: none; }
+.mon-bar input[type=range] { width: 150px; vertical-align: middle; }
+.mon-bar .hzv { width: 50px; }
+.mon-bar input.tr { width: 80px; text-transform: uppercase; }
+.mon-bar input.ceil { width: 60px; }
+.mon-bar button { font: 11px Arial, sans-serif; }
+.mon-warn { color: #cc6600; font: bold 10px Arial, sans-serif; }
+.split { display: inline-flex; }
+.split button:first-child { border-right: 0; min-width: 58px; }
+.split button.drop { padding: 0 4px; min-width: 0; }
+.mon-wrap { flex: 1; min-height: 60px; overflow: auto; background: var(--panel); }
+.mon { border-collapse: collapse; font: bold 11px "Courier New", monospace; table-layout: fixed; }
+.mon th, .mon td { border: 1px solid #aaa; padding: 2px 4px; height: 15px; white-space: nowrap; overflow: hidden; }
+.mon th { background: #ffe4c4; color: #000; text-align: center; position: sticky; top: 0; z-index: 1; width: 50px; min-width: 50px; }
+.mon th:first-child { left: 0; z-index: 2; width: 60px; min-width: 60px; }
+.mon td { text-align: right; color: #000; width: 50px; min-width: 50px; cursor: default; }
+.mon td.lbl { text-align: right; background: #fff; position: sticky; left: 0; cursor: pointer; width: 60px; min-width: 60px; }
 .mon td.g { background: #00aa00; }
 .mon td.y { background: #ffff00; }
 .mon td.r { background: #ff0000; }
-.mon td.off { background: #808080; color: #808080; }
+.mon td.off { background: #808080; }
+.mon td[data-cell] { cursor: context-menu; }
 .mon tr.comb td.lbl { background: #0000cc; color: #fff; }
 .mon tr.child td { background: #808080; color: #fff; }
 .mon tr.tracon td.lbl { background: #006699; color: #fff; }
-.mon tr.sum td.lbl { background: #fff; }
+.mon-msg { padding: 6px; font: 11px Arial, sans-serif; }
+.mon-src { flex: none; font: 10px Arial, sans-serif; color: #5a5040; margin-top: 3px; }
+.win input.thr { width: 60px; color: #000; }
+.win input.thr.y { background: #ffff00; }
+.win input.thr.r { background: #ff0000; }
+.win .comb-rules .cp { width: 60px; }
+.win .comb-rules .cc { width: 220px; }
+.win.cell-win { width: 500px; height: 400px; resize: both; overflow: hidden; }
+.win.cell-win .win-body { flex: 1; display: flex; padding: 0; }
+.cell-text { flex: 1; resize: none; border: 0; background: #ffe4c4; color: #000; font: 11px "Courier New", monospace; padding: 4px; white-space: pre; }
 
 /* Page-mode monitor (/tfm/sectors): the window fills the screen under the menu bar. */
 .win.fill { left: 0; width: 100vw; max-width: none; max-height: none; box-shadow: none; border: 0; }

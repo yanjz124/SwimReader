@@ -436,7 +436,11 @@ function refreshWx() {
             + `&layers=${S.wx.layer}&styles=&srs=EPSG:4326&bbox=${b.w},${b.s},${b.e},${b.n}`
             + `&width=${w}&height=${h}&format=image/png&transparent=true&_=${Math.floor(Date.now() / 120000)}`;
         const img = new Image(); img.crossOrigin = 'anonymous';
-        img.onload = () => { if (id === wxReq) { wxImg = precipOnly(img); wxBox = b; dirty = true; } };
+        img.onload = () => {
+            if (id !== wxReq) return;
+            wxImg = precipOnly(img); wxBox = b; dirty = true;
+            if (!wxImg) console.warn('[TSD] MRMS image could not be read; weather not drawn');
+        };
         img.src = url;
     }, 500);
 }
@@ -453,7 +457,7 @@ function precipOnly(img) {
             if (mx - mn < 40) a[i + 3] = 0;
         }
         x.putImageData(d, 0, 0);
-    } catch { return img; }   // no CORS: draw it as served
+    } catch { return null; }   // unreadable (no CORS): drawn as served it is the gray quilt, so draw nothing
     return c;
 }
 // The WMS image is equirectangular; the scope is conic. Drawing it as one rectangle bends the

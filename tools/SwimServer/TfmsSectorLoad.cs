@@ -123,6 +123,37 @@ internal static class SectorLoad
     }
 
     /// <summary>
+    /// Hand-typed combinations, as the NAS Monitor's Combine Sectors dialog sends them:
+    /// <c>ZDC:05=07,72;ZDC:10=11</c> puts ZDC 07 and 72 under 05, and 11 under 10. The parent is
+    /// always a member of its own group. Per center, these replace the AIXM position data, so a
+    /// TMU can model a combination that is planned rather than open now. A sector named under two
+    /// parents is dropped, as a split sector is in <see cref="SectorOwners"/>.
+    /// </summary>
+    public static Dictionary<string, Dictionary<int, int>> ParseRules(string? rules)
+    {
+        var outp = new Dictionary<string, Dictionary<int, int>>(StringComparer.OrdinalIgnoreCase);
+        var split = new HashSet<(string, int)>();
+        foreach (var part in (rules ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var colon = part.IndexOf(':'); var eq = part.IndexOf('=');
+            if (colon != 3 || eq < colon) continue;
+            var artcc = part[..3].ToUpperInvariant();
+            if (Artcc(artcc + "01") != artcc) continue;
+            if (!int.TryParse(part[(colon + 1)..eq].Trim(), out var parent) || parent < 0) continue;
+            if (!outp.TryGetValue(artcc, out var map)) outp[artcc] = map = new Dictionary<int, int>();
+            var kids = part[(eq + 1)..].Split([',', ' '], StringSplitOptions.RemoveEmptyEntries)
+                .Select(k => int.TryParse(k, out var v) ? v : -1).Where(v => v >= 0).Append(parent);
+            foreach (var k in kids)
+            {
+                if (map.TryGetValue(k, out var had) && had != parent) split.Add((artcc, k));
+                else map[k] = parent;
+            }
+        }
+        foreach (var (a, k) in split) outp[a].Remove(k);
+        return outp;
+    }
+
+    /// <summary>
     /// One flight's spans inside one combined sector, joined where one ends as the next begins.
     /// Without it a flight crossing from sector 07 into 72, both worked by one position, would
     /// count as two entries and could be present twice at the boundary minute.

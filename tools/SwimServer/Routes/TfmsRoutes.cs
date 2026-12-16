@@ -226,7 +226,7 @@ static class TfmsRoutes
             var to = from.AddMinutes(nb * bin);
             var spans = ctx.Tfms.SectorLoadSpans(from, to, centers, LaddService.Reveal(http));
             var comb = combine == true && !centers ? CombineSpans(spans) : null;
-            if (comb is not null) spans = comb.Value.Spans;
+            if (comb is not null) spans = comb.Spans;
             var want = string.IsNullOrWhiteSpace(artcc) ? null : artcc.Trim().ToUpperInvariant();
 
             var artccs = spans.GroupBy(s => SectorLoad.Artcc(s.S.Name))
@@ -238,7 +238,7 @@ static class TfmsRoutes
                 {
                     var (n, air, ent, peak) = SectorLoad.Bins(
                         g.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
-                    var members = comb is not null && comb.Value.Members.TryGetValue(g.Key, out var mm) ? mm.ToArray() : null;
+                    var members = comb is not null && comb.Members.TryGetValue(g.Key, out var mm) ? mm.ToArray() : null;
                     return new
                     {
                         name = g.Key,
@@ -278,14 +278,14 @@ static class TfmsRoutes
             var key = name.Trim().ToUpperInvariant();
             var all = ctx.Tfms.SectorLoadSpans(from, to, centers, LaddService.Reveal(http));
             var comb = combine == true && !centers ? CombineSpans(all) : null;
-            if (comb is not null) all = comb.Value.Spans;
+            if (comb is not null) all = comb.Spans;
             var spans = all.Where(s => s.S.Name == key).ToList();
             var (n, air, ent, peak) = SectorLoad.Bins(spans.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
             return Results.Json(new
             {
                 ts = now, name = key, artcc = SectorLoad.Artcc(key), level = centers ? "center" : "sector",
                 bin, from, to, bins = nb, n, air, ent, peak,
-                members = comb is not null && comb.Value.Members.TryGetValue(key, out var mem) ? mem.ToArray() : null,
+                members = comb is not null && comb.Members.TryGetValue(key, out var mem) ? mem.ToArray() : null,
                 flights = spans.OrderBy(s => s.S.In).Select(s => new
                 {
                     cs = s.Callsign, type = s.Type, dep = s.Dep, arr = s.Arr, alt = s.Alt,
@@ -320,7 +320,7 @@ static class TfmsRoutes
                 facilities = ctx.Tais.LiveFacilities().OrderBy(x => x).ToArray(),
                 rows = want.Select(w =>
                 {
-                    var tr = byFac.TryGetValue(w.Fac, out var l) ? l : [];
+                    var tr = byFac.TryGetValue(w.Fac, out var l) ? l : new List<TaisTrack>();
                     var c = TraconLoad.Count(tr.Select(t => new TraconLoad.Target(t.AltitudeFeet, t.Callsign, t.IsPseudo,
                         t.Latitude != 0 || t.Longitude != 0, t.LastSeen)), w.Ceil * 100, now);
                     return new { fac = w.Fac, ceil = w.Ceil, live = byFac.ContainsKey(w.Fac), n = c.N, tagged = c.Tagged, above = c.Above, noAlt = c.NoAlt };
@@ -335,8 +335,7 @@ static class TfmsRoutes
 
         // Roll each ERAM sector up into the position working it, per the AIXM position data, and
         // join each flight's spans inside one combined row so it counts once.
-        (List<TfmsBridge.LoadSpan> Spans, Dictionary<string, SortedSet<string>> Members, List<object> Aixm)
-            CombineSpans(List<TfmsBridge.LoadSpan> spans)
+        SectorCombine CombineSpans(List<TfmsBridge.LoadSpan> spans)
         {
             var owners = new Dictionary<string, Dictionary<int, int>?>(StringComparer.Ordinal);
             var aixm = new List<object>();
@@ -369,7 +368,7 @@ static class TfmsRoutes
                 var first = list[0];
                 foreach (var m in SectorLoad.Merge(list.Select(x => x.S), g)) outp.Add(first with { S = m });
             }
-            return (outp, members, aixm);
+            return new SectorCombine(outp, members, aixm);
         }
 
         async Task StampedPage(HttpContext c, string file)

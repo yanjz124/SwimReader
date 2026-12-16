@@ -178,6 +178,12 @@ internal static class SectorLoad
     }
 }
 
+/// <summary>Sector spans rolled up into the positions working them (see
+/// <see cref="SectorLoad.SectorOwners"/>): the merged spans, each combined row's member sectors,
+/// and when each center's AIXM data last changed.</summary>
+internal sealed record SectorCombine(List<TfmsBridge.LoadSpan> Spans,
+    Dictionary<string, SortedSet<string>> Members, List<object> Aixm);
+
 partial class TfmsBridge
 {
     public sealed record LoadSpan(SectorLoad.Span S, string Key, string? Callsign, string? Type,

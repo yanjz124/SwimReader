@@ -27,6 +27,11 @@ sealed class AirspaceBridge
     Dictionary<string, string>? _lastHeaders;
     string? _cacheDir;
 
+    // Facilities whose current snapshot was read from disk and has not been confirmed by the feed.
+    readonly ConcurrentDictionary<string, byte> _fromCache = new(StringComparer.OrdinalIgnoreCase);
+
+    public SplitHistory History { get; } = new();
+
     public void SetCacheDir(string dir) => _cacheDir = dir;
 
     public bool LooksLikeAixm(string body) =>
@@ -64,6 +69,13 @@ sealed class AirspaceBridge
             SectorToGroup = sectorToGroup,
         };
 
+        if (_assignments.TryGetValue(facility, out var prev))
+        {
+            DateTime? since = _fromCache.ContainsKey(facility) ? prev.UpdatedAt : null;
+            if (SplitHistory.Diff(facility, prev.Positions, positions, map.UpdatedAt, since) is { } change)
+                History.Add(change);
+        }
+        _fromCache.TryRemove(facility, out _);
         _assignments[facility] = map;
         _lastFacility = facility;
         Interlocked.Increment(ref ParseSuccessCount);
@@ -257,6 +269,7 @@ sealed class AirspaceBridge
 
     public void Load(string dir)
     {
+        History.Load(dir, DateTime.UtcNow);
         try
         {
             var path = Path.Combine(dir, "airspace-assignments.json");
@@ -270,6 +283,7 @@ sealed class AirspaceBridge
                 if (a.SectorToGroup.Count == 0 && a.Positions.Length > 0)
                     a.SectorToGroup = BuildSectorToGroup(a.Positions);
                 _assignments[a.Facility] = a;
+                _fromCache[a.Facility] = 1;
             }
             Console.WriteLine($"[AIRSPACE] loaded {_assignments.Count} facility assignment snapshot(s)");
         }

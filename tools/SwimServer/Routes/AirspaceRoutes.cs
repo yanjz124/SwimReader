@@ -50,6 +50,19 @@ static class AirspaceRoutes
             return Results.Json(map, ctx.JsonOpts);
         });
 
+        // Combines and splits, newest first. Kept 48 hours. Moves are complete per change, so a client
+        // rebuilds the split at an earlier time by undoing the later ones from the current map.
+        app.MapGet("/api/airspace/{facility}/changes", (string facility, double? hours) =>
+        {
+            var h = hours is > 0 and <= 48 ? hours.Value : 24;
+            return Results.Json(new
+            {
+                facility = facility.Trim().ToUpperInvariant(),
+                hours = h,
+                changes = ctx.Airspace.History.Get(facility, TimeSpan.FromHours(h), DateTime.UtcNow),
+            }, ctx.JsonOpts);
+        });
+
         app.MapGet("/api/debug/aixm", () => Results.Json(ctx.Airspace.DebugInfo(), ctx.JsonOpts));
 
         app.MapGet("/api/debug/aixm/sample", () =>

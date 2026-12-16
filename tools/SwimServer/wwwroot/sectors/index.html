@@ -100,6 +100,7 @@
   }
   .sec-cell .tracks { color:var(--text); font-size:13px; font-variant-numeric:tabular-nums; }
   .sec-cell .meta { color:var(--dim); font-size:10px; display:flex; gap:8px; }
+  .sec-cell .meta .peak { margin-left:auto; }
   .sec-cell .meta span.h-in  { color:var(--good); }
   .sec-cell .meta span.h-out { color:var(--warn); }
   .sec-cell .spark { display:block; width:100%; height:16px; }
@@ -162,23 +163,63 @@
     transform: translate(-50%, -50%);
     pointer-events: none;
   }
+  .split-freq {
+    display: block; margin-top: 2px; padding: 1px 4px; border-radius: 2px;
+    background: rgba(0,0,0,0.75); color: #fff; font-size: 11px; line-height: 1.2; text-shadow: none;
+  }
   .split-no-data { color: var(--dim); font-size: 11px; padding: 8px 0; }
-  .leaflet-control-category {
-    background: #1a1a1a; border: 1px solid #333; border-radius: 4px;
-    padding: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+  .alt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; font-size: 11px; }
+  .alt-bar label { display: flex; align-items: center; gap: 5px; }
+  .alt-presets { display: flex; }
+  .alt-bar button, .sec-info button, .past-bar button {
+    background: #1a1a1a; color: var(--text); border: 1px solid #333; border-radius: 2px;
+    padding: 4px 9px; font-family: inherit; font-size: 11px; cursor: pointer;
   }
-  .leaflet-control-category select {
-    background: #1a1a1a; color: var(--text); border: 1px solid #333;
-    padding: 4px 8px; font-family: inherit; font-size: 12px; cursor: pointer;
-    border-radius: 2px;
+  .alt-bar button:hover, .sec-info button:hover, .past-bar button:hover { border-color: var(--accent); }
+  .alt-bar button:disabled, .past-bar button:disabled { opacity: 0.4; cursor: default; border-color: #333; }
+  .alt-presets button { border-radius: 0; margin-left: -1px; }
+  .alt-presets button.on { background: #2d2d10; color: var(--accent); border-color: var(--accent); position: relative; }
+  .alt-slide { display: flex; align-items: center; gap: 8px; flex: 1 1 320px; min-width: 0; }
+  .alt-slide input[type="range"] { flex: 1; min-width: 60px; accent-color: var(--accent); cursor: pointer; }
+  .alt-slide #altBand { min-width: 118px; color: var(--accent); font-weight: bold; }
+  .alt-bar input[type="number"] {
+    width: 58px; background: #1a1a1a; color: var(--text); border: 1px solid #333; border-radius: 2px;
+    padding: 4px 6px; font-family: inherit; font-size: 12px; color-scheme: dark;
   }
-  .leaflet-control-category select:focus { outline: 1px solid var(--accent); }
-  .leaflet-control-category input[type="number"] {
-    background: #1a1a1a; color: var(--text); border: 1px solid #333;
-    padding: 4px 6px; font-family: inherit; font-size: 12px;
-    border-radius: 2px; color-scheme: dark;   /* dark spinner arrows instead of the light native ones */
+  .past-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 10px;
+    border: 1px solid var(--warn); border-radius: 3px; color: var(--warn); font-size: 11px;
   }
-  .leaflet-control-category input[type="number"]:focus { outline: 1px solid var(--accent); }
+  .past-bar[hidden] { display: none; }
+  .past-bar span { margin-right: auto; }
+  .sec-info {
+    display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: 64px;
+    margin-top: 8px; padding: 6px 10px; background: #0a0a0a; border: 1px solid #333; border-radius: 3px;
+    font-size: 11px; color: var(--dim);
+  }
+  .sec-info b { color: var(--text); font-weight: normal; }
+  .sec-info .sec-name { color: var(--accent); font-weight: bold; font-size: 13px; }
+  .sec-info .sec-row { display: flex; align-items: center; gap: 6px 14px; }
+  .sec-info .sec-row > * { flex: none; }
+  .sec-info .sec-row > .air { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sec-info .push { margin-left: auto; }
+  .split-below { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  #splitLog {
+    max-height: 200px; overflow-y: auto; margin-top: 8px; padding: 8px;
+    background: #0a0a0a; border: 1px solid #333; border-radius: 3px; font-size: 11px;
+  }
+  .panel-title { font-weight: bold; color: var(--accent); font-size: 11px; letter-spacing: 1px; margin-bottom: 4px; }
+  .panel-title small { color: var(--dim); font-weight: normal; letter-spacing: 0; }
+  .log-row {
+    display: flex; gap: 12px; width: 100%; padding: 6px 4px; text-align: left; cursor: pointer;
+    background: none; border: none; border-bottom: 1px solid #1a1a1a; color: var(--text); font: inherit;
+  }
+  .log-row:hover { background: #1a1a1a; }
+  .log-row.on { background: #2d2d10; }
+  .log-row .when { flex: 0 0 116px; color: var(--dim); }
+  .log-row .what { flex: 1; min-width: 0; }
+  .log-row .what div + div { margin-top: 3px; }
+  .log-row .gap { color: var(--warn); }
   .leaflet-control-zoom { background: #1a1a1a !important; border: 1px solid #333 !important; border-radius: 4px !important; }
   .leaflet-control-zoom a { background: #1a1a1a !important; color: var(--text) !important; border: 1px solid #333 !important; }
   .leaflet-control-zoom a:hover { background: #2a2a2a !important; }
@@ -186,6 +227,8 @@
   .sector-popup { background: transparent !important; border: none !important; }
   .sector-popup .leaflet-popup-content-wrapper { background: #0a0a0a !important; border: 2px solid #00FF00 !important; border-radius: 2px !important; box-shadow: 0 0 8px rgba(0, 255, 0, 0.4) !important; }
   .sector-popup .leaflet-popup-content { color: #00FF00 !important; font-family: 'Courier New', monospace !important; font-size: 11px !important; margin: 0 !important; padding: 8px !important; text-shadow: 0 0 4px rgba(0, 255, 0, 0.5) !important; }
+  .sector-popup.leaflet-popup { transition: none !important; }
+  .sector-popup.edge .leaflet-popup-tip-container { visibility: hidden; }
   .sector-popup strong { color: #FFFF00 !important; }
   .sector-popup .leaflet-popup-tip { border-top-color: #00FF00 !important; }
   #splitLegend {
@@ -194,10 +237,13 @@
   }
   .legend-table { width: 100%; border-collapse: collapse; }
   .legend-row { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #1a1a1a; align-items: center; }
+  .legend-row { cursor: pointer; }
+  .legend-row:hover { background: #1a1a1a; }
+  .legend-row.on { background: #2d2d10; }
   .legend-row:last-child { border-bottom: none; }
   .legend-primary { min-width: 35px; font-weight: bold; color: var(--text); padding: 4px 8px; border-radius: 2px; text-align: center; }
   .legend-swatch { width: 16px; height: 16px; border-radius: 2px; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.5); }
-  .legend-sectors { flex: 1; color: #999; font-size: 10px; font-family: 'Courier New', monospace; }
+  .legend-sectors { flex: 1; color: #bbb; font-size: 10px; font-family: 'Courier New', monospace; }
   #splitLegend::-webkit-scrollbar { width: 6px; }
   #splitLegend::-webkit-scrollbar-track { background: #0a0a0a; }
   #splitLegend::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
@@ -220,6 +266,13 @@
     .detail h2, .summary { flex-wrap:wrap; }
     .summary { gap:10px 20px; }
     #splitMap { height:min(420px, 60vh); }
+    .split-below { grid-template-columns:minmax(0, 1fr); gap:0; }
+    .alt-bar button, .sec-info button, .past-bar button { padding:8px 12px; }
+    .alt-bar input[type="number"] { font-size:16px; width:66px; }
+    .sec-info .sec-row { flex-wrap:wrap; }
+    .sec-info .sec-row > .air { white-space:normal; }
+    .alt-slide { flex:1 1 100%; flex-wrap:wrap; }
+    .alt-slide input[type="range"] { flex:1 1 60%; }
   }
   @media (max-width:600px) {
     .trans-cols { grid-template-columns:minmax(0, 1fr); }
@@ -444,7 +497,10 @@ function selectFacility(newFac) {
         transitionsCache = null;
         // Reset map for facility change
         splitMap = null;
-        catControl = null;
+        splitView = null;
+        splitChanges = null;
+        viewAt = null;
+        altStops = [];
         lastRenderedFacility = null;
         primaryColorMap = {};  // reset colors for new facility
     }
@@ -474,13 +530,13 @@ let lastMapCategory = null;  // track if category changed
 const initSec = (new URLSearchParams(location.search)).get("sector");
 if (initSec) selectedSector = initSec.toUpperCase();
 
-// Build an inline SVG sparkline path for the per-sector history array. The
-// poly-line is normalized against the local max (so a sector with steady 1
-// track is still visibly flat, not a screaming spike). Empty / all-zero
-// histories return a tiny baseline so the cell still looks consistent.
-function sparkSvg(history, w = 100, h = 16) {
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const secNum = s => String(s).replace(/^0+(?=.)/, '');   // "003" and "03" are the same sector
+
+// Inline SVG sparkline of one sector's track history. `max` is the facility's, not the sector's
+// own, so line height compares across cards: 1 track must not look as busy as 15.
+function sparkSvg(history, max, w = 100, h = 16) {
     if (!history || history.length === 0) return "";
-    const max = Math.max(1, ...history);
     const stepX = w / Math.max(1, history.length - 1);
     const pts = history.map((v, i) => {
         const x = i * stepX;
@@ -492,10 +548,36 @@ function sparkSvg(history, w = 100, h = 16) {
     </svg>`;
 }
 
+const facilityPeak = d => Math.max(1, ...d.sectors.flatMap(s => s.history || []));
+
+function detailTitle(d) {
+    const rangeLabel = rangeMin >= 60 ? `${rangeMin / 60} h` : `${rangeMin} min`;
+    return `${d.facility}${d.traconId ? ' · ' + d.traconId : ''} <small>${d.sectors.length} known position(s) &middot; sparkline ${rangeLabel} (oldest → now), same scale on every card, top = ${facilityPeak(d)} trk</small>`;
+}
+
+function sectorCards(d) {
+    const max = facilityPeak(d);
+    return d.sectors.map(s => {
+        const zero = s.tracks === 0 ? ' zero' : '';
+        const sel = s.id === selectedSector ? ' selected' : '';
+        const hin = s.handoffsIn ? `<span class="h-in">↘${s.handoffsIn}</span>` : '';
+        const hout = s.handoffsOut ? `<span class="h-out">↗${s.handoffsOut}</span>` : '';
+        const peak = Math.max(s.tracks, ...(s.history || []));
+        return `<div class="sec-cell${zero}${sel}" data-sec="${s.id}" title="Sector ${s.id}">
+            <div class="top">
+                <span class="id">${s.id}</span>
+                <span class="tracks">${s.tracks} trk</span>
+            </div>
+            ${sparkSvg(s.history, max)}
+            <div class="meta">${hin}${hout}<span class="peak" title="Most tracks in the window">peak ${peak}</span></div>
+        </div>`;
+    }).join('');
+}
+
 function renderDetail() {
     if (!selected) { detail.innerHTML = `<div class="empty">Select a facility on the left</div>`; return; }
     const d = data.find(x => x.facility === selected);
-    if (!d) { detail.innerHTML = `<div class="empty">${selected} has no current tracks</div>`; return; }
+    if (!d) { detail.innerHTML = `<div class="empty">${esc(selected)} has no current tracks</div>`; return; }
 
     // Check if we're updating the same facility (preserve map)
     const sameF = selected === lastRenderedFacility;
@@ -508,36 +590,20 @@ function renderDetail() {
         const trans = detail.querySelector('#transPanel');
 
         if (h2 && summary && grid) {
-            const rangeLabel = rangeMin >= 60 ? `${rangeMin / 60} h` : `${rangeMin} min`;
-            h2.innerHTML = `${d.facility}${d.traconId ? ' · ' + d.traconId : ''} <small>${d.sectors.length} known position(s) &middot; sparkline ${rangeLabel} (oldest → now)</small>`;
+            h2.innerHTML = detailTitle(d);
             summary.innerHTML = `
                 <div class="stat accent"><b>${d.totalTracks}</b>Tracks</div>
                 <div class="stat accent"><b>${d.sectorCount}</b>Active controllers</div>
                 <div class="stat"><b>${d.sectors.reduce((a,s)=>a+s.handoffsIn,0)}</b>Handoffs in</div>
                 <div class="stat"><b>${d.sectors.reduce((a,s)=>a+s.handoffsOut,0)}</b>Handoffs out</div>`;
-            grid.innerHTML = d.sectors.map(s => {
-                const zero = s.tracks === 0 ? ' zero' : '';
-                const sel = s.id === selectedSector ? ' selected' : '';
-                const hin = s.handoffsIn ? `<span class="h-in">↘${s.handoffsIn}</span>` : '';
-                const hout = s.handoffsOut ? `<span class="h-out">↗${s.handoffsOut}</span>` : '';
-                const meta = (hin || hout) ? `<div class="meta">${hin}${hout}</div>` : '';
-                return `<div class="sec-cell${zero}${sel}" data-sec="${s.id}" title="Sector ${s.id}">
-                    <div class="top">
-                        <span class="id">${s.id}</span>
-                        <span class="tracks">${s.tracks} trk</span>
-                    </div>
-                    ${sparkSvg(s.history)}
-                    ${meta}
-                </div>`;
-            }).join('');
+            grid.innerHTML = sectorCards(d);
             if (trans) trans.style.display = selectedSector ? '' : 'none';
         }
     } else {
         // New facility: full rebuild with new map section
-        const rangeLabel = rangeMin >= 60 ? `${rangeMin / 60} h` : `${rangeMin} min`;
         const showMap = PRIORITY_FACILITIES.includes(d.facility);
         detail.innerHTML = `
-            <h2>${d.facility}${d.traconId ? ' · ' + d.traconId : ''} <small>${d.sectors.length} known position(s) &middot; sparkline ${rangeLabel} (oldest → now)</small></h2>
+            <h2>${detailTitle(d)}</h2>
             <div class="summary">
                 <div class="stat accent"><b>${d.totalTracks}</b>Tracks</div>
                 <div class="stat accent"><b>${d.sectorCount}</b>Active controllers</div>
@@ -546,44 +612,72 @@ function renderDetail() {
             </div>
             ${showMap ? `<div class="split-section" id="splitSection">
                 <h3>SECTOR SPLIT MAP <small id="splitMapMeta">loading assignment data…</small></h3>
+                <div class="alt-bar" id="altBar"></div>
+                <div class="past-bar" id="pastBar" hidden></div>
                 <div id="splitMap"></div>
-                <div id="splitLegend"></div>
+                <div class="sec-info" id="secInfo"></div>
+                <div class="split-below">
+                    <div id="splitLegend"></div>
+                    <div id="splitLog"></div>
+                </div>
             </div>` : ''}
             <div class="sec-grid" id="secGrid">
-            ${d.sectors.map(s => {
-                const zero = s.tracks === 0 ? ' zero' : '';
-                const sel = s.id === selectedSector ? ' selected' : '';
-                const hin = s.handoffsIn ? `<span class="h-in">↘${s.handoffsIn}</span>` : '';
-                const hout = s.handoffsOut ? `<span class="h-out">↗${s.handoffsOut}</span>` : '';
-                const meta = (hin || hout) ? `<div class="meta">${hin}${hout}</div>` : '';
-                return `<div class="sec-cell${zero}${sel}" data-sec="${s.id}" title="Sector ${s.id}">
-                    <div class="top">
-                        <span class="id">${s.id}</span>
-                        <span class="tracks">${s.tracks} trk</span>
-                    </div>
-                    ${sparkSvg(s.history)}
-                    ${meta}
-                </div>`;
-            }).join('')}
+            ${sectorCards(d)}
             </div>
             <div class="trans-panel" id="transPanel" ${selectedSector ? '' : 'style="display:none;"'}>
             </div>`;
     }
 
-    detail.querySelectorAll(".sec-cell").forEach(el => {
-        el.addEventListener("click", () => {
-            selectedSector = (selectedSector === el.dataset.sec) ? null : el.dataset.sec;
-            const url = new URL(location.href);
-            if (selectedSector) url.searchParams.set("sector", selectedSector);
-            else url.searchParams.delete("sector");
-            history.replaceState(null, "", url);
-            transitionsCache = null;
-            renderDetail();
-            if (selectedSector) loadTransitions();
-        });
-    });
     if (selectedSector) renderTransitionPanel();
+    renderSecInfo();
 }
+
+// Closing the label ends the selection, except when we close it ourselves.
+let quiet = false;
+function quietly(fn) {
+    const was = quiet;
+    quiet = true;
+    try { fn(); } finally { quiet = was; }
+}
+
+// One selection shared by the map, the legend and the cards.
+function selectSector(id, fromMap = false) {
+    const next = !fromMap && selectedSector === id ? null : id;
+    if (next === selectedSector) return;
+    selectedSector = next;
+    if (!fromMap) quietly(() => splitMap?.closePopup());   // a label left open would name the old sector
+    const url = new URL(location.href);
+    if (selectedSector) url.searchParams.set("sector", selectedSector);
+    else url.searchParams.delete("sector");
+    history.replaceState(null, "", url);
+    transitionsCache = null;
+    renderDetail();
+    applySelection();
+    if (selectedSector) loadTransitions();
+}
+
+// Delegated: the cards are rebuilt every refresh, which would drop a per-element listener mid-click.
+detail.addEventListener("click", e => {
+    const el = e.target.closest("[data-act], .sec-cell");
+    if (!el || el.disabled) return;
+    if (el.classList.contains("sec-cell")) return selectSector(el.dataset.sec);
+    switch (el.dataset.act) {
+        case "select": return selectSector(el.dataset.sec);
+        case "clear": return selectSector(null);
+        case "handoffs": return document.getElementById("transPanel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        case "level": return setLevel(+el.dataset.ft / 100);
+        case "cat": return setCategory(el.dataset.cat);
+        case "step": return stepLevel(+el.dataset.dir);
+        case "view": return viewSplit(el.dataset.at === viewAt ? null : el.dataset.at);
+        case "live": return viewSplit(null);
+    }
+});
+detail.addEventListener("keydown", e => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches(".legend-row")) {
+        e.preventDefault();
+        selectSector(e.target.dataset.sec);
+    }
+});
 
 // ── Sector split map (Leaflet + KML + AIXM assignments) ───────────────────
 const ALL_CATS = ['Ultra High', 'High Altitude', 'Low Altitude'];
@@ -598,11 +692,10 @@ let splitMap = null;
 let splitMapLayer = null;
 let kmlSectorsCache = null;
 let airspaceCache = {};
-let catControl = null;
 let renderingMap = false;  // prevent concurrent renders
 let renderPending = null;  // a render asked for mid-render (a toggle must not be dropped)
 let primaryColorMap = {};  // track unique color per primary sector
-let highlightedPoly = null;  // track currently highlighted polygon
+let hoverLine = null;         // outline over the polygon under the pointer
 
 function colorForPrimary(primary) {
     if (!primaryColorMap[primary]) {
@@ -853,12 +946,292 @@ async function loadFavSectors(artcc) {
     return (favCache[artcc] = out);
 }
 
-// The FL box only means something for vNAS shapes.
+// ── Altitude control ──────────────────────────────────────────────────────
+// The map only changes where some volume starts or ends, so those altitudes are the slider's stops.
+const MAX_FT = 60000;            // above this are placeholder bands, not airspace
+let altStops = [];               // [{ from, to }] in feet; `to` null = and above
+
+function computeAltStops(shapes) {
+    const edges = new Set();
+    for (const s of shapes) {
+        edges.add(s.lowerAlt);
+        if (s.upperAlt != null) edges.add(s.upperAlt + 100);
+    }
+    const all = [...edges].filter(ft => ft <= MAX_FT).sort((a, b) => a - b);
+    return all.map((from, i) => ({ from, to: i + 1 < all.length ? all[i + 1] - 100 : null }))
+        .filter(st => shapes.some(s => favCovers(s, st.from)));
+}
+
+function stopIndex(ft) {
+    let at = 0;
+    altStops.forEach((st, i) => { if (st.from <= ft) at = i; });
+    return at;
+}
+
+const fmtFt = ft => ft === 0 ? 'SFC' : ft < 18000 ? ft.toLocaleString('en-US') : `FL${Math.round(ft / 100)}`;
+const fmtBand = st => st.to == null ? `${fmtFt(st.from)} and up` : st.to <= st.from ? fmtFt(st.from) : `${fmtFt(st.from)}–${fmtFt(st.to)}`;
+const levelFt = () => Math.round(favLevel() * 100);
+
+function setLevel(fl) {
+    favFl = Number.isFinite(fl) && fl >= 0 ? fl : null;
+    syncFavControls();
+    if (selected) renderSplitMap(selected);
+}
+function setCategory(cat) {
+    selectedCat = cat;
+    setLevel(null);              // back to that category's own level
+}
+function stepLevel(dir) {
+    const st = altStops[stopIndex(levelFt()) + dir];
+    if (st) setLevel(st.from / 100);
+}
+
+function buildAltBar() {
+    const bar = document.getElementById('altBar');
+    if (!bar) return;
+    const presets = [['Low Altitude', 'LOW'], ['High Altitude', 'HIGH'], ['Ultra High', 'ULTRA']];
+    bar.innerHTML = `
+        <div class="alt-presets">${presets.map(([c, label]) =>
+            `<button type="button" data-act="cat" data-cat="${c}">${label}</button>`).join('')}</div>
+        <div class="alt-slide" id="altSlide">
+            <button type="button" data-act="step" data-dir="-1" aria-label="Next level down">−</button>
+            <input type="range" id="altRange" min="0" max="0" step="1" aria-label="Altitude band">
+            <button type="button" data-act="step" data-dir="1" aria-label="Next level up">+</button>
+            <span id="altBand"></span>
+            <label title="Flight level. Type any level; the slider moves to the band that holds it.">FL
+                <input type="number" id="flIn" min="0" max="600" step="10"></label>
+        </div>
+        <label><input type="checkbox" id="mapShowFreqs" ${showFreqs ? 'checked' : ''}> FREQ</label>`;
+    bar.querySelector('#altRange').addEventListener('input', e => {
+        const st = altStops[+e.target.value];
+        if (st) setLevel(st.from / 100);
+    });
+    bar.querySelector('#flIn').addEventListener('change', e => setLevel(parseInt(e.target.value, 10)));
+    bar.querySelector('#mapShowFreqs').addEventListener('change', e => {
+        showFreqs = e.target.checked;
+        const url = new URL(location.href);
+        if (showFreqs) url.searchParams.set("freqs", "1");
+        else url.searchParams.delete("freqs");
+        history.replaceState(null, "", url);
+        if (selected) renderSplitMap(selected);
+    });
+}
+
+// Everything in the bar is drawn from the one level, so its parts cannot disagree. The slider only
+// means something for vNAS shapes; the KML has three fixed categories.
 function syncFavControls() {
-    const wrap = document.getElementById('flWrap');
-    if (wrap) wrap.style.display = bndSource === 'fav' ? 'flex' : 'none';
+    const slide = document.getElementById('altSlide');
+    if (!slide) return;
+    const fav = bndSource === 'fav' && altStops.length > 0;
+    slide.style.display = fav ? '' : 'none';
+    const ft = levelFt(), at = stopIndex(ft), st = altStops[at];
+    const covered = st && ft >= st.from && (st.to == null || ft < st.to + 100);
+    for (const b of document.querySelectorAll('.alt-presets button')) {
+        const cat = b.dataset.cat;
+        b.classList.toggle('on', fav ? covered && stopIndex(FAV_LEVEL[cat] * 100) === at : cat === selectedCat);
+    }
+    if (!fav) return;
+    const range = document.getElementById('altRange');
+    range.max = altStops.length - 1;
+    range.value = at;
+    const band = covered ? fmtBand(st) : 'no airspace';
+    document.getElementById('altBand').textContent = band;
+    range.setAttribute('aria-valuetext', band);
+    const [down, up] = slide.querySelectorAll('button');
+    down.disabled = at === 0;
+    up.disabled = at === altStops.length - 1;
     const inp = document.getElementById('flIn');
-    if (inp) inp.value = favLevel();
+    if (document.activeElement !== inp) inp.value = Math.round(favLevel());
+}
+
+// ── Split changes ─────────────────────────────────────────────────────────
+let viewAt = null;               // `at` of the logged change being shown; null = live
+let splitChanges = null;         // newest first; null = not available
+let changesHeld = null;          // { facility, at, list }
+
+async function changesFor(facility) {
+    if (changesHeld?.facility === facility && Date.now() - changesHeld.at < 55000) return changesHeld.list;
+    const list = await fetchChanges(facility);
+    changesHeld = { facility, at: Date.now(), list };
+    return list;
+}
+
+async function fetchChanges(facility) {
+    try {
+        const r = await fetch(`/api/airspace/${encodeURIComponent(facility)}/changes?hours=48`);
+        return r.ok ? (await r.json()).changes || [] : null;
+    } catch { return null; }
+}
+
+// The assignments as they stood right after the change at `at`: undo every later one.
+function assignmentsAt(airspace, changes, at) {
+    const owner = new Map();
+    for (const p of airspace.positions || [])
+        for (const f of p.favNumbers || []) owner.set(String(f).padStart(5, '0'), p.primarySector);
+    const upTo = Date.parse(airspace.updatedAt), target = Date.parse(at);
+    for (const c of changes) {
+        const t = Date.parse(c.at);
+        if (t > upTo) continue;          // newer than the assignments held here
+        if (t <= target) break;
+        for (const m of c.moves) m.from ? owner.set(m.volume, m.from) : owner.delete(m.volume);
+    }
+    const byPos = new Map(), sectorToGroup = {};
+    for (const [v, p] of owner) {
+        if (!byPos.has(p)) byPos.set(p, []);
+        byPos.get(p).push(v);
+        sectorToGroup[v] = p;
+    }
+    const positions = [...byPos].sort(([a], [b]) => a.localeCompare(b)).map(([p, vols]) => ({
+        primarySector: p,
+        controlledSectors: vols,
+        favNumbers: vols.map(v => v.replace(/^0/, '')),   // the feed's own four-digit form
+    }));
+    return { ...airspace, positions, sectorToGroup };
+}
+
+function fmtWhen(iso) {
+    const d = new Date(iso);
+    const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+    return d.toDateString() === new Date().toDateString() ? time
+        : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
+}
+const fmtZulu = iso => new Date(iso).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
+
+// Positions such as 05 or 85 own volumes nobody publishes a shape for; their changes are not airspace.
+function visibleLines(c) {
+    const shapes = favCache[selected];
+    if (!shapes?.length) return c.lines;
+    const drawn = new Set(shapes.map(s => s.favId));
+    return c.lines.filter(l => l.volumes.some(v => drawn.has(v)));
+}
+const visibleChanges = () => (splitChanges || []).filter(c => visibleLines(c).length);
+
+function viewSplit(at) {
+    viewAt = at;
+    const c = at && splitChanges?.find(x => x.at === at);
+    const shapes = favCache[selected];
+    if (c && bndSource === 'fav' && shapes?.length) {
+        const moved = new Set(c.moves.map(m => m.volume));
+        const ft = nearestLevel(s => moved.has(s.favId));
+        if (ft != null && ft !== levelFt()) favFl = ft / 100;
+    }
+    syncFavControls();
+    if (selected) renderSplitMap(selected);
+}
+
+// The level closest to the current one where a matching shape exists; the current one if it does.
+function nearestLevel(match) {
+    const shapes = (favCache[selected] || []).filter(match);
+    const ft = levelFt();
+    if (shapes.some(s => favCovers(s, ft))) return ft;
+    const at = stopIndex(ft);
+    const hits = altStops.map((st, i) => [Math.abs(i - at), st.from])
+        .filter(([, from]) => shapes.some(s => favCovers(s, from)))
+        .sort((a, b) => a[0] - b[0]);
+    return hits.length ? hits[0][1] : null;
+}
+
+function renderSplitLog() {
+    const el = document.getElementById('splitLog');
+    const bar = document.getElementById('pastBar');
+    if (!el || !bar) return;
+    const list = visibleChanges();
+    const rows = list.map(c => {
+        const lines = visibleLines(c), more = lines.length - 4;
+        const when = c.since ? `${fmtWhen(c.since)} – ${fmtWhen(c.at)}` : fmtWhen(c.at);
+        return `<button type="button" class="log-row${c.at === viewAt ? ' on' : ''}" data-act="view" data-at="${esc(c.at)}" title="${fmtZulu(c.at)} · click to show this split on the map">
+            <span class="when">${when}</span>
+            <span class="what">${lines.slice(0, 4).map(l => `<div>${esc(l.text)}</div>`).join('')}${
+                more > 0 ? `<div title="${esc(lines.slice(4).map(l => l.text).join('; '))}">+${more} more</div>` : ''}${
+                c.since ? '<div class="gap">Server was off; changed at some point in this span</div>' : ''}</span>
+        </button>`;
+    }).join('');
+    const html = `<div class="panel-title">SPLIT CHANGES <small>last 48 hours, your local time</small></div>` +
+        (rows || `<div style="color:var(--dim);">${splitChanges === null
+            ? 'Split log unavailable.'
+            : 'None recorded yet. Changes are logged while the server is running.'}</div>`);
+    if (el._html !== html) { el.innerHTML = html; el._html = html; }
+
+    bar.hidden = !viewAt;
+    if (viewAt) {
+        const i = list.findIndex(c => c.at === viewAt);
+        const btn = (c, label) => `<button type="button" data-act="view" data-at="${c ? esc(c.at) : ''}" ${c ? '' : 'disabled'}>${label}</button>`;
+        bar.innerHTML = `<span>Showing the split after ${fmtWhen(viewAt)}. Dashed outline = changed. Track counts are live.</span>
+            ${btn(list[i + 1], '◀ OLDER')}${btn(i > 0 ? list[i - 1] : null, 'NEWER ▶')}
+            <button type="button" data-act="live">BACK TO LIVE</button>`;
+    }
+}
+
+// ── Shared selection ──────────────────────────────────────────────────────
+let splitView = null;            // what the map last drew: { polys, primaries, ownerOf, shapes, fav }
+
+const shapeSector = s => secNum(/^\d{5}$/.test(s.sectorId) ? s.sectorId.slice(0, 3) : s.sectorId);
+
+// A position that is open means everything it works. A closed one means its own sector's airspace,
+// whoever is working it now.
+function selectionMatch() {
+    if (!selectedSector || !splitView) return null;
+    return splitView.primaries.has(selectedSector)
+        ? s => splitView.ownerOf(s) === selectedSector
+        : s => shapeSector(s) === secNum(selectedSector);
+}
+
+function applySelection() {
+    if (splitView) {
+        const match = selectionMatch();
+        const any = match && splitView.polys.some(p => match(p._shape));
+        for (const poly of splitView.polys) {
+            const hit = any && match(poly._shape);
+            poly._style = { ...poly._base };
+            if (any && !hit) poly._style.fillOpacity *= 0.35;
+            if (hit) Object.assign(poly._style, { color: '#fff', weight: 3, fillOpacity: 0.8, dashArray: null });
+            poly.setStyle(poly._style);
+            if (hit) poly.bringToFront();
+        }
+    }
+    document.querySelectorAll('.legend-row').forEach(r => r.classList.toggle('on', r.dataset.sec === selectedSector));
+    renderSecInfo();
+}
+
+function renderSecInfo() {
+    const el = document.getElementById('secInfo');
+    if (!el) return;
+    let html = '<span>Select a sector on the map, in the legend or on a card.</span>';
+    if (selectedSector) {
+        const s = data.find(x => x.facility === selected)?.sectors.find(x => x.id === selectedSector);
+        const freq = sectorFreqs[`${selected}/${selectedSector}`];
+        const parts = [`<span class="sec-name">SECTOR ${esc(selectedSector)}</span>`];
+        if (freq) parts.push(`<b>${esc(freq)}</b>`);
+        if (s) parts.push(`<span><b>${s.tracks}</b> trk</span>`);
+        const match = selectionMatch();
+        if (match) {
+            const here = splitView.polys.map(p => p._shape).filter(match);
+            const all = splitView.shapes.filter(match);
+            if (!splitView.primaries.has(selectedSector)) {
+                const by = [...new Set((here.length ? here : all).map(splitView.ownerOf).filter(Boolean))];
+                parts.push(by.length ? `<span>Closed, airspace worked by <b>${by.map(esc).join(', ')}</b></span>` : '<span>Not open</span>');
+            }
+            if (here.length) {
+                const air = esc(legendSectors(here, new Set()));
+                parts.push(`<span class="air" title="${air}">Airspace <b>${air}</b></span>`);
+            }
+            else {
+                const ft = splitView.fav ? nearestLevel(match) : null;
+                parts.push(all.length || ft != null ? '<span>No airspace at this level</span>' : '<span>No airspace published</span>');
+                if (ft != null) parts.push(`<button type="button" data-act="level" data-ft="${ft}">GO TO ${fmtFt(ft)}</button>`);
+            }
+        }
+        const top = xs => xs.slice(0, 3).map(x => `${esc(x.facility === selected ? x.sector : `${x.facility}/${x.sector}`)} (${x.count})`).join(', ');
+        // Always a line of its own, so the strip keeps its height while the handoffs load.
+        const hand = !transitionsCache ? '<span>loading handoffs…</span>'
+            : (transitionsCache.into.length ? `<span>↘ from <b>${top(transitionsCache.into)}</b></span>` : '')
+            + (transitionsCache.outOf.length ? `<span>↗ to <b>${top(transitionsCache.outOf)}</b></span>` : '')
+            || '<span>No handoffs recorded</span>';
+        parts.push('<button type="button" class="push" data-act="handoffs">ALL HANDOFFS ↓</button>',
+            '<button type="button" data-act="clear" aria-label="Clear selection">✕</button>');
+        html = `<div class="sec-row">${parts.join('')}</div><div class="sec-row">${hand}</div>`;
+    }
+    if (el._html !== html) { el.innerHTML = html; el._html = html; }
 }
 
 // Biggest polygon by bounding box — where a combined position's label sits, instead of the mean of
@@ -881,12 +1254,16 @@ function largestShape(shapes) {
 
 let sectorFreqs = {};  // cache sector frequencies globally
 
+let freqsAt = 0;
 async function fetchSectorFreqs() {
+    if (Date.now() - freqsAt < 55000) return sectorFreqs;   // dragging the slider redraws constantly
     try {
         const r = await fetch('/api/sectors/freqs');
-        if (!r.ok) return {};
-        return await r.json();
-    } catch { return {}; }
+        if (!r.ok) return sectorFreqs;
+        const f = await r.json();
+        freqsAt = Date.now();
+        return f;
+    } catch { return sectorFreqs; }
 }
 
 async function fetchAirspace(facility) {
@@ -909,12 +1286,11 @@ function ensureSplitMap() {
     if (splitMap && splitMap.getContainer() !== mapEl) {
         splitMap.remove();
         splitMap = null;
-        catControl = null;
     }
 
     if (splitMap) return;
 
-    splitMap = L.map('splitMap', { zoomControl: true, attributionControl: false })
+    splitMap = L.map('splitMap', { zoomControl: true, attributionControl: false, zoomSnap: 0.25 })
         .setView([39, -98], 5);
 
     // Add dark basemap for geographic context
@@ -926,59 +1302,32 @@ function ensureSplitMap() {
 
     splitMapLayer = L.layerGroup().addTo(splitMap);
 
-    // Create altitude category control
-    const CatControl = L.Control.extend({
-        options: { position: 'topright' },
-        onAdd: (map) => {
-            const div = L.DomUtil.create('div', 'leaflet-control-category');
-            div.innerHTML = `<div style="display:flex;gap:8px;align-items:center;">
-                <select id="catSel">
-                    <option value="Ultra High" ${selectedCat === 'Ultra High' ? 'selected' : ''}>Ultra High</option>
-                    <option value="High Altitude" ${selectedCat === 'High Altitude' ? 'selected' : ''}>High Altitude</option>
-                    <option value="Low Altitude" ${selectedCat === 'Low Altitude' ? 'selected' : ''}>Low Altitude</option>
-                </select>
-                <label for="mapShowFreqs" style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--text);font-size:11px;margin:0;white-space:nowrap;">
-                    <input type="checkbox" id="mapShowFreqs" ${showFreqs ? 'checked' : ''} style="cursor:pointer;accent-color:#666;filter:invert(0.3);">
-                    FREQ
-                </label>
-                <label id="flWrap" for="flIn" style="display:none;align-items:center;gap:4px;color:var(--text);font-size:11px;margin:0;white-space:nowrap;" title="Flight level shown. Volumes are altitude slabs, so one level shows one sector layer.">
-                    FL
-                    <input type="number" id="flIn" min="0" max="600" step="10" style="width:52px;">
-                </label>
-            </div>`;
-            L.DomEvent.disableClickPropagation(div);
-            const flIn = div.querySelector('#flIn');
-            flIn.addEventListener('change', () => {
-                const v = parseInt(flIn.value, 10);
-                favFl = Number.isFinite(v) && v >= 0 ? v : null;
-                syncFavControls();
-                if (selected) renderSplitMap(selected);
-            });
-            const sel = div.querySelector('#catSel');
-            sel.addEventListener('change', () => {
-                selectedCat = sel.value;
-                favFl = null;          // a category pick resets the level to that category's
-                syncFavControls();
-                if (selected) renderSplitMap(selected);
-            });
-            const freqCheckbox = div.querySelector('#mapShowFreqs');
-            freqCheckbox.addEventListener('change', () => {
-                showFreqs = freqCheckbox.checked;
-                const url = new URL(location.href);
-                if (showFreqs) url.searchParams.set("freqs", "1");
-                else url.searchParams.delete("freqs");
-                history.replaceState(null, "", url);
-                if (selected) renderSplitMap(selected);
-            });
-            return div;
-        }
+    const map = splitMap;
+    map.on('click', () => selectSector(null, true));
+    map.on('popupclose', () => {
+        if (quiet) return;
+        // Clicking another sector closes this label and opens the next within the same event.
+        setTimeout(() => {
+            if (map !== splitMap || map._popup?.isOpen()) return;
+            selectSector(null, true);
+        });
     });
+    map.on('popupopen', e => placePopup(map, e.popup));
 
-    catControl = new CatControl();
-    catControl.addTo(splitMap);
+    buildAltBar();
     syncFavControls();
 }
 
+// Keep a label inside the map by shifting the label. Leaflet would slide the whole map instead.
+function placePopup(map, popup) {
+    const el = popup.getElement();
+    const at = map.latLngToContainerPoint(popup.getLatLng()), w = el.offsetWidth / 2 + 4, h = el.offsetHeight;
+    const x = Math.max(w - at.x, Math.min(0, map.getSize().x - w - at.x));
+    const below = at.y < h;
+    popup.options.offset = [x, below ? h + 8 : 7];
+    el.classList.toggle('edge', below || x !== 0);
+    popup.update();
+}
 
 // Legend text for the shapes one position has on the map: each vNAS sector with its altitude band in
 // hundreds of feet. A sector in `shared` is split between positions at this level, so its volume
@@ -1014,18 +1363,29 @@ async function renderSplitMap(facility) {
         ensureSplitMap();
 
         let useFav = bndSource === 'fav';
-        const [airspace, loaded] = await Promise.all([
+        const [current, loaded, changes] = await Promise.all([
             fetchAirspace(facility),
             useFav ? loadFavSectors(facility) : loadKmlSectors(),
+            changesFor(facility),
             fetchSectorFreqs().then(freqs => { sectorFreqs = freqs; }),
         ]);
         if (facility !== selected) return;   // switched away while loading; that switch draws its own
+        splitChanges = changes;
+        const viewed = viewAt && current ? changes?.find(c => c.at === viewAt) : null;
+        if (!viewed) viewAt = null;
+        const airspace = viewed ? assignmentsAt(current, changes, viewAt) : current;
+        const changed = new Set(viewed ? viewed.moves.map(m => m.volume) : []);
+        if (useFav) altStops = computeAltStops(loaded);
+        syncFavControls();
+        renderSplitLog();
 
         // Cleared only once the new data is here. The open popup is reopened on the redrawn shape.
-        let openSectorId = null;
-        splitMapLayer.eachLayer(l => { if (l._sectorId && l.isPopupOpen()) openSectorId = l._sectorId; });
-        splitMapLayer.clearLayers();
-        highlightedPoly = null;
+        let openSectorId = null, openAt = null;
+        splitMapLayer.eachLayer(l => {
+            if (l._sectorId && l.isPopupOpen()) { openSectorId = l._sectorId; openAt = l.getPopup().getLatLng(); }
+        });
+        quietly(() => splitMapLayer.clearLayers());
+        splitView = null;
 
         let sectors, note = '';
         if (useFav) {
@@ -1044,12 +1404,12 @@ async function renderSplitMap(facility) {
             sectors = loaded.filter(s => s.artcc === facility && s.category === selectedCat);
         }
         if (!sectors.length) {
-            meta.textContent = useFav ? `no vNAS volumes at FL${favLevel()}` : 'no KML boundaries for this facility';
+            meta.textContent = useFav ? `no vNAS volumes at FL${Math.round(favLevel())}` : 'no KML boundaries for this facility';
             legend.textContent = '';
             legend.appendChild(document.createElement('span')).textContent = useFav
                 ? 'No volume covers this level. Try another altitude.'
                 : 'No sector geometry loaded (AllSectors.kml)';
-            renderingMap = false;
+            renderSecInfo();
             return;
         }
 
@@ -1113,19 +1473,28 @@ async function renderSplitMap(facility) {
                 shownByPrimary.get(primary).push(sec);
             }
             meta.textContent = `${shownByPrimary.size} of ${uniquePositions.length} positions shown` +
-                (ageMin != null ? ` · updated ${ageMin < 120 ? ageMin + 'm' : Math.round(ageMin / 60) + 'h'} ago` : '');
+                (viewed ? ` · as of ${fmtWhen(viewAt)}` : ageMin != null ? ` · updated ${ageMin < 120 ? ageMin + 'm' : Math.round(ageMin / 60) + 'h'} ago` : '');
 
             let reopen = null;
+            const polys = [];
             for (const sec of sectors) {
                 const primary = primaryOf(sec);
                 const fill = primary ? colorForPrimary(primary) : '#333333';
                 const fillOpacity = primary ? 0.62 : 0.15;
-                const poly = L.polygon(closeRing(sec.coords), {
-                    color: primary ? fill : '#666',
-                    weight: primary ? 1.5 : 1,
+                const isChanged = changed.has(sec.favId || sec.sectorId);
+                const base = {
+                    color: isChanged ? '#fff' : primary ? fill : '#666',
+                    weight: isChanged ? 2.5 : primary ? 1.5 : 1,
+                    dashArray: isChanged ? '5 4' : null,
                     fillColor: fill,
                     fillOpacity,
-                }).addTo(splitMapLayer);
+                };
+                const poly = L.polygon(closeRing(sec.coords), base).addTo(splitMapLayer);
+                poly._shape = sec;
+                poly._base = poly._style = base;
+                polys.push(poly);
+                if (primary) poly.on('click', () => selectSector(primary, true));
+                else poly.on('click', () => selectSector(null, true));
 
                 // Add popup on click with radar styling
                 let popupHtml = `<strong>${sec.sectorId}</strong>`;
@@ -1134,41 +1503,24 @@ async function renderSplitMap(facility) {
                     popupHtml += `<br/>ALT: ${sec.altFloor}-${sec.altCeiling}`;
                 }
                 poly.bindPopup(popupHtml, {
-                    className: 'sector-popup'
+                    className: 'sector-popup',
+                    autoPan: false
                 });
                 poly._sectorId = sec.sectorId;
                 if (sec.sectorId === openSectorId) reopen = poly;
 
-                // Store original style for restoration
-                poly._originalWeight = primary ? 1.5 : 1;
-                poly._originalColor = primary ? fill : '#666';
-
-                // Highlight outline on hover - bring to front to ensure border appears on top
-                poly.on('mouseover', function() {
-                    // Reset previously highlighted polygon
-                    if (highlightedPoly && highlightedPoly !== this) {
-                        highlightedPoly.setStyle({
-                            weight: highlightedPoly._originalWeight,
-                            color: highlightedPoly._originalColor
-                        });
-                    }
-                    // Highlight current polygon
-                    this.bringToFront();
-                    this.setStyle({ weight: 4, color: '#FFFF00' });
-                    highlightedPoly = this;
+                // The outline is its own unclickable shape. Raising the polygon itself re-inserts it in
+                // the page, and when that lands between press and release (every tap) the click is lost.
+                poly.on('mouseover', () => {
+                    if (hoverLine) hoverLine.remove();
+                    hoverLine = L.polygon(closeRing(sec.coords), {
+                        color: '#FFFF00', weight: 4, fill: false, interactive: false,
+                    }).addTo(splitMapLayer);
                 });
-                poly.on('mouseout', function() {
-                    this.setStyle({ weight: this._originalWeight, color: this._originalColor });
-                    highlightedPoly = null;
-                });
+                poly.on('mouseout', () => { hoverLine?.remove(); hoverLine = null; });
             }
 
-            if (reopen) {
-                const opts = reopen.getPopup().options;
-                opts.autoPan = false;      // a redraw must not move the map
-                reopen.openPopup();
-                opts.autoPan = true;
-            }
+            if (reopen) reopen.openPopup(openAt);
 
             // Primary-sector labels at largest inscribed circle center
             for (const pos of uniquePositions) {
@@ -1195,7 +1547,7 @@ async function renderSplitMap(facility) {
                     const freqKey = facility + "/" + pos.primarySector;
                     const freq = sectorFreqs[freqKey];
                     if (freq) {
-                        labelHtml = `<div style="text-align:center;line-height:1.1;">${pos.primarySector}<span style="font-size:0.75em;color:#999;margin-top:0px;margin-left:0px;display:block;">${freq}</span></div>`;
+                        labelHtml = `<div style="text-align:center;line-height:1.1;">${pos.primarySector}<span class="split-freq">${freq}</span></div>`;
                     }
                 }
                 L.marker(c, {
@@ -1213,7 +1565,7 @@ async function renderSplitMap(facility) {
 
             // Add header
             const header = document.createElement('div');
-            header.style.cssText = 'font-weight: bold; color: var(--accent); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px;';
+            header.className = 'panel-title';
             header.textContent = 'LEGEND';
             legend.appendChild(header);
 
@@ -1238,6 +1590,10 @@ async function renderSplitMap(facility) {
                 const secs = legendSectors(shown, sharedSectors);
                 const row = document.createElement('div');
                 row.className = 'legend-row';
+                row.dataset.act = 'select';
+                row.dataset.sec = pos.primarySector;
+                row.tabIndex = 0;
+                row.setAttribute('role', 'button');
                 row.innerHTML = `
                     <div class="legend-swatch" style="background:${col}"></div>
                     <div class="legend-primary" style="background:${col}20;">${pos.primarySector}</div>
@@ -1245,9 +1601,16 @@ async function renderSplitMap(facility) {
                 table.appendChild(row);
             }
             legend.appendChild(table);
-        }
 
-        if (useFav) meta.textContent += ` · vNAS FL${favLevel()}`;
+            splitView = {
+                polys, ownerOf: primaryOf, fav: useFav,
+                primaries: new Set(uniquePositions.map(p => p.primarySector)),
+                shapes: useFav ? loaded : sectors,
+            };
+        }
+        applySelection();
+
+        if (useFav) meta.textContent += ` · vNAS FL${Math.round(favLevel())}`;
         meta.textContent += note;
         const bounds = L.latLngBounds(sectors.flatMap(s => s.coords));
         // Fit once per facility: refreshes and control changes keep the user's pan and zoom.
@@ -1264,18 +1627,36 @@ async function renderSplitMap(facility) {
 
 async function loadTransitions() {
     if (!selected || !selectedSector) return;
+    const fac = selected, sec = selectedSector;
     try {
         const r = await fetch(`/api/sectors/${encodeURIComponent(selected)}/${encodeURIComponent(selectedSector)}/transitions`);
-        transitionsCache = await r.json();
+        const t = await r.json();
+        if (fac !== selected || sec !== selectedSector) return;   // moved on while it loaded
+        transitionsCache = t;
         renderTransitionPanel();
-    } catch {}
+        renderSecInfo();
+    } catch {
+        const el = document.getElementById("transPanel");
+        if (el && !transitionsCache && sec === selectedSector) {
+            el.style.opacity = '';
+            el.innerHTML = `<h3>${esc(fac)}/${esc(sec)} <small>handoff history unavailable</small></h3>`;
+        }
+    }
 }
 
 function renderTransitionPanel() {
     const el = document.getElementById("transPanel");
     if (!el || !selectedSector) return;
+    el.style.opacity = '';
     if (!transitionsCache) {
-        el.innerHTML = `<h3>${selected}/${selectedSector} <small>loading transitions…</small></h3>`;
+        // Keep the last sector's rows, dimmed, until the new ones land: emptying the panel for a few
+        // milliseconds makes the whole page jump.
+        if (el.querySelector('.trans-cols')) {
+            el.querySelector('h3').innerHTML = `${esc(selected)}/${esc(selectedSector)} <small>loading transitions…</small>`;
+            el.style.opacity = '0.4';
+            return;
+        }
+        el.innerHTML = `<h3>${esc(selected)}/${esc(selectedSector)} <small>loading transitions…</small></h3>`;
         return;
     }
     const t = transitionsCache;
@@ -1286,7 +1667,7 @@ function renderTransitionPanel() {
         <span class="cnt">${x.count}</span>
     </div>`;
     el.innerHTML = `
-        <h3>${selected}/${selectedSector} <small>handoff history since server start</small></h3>
+        <h3>${esc(selected)}/${esc(selectedSector)} <small>handoff history since server start</small></h3>
         <div class="trans-cols">
             <div class="trans-col">
                 <div class="title in">↘ FROM (top 12)</div>

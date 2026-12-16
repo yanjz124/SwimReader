@@ -145,6 +145,7 @@ static class ApiDocs
         ["/api/airspace/artcc-boundaries"] = "Returns vNAS ArtccBoundaries GeoJSON (one polygon per ARTCC) verbatim as application/geo+json, or 404 if not fetched yet.",
         ["/api/airspace/favs"] = "Returns the status of the cached vNAS ERAM Fixed Airspace Volume (FAV) data per ARTCC.",
         ["/api/airspace/favs/{artcc}"] = "Returns GeoJSON of one ARTCC's vNAS sector volumes, optionally limited to slabs overlapping an altitude band; 404 if none held. Query: lowFt, highFt, sector, sentinel.",
+        ["/api/airspace/{facility}/changes"] = "Returns one facility's logged sector combines and splits, newest first, kept 48 hours. Query: hours (default 24, max 48).",
         ["/api/airspace/{facility}"] = "Returns one facility's AIXM airspace position map (positions and sector-to-group), or an empty map if none is held.",
         ["/api/asdex/{airport}/holdbar-geo"] = "Serves the stored vNAS runway safety-logic hold bar GeoJSON file for an airport (K prefix added if missing), or 404.",
         ["/api/asdex/{airport}/holdbar-map"] = "Returns the empirically learned hold bar bit-to-hold-bar mapping for an airport, or an empty object if none.",

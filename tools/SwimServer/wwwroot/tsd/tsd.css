@@ -1,0 +1,167 @@
+/* Traffic Situation Display. The chrome is the TFMS workstation's: beige (bisque) menus and
+   dialogs in a plain sans, black text, a 1px dark frame, and a black scope with nothing on it
+   that was not asked for. Colors live here as tokens so the Adapt dialog can change the scope's,
+   and the chrome's stay fixed, as on the real system. */
+:root {
+    --panel: #ffe4c4;
+    --panel-hi: #edcfaa;
+    --panel-edge: #c8b49a;
+    --title: #e1ddd8;
+    --title-edge: #545454;
+    --ink: #040403;
+    --ink-dim: #8a8070;
+    --field: #ffffff;
+    --scope: #000000;
+}
+* { box-sizing: border-box; }
+html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--scope); color: var(--ink);
+    font: 12px Arial, Helvetica, sans-serif;
+}
+body { display: flex; flex-direction: column; height: 100dvh; }
+
+/* ── Menu bar ─────────────────────────────────────────────────────────── */
+.menubar {
+    display: flex; flex: none; align-items: stretch;
+    background: var(--panel); border-bottom: 1px solid var(--panel-edge);
+    padding: 0 4px; padding-top: env(safe-area-inset-top);
+    overflow-x: auto; scrollbar-width: none; user-select: none;
+}
+.menubar::-webkit-scrollbar { display: none; }
+.menubar > button {
+    font: 13px Arial, Helvetica, sans-serif; color: var(--ink);
+    background: none; border: 1px solid transparent; padding: 4px 10px; cursor: default;
+    white-space: nowrap;
+}
+.menubar > button:hover, .menubar > button.open { background: var(--panel-hi); border-color: var(--panel-edge); }
+
+.menu {
+    position: fixed; z-index: 1000; min-width: 190px;
+    background: var(--panel); border: 1px solid var(--title-edge);
+    box-shadow: 2px 2px 0 rgba(0,0,0,.45); padding: 2px 0;
+    font: 12px Arial, Helvetica, sans-serif; user-select: none;
+}
+.menu .mi {
+    display: flex; align-items: center; gap: 6px; position: relative;
+    padding: 3px 22px 3px 22px; white-space: nowrap; cursor: default; color: var(--ink);
+}
+.menu .mi:hover:not(.dis), .menu .mi.open { background: var(--panel-hi); }
+.menu .mi.dis { color: var(--ink-dim); }
+.menu .mi .chk { position: absolute; left: 6px; }
+.menu .mi .sub { position: absolute; right: 6px; }
+.menu .mi .key { margin-left: auto; padding-left: 18px; color: var(--ink-dim); }
+.menu .sep { height: 1px; background: var(--panel-edge); margin: 3px 0; }
+
+/* ── Scope ────────────────────────────────────────────────────────────── */
+#scope { position: relative; flex: 1; min-height: 0; background: var(--scope); }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+.tip {
+    position: absolute; pointer-events: none; z-index: 5;
+    background: var(--panel); color: var(--ink); border: 1px solid var(--title-edge);
+    padding: 2px 5px; font: 11px Arial, sans-serif; white-space: nowrap;
+}
+
+/* ── Status bar ───────────────────────────────────────────────────────── */
+.statusbar {
+    flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+    background: var(--panel); border-top: 1px solid #003300;
+    padding: 3px 8px calc(3px + env(safe-area-inset-bottom)); font: 10px Arial, sans-serif;
+}
+.statusbar > :nth-child(2) { text-align: center; }
+.statusbar > :nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
+#sbFeed.bad { color: #b00000; font-weight: bold; }
+
+/* ── Dialog windows ───────────────────────────────────────────────────── */
+.win {
+    position: fixed; z-index: 500; min-width: 220px; max-width: calc(100vw - 8px);
+    max-height: calc(100dvh - 60px); display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--title-edge);
+    box-shadow: 3px 3px 0 rgba(0,0,0,.5);
+}
+.win.front { z-index: 510; }
+.win-title {
+    display: flex; align-items: center; flex: none;
+    background: var(--title); border-bottom: 1px solid var(--title-edge);
+    padding: 3px 4px 3px 8px; font: bold 12px Arial, sans-serif; cursor: move; user-select: none;
+    touch-action: none;
+}
+.win-title span { flex: 1; }
+.win-title button {
+    font: 12px Arial, sans-serif; background: var(--panel); color: var(--ink);
+    border: 1px solid var(--title-edge); width: 20px; height: 18px; padding: 0; line-height: 1;
+}
+.win-body { padding: 8px 10px; overflow: auto; }
+.win-foot { display: flex; justify-content: flex-end; gap: 6px; padding: 6px 10px 8px; flex: none; }
+.win-foot.left { justify-content: flex-start; }
+
+.win label { display: inline-flex; align-items: center; gap: 4px; }
+.win .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+.win .row > .lbl { min-width: 88px; }
+.win fieldset { border: 1px solid var(--panel-edge); margin: 6px 0; padding: 4px 8px 6px; }
+.win legend { font-weight: bold; padding: 0 4px; }
+.win .note { color: #5a5040; font-size: 11px; margin: 4px 0; max-width: 46ch; }
+.win .err { color: #a00000; }
+
+.win input[type=text], .win input[type=number], .win select, .win textarea {
+    font: 12px Arial, sans-serif; color: var(--ink); background: var(--field);
+    border: 1px solid #7a7060; padding: 2px 4px; border-radius: 0;
+}
+.win input[type=number] { width: 70px; }
+.win input.id { width: 90px; text-transform: uppercase; }
+.win input[type=color] { width: 34px; height: 18px; padding: 0; border: 1px solid #7a7060; background: none; }
+.win button, .btn {
+    font: 12px Arial, sans-serif; color: var(--ink); background: var(--title);
+    border: 1px solid var(--title-edge); padding: 2px 12px; min-height: 22px; cursor: default;
+}
+.win button:hover, .btn:hover { background: #ece8e2; }
+.win button:active { background: #cfcac3; }
+.win button.on { background: #b9d6b2; }
+
+/* Tables in dialogs (Select Flights, Overlays, map items) */
+.grid { border-collapse: collapse; font: 12px Arial, sans-serif; }
+.grid th { background: var(--title); border: 1px solid #aaa; padding: 2px 6px; font-weight: bold; }
+.grid td { border: 1px solid #c9b8a0; padding: 2px 6px; background: #fff7ec; text-align: center; }
+.grid td.l { text-align: left; }
+.grid input[type=text] { width: 64px; text-transform: uppercase; }
+.list {
+    background: var(--field); border: 1px solid #7a7060; min-height: 90px; max-height: 200px;
+    overflow: auto; font: 12px "Courier New", monospace; padding: 2px 0;
+}
+.list div { padding: 1px 6px; cursor: default; }
+.list div.sel { background: #3b5ea8; color: #fff; }
+
+/* Flight detail */
+.fd { font: 12px Arial, sans-serif; min-width: 300px; }
+.fd .sec { background: var(--title); border: 1px solid #aaa; font-weight: bold; padding: 1px 6px; margin: 6px 0 2px; }
+.fd .kv { display: grid; grid-template-columns: 96px 1fr; gap: 1px 8px; padding: 0 4px; }
+.fd .kv b { font-weight: normal; color: #5a5040; }
+.fd .mono { font: 12px "Courier New", monospace; white-space: pre-wrap; word-break: break-word; padding: 2px 4px; }
+
+/* ── NAS Monitor matrix ───────────────────────────────────────────────── */
+.mon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; }
+.mon-wrap { overflow: auto; max-height: calc(100dvh - 330px); background: #fff; border: 1px solid #aaa; }
+.mon { border-collapse: collapse; font: bold 11px "Courier New", monospace; }
+.mon th, .mon td { border: 1px solid #aaa; padding: 2px 5px; height: 19px; white-space: nowrap; }
+.mon th { background: var(--panel); color: #000; text-align: center; position: sticky; top: 0; z-index: 1; }
+.mon th:first-child { left: 0; z-index: 2; }
+.mon td { text-align: right; color: #000; min-width: 38px; cursor: default; }
+.mon td.lbl { text-align: left; background: #fff; position: sticky; left: 0; cursor: pointer; min-width: 74px; }
+.mon td.g { background: #00aa00; }
+.mon td.y { background: #ffff00; }
+.mon td.r { background: #ff0000; }
+.mon td.off { background: #808080; color: #808080; }
+.mon tr.comb td.lbl { background: #0000cc; color: #fff; }
+.mon tr.child td { background: #808080; color: #fff; }
+.mon tr.tracon td.lbl { background: #006699; color: #fff; }
+.mon tr.sum td.lbl { background: #fff; }
+
+/* Page-mode monitor (/tfm/sectors): the window fills the screen under the menu bar. */
+.win.fill { left: 0; width: 100vw; max-width: none; max-height: none; box-shadow: none; border: 0; }
+.win.fill .mon-wrap { max-height: none; flex: 1; }
+.win.fill .win-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+@media (max-width: 600px) {
+    .win { left: 4px !important; right: 4px; width: auto !important; }
+    .win .row > .lbl { min-width: 70px; }
+}

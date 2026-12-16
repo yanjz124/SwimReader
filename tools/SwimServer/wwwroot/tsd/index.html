@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Traffic Situation Display</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='black'/><path d='M50 12 L56 44 L88 60 L88 66 L56 58 L54 80 L64 88 L36 88 L46 80 L44 58 L12 66 L12 60 L44 44 Z' fill='white'/></svg>">
+<link rel="stylesheet" href="/tsd/tsd.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+</head>
+<body>
+<!--
+  The TFMS Traffic Situation Display, visually: a black scope, a beige menu bar, beige dialog
+  windows that float over it, and a status bar. Every option lives in a menu or a dialog, and
+  nothing is drawn that was not asked for, which is what makes the real one readable.
+  Written for this repo; vTSD (CC BY-NC-SA) was studied as a reference for behavior only.
+-->
+<nav id="menubar" class="menubar" role="menubar"></nav>
+<main id="scope">
+  <canvas id="cv"></canvas>
+  <div id="tip" class="tip" hidden></div>
+</main>
+<footer class="statusbar">
+  <span id="sbFeed">connecting</span>
+  <span id="sbMid"></span>
+  <span id="sbClock">--:--:-- Z</span>
+</footer>
+<div id="windows"></div>
+<div id="ctx" class="menu ctx" hidden></div>
+<script src="/shared/disclaimer.js" defer></script>
+<script src="/shared/pwa.js" defer></script>
+<script src="/tsd/monitor.js?v=1"></script>
+<script src="/tsd/tsd.js?v=1"></script>
+</body>
+</html>

@@ -4022,6 +4022,26 @@ TSD mode (`TSD_PATH`), now unreachable; `/nas?color=delay` remains the NAS map's
 
 Served by `StampDir(c, "tsd")` in `NasRoutes`, stamped over `tsd/` and `shared/`.
 
+Rules a full sweep of every control found, each of which looked fine until checked:
+
+- **A Select Flights row with both fields is "from Departure to Arrival"**, as on the TSD (vTSD
+  does the same). So `KDCA` in both matched only flights from DCA to DCA, i.e. nothing, which
+  is what a user typing a field into both boxes means least. The same airport list in both is now
+  read as "in or out of".
+- **A prefix has to match the code as sent.** Airports are compared with the leading K stripped,
+  so `K*` became `` * `` against `LGA` and matched nothing; it is matched against the raw code too.
+- **"Flights displayed" counts what is on screen.** The stream sends a box padded 30% past the
+  view, so counting every flight the page holds said 3,279 at a 318 nm range.
+- **IEM's MRMS image is opaque where it has no data**: gray outside radar coverage, black where
+  there is no precipitation. Drawn as served it covers the map in a gray quilt. Only saturated
+  pixels are kept (precipitation is always colored), and the 24x16 warp cells are assembled on
+  their own canvas and blended once, since blending each overlapping cell darkens every seam.
+- **Surface traffic (under 40 kt) is not drawn**: landed arrivals otherwise pile up as a knot of
+  data blocks on the field on the airport view.
+- Move/Zoom, range rings and the airport view locate an identifier with `/api/nasr/find` alone;
+  `resolveIdent` also downloads the NASR airport and navaid lists to name the type, which made a
+  first "Go" take seconds.
+
 ## Airport demand vs capacity (`/tfm/demand`)
 
 The FSM-style bar graph: one airport's arrivals and departures per quarter hour (or per whole

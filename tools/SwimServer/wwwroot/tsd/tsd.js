@@ -270,6 +270,13 @@ async function resolveIdent(id) {
     return { id, type, lat: r.lat, lon: r.lon };
 }
 
+// Position only, for centering and ring centers: skips the airport and navaid lists that
+// resolveIdent downloads to name the type, which makes a first lookup take seconds.
+async function locate(id) {
+    const r = await fetch('/api/nasr/find/' + encodeURIComponent(id.toUpperCase())).then(r => r.ok ? r.json() : null).catch(() => null);
+    return r && r.lat != null ? r : null;
+}
+
 // ── Flights ───────────────────────────────────────────────────────────────────
 const CLASS_NAMES = ['EnRoute', 'Terminal', 'Surface', 'Vehicle', 'Untagged', 'Primary'];
 const flights = new Map();   // entity id -> flight
@@ -304,11 +311,14 @@ function applyMsg(m) {
     dirty = true;
 }
 
+const normList = l => (l || '').toUpperCase().split(/[\s,]+/).filter(Boolean).map(normApt).sort().join(' ');
 function matchesList(val, list) {
     const toks = (list || '').toUpperCase().split(/[\s,]+/).filter(Boolean);
     if (!toks.length) return true;
     const v = normApt(val);
-    return toks.some(t => normApt(t) === v || (t.endsWith('*') && v.startsWith(normApt(t.slice(0, -1)))));
+    const raw = (val || '').toUpperCase();
+    // A prefix is matched against the code as sent too, or K* (every US airport) could never match.
+    return toks.some(t => normApt(t) === v || (t.endsWith('*') && (raw.startsWith(t.slice(0, -1)) || v.startsWith(normApt(t.slice(0, -1))))));
 }
 // What a flight looks like: the first matching Select Flights row decides its color and
 // options; any row marked Filter turns the rows into a whitelist.
@@ -318,7 +328,12 @@ function classify(f) {
     let row = null;
     for (const r of rows) {
         if (!r.arr && !r.dep) continue;
-        if (matchesList(f.dst, r.arr) && matchesList(f.org, r.dep)) { row = r; break; }
+        // Both fields filled means "from Dep to Arr", as on the TSD. The same airport in both
+        // would then mean a flight to itself, which never exists, so read it as "in or out of".
+        const both = r.arr && r.dep && normList(r.arr) === normList(r.dep);
+        const hit = both ? (matchesList(f.dst, r.arr) || matchesList(f.org, r.dep))
+                         : (matchesList(f.dst, r.arr) && matchesList(f.org, r.dep));
+        if (hit) { row = r; break; }
     }
     if (anyFilter && !(row && row.filter)) return null;
     return row;
@@ -329,6 +344,9 @@ function visibleFlights() {
     for (const f of flights.values()) {
         const p = perFlight.get(f.cs);
         if (p?.hidden) continue;
+        // The TSD shows airborne traffic. Under 40 kt is on the surface (the threshold /track and the
+        // NAS index use); landed arrivals otherwise pile up as a knot of blocks on the field.
+        if (f.gs != null && f.gs < 40) continue;
         if (S.alt.on && (f.alt == null || f.alt < S.alt.lo * 100 || f.alt > S.alt.hi * 100)) continue;
         const row = classify(f);
         if (row === null && S.filters.some(r => r.show && r.filter)) continue;
@@ -418,28 +436,49 @@ function refreshWx() {
             + `&layers=${S.wx.layer}&styles=&srs=EPSG:4326&bbox=${b.w},${b.s},${b.e},${b.n}`
             + `&width=${w}&height=${h}&format=image/png&transparent=true&_=${Math.floor(Date.now() / 120000)}`;
         const img = new Image(); img.crossOrigin = 'anonymous';
-        img.onload = () => { if (id === wxReq) { wxImg = img; wxBox = b; dirty = true; } };
+        img.onload = () => { if (id === wxReq) { wxImg = precipOnly(img); wxBox = b; dirty = true; } };
         img.src = url;
     }, 500);
 }
 setInterval(() => { if (S.wx.on) refreshWx(); }, 120000);
+// IEM paints "no coverage" gray and "no precipitation" black, both opaque, which would cover the
+// map with a gray quilt. Precipitation is always a saturated color, so keep only those pixels.
+function precipOnly(img) {
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    try {
+        const d = x.getImageData(0, 0, c.width, c.height), a = d.data;
+        for (let i = 0; i < a.length; i += 4) {
+            const mx = Math.max(a[i], a[i + 1], a[i + 2]), mn = Math.min(a[i], a[i + 1], a[i + 2]);
+            if (mx - mn < 40) a[i + 3] = 0;
+        }
+        x.putImageData(d, 0, 0);
+    } catch { return img; }   // no CORS: draw it as served
+    return c;
+}
 // The WMS image is equirectangular; the scope is conic. Drawing it as one rectangle bends the
 // weather away from the boundaries at the edges of a wide view, so it is drawn as a grid of
 // cells, each mapped by its own affine transform.
+let wxLayer = null;
 function drawWx() {
     if (!wxImg || !wxBox) return;
-    const b = wxBox, iw = wxImg.naturalWidth, ih = wxImg.naturalHeight, NX = 24, NY = 16;
-    g.save(); g.globalAlpha = S.wx.opacity;
+    // Cells overlap by a fraction of a pixel to hide gaps, so they are assembled at full opacity
+    // on their own canvas and blended once; blending each cell would darken every seam.
+    const cw = Math.round(W * DPR), ch = Math.round(H * DPR);
+    if (!wxLayer || wxLayer.width !== cw || wxLayer.height !== ch) { wxLayer = document.createElement('canvas'); wxLayer.width = cw; wxLayer.height = ch; }
+    const x = wxLayer.getContext('2d');
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch);
+    const b = wxBox, iw = wxImg.width, ih = wxImg.height, NX = 24, NY = 16;
     for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
         const lo0 = b.w + (b.e - b.w) * i / NX, lo1 = b.w + (b.e - b.w) * (i + 1) / NX;
         const la0 = b.n - (b.n - b.s) * j / NY, la1 = b.n - (b.n - b.s) * (j + 1) / NY;
         const p00 = toScreen(la0, lo0), p10 = toScreen(la0, lo1), p01 = toScreen(la1, lo0);
         const sx = iw * i / NX, sy = ih * j / NY, sw = iw / NX, sh = ih / NY;
-        g.setTransform(DPR * (p10[0] - p00[0]) / sw, DPR * (p10[1] - p00[1]) / sw,
+        x.setTransform(DPR * (p10[0] - p00[0]) / sw, DPR * (p10[1] - p00[1]) / sw,
             DPR * (p01[0] - p00[0]) / sh, DPR * (p01[1] - p00[1]) / sh, DPR * p00[0], DPR * p00[1]);
-        g.drawImage(wxImg, sx, sy, sw + 0.6, sh + 0.6, 0, 0, sw + 0.6, sh + 0.6);
+        x.drawImage(wxImg, sx, sy, sw + 0.6, sh + 0.6, 0, 0, sw + 0.6, sh + 0.6);
     }
-    g.restore();
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = S.wx.opacity; g.drawImage(wxLayer, 0, 0); g.restore();
 }
 
 // ── Drawing ───────────────────────────────────────────────────────────────────
@@ -503,7 +542,7 @@ function stepNm(lat, lon, brg, nm) {
     return [p2 * R2D, l2 * R2D];
 }
 
-let visList = [];
+let visList = [], onScreenN = 0;   // the stream sends a padded box, so not all of visList is on screen
 function draw() {
     dirty = false;
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -544,9 +583,11 @@ function draw() {
         g.strokeStyle = flightColor(f); g.lineWidth = 1; g.stroke();
     }
     const size = (Math.min(W, H) < 500 ? 2.6 : 4) / 6;   // a phone at CONUS scale would be solid white
+    onScreenN = 0;
     for (const f of visList) {
         const pt = toScreen(f.lat, f.lon);
         if (!onScreen(pt)) continue;
+        if (onScreen(pt, 0)) onScreenN++;
         const col = flightColor(f);
         if (C2.drawHist && f.hist.length) {
             g.fillStyle = col;
@@ -656,9 +697,8 @@ function drawItems() {
     }
 }
 function statusMid() {
-    const v = visList.length;
     $('sbMid').textContent = SECTORS_PAGE ? 'NAS Monitor'
-        : `${v.toLocaleString()} flights displayed` + (truncated ? ' (stream capped)' : '')
+        : `${onScreenN.toLocaleString()} flights displayed` + (truncated ? ' (stream capped)' : '')
           + ` · range ${Math.round(rangeNm())} nm`;
 }
 function frame() { if (dirty) draw(); requestAnimationFrame(frame); }
@@ -1042,8 +1082,8 @@ function openMoveZoom() {
               <div class="note" id="mzMsg"></div>`;
             w.body.querySelector('#mzGo').onclick = async () => {
                 const id = w.body.querySelector('#mzId').value.trim(); if (!id) return;
-                const r = await resolveIdent(id);
-                if (!r || r.lat == null) { w.body.querySelector('#mzMsg').textContent = id.toUpperCase() + ' not found'; return; }
+                const r = await locate(id);
+                if (!r) { w.body.querySelector('#mzMsg').textContent = id.toUpperCase() + ' not found'; return; }
                 centerOn(r.lat, r.lon); render();
             };
         };
@@ -1106,7 +1146,7 @@ function openRings() {
                 const int = Math.max(1, +w.body.querySelector('#rrI').value || 10), dist = Math.max(int, +w.body.querySelector('#rrD').value || 50);
                 let lat, lon;
                 if (!id) [lat, lon] = fromScreen(W / 2, H / 2);
-                else { const r = await resolveIdent(id); if (!r || r.lat == null) { w.body.querySelector('#rrMsg').textContent = id + ' not found'; return; } ({ lat, lon } = r); }
+                else { const r = await locate(id); if (!r) { w.body.querySelector('#rrMsg').textContent = id + ' not found'; return; } ({ lat, lon } = r); }
                 S.rings.push({ id: id || 'CTR', lat, lon, int, dist: Math.min(dist, int * 40) }); save(); dirty = true; render();
             };
         };
@@ -1170,7 +1210,7 @@ function openSelectFlights() {
                 <td><input type="checkbox" data-f="filter" ${r.filter ? 'checked' : ''}></td>
                 <td><button type="button" data-rm="${i}">&#10005;</button></td></tr>`).join('')}</table>
               <div class="row"><button type="button" id="sfAdd">+ Add Row</button></div>
-              <div class="note">Arrival and Departure take airports, space separated (ATL DFW, or KATL); a trailing * matches a prefix. The first matching row sets a flight's color. When any row has Filter checked, only flights matching a filter row are displayed.</div>`;
+              <div class="note">Arrival and Departure take airports, space separated (ATL DFW, or KATL); a trailing * matches a prefix. With both filled, a row matches flights from Departure to Arrival; the same airport in both matches its arrivals and departures. The first matching row sets a flight's color. When any row has Filter checked, only flights matching a filter row are displayed.</div>`;
             w.body.querySelectorAll('tr[data-i]').forEach(tr => {
                 const r = rows[+tr.dataset.i];
                 tr.querySelectorAll('[data-f]').forEach(inp => inp.oninput = () => {
@@ -1192,7 +1232,7 @@ function openSelectFlights() {
 function openFlightCount() {
     win('count', 'Flight Count', w => {
         const render = () => {
-            const vis = visibleFlights();
+            const vis = visibleFlights().filter(f => onScreen(toScreen(f.lat, f.lon), 0));
             const rows = S.filters.filter(r => r.show);
             const counts = rows.map(r => vis.filter(f => f.row === r).length);
             w.body.innerHTML = `<table class="grid"><tr><th>Selection</th><th>Count</th></tr>
@@ -1492,7 +1532,7 @@ if (SECTORS_PAGE) {
     TsdMonitor.open({ fill: true });
 } else {
     loadBase(); loadArtcc(); ensureOverlays(); loadDelays(); refreshWx(); connect();
-    if (APT && !S.view) resolveIdent(APT).then(r => { if (r?.lat != null) centerOn(r.lat, r.lon, 180); });
+    if (APT && !S.view) locate(APT).then(r => { if (r?.lat != null) centerOn(r.lat, r.lon, 180); });
 }
 requestAnimationFrame(frame);
 })();

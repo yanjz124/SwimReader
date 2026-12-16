@@ -3940,7 +3940,7 @@ and the filed route (`a10`).
 
 The per-airport traffic-management pages are one tab strip apart: **METERING** (`/tbfm/{apt}`),
 **TIMELINE** (`/tbfm/{apt}/tgui`), **DEMAND** (`/tfm/demand?apt=`), **DEP QUEUE**
-(`/tfdm/{apt}/queue`), **SURFACE** (`/tfdm/{apt}`) and **TSD** (`/tbfm/{apt}/tsd`), the current one
+(`/tfdm/{apt}/queue`), **SURFACE** (`/tfdm/{apt}`) and **TSD** (`/tfm/tsd/{apt}`), the current one
 underlined. Styles live in `shared/aptnav.css`, linked by every page that shows the strip. Each page has an
 empty `<nav class="aptnav" id="aptnav" hidden>` under its header and calls
 `AptNav.render(apt, key)` once it knows the airport (the demand and queue pages again when the
@@ -3949,16 +3949,20 @@ which is how the timeline came to be hard to find. The strip scrolls inside itse
 never widens the page. Both TFDM pages are now served through `AssetVersion.Stamp`, so a returning
 browser picks up a changed `frame.css`.
 
-### The TSD (`/tbfm/tsd`, `/tbfm/{apt}/tsd`)
+### The TSD (`/tfm/tsd`, `/tfm/tsd/{apt}`)
 
-The NAS map served at a TBFM path, in a fixed mode that `nas.js` reads off the path (`TSD_PATH`):
+The NAS map served at a TFM path, in a fixed mode that `nas.js` reads off the path (`TSD_PATH`):
 colored by delay (the Color control is disabled), delay labels on by default, the TSD title, and
-a `TBFM` back link plus the airport strip in the top stack. With an airport it filters to `>APT`
-(arrivals) and centers on the field via `/api/airports/find`. Linked from the TBFM directory's
-tab row and the airport strip. It saves its settings under `tsd.prefs.v1`, apart from `/nas`'s
-`nas.prefs.v1`, so using one never changes how the other opens. `/nas?apt=&color=` still works as
-a deep link. Both routes are stamped over `nas/` **and** `shared/`, since the page pulls the strip
-from `shared/`.
+a `SECTOR LOAD` back link plus the airport strip in the top stack. It lives **beside sector
+load**, not under TBFM: the TSD is a TFMS tool, and it and the Monitor Alert matrix answer one
+question from two sides (when a sector goes over, and who is in it and held). `/tfm/sectors`
+carries a small TFM strip (SECTOR LOAD / TSD) in the same `aptnav` styling, and the home page
+has a TSD card next to SECTOR LOADING. With an airport it filters to `>APT` (arrivals) and
+centers on the field via `/api/airports/find`. The old `/tbfm/tsd` and `/tbfm/{apt}/tsd` 301 to
+the new paths. It saves its settings under `tsd.prefs.v1`, apart from `/nas`'s `nas.prefs.v1`,
+so using one never changes how the other opens. `/nas?apt=&color=` still works as a deep link.
+All three map routes share one stamped page helper in `NasRoutes`, over `nas/` **and**
+`shared/`, since the page pulls the strip from `shared/`.
 
 ## Airport demand vs capacity (`/tfm/demand`)
 

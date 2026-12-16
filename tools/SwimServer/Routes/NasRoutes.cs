@@ -107,19 +107,28 @@ static class NasRoutes
         // ?v= on nas.js/nas.css is always the newest asset mtime and a returning browser cannot
         // be left on a cached build. The pages that hand-maintain a ?v=N are the ones that got
         // this wrong for two months; a new page has no reason to repeat it.
-        app.MapGet("/nas", async (HttpContext c) =>
+        // The map page, stamped over nas/ and shared/ (the TSD pulls its airport strip from
+        // shared/). The TSD is the same page in a fixed delay-colored mode that nas.js reads off
+        // the path; it sits under /tfm beside sector load, nationally or for one airport.
+        async Task NasPage(HttpContext c)
         {
             var dir = Path.Combine(ctx.WebRootPath, "nas");
             var html = await File.ReadAllTextAsync(Path.Combine(dir, "index.html"));
             long ver = 0;
             foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
+            {
+                if (!Directory.Exists(d)) continue;
                 foreach (var f in Directory.EnumerateFiles(d)
                              .Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
                     ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+            }
             c.Response.Headers.CacheControl = "no-cache";
             c.Response.ContentType = "text/html";
             await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
-        });
+        }
+        app.MapGet("/nas", (HttpContext c) => NasPage(c));
+        app.MapGet("/tfm/tsd", (HttpContext c) => NasPage(c));
+        app.MapGet("/tfm/tsd/{apt:regex(^[A-Za-z0-9]+$)}", (HttpContext c) => NasPage(c));
 
         // Viewport-bounded delta stream. Registered before any /nas/{...} parameter route would
         // be, so the literal segment wins (the same ordering trap as /asdex/ws/{airport}).

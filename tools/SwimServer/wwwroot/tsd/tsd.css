@@ -34,6 +34,10 @@ body { display: flex; flex-direction: column; height: 100dvh; }
     background: none; border: 1px solid transparent; padding: 4px 10px; cursor: default;
     white-space: nowrap;
 }
+@media (max-width: 480px) {
+    .menubar { padding: 0 2px; padding-top: env(safe-area-inset-top); }
+    .menubar > button { font-size: 12px; padding: 4px 5px; }
+}
 .menubar > button:hover, .menubar > button.open { background: var(--panel-hi); border-color: var(--panel-edge); }
 
 .menu {

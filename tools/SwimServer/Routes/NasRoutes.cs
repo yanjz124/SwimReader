@@ -107,12 +107,14 @@ static class NasRoutes
         // ?v= on nas.js/nas.css is always the newest asset mtime and a returning browser cannot
         // be left on a cached build. The pages that hand-maintain a ?v=N are the ones that got
         // this wrong for two months; a new page has no reason to repeat it.
-        // The map page, stamped over nas/ and shared/ (the TSD pulls its airport strip from
-        // shared/). The TSD is the same page in a fixed delay-colored mode that nas.js reads off
-        // the path; it sits under /tfm beside sector load, nationally or for one airport.
-        async Task NasPage(HttpContext c)
+        // Stamped over the page's own folder and shared/, since pages pull scripts from both.
+        async Task NasPage(HttpContext c) => await StampDir(c, "nas");
+
+        // The TSD (/tfm/tsd) and its NAS Monitor (/tfm/sectors) are their own page in tsd/: the
+        // TFMS workstation's menus and dialogs over a conic scope, not the NAS map's panel.
+        async Task StampDir(HttpContext c, string folder)
         {
-            var dir = Path.Combine(ctx.WebRootPath, "nas");
+            var dir = Path.Combine(ctx.WebRootPath, folder);
             var html = await File.ReadAllTextAsync(Path.Combine(dir, "index.html"));
             long ver = 0;
             foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
@@ -127,8 +129,9 @@ static class NasRoutes
             await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
         }
         app.MapGet("/nas", (HttpContext c) => NasPage(c));
-        app.MapGet("/tfm/tsd", (HttpContext c) => NasPage(c));
-        app.MapGet("/tfm/tsd/{apt:regex(^[A-Za-z0-9]+$)}", (HttpContext c) => NasPage(c));
+        app.MapGet("/tfm/tsd", (HttpContext c) => StampDir(c, "tsd"));
+        app.MapGet("/tfm/tsd/{apt:regex(^[A-Za-z0-9]+$)}", (HttpContext c) => StampDir(c, "tsd"));
+        app.MapGet("/tfm/sectors", (HttpContext c) => StampDir(c, "tsd"));
 
         // Viewport-bounded delta stream. Registered before any /nas/{...} parameter route would
         // be, so the literal segment wins (the same ordering trap as /asdex/ws/{airport}).

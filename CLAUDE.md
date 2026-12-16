@@ -2726,7 +2726,7 @@ a **dark halo** rather than merely brightened: raising the color cannot help whe
 Steady state at midday: index **150 ms CPU/pass = 7.5% of one core**, ~19 GB/h allocation against
 the process's own ~273 GB/h. The stream adds a per-client diff bounded by that client's cap.
 
-### TSD mode: delay coloring, one-direction filters, the selected flight's route
+### Delay coloring, one-direction filters, the selected flight's route (`/nas`)
 
 The TFMS Traffic Situation Display questions, answered on this map rather than a second one:
 
@@ -2749,7 +2749,7 @@ The TFMS Traffic Situation Display questions, answered on this map rather than a
 Not done: TFMS flights that have not departed (the TSD's "proposed" traffic). The fused index is
 built from positions, so they would need their own layer.
 
-### Pins, lead lines, history, map items, saved views (both `/nas` and the TSD)
+### Pins, lead lines, history, map items, saved views (`/nas`)
 
 Ideas taken from vTSD (CC BY-NC-SA, so ideas only, no code; this repo is GPLv3 and the two
 licenses do not mix):
@@ -3982,20 +3982,45 @@ which is how the timeline came to be hard to find. The strip scrolls inside itse
 never widens the page. Both TFDM pages are now served through `AssetVersion.Stamp`, so a returning
 browser picks up a changed `frame.css`.
 
-### The TSD (`/tfm/tsd`, `/tfm/tsd/{apt}`)
+### The TSD (`/tfm/tsd`, `/tfm/tsd/{apt}`) is its own page now
 
-The NAS map served at a TFM path, in a fixed mode that `nas.js` reads off the path (`TSD_PATH`):
-colored by delay (the Color control is disabled), delay labels on by default, the TSD title, and
-a `SECTOR LOAD` back link plus the airport strip in the top stack. It lives **beside sector
-load**, not under TBFM: the TSD is a TFMS tool, and it and the Monitor Alert matrix answer one
-question from two sides (when a sector goes over, and who is in it and held). `/tfm/sectors`
-carries a small TFM strip (SECTOR LOAD / TSD) in the same `aptnav` styling, and the home page
-has a TSD card next to SECTOR LOADING. With an airport it filters to `>APT` (arrivals) and
-centers on the field via `/api/airports/find`. The old `/tbfm/tsd` and `/tbfm/{apt}/tsd` 301 to
-the new paths. It saves its settings under `tsd.prefs.v1`, apart from `/nas`'s `nas.prefs.v1`,
-so using one never changes how the other opens. `/nas?apt=&color=` still works as a deep link.
-All three map routes share one stamped page helper in `NasRoutes`, over `nas/` **and**
-`shared/`, since the page pulls the strip from `shared/`.
+The TSD used to be the NAS map in a fixed mode, and it read as the NAS map: a side panel of
+controls, tiles, every class of target. Asked for "visually similar, like STARS and ERAM", it is
+now a separate page in `wwwroot/tsd/` that looks like the TFMS workstation: a **black Lambert
+conformal scope** (standard parallels 33/45), a **beige menu bar** (Display / Maps / Flights /
+Alerts / Weather / FEA/FCA / Tools / Help), **beige dialog windows** with OK / Apply / Cancel,
+and a status bar. **Nothing is drawn until asked for**: data blocks, routes, lead lines and
+history all start off, and hovering a flight shows its block. That restraint is what makes it
+readable, and it is the difference from the NAS map.
+
+**Reference: vTSD** (github.com/Virtual-Traffic-Situation-Display/vtsd), a desktop TSD for
+VATSIM. It is **CC BY-NC-SA 4.0**, so it was read for behavior only: menu structure, dialog
+contents, default colors, keyboard keys, what each right-click menu offers. No code, geometry or
+assets came from it (the airplane icon is our own outline). This repo is GPLv3 and NC is an added
+restriction GPLv3 forbids, so its code cannot be merged in.
+
+What works: Move/Zoom, Show Map Item (airports, VORs, fixes, airways), Range Rings, Overlays
+(states, countries, ARTCCs, jet/victor routes, airports by class, VORs, ARTCC sectors from the
+vNAS FAVs by stratum, FCAs, FEAs), Select Flights (rows of arrival/departure with color, data
+block, route text, draw route, and Filter, which turns the rows into a whitelist), Flight Count,
+Find Flight, Customize Flight Display, Altitude Filter, color by TMI delay, NAS Monitor, MRMS
+weather, Examine FEA/FCA, WX Report (METAR), Snapshot, Identifier Lookup, saved filter sets, an
+Adapt dialog for colors and fonts, and the keys A B D F I M U W X Z. Items the real system has
+and this cannot do are shown **disabled**, as the real menus show them. Left-click a flight for
+Flight Detail (from `/api/track`), right-click for its menu.
+
+Data: identified en-route and terminal traffic from `/nas/ws` (`cls: EnRoute, Terminal`, cap
+10,000, dedupe on); state and country lines from `us-atlas` / `world-atlas` on jsdelivr via
+`topojson-client`, built once into `Path2D`s in projected units so pan and zoom only change the
+transform; the MRMS WMS image is equirectangular, so it is drawn as a 24x16 grid of affine cells
+to stay registered to the conic boundaries.
+
+`/tfm/tsd/{apt}` opens with one Select Flights row for that field's arrivals (Filter on, data
+blocks on), centered 180 nm around it. It keeps its own settings (`tsd2apt.*`) apart from the
+national view (`tsd2.*`). The old `/tbfm/tsd` links still 301 here. `nas.js` still carries its
+TSD mode (`TSD_PATH`), now unreachable; `/nas?color=delay` remains the NAS map's own option.
+
+Served by `StampDir(c, "tsd")` in `NasRoutes`, stamped over `tsd/` and `shared/`.
 
 ## Airport demand vs capacity (`/tfm/demand`)
 
@@ -4039,10 +4064,14 @@ masked as in every other TFMS endpoint.
 A Monitor Alert style matrix of TFMS's predicted sector (or center) load: rows are sectors,
 columns quarter hours from now, a cell is a count compared against a MAP. `GET
 /api/tfms/sector-load?level=sector|center&artcc=&hours=` and `/api/tfms/sector-load/{name}`,
-`TfmsSectorLoad.cs` (`SectorLoad` is the pure part, pinned by `SectorLoadTests`), page
-`wwwroot/tfm/sectors.*`, now stamped through `AssetVersion` like `/tfm/demand`. It replaced a
-grid of one number per sector: every crossing TFMS had retained, with no time axis, and
-completed and cancelled flights included.
+`TfmsSectorLoad.cs` (`SectorLoad` is the pure part, pinned by `SectorLoadTests`). The page is
+the **TSD's NAS Monitor** (`wwwroot/tsd/monitor.js`): the same window opened from Alerts > Show
+NAS Monitor, filling the screen at `/tfm/sectors`. It is the TSD matrix: a white label column,
+beige time headers, bold Courier counts on green, yellow or red, combined rows in blue (`05+`)
+followed by their member sectors in gray (`(07)`), TRACON rows in teal. Summary view is the US
+centers; Sector view is one ARTCC. Double-click a row label for its alert levels, click a cell for
+its flights. It replaced a page with a control bar, three count modes, sorting and a detail panel,
+which was more than the question needs.
 
 **Spans come from entry times only.** TFMS sends each crossing as seconds from ETD, never an
 exit. A flight is in a sector from its entry until it enters the next one, and in the last one
@@ -4054,18 +4083,17 @@ departure terminal sector, entered at ETD. An untimed crossing past the first is
 `airlineData` can also set `Etd` and the crossing offsets were computed against the one in
 `ncsmRouteData`. Whether the two ever differ on the live feed has not been measured.
 
-Three counts per bin, selectable on the page: **in sector during the bin** (any moment of it,
-each flight once), **peak at once** (most present at any whole minute), and **entering**.
-Which of these a real Monitor Alert compares to MAP was not verified here, so the page offers
-all three and defaults to the first.
+The API returns three counts per bin: **in sector during the bin** (any moment of it, each
+flight once), **peak at once** (most present at any whole minute), and **entering**. The monitor
+shows the first. Which one a real Monitor Alert compares to MAP was not verified here.
 
-**Alert thresholds (MAP) are not in the SWIM feed.** Each is two levels, yellow and red, taken
-from the user at three scopes: every row (the bar, also `?y=&r=` in the URL), per center, and per
-row (both in a row's panel). Each level resolves on its own (row, then center, then all), so a row
-can set only red and inherit yellow. Kept in `localStorage['tfm.sectorAlert.v1']`; the old
-single-value `tfm.sectorMap` is migrated into per-row red levels on first load. With none set,
-cells are shaded green by count only and nothing is flagged, because a relative scale would call
-the busiest sector "over" on a quiet night.
+**Alert thresholds (MAP) are not in the SWIM feed.** Each is two levels, yellow and red, set per
+row, with a per-center default for that center's sectors; each level resolves on its own (row,
+then center), so a row can set only red and inherit yellow. Kept in
+`localStorage['tsdmon.v1']`, which on first use imports the previous page's
+`tfm.sectorAlert.v1` and `tfm.tracons.v1`. With none set, cells are green whatever the count and
+nothing is flagged, because a relative scale would call the busiest sector "over" on a quiet
+night.
 
 **COMBINED** (`?combine=true` on both endpoints, sector level only) rolls each ERAM sector into the
 position working it now, from the AIXM position data (`AirspaceBridge`). A volume id is
@@ -4083,14 +4111,14 @@ that does not matter.
 **live STARS counts, not predictions**: TFMS predicts terminal sectors but carries no altitude per
 crossing, and its terminal names (`ZDCMT1`) do not map to TRACON ids. `TraconLoad.Count` takes
 targets whose radar is under 30 s old, skips pseudo tracks and unpositioned ones, and reports
-targets with no Mode C apart rather than assuming them low. The page keeps the last ten minutes of
-counts in memory for a trend line; the list of TRACONs is `localStorage['tfm.tracons.v1']`.
+targets with no Mode C apart rather than assuming them low. Being a count of now, it fills only
+the monitor's first column.
 Because SwimServer sees only part of the STDDS queue (see "Two of our own services share one STDDS
 queue"), a STARS target can be missing for a scan; the counts are of what this process holds.
 
 Completed, cancelled and landed (runway arrival time) flights are left out. Sector names group
-by their `Zxx` prefix (`ZDCMT1` is ZDC); anything else (Canadian, oceanic) is OTHER. A center
-row clicked twice drills into that center's sectors.
+by their `Zxx` prefix (`ZDCMT1` is ZDC); anything else is OTHER. The Summary view lists the US
+centers only (with ZAK, ZWY, ZSU), not the foreign FIRs TFMS also predicts.
 
 Not verified against the live API in this container (no .NET here): the page was checked against
 a JavaScript port of `SectorLoad` run over 140 real ZDC traversals from `/api/track`.

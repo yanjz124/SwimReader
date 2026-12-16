@@ -328,7 +328,7 @@ static class TfmsRoutes
             }, ctx.JsonOpts);
         });
 
-        app.MapGet("/tfm/sectors", (HttpContext c) => StampedPage(c, "sectors.html"));
+        // /tfm/sectors is the TSD's NAS Monitor now (NasRoutes, tsd/).
 
         // The pages. Stamped like /nas so a returning browser never keeps an old build.
         app.MapGet("/tfm/demand", (HttpContext c) => StampedPage(c, "demand.html"));

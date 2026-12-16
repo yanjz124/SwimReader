@@ -239,8 +239,18 @@ static class TfmsRoutes
                     var (n, air, ent, peak) = SectorLoad.Bins(
                         g.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
                     var members = comb is not null && comb.Value.Members.TryGetValue(g.Key, out var mm) ? mm.ToArray() : null;
-                    return new { name = g.Key, artcc = SectorLoad.Artcc(g.Key), n, air, ent, peak, max = n.Max(),
-                        members, combined = members is { Length: > 1 } };
+                    return new
+                    {
+                        name = g.Key,
+                        artcc = SectorLoad.Artcc(g.Key),
+                        n,
+                        air,
+                        ent,
+                        peak,
+                        max = n.Max(),
+                        members,
+                        combined = members is { Length: > 1 },
+                    };
                 })
                 .Where(r => r.max > 0)
                 .OrderBy(r => r.artcc).ThenBy(r => r.name).ToList();
@@ -342,8 +352,10 @@ static class TfmsRoutes
                         : SectorLoad.SectorOwners(m.Positions.Select(p => (p.PrimarySector, (IEnumerable<string>)p.ControlledSectors)));
                     owners[a] = o;
                     if (m is not null && o is not null)
-                        aixm.Add(new { artcc = a, updatedAt = m.UpdatedAt,
-                            positions = m.Positions.Select(p => p.PrimarySector).Distinct().Count() });
+                    {
+                        var npos = m.Positions.Select(p => p.PrimarySector).Distinct().Count();
+                        aixm.Add(new { artcc = a, updatedAt = m.UpdatedAt, positions = npos });
+                    }
                 }
                 var g = SectorLoad.GroupOf(sp.S.Name, o);
                 if (!members.TryGetValue(g, out var set)) members[g] = set = new SortedSet<string>(StringComparer.Ordinal);

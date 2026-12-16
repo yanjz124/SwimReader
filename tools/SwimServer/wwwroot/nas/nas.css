@@ -536,3 +536,16 @@ body.by-value .ctl .sym { color: #8b94a2; }
     color: #8a8a8a; border-bottom: 2px solid transparent; margin-right: 4px;
 }
 .topstack .aptnav .aptnav-up::before { content: '\2191  '; }
+
+/* Map items and saved views */
+.ctl label.wide { display: flex; gap: 6px; align-items: center; }
+.ctl label.wide input { flex: 1; min-width: 0; }
+.ctl input[type=text] { background: #0b0f14; color: #dde; border: 1px solid #2a3340; font: inherit; padding: 2px 5px; text-transform: uppercase; }
+.ctl .vrow { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.ctl .vrow input { flex: 1; min-width: 0; text-transform: none; }
+.ctl .vrow button, .d-head .d-pin { background: #0b0f14; color: #cccc44; border: 1px solid #3a4350; font: inherit; font-size: 11px; cursor: pointer; padding: 2px 8px; }
+.d-head .d-pin { margin-left: auto; margin-right: 8px; font-size: 11px; min-width: 0; min-height: 0; }
+.d-head .d-pin.on { background: #3a3a10; color: #ffff88; border-color: #cccc44; }
+.d-head .d-pin:disabled { opacity: .35; cursor: default; }
+.d-head .d-pin + button { margin-left: 0; }
+.ctl .note.miss { color: #e07a5f; }

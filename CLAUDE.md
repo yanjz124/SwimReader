@@ -2749,6 +2749,39 @@ The TFMS Traffic Situation Display questions, answered on this map rather than a
 Not done: TFMS flights that have not departed (the TSD's "proposed" traffic). The fused index is
 built from positions, so they would need their own layer.
 
+### Pins, lead lines, history, map items, saved views (both `/nas` and the TSD)
+
+Ideas taken from vTSD (CC BY-NC-SA, so ideas only, no code; this repo is GPLv3 and the two
+licenses do not mix):
+
+- **PIN** in a flight's panel keeps its full data block (callsign, type, altitude, speed, route,
+  delay) on the map whatever the label setting; hovering any other target shows the same block.
+  Pins are **by callsign**, not entity id, since an id does not survive a server restart. Kept in
+  `{prefKey}.pins`.
+- **Leader** goes to 8, 15 and 30 minutes, and **Leader on** can limit lead lines to pinned and
+  selected flights, which is what makes a long one readable.
+- **Trail every** sets how often a history dot is kept (every update, 15 s to 2 min); up to 32 are
+  held, so a 2-minute interval shows about an hour of track. It applies to new dots only.
+- **MAP ITEMS**: class B/C(/D) airports and VORs from NASR (`/api/nasr/airports`,
+  `/api/nasr/navaids`, fetched once on first use), any idents typed into **Plot**, and **Rings**
+  (`DCA 10 20 30; JFK 5`, nautical miles, default 10/20/30). Idents resolve through
+  `/api/nasr/find/{id}`, cached including misses; misses are listed. All drawn on the target
+  canvas, so they pan with it. Ring radius comes from a point due north (60 nm per degree of
+  latitude).
+- **SAVED VIEWS**: a named copy of the settings snapshot plus the search and the pins, in
+  `{prefKey}.sets`. Opening one writes it as the current settings and reloads with `q`, `lat`,
+  `lon`, `z` in the URL, the one path that already restores every layer in the right order. The
+  `vSet` handler **must stop propagation**: the panel's delegated `savePrefs` listener runs after
+  it and would otherwise write the current settings back over the view just loaded (found in a
+  browser check: everything saved, nothing restored). Controls marked `data-noprefs` are left out
+  of the snapshot.
+
+**Weather source**: NEXRAD base reflectivity (as before) or **MRMS** from IEM's MRMS WMS
+(`cgi-bin/wms/us/mrms.cgi`, layers `mrms_a2m` 2-minute precipitation rate and `mrms_p1h` 1-hour
+total). That is precipitation, not reflectivity: IEM publishes no MRMS reflectivity layer, and the
+control says so. Its sub-layers list only EPSG:4326 in GetCapabilities, but the service declares
+3857 and its 3857 tiles carry data (checked), so the same Leaflet WMS layer serves both.
+
 ### The controls are remembered, and the basemap is a choice
 
 `localStorage`, **not a cookie**, which is what was asked for and the wrong store for it: a cookie
@@ -4026,10 +4059,34 @@ each flight once), **peak at once** (most present at any whole minute), and **en
 Which of these a real Monitor Alert compares to MAP was not verified here, so the page offers
 all three and defaults to the first.
 
-**MAP values are not in the SWIM feed.** The page takes one for every row and one per sector
-(kept in `localStorage['tfm.sectorMap']`). With none set, cells are shaded green by count only and
-nothing is flagged red, because a relative scale would call the busiest sector "over" on a quiet
-night.
+**Alert thresholds (MAP) are not in the SWIM feed.** Each is two levels, yellow and red, taken
+from the user at three scopes: every row (the bar, also `?y=&r=` in the URL), per center, and per
+row (both in a row's panel). Each level resolves on its own (row, then center, then all), so a row
+can set only red and inherit yellow. Kept in `localStorage['tfm.sectorAlert.v1']`; the old
+single-value `tfm.sectorMap` is migrated into per-row red levels on first load. With none set,
+cells are shaded green by count only and nothing is flagged, because a relative scale would call
+the busiest sector "over" on a quiet night.
+
+**COMBINED** (`?combine=true` on both endpoints, sector level only) rolls each ERAM sector into the
+position working it now, from the AIXM position data (`AirspaceBridge`). A volume id is
+`{sector:3}{volume:2}`, so `00701` is sector 7, which matches TFMS's `ZDC07` (checked live: every
+numbered ZDC sector name in TFMS has that shape). The row is named after the position's primary
+sector (`ZDC05`) and lists its members. A flight's spans inside one combined row are joined
+(`SectorLoad.Merge`), or a crossing from 07 into 72 under one position counts as two entries. A
+sector whose volumes sit under two positions keeps its own row rather than going to whichever was
+enumerated first, and so do terminal sectors (`ZDCMT1`) and any center with no AIXM data. The
+response carries each center's AIXM `updatedAt`: live it ranged from under a minute to 80 minutes
+old, and a combination is only as current as that. Each position appears twice in the AIXM data;
+that does not matter.
+
+**TRACON rows** (`GET /api/tfms/tracon-load?f=PCT:170,N90:150`, ceiling in hundreds of feet) are
+**live STARS counts, not predictions**: TFMS predicts terminal sectors but carries no altitude per
+crossing, and its terminal names (`ZDCMT1`) do not map to TRACON ids. `TraconLoad.Count` takes
+targets whose radar is under 30 s old, skips pseudo tracks and unpositioned ones, and reports
+targets with no Mode C apart rather than assuming them low. The page keeps the last ten minutes of
+counts in memory for a trend line; the list of TRACONs is `localStorage['tfm.tracons.v1']`.
+Because SwimServer sees only part of the STDDS queue (see "Two of our own services share one STDDS
+queue"), a STARS target can be missing for a scan; the counts are of what this process holds.
 
 Completed, cancelled and landed (runway arrival time) flights are left out. Sector names group
 by their `Zxx` prefix (`ZDCMT1` is ZDC); anything else (Canadian, oceanic) is OTHER. A center

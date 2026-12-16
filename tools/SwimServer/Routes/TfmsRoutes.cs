@@ -217,7 +217,7 @@ static class TfmsRoutes
             return (from, (int)((to - from).TotalMinutes / bin));
         }
 
-        app.MapGet("/api/tfms/sector-load", (HttpContext http, string? level, string? artcc, int? hours, int? back, bool? combine) =>
+        app.MapGet("/api/tfms/sector-load", (HttpContext http, string? level, string? artcc, int? hours, int? back, bool? combine, string? rules, bool? live) =>
         {
             const int bin = 15;
             var now = DateTime.UtcNow;
@@ -225,7 +225,7 @@ static class TfmsRoutes
             var (from, nb) = LoadWindow(now, hours, back);
             var to = from.AddMinutes(nb * bin);
             var spans = ctx.Tfms.SectorLoadSpans(from, to, centers, LaddService.Reveal(http));
-            var comb = combine == true && !centers ? CombineSpans(spans) : null;
+            var comb = combine == true && !centers ? CombineSpans(spans, SectorLoad.ParseRules(rules), live != false) : null;
             if (comb is not null) spans = comb.Spans;
             var want = string.IsNullOrWhiteSpace(artcc) ? null : artcc.Trim().ToUpperInvariant();
 
@@ -268,7 +268,7 @@ static class TfmsRoutes
             }, ctx.JsonOpts);
         });
 
-        app.MapGet("/api/tfms/sector-load/{name}", (HttpContext http, string name, string? level, int? hours, int? back, bool? combine) =>
+        app.MapGet("/api/tfms/sector-load/{name}", (HttpContext http, string name, string? level, int? hours, int? back, bool? combine, string? rules, bool? live) =>
         {
             const int bin = 15;
             var now = DateTime.UtcNow;
@@ -277,7 +277,7 @@ static class TfmsRoutes
             var to = from.AddMinutes(nb * bin);
             var key = name.Trim().ToUpperInvariant();
             var all = ctx.Tfms.SectorLoadSpans(from, to, centers, LaddService.Reveal(http));
-            var comb = combine == true && !centers ? CombineSpans(all) : null;
+            var comb = combine == true && !centers ? CombineSpans(all, SectorLoad.ParseRules(rules), live != false) : null;
             if (comb is not null) all = comb.Spans;
             var spans = all.Where(s => s.S.Name == key).ToList();
             var (n, air, ent, peak) = SectorLoad.Bins(spans.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
@@ -335,7 +335,9 @@ static class TfmsRoutes
 
         // Roll each ERAM sector up into the position working it, per the AIXM position data, and
         // join each flight's spans inside one combined row so it counts once.
-        SectorCombine CombineSpans(List<TfmsBridge.LoadSpan> spans)
+        // Hand-typed rules (the NAS Monitor's Combine Sectors dialog) replace AIXM for their center;
+        // live=false leaves every other center uncombined.
+        SectorCombine CombineSpans(List<TfmsBridge.LoadSpan> spans, Dictionary<string, Dictionary<int, int>> manual, bool live)
         {
             var owners = new Dictionary<string, Dictionary<int, int>?>(StringComparer.Ordinal);
             var aixm = new List<object>();
@@ -344,9 +346,11 @@ static class TfmsRoutes
             foreach (var sp in spans)
             {
                 var a = SectorLoad.Artcc(sp.S.Name);
-                if (!owners.TryGetValue(a, out var o))
+                if (!owners.TryGetValue(a, out var o) && manual.TryGetValue(a, out var hand) && hand.Count > 0)
+                    owners[a] = o = hand;
+                else if (!owners.ContainsKey(a))
                 {
-                    var m = a == "OTHER" ? null : ctx.Airspace.Get(a);
+                    var m = a == "OTHER" || !live ? null : ctx.Airspace.Get(a);
                     o = m is null || m.Positions.Length == 0 ? null
                         : SectorLoad.SectorOwners(m.Positions.Select(p => (p.PrimarySector, (IEnumerable<string>)p.ControlledSectors)));
                     owners[a] = o;

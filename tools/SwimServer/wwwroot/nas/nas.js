@@ -51,6 +51,10 @@ const DR_MAX_MS = 60000;
 // Labels are unreadable in a crowd and expensive to lay out, so they are
 // suppressed above this many on screen however the checkbox is set.
 const TRAIL_MIN_MS = 4000;   // don't record a trail dot more often than this
+const TRAIL_KEEP = 32;       // the most a trail control can ask to draw
+// The history interval: a dot is kept at most this often. Read once per change
+// rather than per record, since apply() runs for every target on every delta.
+let trailIntMs = TRAIL_MIN_MS;
 const DR_TICK_MS = 110;      // idle repaint rate, so dead reckoning is visible
 
 // ── Map ────────────────────────────────────────────────────────────────────────
@@ -153,8 +157,14 @@ function updateWx() {
     // The layer name is `nexrad-n0q-900913`, NOT `nexrad-n0q` — the short name is
     // not in IEM's GetCapabilities at all and silently returns nothing, which cost
     // this repo a debugging round once already.
-    wxLayer = L.tileLayer.wms('https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi', {
-        layers: 'nexrad-n0q-900913',
+    // MRMS comes from IEM's MRMS WMS. Its sub-layers list only EPSG:4326 in
+    // GetCapabilities but the service as a whole declares 3857 and answers it
+    // (checked: tiles carry data), so the same WMS tile layer serves both.
+    const src = $('wxsrc').value;
+    const mrms = src === 'mrms_a2m' || src === 'mrms_p1h';
+    wxLayer = L.tileLayer.wms(mrms ? 'https://mesonet.agron.iastate.edu/cgi-bin/wms/us/mrms.cgi'
+                                   : 'https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi', {
+        layers: mrms ? src : 'nexrad-n0q-900913',
         format: 'image/png',
         transparent: true,
         opacity: num('wxop', 45) / 100,
@@ -609,12 +619,18 @@ function draw() {
         g.globalAlpha = 1;
     }
 
-    // Leaders.
+    // Map items (airports, VORs, plotted fixes, range rings) under the traffic.
+    drawItems(g, w, h);
+
+    // Leaders: the point this aircraft reaches in N minutes on its current track
+    // and ground speed. Everything, or only what is pinned or selected.
+    const leadAll = $('leadwho').value !== 'pin';
     if (leaderMin > 0) {
         g.lineWidth = 0.6;
         g.globalAlpha = 0.45;
         for (const t of visList) {
             if (!t.gs || t.trk === null || t.trk === undefined) continue;
+            if (!leadAll && !isPinned(t) && t.id !== selId) continue;
             const nm = t.gs * (leaderMin / 60);
             const rad = t.trk * Math.PI / 180;
             const cosLat = Math.cos(t._lat * Math.PI / 180) || 1e-6;
@@ -631,9 +647,11 @@ function draw() {
         drawSymbol(g, t, t._sx, t._sy, r, colorOf(t), t.id === hoverId || t.id === selId);
     }
 
-    // Labels last so nothing is drawn over them.
+    // Labels last so nothing is drawn over them, and the pinned and hovered data
+    // blocks over the labels.
     lastLabelStat = null;
     if (labels) drawLabels(g, r);
+    drawBlocks(g, r);
 
     // The delay legend counts what is on screen, so it follows the view.
     if ($('color').value === 'delay' && now - legendT > 1000) { legendT = now; renderLegend(); }
@@ -641,6 +659,150 @@ function draw() {
 
 let lastLabelStat = null;
 let legendT = 0;
+
+// ── Pinned data blocks ─────────────────────────────────────────────────────────
+// A pinned flight keeps a full block whatever the label setting, and the hovered
+// one shows its block too, so a busy map can run with labels off and still say
+// who the flights that matter are. Pins are by callsign: an entity id is not kept
+// across a server restart, and a callsign is what the user picked.
+const ALL_FIELDS = { id: true, type: true, alt: true, spd: true, rte: true, sq: false, dly: true };
+function isPinned(t) { return !!(t.cs && pins.has(t.cs.toUpperCase())); }
+
+function drawBlocks(g, r) {
+    const fs = Math.round(9 + r), lineH = fs + 2;
+    g.font = `${fs}px Consolas, monospace`;
+    g.textBaseline = 'top';
+    for (const t of visList) {
+        const pinned = isPinned(t);
+        if (!pinned && t.id !== hoverId) continue;
+        const lines = labelLines(t, ALL_FIELDS);
+        if (!lines.length) continue;
+        const px = t._sx + r + 6, py = t._sy - lines.length * lineH - 4;
+        const bw = Math.max(...lines.map(l => g.measureText(l).width)) + 8;
+        g.fillStyle = 'rgba(5,8,12,.82)';
+        g.fillRect(px - 4, py - 3, bw, lines.length * lineH + 4);
+        g.strokeStyle = pinned ? '#cccc44' : '#5b708a';
+        g.lineWidth = 1;
+        g.strokeRect(px - 4, py - 3, bw, lines.length * lineH + 4);
+        g.beginPath(); g.moveTo(t._sx, t._sy); g.lineTo(px - 4, py + lines.length * lineH + 1); g.stroke();
+        for (let i = 0; i < lines.length; i++) {
+            g.fillStyle = i === 0 ? (pinned ? '#ffff88' : '#e6edf3') : '#b5bdc8';
+            g.fillText(lines[i], px, py + i * lineH);
+        }
+    }
+    g.textBaseline = 'alphabetic';
+}
+
+// ── Map items: airports, VORs, plotted points, range rings ─────────────────────
+// Drawn on the target canvas, so they pan with it for free. Airports and VORs
+// come from NASR once, on first use; plotted idents resolve one by one through
+// /api/nasr/find and are cached, misses included, so a typo is asked once.
+let itemApts = null, itemVors = null, itemLoading = false;
+const pointCache = new Map();   // IDENT -> {lat, lon} | null (not found)
+
+async function loadItems() {
+    if (itemLoading) return;
+    itemLoading = true;
+    try {
+        if ($('miApt').value && !itemApts) {
+            const r = await fetch('/api/nasr/airports');
+            if (r.ok) itemApts = await r.json();
+        }
+        if ($('miVor').checked && !itemVors) {
+            const r = await fetch('/api/nasr/navaids');
+            if (r.ok) itemVors = await r.json();
+        }
+        const want = new Set([...parseIdents($('miFix').value), ...parseRings($('miRings').value).map(x => x.id)]);
+        for (const id of want) {
+            if (pointCache.has(id)) continue;
+            pointCache.set(id, null);
+            try {
+                const r = await fetch('/api/nasr/find/' + encodeURIComponent(id));
+                if (r.ok) { const j = await r.json(); pointCache.set(id, { lat: j.lat, lon: j.lon }); }
+            } catch { /* stays not found */ }
+        }
+        const missing = [...want].filter(id => pointCache.get(id) === null);
+        $('miMiss').textContent = missing.length ? `Not found: ${missing.join(' ')}` : '';
+    } finally { itemLoading = false; }
+    paint();
+}
+function parseIdents(v) {
+    return (v || '').toUpperCase().split(/[\s,;]+/).filter(x => /^[A-Z0-9]{2,6}$/.test(x)).slice(0, 60);
+}
+// "DCA 10 20 30; JFK 5" -> [{id:'DCA', nm:[10,20,30]}, {id:'JFK', nm:[5]}]
+function parseRings(v) {
+    const out = [];
+    for (const part of (v || '').toUpperCase().split(/[;\n]+/)) {
+        const bits = part.trim().split(/[\s,]+/).filter(Boolean);
+        if (!bits.length || !/^[A-Z0-9]{2,6}$/.test(bits[0])) continue;
+        const nm = bits.slice(1).map(Number).filter(n => n > 0 && n <= 500).slice(0, 8);
+        out.push({ id: bits[0], nm: nm.length ? nm : [10, 20, 30] });
+        if (out.length >= 12) break;
+    }
+    return out;
+}
+
+function drawItems(g, w, h) {
+    const z = map.getZoom();
+    const inView = (p, m) => p.x > -m && p.y > -m && p.x < w + m && p.y < h + m;
+    g.font = '10px Consolas, monospace';
+    g.textBaseline = 'middle';
+    // Airports: a small ring. Labels once zoomed in enough that they can be read.
+    const aptCls = $('miApt').value;
+    if (aptCls && itemApts) {
+        g.strokeStyle = '#6f8aa6'; g.fillStyle = '#8ea6bf'; g.lineWidth = 1;
+        for (const a of itemApts) {
+            if (!aptCls.includes(a.cls)) continue;
+            const p = layer.pt(a.lat, a.lon);
+            if (!inView(p, 10)) continue;
+            g.beginPath(); g.arc(p.x, p.y, 3, 0, 2 * Math.PI); g.stroke();
+            if (z >= (a.cls === 'B' ? 5 : a.cls === 'C' ? 7 : 8)) g.fillText(a.lid, p.x + 5, p.y);
+        }
+    }
+    // VORs: a hexagon, the chart symbol.
+    if ($('miVor').checked && itemVors) {
+        g.strokeStyle = '#5f9f86'; g.fillStyle = '#7fbfa6'; g.lineWidth = 1;
+        for (const v of itemVors) {
+            const p = layer.pt(v.lat, v.lon);
+            if (!inView(p, 10)) continue;
+            g.beginPath();
+            for (let i = 0; i < 6; i++) {
+                const a = Math.PI / 3 * i;
+                g[i ? 'lineTo' : 'moveTo'](p.x + 3.5 * Math.cos(a), p.y + 3.5 * Math.sin(a));
+            }
+            g.closePath(); g.stroke();
+            if (z >= 6) g.fillText(v.id, p.x + 6, p.y);
+        }
+    }
+    // Plotted points: a triangle, always labeled.
+    g.strokeStyle = '#d0b44a'; g.fillStyle = '#e8d070';
+    for (const id of parseIdents($('miFix').value)) {
+        const q = pointCache.get(id);
+        if (!q) continue;
+        const p = layer.pt(q.lat, q.lon);
+        if (!inView(p, 40)) continue;
+        g.beginPath(); g.moveTo(p.x, p.y - 4); g.lineTo(p.x + 4, p.y + 3); g.lineTo(p.x - 4, p.y + 3); g.closePath(); g.stroke();
+        g.fillText(id, p.x + 6, p.y);
+    }
+    // Range rings. A degree of latitude is 60 nm everywhere, so the radius in
+    // pixels is read off a point due north; exact enough at any useful zoom.
+    g.strokeStyle = 'rgba(208,180,74,.55)'; g.fillStyle = 'rgba(232,208,112,.85)';
+    g.setLineDash([5, 4]);
+    for (const ring of parseRings($('miRings').value)) {
+        const q = pointCache.get(ring.id);
+        if (!q) continue;
+        const c = layer.pt(q.lat, q.lon);
+        for (const nm of ring.nm) {
+            const rad = Math.abs(c.y - layer.pt(q.lat + nm / 60, q.lon).y);
+            if (rad < 3) continue;
+            g.beginPath(); g.arc(c.x, c.y, rad, 0, 2 * Math.PI); g.stroke();
+            g.fillText(String(nm), c.x + 3, c.y - rad + 7);
+        }
+        g.fillText(ring.id, c.x + 5, c.y);
+    }
+    g.setLineDash([]);
+    g.textBaseline = 'alphabetic';
+}
 
 function drawLabels(g, r) {
     const f = labelFields();
@@ -1201,9 +1363,9 @@ function apply(m) {
         const [id, lat, lon, alt, trk, gs, cls] = r;
         const t = targets.get(id);
         if (!t) continue;
-        if ((t.lat !== lat || t.lon !== lon) && now - t.trailT > TRAIL_MIN_MS) {
+        if ((t.lat !== lat || t.lon !== lon) && now - t.trailT > trailIntMs) {
             t.trail.push([t.lat, t.lon]);
-            if (t.trail.length > 24) t.trail.shift();
+            if (t.trail.length > TRAIL_KEEP) t.trail.shift();
             t.trailT = now;
         }
         t.lat = lat; t.lon = lon; t.alt = alt; t.trk = trk; t.gs = gs;
@@ -1476,9 +1638,24 @@ function closeDetail() {
 
 $('dClose').addEventListener('click', closeDetail);
 
+function syncPinBtn(t) {
+    const b = $('dPin');
+    b.disabled = !t || !t.cs;
+    b.classList.toggle('on', !!(t && isPinned(t)));
+    b.textContent = t && isPinned(t) ? 'PINNED' : 'PIN';
+}
+$('dPin').addEventListener('click', () => {
+    const t = targets.get(selId);
+    if (!t || !t.cs) return;
+    const k = t.cs.toUpperCase();
+    if (pins.has(k)) pins.delete(k); else pins.add(k);
+    savePins(); syncPinBtn(t); paint();
+});
+
 function openDetail(t) {
     detail.classList.add('open');
     $('dTitle').textContent = t.cs || t.cls;
+    syncPinBtn(t);
     const body = $('dBody');
 
     // What the stream already gave us renders immediately; the cross-source
@@ -1661,18 +1838,29 @@ const PREF_KEY = TSD ? 'tsd.prefs.v1' : 'nas.prefs.v1';
 // The SEARCH BOX IS DELIBERATELY NOT SAVED. It lives outside #ctl, and a query is
 // a question about one flight right now, not a preference -- a filter restored
 // from last week that hides most of the country reads as the map being broken.
+const PIN_KEY = PREF_KEY + '.pins', SETS_KEY = PREF_KEY + '.sets';
+const store = {
+    get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* unavailable */ } },
+};
+const pins = new Set((store.get(PIN_KEY, []) || []).filter(x => typeof x === 'string'));
+function savePins() { store.set(PIN_KEY, [...pins]); }
+
+function prefSnapshot() {
+    const v = {};
+    for (const el of $('ctl').querySelectorAll('input[id], select[id]')) {
+        if (el.hasAttribute('data-noprefs')) continue;
+        v[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+    }
+    v._cls = [...document.querySelectorAll('.cls')].filter(c => c.checked).map(c => c.value);
+    v._open = $('ctl').classList.contains('open');
+    const c = map.getCenter();
+    v._view = [+c.lat.toFixed(4), +c.lng.toFixed(4), map.getZoom()];
+    return v;
+}
+
 function savePrefs() {
-    try {
-        const v = {};
-        for (const el of $('ctl').querySelectorAll('input[id], select[id]'))
-            v[el.id] = el.type === 'checkbox' ? el.checked : el.value;
-        // The class filters are a group sharing one class and carrying no ids.
-        v._cls = [...document.querySelectorAll('.cls')].filter(c => c.checked).map(c => c.value);
-        v._open = $('ctl').classList.contains('open');
-        const c = map.getCenter();
-        v._view = [+c.lat.toFixed(4), +c.lng.toFixed(4), map.getZoom()];
-        localStorage.setItem(PREF_KEY, JSON.stringify(v));
-    } catch (e) { /* storage unavailable -- settings are a convenience, not state */ }
+    store.set(PREF_KEY, prefSnapshot());
 }
 
 // Returns the saved [lat, lon, zoom], or null, for the caller to apply or discard.
@@ -1684,7 +1872,7 @@ function loadPrefs() {
     for (const [id, val] of Object.entries(v)) {
         if (id[0] === '_') continue;
         const el = document.getElementById(id);
-        if (!el || !$('ctl').contains(el)) continue;
+        if (!el || !$('ctl').contains(el) || el.hasAttribute('data-noprefs')) continue;
         if (el.type === 'checkbox') el.checked = !!val;
         // A SELECT is checked against its own options: an option that has since
         // been removed would otherwise leave the control holding a value nothing
@@ -1742,9 +1930,61 @@ $('dedupe').addEventListener('change', () => sendView());
 
 for (const id of ['bFca', 'bFea']) $(id).addEventListener('change', updateFca);
 
-for (const id of ['trail', 'leader', 'labels', 'size']) {
+for (const id of ['trail', 'leader', 'leadwho', 'labels', 'size']) {
     $(id).addEventListener('change', paint);
 }
+const readTrailInt = () => { trailIntMs = Math.max(TRAIL_MIN_MS, num('trailint', 4) * 1000); };
+$('trailint').addEventListener('change', readTrailInt);
+for (const id of ['miApt', 'miVor']) $(id).addEventListener('change', loadItems);
+for (const id of ['miFix', 'miRings']) {
+    let tm = null;
+    $(id).addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(loadItems, 500); });
+}
+
+// ── Saved views ────────────────────────────────────────────────────────────────
+// A view is the same snapshot the settings use, plus the search and the pins.
+// Opening one writes it as the current settings and reloads with the search and
+// position in the URL, which is the one path that already restores every layer
+// in the right order (see the bootstrap below).
+function renderSets() {
+    const sets = store.get(SETS_KEY, {}) || {};
+    const cur = $('vSet').value;
+    $('vSet').innerHTML = '<option value="">&mdash;</option>' +
+        Object.keys(sets).sort().map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+    if (sets[cur]) $('vSet').value = cur;
+}
+$('vSave').addEventListener('click', () => {
+    const name = ($('vName').value || $('vSet').value || '').trim().slice(0, 40);
+    if (!name) { $('vName').focus(); return; }
+    const sets = store.get(SETS_KEY, {}) || {};
+    sets[name] = Object.assign(prefSnapshot(), { _q: qEl.value, _pins: [...pins] });
+    store.set(SETS_KEY, sets);
+    $('vName').value = '';
+    renderSets();
+    $('vSet').value = name;
+});
+$('vDel').addEventListener('click', () => {
+    const name = $('vSet').value;
+    if (!name) return;
+    const sets = store.get(SETS_KEY, {}) || {};
+    delete sets[name];
+    store.set(SETS_KEY, sets);
+    renderSets();
+});
+// stopPropagation: the panel's delegated savePrefs listener would otherwise run
+// right after this and write the CURRENT settings back over the view just loaded.
+$('vSet').addEventListener('change', ev => {
+    ev.stopPropagation();
+    const v = (store.get(SETS_KEY, {}) || {})[$('vSet').value];
+    if (!v) return;
+    const { _q, _pins, ...prefs } = v;
+    store.set(PREF_KEY, prefs);
+    if (Array.isArray(_pins)) store.set(PIN_KEY, _pins);
+    const u = new URLSearchParams();
+    if (_q) u.set('q', _q);
+    if (Array.isArray(prefs._view)) { u.set('lat', prefs._view[0]); u.set('lon', prefs._view[1]); u.set('z', prefs._view[2]); }
+    location.href = location.pathname + (u.toString() ? '?' + u : '');
+});
 $('color').addEventListener('change', () => { delayTs = 0; loadDelays(); renderLegend(); paint(); });
 // Altitude does double duty: it filters targets AND reshapes the sector volumes,
 // which is the thing the FAVs can do and the legacy KML cannot.
@@ -1757,7 +1997,7 @@ $('alt').addEventListener('change', () => {
     if ($('bFca').checked || $('bFea').checked) drawFca();
 });
 for (const id of ['base', 'basedim']) $(id).addEventListener('change', updateBase);
-for (const id of ['wx', 'wxop']) $(id).addEventListener('change', updateWx);
+for (const id of ['wx', 'wxop', 'wxsrc']) $(id).addEventListener('change', updateWx);
 $('bArtcc').addEventListener('change', updateArtccLayer);
 $('bSectors').addEventListener('change', updateSectorLayer);
 $('bKml').addEventListener('change', updateKmlLayer);
@@ -1874,6 +2114,9 @@ updateKmlLayer();
 updateFlow();
 updateFca();
 updateWx();
+readTrailInt();
+renderSets();
+loadItems();
 
 // ONE delegated listener instead of a save inside each handler: a control added
 // later would otherwise quietly not persist, which reads as storage failing

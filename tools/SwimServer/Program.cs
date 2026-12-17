@@ -1778,7 +1778,7 @@ void ProcessFlight(XElement flight, string rawXml)
     if (fstat is not null)
     {
         var s = fstat.Attribute("fdpsFlightStatus")?.Value;
-        if (!string.IsNullOrEmpty(s)) DroppedStatus.OnStatus(state, s, center, DateTime.UtcNow);
+        if (!string.IsNullOrEmpty(s)) DroppedStatus.OnStatus(state, s, DateTime.UtcNow);
     }
 
     // operator — <operator><operatingOrganization><organization name="FLEXJET"/>

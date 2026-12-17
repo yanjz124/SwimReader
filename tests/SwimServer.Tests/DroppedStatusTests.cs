@@ -6,47 +6,52 @@ public class DroppedStatusTests
 {
     static readonly DateTime T0 = new(2026, 12, 17, 18, 0, 0, DateTimeKind.Utc);
 
-    [Fact]
-    public void One_centers_dropped_does_not_override_another_centers_active()
+    static FlightState Dropped()
     {
-        var f = new FlightState();
-        DroppedStatus.OnStatus(f, "ACTIVE", "ZOB", T0);
-        DroppedStatus.OnStatus(f, "DROPPED", "ZID", T0.AddSeconds(5));
-        Assert.Equal("ACTIVE", f.FlightStatus);
-        Assert.True(f.StatusInferred);
-        DroppedStatus.OnStatus(f, "ACTIVE", "ZOB", T0.AddSeconds(12));
-        Assert.False(f.StatusInferred);
+        var f = new FlightState { LastPositionTime = T0 };
+        DroppedStatus.OnStatus(f, "DROPPED", T0);
+        return f;
     }
 
     [Fact]
-    public void Dropped_applies_when_no_other_center_is_active()
+    public void Raw_status_is_kept_as_sent()
     {
-        var f = new FlightState();
-        DroppedStatus.OnStatus(f, "ACTIVE", "ZOB", T0);
-        DroppedStatus.OnStatus(f, "DROPPED", "ZOB", T0.AddSeconds(5));   // the same center
+        var f = Dropped();
+        f.LastPositionTime = T0.AddSeconds(60);
         Assert.Equal("DROPPED", f.FlightStatus);
-        DroppedStatus.OnStatus(f, "ACTIVE", "ZNY", T0.AddSeconds(6));
-        DroppedStatus.OnStatus(f, "DROPPED", "ZID", T0.AddSeconds(6 + 61)); // ZNY's ACTIVE too old
-        Assert.Equal("DROPPED", f.FlightStatus);
-        Assert.False(f.StatusInferred);
+        Assert.Equal("ACTIVE", DroppedStatus.Display(f, T0.AddSeconds(65)));
     }
 
     [Fact]
-    public void Terminal_statuses_are_taken_as_sent()
+    public void Repeated_dropped_messages_do_not_restart_the_clock()
     {
-        var f = new FlightState();
-        DroppedStatus.OnStatus(f, "ACTIVE", "ZOB", T0);
-        DroppedStatus.OnStatus(f, "COMPLETED", "ZNY", T0.AddSeconds(5));
-        Assert.Equal("COMPLETED", f.FlightStatus);
-        Assert.False(f.StatusInferred);
+        var f = Dropped();
+        DroppedStatus.OnStatus(f, "DROPPED", T0.AddSeconds(12));
+        DroppedStatus.OnStatus(f, "DROPPED", T0.AddSeconds(24));
+        f.LastPositionTime = T0.AddSeconds(36);
+        Assert.True(DroppedStatus.StillTracked(f, T0.AddSeconds(37)));
     }
 
     [Fact]
-    public void A_message_with_no_center_is_its_own_source()
+    public void A_drop_with_no_positions_after_it_stays_dropped()
     {
-        var f = new FlightState();
-        DroppedStatus.OnStatus(f, "ACTIVE", "", T0);
-        DroppedStatus.OnStatus(f, "DROPPED", null, T0.AddSeconds(1));
-        Assert.Equal("DROPPED", f.FlightStatus);
+        var f = Dropped();
+        f.LastPositionTime = T0.AddSeconds(12);              // one more report, then silence
+        Assert.Equal("DROPPED", DroppedStatus.Display(f, T0.AddSeconds(13)));
+        f.LastPositionTime = T0.AddSeconds(60);              // tracked, then the radar stops
+        Assert.Equal("ACTIVE", DroppedStatus.Display(f, T0.AddSeconds(61)));
+        Assert.Equal("DROPPED", DroppedStatus.Display(f, T0.AddSeconds(120)));
+    }
+
+    [Fact]
+    public void Any_other_status_clears_the_drop()
+    {
+        var f = Dropped();
+        DroppedStatus.OnStatus(f, "COMPLETED", T0.AddSeconds(40));
+        f.LastPositionTime = T0.AddSeconds(80);
+        Assert.Null(f.DroppedAt);
+        Assert.Equal("COMPLETED", DroppedStatus.Display(f, T0.AddSeconds(81)));
+        DroppedStatus.OnStatus(f, "DROPPED", T0.AddSeconds(90));
+        Assert.Equal(T0.AddSeconds(90), f.DroppedAt);
     }
 }

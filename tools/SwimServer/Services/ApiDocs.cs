@@ -140,6 +140,8 @@ static class ApiDocs
         ["/api/airlines/tails/{key}"] = "Returns flights for one airline tail over the recent window, or 404; LADD-blocked tails omitted unless revealed. Query: days.",
         ["/api/airlines/{icao}"] = "Returns one carrier's network, fleet and per-fleet utilization intel by ICAO code, or 404. Query: days.",
         ["/api/airports/audit"] = "Checks every airport id in destination-codes.json and handoff-codes.json against NASR and reports stale ids with the NASR airport now at their coordinates.",
+        ["/api/airports/research"] = "Airport research directory: every airport with airline traffic in the window, with movements, carriers, destinations and a hub class read from its share of US passenger-airline movements. Query: days.",
+        ["/api/airports/research/{code}"] = "One airport's every-carrier view: routes, carrier and fleet-type movements, local hour-of-day banks, turns and overnights, per-day counts. Query: days.",
         ["/api/airports/find"] = "Returns name, city, country and coordinates for a comma-separated list of airport codes (ICAO, FAA or IATA, up to 500). Query: codes.",
         ["/api/airspace"] = "Lists facilities with AIXM airspace position data: update time, source, position count and age in minutes.",
         ["/api/airspace/artcc-boundaries"] = "Returns vNAS ArtccBoundaries GeoJSON (one polygon per ARTCC) verbatim as application/geo+json, or 404 if not fetched yet.",

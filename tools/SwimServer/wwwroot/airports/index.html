@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Airport Research</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>🛫</text></svg>">
+<link rel="stylesheet" href="/shared/common.css?v=3">
+<link rel="stylesheet" href="/flight-table/flight-table.css?v=11">
+<link rel="stylesheet" href="/shared/frame.css?v=4">
+<style>
+    [hidden] { display: none !important; }
+    .seg { display: inline-flex; border: 1px solid #333; border-radius: 2px; overflow: hidden; }
+    .seg button { background: #111; color: #888; border: 0; border-right: 1px solid #333; font: inherit; font-size: 11px; padding: 3px 9px; cursor: pointer; }
+    .seg button:last-child { border-right: 0; }
+    .seg button:hover { color: #ccc; }
+    .seg button.on { background: #2a2a10; color: #cccc44; }
+    .list { flex: 1; overflow: auto; }
+    table.grid { border-collapse: collapse; width: 100%; min-width: 1180px; font-size: 12px; }
+    table.grid thead th {
+        position: sticky; top: 0; z-index: 2; background: #050505; color: #555; font-weight: normal; font-size: 10px;
+        letter-spacing: 1px; text-align: left; padding: 7px 10px; border-bottom: 1px solid #333; cursor: pointer;
+        user-select: none; white-space: nowrap;
+    }
+    table.grid thead th:hover, table.grid thead th.sorted { color: #cccc44; }
+    table.grid .num { text-align: right; }
+    table.grid tbody td { padding: 5px 10px; border-bottom: 1px solid #111; white-space: nowrap; }
+    table.grid tbody tr.row { cursor: pointer; }
+    table.grid tbody tr.row:hover td { background: #0c0c0c; }
+    table.grid tbody tr.zero td { color: #444; }
+    table.grid tbody tr.zero .icao { color: #666; }
+    tr.group td { background: #0a0a0a; color: #cccc44; font-size: 10px; letter-spacing: 2px; padding: 9px 10px 6px; border-bottom: 1px solid #222; }
+    tr.group td span { color: #555; letter-spacing: 0; margin-left: 8px; }
+    .icao { color: #fff; letter-spacing: 1px; }
+    .name { color: #ccc; }
+    .hint { color: #666; font-style: italic; }
+    .cat { font-size: 9.5px; letter-spacing: 1px; padding: 1px 6px; border-radius: 2px; border: 1px solid #333; }
+    .cat.mainline { color: #5588ff; border-color: #243a6a; }
+    .cat.regional { color: #39d2c0; border-color: #1d4a44; }
+    .cat.cargo { color: #ff8844; border-color: #5a3018; }
+    .cat.charter { color: #cc88ff; border-color: #442a5a; }
+    .cat.other { color: #888; }
+    .conf { font-size: 9.5px; color: #aa8800; margin-left: 6px; border: 1px solid #443a00; padding: 0 4px; border-radius: 2px; }
+    .types { color: #aaa; }
+    .opbad { color: #ff8844; }
+    .notes { color: #777; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+    .banner { padding: 6px 16px; background: #1a1400; color: #cccc44; font-size: 11px; border-bottom: 1px solid #332a00; flex-shrink: 0; }
+    .foot { padding: 12px 16px 24px; font-size: 11px; color: #666; line-height: 1.7; }
+    .foot summary { cursor: pointer; color: #888; letter-spacing: 1px; }
+    .foot b { color: #aaa; font-weight: normal; }
+    .hubtag { font-size: 9.5px; letter-spacing: 1px; padding: 1px 6px; border-radius: 2px; border: 1px solid #333; color: #888; }
+    .carriers { color: #aaa; }
+    .carriers a { color: #aaa; text-decoration: none; }
+    .carriers a:hover { color: #cccc44; }
+    .loc { color: #777; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<a class="nav-home" href="/">&larr; HOME</a>
+<div class="topbar" style="padding-left:100px">
+    <h1>AIRPORT RESEARCH</h1>
+    <span class="status" id="status">loading...</span>
+    <div class="stats" id="stats"></div>
+</div>
+
+<div class="filterbar">
+    <span class="filter-label">WINDOW</span>
+    <div class="seg" id="win"></div>
+    <div class="filter-sep"></div>
+    <span class="filter-label">SHOW</span>
+    <select class="filter-select" id="hub">
+        <option value="">All</option>
+        <option value="large">Large hubs</option>
+        <option value="medium">Medium hubs</option>
+        <option value="small">Small hubs</option>
+        <option value="nonhub">Non-hub</option>
+        <option value="intl">Outside the US</option>
+    </select>
+    <input type="text" class="search-box" id="q" placeholder="Filter: code, name, city, carrier" spellcheck="false" autocomplete="off">
+    <div class="filter-sep"></div>
+    <span class="result-count" id="count"></span>
+</div>
+<div class="banner" id="banner" hidden></div>
+
+<div class="main">
+    <div class="list" id="list"></div>
+</div>
+
+<script>
+// Airports grouped by hub size, read from each US airport's share of observed passenger-airline movements against
+// the FAA's thresholds (large 1%+, medium 0.25-1%, small 0.05-0.25%). Numbers come from /api/airports/research,
+// the same flight-log index as Airline Research, turned around so the airport is the subject.
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n0 = v => v == null ? '—' : Math.round(v).toLocaleString();
+const n1 = v => v == null ? '—' : (+v).toLocaleString(undefined, { maximumFractionDigits: 1 });
+const n3 = v => v == null ? '—' : (+v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
+const GROUPS = [
+    ['large', 'LARGE HUBS', '1% or more of US passenger-airline movements'],
+    ['medium', 'MEDIUM HUBS', '0.25% to 1%'],
+    ['small', 'SMALL HUBS', '0.05% to 0.25%'],
+    ['nonhub', 'NON-HUB', 'under 0.05%'],
+    ['intl', 'OUTSIDE THE US', 'the US end of these flights is what we see'],
+    ['unknown', 'UNKNOWN AIRPORT CODE', 'not in OurAirports or NASR'],
+];
+const COLS = [
+    { k: 'code', l: 'AIRPORT' },
+    { k: 'name', l: 'NAME' },
+    { k: 'city', l: 'CITY' },
+    { k: 'perDay', l: 'FLTS/DAY', num: 1, tip: 'Airline departures plus arrivals per day' },
+    { k: 'dep', l: 'DEP', num: 1 },
+    { k: 'arr', l: 'ARR', num: 1 },
+    { k: 'carriers', l: 'CARRIERS', num: 1, tip: 'Distinct airline callsign prefixes' },
+    { k: 'destinations', l: 'DESTS', num: 1, tip: 'Airports with a flight to or from this one' },
+    { k: 'sharePct', l: 'US SHARE', num: 1, tip: 'Share of US passenger-airline movements (cargo carriers in the catalog excluded)' },
+    { k: 'cargoPct', l: 'CARGO', num: 1, tip: 'Share of movements by cargo carriers in the catalog' },
+    { k: 'topCarriers', l: 'TOP CARRIERS' },
+];
+
+const params = new URLSearchParams(location.search);
+let days = parseInt(params.get('days') || '7', 10) || 7;
+let sortKey = 'perDay', sortAsc = false;
+let data = null, timer = null;
+
+function saveUrl() {
+    const p = new URLSearchParams();
+    if (days !== 7) p.set('days', days);
+    if ($('hub').value) p.set('hub', $('hub').value);
+    if ($('q').value.trim()) p.set('q', $('q').value.trim());
+    history.replaceState(null, '', '/airports' + (p.toString() ? '?' + p : ''));
+}
+
+function renderWindow() {
+    const max = data ? data.windowDays : 90;
+    $('win').innerHTML = [1, 7, 30, 90].filter(d => d <= max)
+        .map(d => `<button data-d="${d}" class="${d === days ? 'on' : ''}">${d}D</button>`).join('');
+}
+
+async function load() {
+    clearTimeout(timer);
+    $('status').textContent = 'loading...';
+    $('status').className = 'status';
+    try {
+        const r = await fetch('/api/airports/research?days=' + days);
+        if (!r.ok) throw new Error(r.status);
+        data = await r.json();
+    } catch (e) {
+        $('status').textContent = 'load failed';
+        return;
+    }
+    renderWindow();
+    render();
+    const hubs = g => data.airports.filter(a => a.hub === g).length;
+    $('stats').textContent = `${hubs('large')} large · ${hubs('medium')} medium · ${hubs('small')} small hubs · ${n1(data.span)} day(s) of data`;
+    $('status').textContent = data.ready ? 'ready' : 'indexing…';
+    $('status').className = data.ready ? 'status ok' : 'status';
+    $('banner').hidden = !!data.ready;
+    if (!data.ready) {
+        $('banner').textContent = `Building the index from the flight log (${data.state}). Numbers are partial and refresh every 15 s.`;
+        timer = setTimeout(load, 15000);
+    }
+}
+
+function sortVal(a, k) {
+    if (k === 'topCarriers') return (a.topCarriers || []).join(',');
+    if (k === 'name' || k === 'city') return (a[k] || '').toUpperCase();
+    return a[k];
+}
+
+function render() {
+    if (!data) return;
+    const hub = $('hub').value;
+    const q = $('q').value.trim().toUpperCase();
+    const match = a => {
+        if (hub && a.hub !== hub) return false;
+        if (!q) return true;
+        return [a.code, a.name, a.city, (a.topCarriers || []).join(' ')].some(v => (v || '').toUpperCase().includes(q));
+    };
+    const rows = data.airports.filter(match);
+    const cmp = (a, b) => {
+        const x = sortVal(a, sortKey), y = sortVal(b, sortKey);
+        if (x === y) return (b.perDay || 0) - (a.perDay || 0);
+        if (x == null || x === '') return 1;
+        if (y == null || y === '') return -1;
+        return (x < y ? -1 : 1) * (sortAsc ? 1 : -1);
+    };
+    let body = '';
+    for (const [g, label, sub] of GROUPS) {
+        const grp = rows.filter(a => a.hub === g).sort(cmp);
+        if (!grp.length) continue;
+        body += `<tr class="group"><td colspan="${COLS.length}">${label}<span>${grp.length} airports · ${sub}</span></td></tr>`;
+        for (const a of grp) {
+            body += `<tr class="row" data-code="${esc(a.code)}">
+                <td class="icao">${esc(a.code)}</td>
+                <td class="name">${esc(a.name || '')}</td>
+                <td class="loc">${esc([a.city, a.country && a.country !== 'US' ? a.country : ''].filter(Boolean).join(', '))}</td>
+                <td class="num">${n1(a.perDay)}</td>
+                <td class="num">${n0(a.dep)}</td>
+                <td class="num">${n0(a.arr)}</td>
+                <td class="num">${n0(a.carriers)}</td>
+                <td class="num">${n0(a.destinations)}</td>
+                <td class="num">${a.sharePct == null ? '—' : n3(a.sharePct) + '%'}</td>
+                <td class="num">${a.cargoPct ? n1(a.cargoPct) + '%' : '—'}</td>
+                <td class="carriers">${(a.topCarriers || []).map(c => `<a href="/airlines/${esc(c)}?days=${days}" title="Airline research">${esc(c)}</a>`).join(' ')}</td>
+            </tr>`;
+        }
+    }
+    const head = '<thead><tr>' + COLS.map(c =>
+        `<th data-k="${c.k}" class="${c.num ? 'num' : ''} ${sortKey === c.k ? 'sorted' : ''}"${c.tip ? ` title="${esc(c.tip)}"` : ''}>${c.l}${sortKey === c.k ? (sortAsc ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr></thead>';
+    $('list').innerHTML = `<table class="grid">${head}<tbody>${body || `<tr><td colspan="${COLS.length}" class="hint">No airports match.</td></tr>`}</tbody></table>
+        <div class="foot">
+            Only flights under an airline callsign (three letters and a digit) are counted, so GA and ferry flying under a registration is left out.
+            <b>Hub size is our own reading, not the FAA's list.</b> The FAA classes airports by their share of US passenger enplanements;
+            this applies the same thresholds to each US airport's share of observed passenger-airline movements, with the catalog's cargo
+            carriers excluded so FedEx and UPS hubs aren't large hubs on freight alone. The two track closely but not exactly, so an
+            airport near a threshold can land one class off. Listed: about one movement a day or more.
+        </div>`;
+    $('count').textContent = `${rows.length} airports`;
+}
+
+$('win').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    days = +b.dataset.d;
+    saveUrl();
+    load();
+});
+$('list').addEventListener('click', e => {
+    const th = e.target.closest('th[data-k]');
+    if (th) {
+        const k = th.dataset.k;
+        if (sortKey === k) sortAsc = !sortAsc;
+        else { sortKey = k; sortAsc = ['code', 'name', 'city', 'topCarriers'].includes(k); }
+        render();
+        return;
+    }
+    if (e.target.closest('a')) return;
+    const tr = e.target.closest('tr.row');
+    if (tr) location.href = `/airports/${encodeURIComponent(tr.dataset.code)}?days=${days}`;
+});
+let qTimer;
+$('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(() => { render(); saveUrl(); }, 120); });
+$('hub').addEventListener('change', () => { render(); saveUrl(); });
+
+(function init() {
+    if (params.get('hub')) $('hub').value = params.get('hub');
+    if (params.get('q')) $('q').value = params.get('q');
+    renderWindow();
+    load();
+})();
+</script>
+<script src="/shared/frame.js?v=4"></script>
+<script src="/shared/disclaimer.js?v=2"></script>
+</body>
+</html>

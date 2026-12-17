@@ -24,7 +24,7 @@ namespace SwimServer;
 /// within minutes of touchdown); ground time = next departure − previous last seen; a ground stop of five hours or
 /// more is a "long stop" (overnight, maintenance or spare) attributed to the airport the tail was sitting at.
 /// </summary>
-sealed class AirlineResearch
+sealed partial class AirlineResearch
 {
     public sealed record TailMeta(string Key, string? Reg, string? Hex, string? Type, string? Operator, bool Blocked);
 
@@ -128,6 +128,7 @@ sealed class AirlineResearch
     private readonly Func<string?, AirportDirectory.Airport?> _airport;
     private readonly string _catalogPath;
     private readonly Func<long> _now;
+    internal void AddForTest(string key, AircraftFlightLog.Entry e) { Add(key, e); _ready = true; }
     public int WindowDays { get; }
 
     private readonly ConcurrentDictionary<string, Tail> _tails = new(StringComparer.Ordinal);

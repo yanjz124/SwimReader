@@ -8,11 +8,11 @@ public class FlightGroupsTests
 
     static FlightState F(string gufi, string cs, string fac, string? origin = "KTEB", string? dep = "2026-12-17T17:42:00Z",
         double? lat = null, double? lon = null, int posAgeSec = 5, string status = "ACTIVE", string? ctl = null) => new()
-    {
-        Gufi = gufi, Callsign = cs, ReportingFacility = fac, ControllingFacility = ctl, Origin = origin,
-        ActualDepartureTime = dep, FlightStatus = status, Latitude = lat, Longitude = lon,
-        LastPositionTime = lat is null ? default : Now.AddSeconds(-posAgeSec),
-    };
+        {
+            Gufi = gufi, Callsign = cs, ReportingFacility = fac, ControllingFacility = ctl, Origin = origin,
+            ActualDepartureTime = dep, FlightStatus = status, Latitude = lat, Longitude = lon,
+            LastPositionTime = lat is null ? default : Now.AddSeconds(-posAgeSec),
+        };
 
     [Fact]
     public void Two_center_copies_of_one_flight_are_one_flight_with_one_primary()

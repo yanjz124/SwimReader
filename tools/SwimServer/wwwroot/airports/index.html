@@ -97,7 +97,7 @@ const n1 = v => v == null ? '—' : (+v).toLocaleString(undefined, { maximumFrac
 const n3 = v => v == null ? '—' : (+v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
 const GROUPS = [
-    ['large', 'LARGE HUBS', '1% or more of US passenger-airline movements'],
+    ['large', 'LARGE HUBS', '1% or more of US passenger-carrier movements'],
     ['medium', 'MEDIUM HUBS', '0.25% to 1%'],
     ['small', 'SMALL HUBS', '0.05% to 0.25%'],
     ['nonhub', 'NON-HUB', 'under 0.05%'],
@@ -113,7 +113,7 @@ const COLS = [
     { k: 'arr', l: 'ARR', num: 1 },
     { k: 'carriers', l: 'CARRIERS', num: 1, tip: 'Distinct airline callsign prefixes' },
     { k: 'destinations', l: 'DESTS', num: 1, tip: 'Airports with a flight to or from this one' },
-    { k: 'sharePct', l: 'US SHARE', num: 1, tip: 'Share of US passenger-airline movements (cargo carriers in the catalog excluded)' },
+    { k: 'sharePct', l: 'US SHARE', num: 1, tip: 'Share of US movements by the catalog\'s US passenger carriers (mainline, low-cost, regional, charter). Cargo, business-jet operators and foreign airlines are left out.' },
     { k: 'cargoPct', l: 'CARGO', num: 1, tip: 'Share of movements by cargo carriers in the catalog' },
     { k: 'topCarriers', l: 'TOP CARRIERS' },
 ];
@@ -212,9 +212,11 @@ function render() {
         <div class="foot">
             Only flights under an airline callsign (three letters and a digit) are counted, so GA and ferry flying under a registration is left out.
             <b>Hub size is our own reading, not the FAA's list.</b> The FAA classes airports by their share of US passenger enplanements;
-            this applies the same thresholds to each US airport's share of observed passenger-airline movements, with the catalog's cargo
-            carriers excluded so FedEx and UPS hubs aren't large hubs on freight alone. The two track closely but not exactly, so an
-            airport near a threshold can land one class off. Listed: about one movement a day or more.
+            this applies the same thresholds to each US airport's share of movements by the US passenger carriers in the airline catalog
+            (mainline, low-cost, regional, charter). Cargo is left out so FedEx and UPS hubs aren't large hubs on freight alone, and so are
+            business-jet operators (NetJets and the like file airline-style callsigns) and foreign airlines, which the catalog doesn't cover.
+            The two track closely but not exactly, so an airport near a threshold can land one class off, and fields the feeds barely see
+            (Hawaii inter-island, most of Alaska) read smaller than they are. Listed: about one movement a day or more.
         </div>`;
     $('count').textContent = `${rows.length} airports`;
 }

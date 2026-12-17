@@ -13,9 +13,12 @@ namespace SwimServer;
 ///
 /// Hub size is our own reading, not the FAA's list: the FAA classes a commercial airport by its share of US
 /// passenger enplanements (large 1% or more, medium 0.25-1%, small 0.05-0.25%). We apply those thresholds to each US
-/// airport's share of observed passenger-airline movements (cargo carriers in the catalog excluded, so MEM and SDF
-/// aren't large hubs on FedEx and UPS alone). Movements track enplanements closely but not exactly, so an airport
-/// near a threshold can land one class off.
+/// airport's share of observed movements by the catalog's US passenger carriers (mainline, low-cost, regional,
+/// charter). Cargo is left out so MEM and SDF aren't large hubs on FedEx and UPS alone, and so is every prefix the
+/// catalog doesn't know: fractional and charter jet operators (EJA, LXJ, KOW) file airline-style callsigns too, and
+/// counting them made TEB a medium hub. The cost is that foreign airlines don't count toward a share either.
+/// Movements track enplanements closely but not exactly, so an airport near a threshold can land one class off, and
+/// an airport the feeds barely see (PHNL's inter-island flying, most of Alaska) reads smaller than it is.
 /// </summary>
 sealed partial class AirlineResearch
 {
@@ -42,6 +45,10 @@ sealed partial class AirlineResearch
 
     private bool IsCargoCarrier(string icao) =>
         _carrierByIcao.TryGetValue(icao, out var c) && string.Equals(c.Category, "cargo", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A catalog carrier that isn't cargo: what counts toward an airport's hub share.</summary>
+    private bool IsPaxCarrier(string icao) =>
+        _carrierByIcao.TryGetValue(icao, out var c) && !string.Equals(c.Category, "cargo", StringComparison.OrdinalIgnoreCase);
 
     private AptDirModel AirportDirectoryModel(int days, bool reveal)
     {
@@ -92,12 +99,13 @@ sealed partial class AirlineResearch
                 }
                 var p = Prefix(f.Cs);
                 if (p.Length == 0) { nonAirline++; continue; }
-                bool cargo = IsCargoCarrier(p);
+                bool cargo = IsCargoCarrier(p), pax = IsPaxCarrier(p);
                 if (f.O.Length > 0)
                 {
                     var a = Apt(f.O);
                     a.Dep++;
-                    if (cargo) a.CargoMoves++; else a.PaxMoves++;
+                    if (cargo) a.CargoMoves++;
+                    if (pax) a.PaxMoves++;
                     a.Carriers[p] = a.Carriers.GetValueOrDefault(p) + 1;
                     if (f.D.Length > 0) a.Dests.Add(AircraftFlightLog.AptKey(f.D));
                 }
@@ -105,7 +113,8 @@ sealed partial class AirlineResearch
                 {
                     var a = Apt(f.D);
                     a.Arr++;
-                    if (cargo) a.CargoMoves++; else a.PaxMoves++;
+                    if (cargo) a.CargoMoves++;
+                    if (pax) a.PaxMoves++;
                     a.Carriers[p] = a.Carriers.GetValueOrDefault(p) + 1;
                     if (f.O.Length > 0) a.Dests.Add(AircraftFlightLog.AptKey(f.O));
                 }

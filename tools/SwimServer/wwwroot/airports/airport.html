@@ -191,6 +191,8 @@
     .smalls .h { font-size: 10.5px; color: #aaa; margin-bottom: 2px; }
     .smalls .h b { color: #cccc44; font-weight: normal; }
     .rtl { color: #cccc44; }
+    .netside { width: 450px; }
+    table.mini td.city { max-width: 100px; overflow: hidden; text-overflow: ellipsis; }
 </style>
 </head>
 <body>
@@ -348,7 +350,7 @@ function renderHeader() {
     $('hub').hidden = !data.hub || data.hub === 'unknown';
     $('hub').textContent = HUB_LABEL[data.hub] || '';
     $('hub').title = data.sharePct != null
-        ? `${data.sharePct}% of observed US passenger-airline movements, against the FAA's enplanement thresholds (large 1%+, medium 0.25%+, small 0.05%+). Our reading, not the FAA's list.`
+        ? `${data.sharePct}% of US movements by the catalog's US passenger carriers, against the FAA's enplanement thresholds (large 1%+, medium 0.25%+, small 0.05%+). Our reading, not the FAA's list.`
         : '';
     $('tzn').textContent = [data.city, data.country && data.country !== 'US' ? data.country : ''].filter(Boolean).join(', ');
 }
@@ -520,7 +522,13 @@ function renderNetwork() {
         aptLayer.addLayer(L.circleMarker(home, { radius: 9, color: '#fff', weight: 2, fillColor: '#cccc44', fillOpacity: 0.95 })
             .bindTooltip(`<b>${esc(data.code)}</b> ${esc(data.name || '')}`, { className: 'tt' }));
         if (!netFitted) {
-            const pts = rv.filter(r => r.lat != null).map(r => [r.lat, r.lon]).concat([home]);
+            // Fit to the destinations carrying 75% of the flights, so a handful of long-haul routes doesn't zoom a
+            // hub out to the whole world. The rest are still drawn, a pan away.
+            const located = rv.filter(r => r.lat != null).sort((a, b) => b.total - a.total);
+            const all = sum(located, r => r.total);
+            let acc = 0;
+            const core = located.filter(r => (acc += r.total) - r.total < all * 0.75);
+            const pts = core.map(r => [r.lat, r.lon]).concat([home]);
             map.fitBounds(pts, { padding: [30, 30], maxZoom: 7 });
             netFitted = true;
         }
@@ -556,7 +564,7 @@ function renderSide(rv, shown) {
     const rows = sortRows(shown, rSort, (r, k) => k === 'ncar' ? r.carriers.length : k === 'city' ? (r.city || r.name || '') : r[k]).slice(0, 1500);
     $('sideBody').innerHTML = `<table class="mini"><thead><tr>${headCells(cols, rSort)}</tr></thead><tbody>` +
         rows.map(r => `<tr data-apt="${esc(r.code)}" class="${aptKey(r.code) === selDest ? 'on' : ''}" title="${esc(carrierList(r).replace(/&amp;/g, '&'))}"><td>${esc(r.code)}${r.lat == null ? ' <span class="dim" title="No coordinates">?</span>' : ''}</td>`
-            + `<td class="dim">${esc(r.city || r.name || '')}</td><td class="num">${n1(r.perWeek)}</td><td class="num">${n0(r.out)}</td>`
+            + `<td class="dim city" title="${esc(r.city || r.name || '')}">${esc(r.city || r.name || '')}</td><td class="num">${n1(r.perWeek)}</td><td class="num">${n0(r.out)}</td>`
             + `<td class="num">${n0(r.in)}</td><td class="num">${r.nm != null ? n0(r.nm) : '—'}</td><td class="num">${n0(r.carriers.length)}</td></tr>`).join('')
         + '</tbody></table>';
 }
@@ -713,7 +721,8 @@ function renderBanks() {
     let html = card('HOUR OF DAY', `Average flights per day by hour, ${zone}${fC || fT ? ' · ' + esc([fC, fT].filter(Boolean).join(' · ')) : ''}. A hub's banks show as alternating arrival and departure waves.`,
         legend + hourChart(dep, arr, { per: span, h: 220, w: chartW }), true);
 
-    // Per-carrier small multiples on a shared scale, so a hub carrier's banks and everyone else's flat line compare honestly.
+    // Per-carrier small multiples, each on its own scale: on a shared one the hub carrier flattens everyone else into
+    // a line and nobody's banks can be read. The peak hour is in each header so sizes still compare.
     if (!fC) {
         const ti = tIx(), byC = new Map();
         for (const x of data.combos) {
@@ -724,10 +733,12 @@ function renderBanks() {
             byC.set(x.c, a);
         }
         const top = [...byC].sort((a, b) => b[1].m - a[1].m).slice(0, 12);
-        const max = Math.max(1, ...top.flatMap(([, a]) => [...a.dep, ...a.arr]));
-        html += card('BY CARRIER', `The ${top.length} busiest carriers here, on one shared scale. Click one to filter to it.`,
-            '<div class="smalls">' + top.map(([i, a]) => `<div data-carrier="${esc(data.carriers[i].icao)}" style="cursor:pointer"><div class="h"><b>${esc(data.carriers[i].icao)}</b> ${esc(data.carriers[i].name || '')} · ${n1(a.m / span)}/day</div>`
-                + hourChart(a.dep, a.arr, { w: 300, h: 70, small: true, max }) + '</div>').join('') + '</div>', true);
+        html += card('BY CARRIER', `The ${top.length} busiest carriers here, each on its own scale (peak hour in the header). Click one to filter to it.`,
+            '<div class="smalls">' + top.map(([i, a]) => {
+                const peak = Math.max(1, ...a.dep, ...a.arr);
+                return `<div data-carrier="${esc(data.carriers[i].icao)}" style="cursor:pointer"><div class="h"><b>${esc(data.carriers[i].icao)}</b> ${esc(data.carriers[i].name || '')} · ${n1(a.m / span)}/day · peak ${n1(peak / span)}/hr</div>`
+                    + hourChart(a.dep, a.arr, { w: 300, h: 70, small: true, max: peak, per: span }) + '</div>';
+            }).join('') + '</div>', true);
     }
 
     // Day by day (all carriers; the server keeps per-day totals, not per carrier).

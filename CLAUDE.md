@@ -1478,6 +1478,20 @@ Measured at KORD with live traffic: overlapping block pairs 17 → 3, blocks sit
 - `AIRPORT_NAMES` dict for ~41 known airports; unknown airports show blank name
 - ERAM dark style: `#111` background, `#cccc44` text, ERAM font
 
+### The callsign dedupe hid every unknown target but one
+
+`DeduplicateByCallsign` keeps one track per callsign, the freshest, so a radar and an ADS-B
+track of one flight draw once. **ASDE-X labels unidentified targets `UNKN`**, so they all shared a
+"callsign": at KDFW every batch carried exactly one `UNKN` target out of the airport's dozens,
+a different one each second as their LastSeen leapfrogged, and the scope (which removes any track
+id missing from a batch) drew every other unknown target blinking out and back. Found by a 24 h
+removal monitor, not by looking at the scope.
+
+Now only a real flight id is a key (`IsFlightId`: not `UNKN`, not a vehicle or unknown target
+type), and the shown track is kept between batches while it is within `DedupHoldSec` (10 s) of
+the freshest, since swapping track ids on every batch is the same flicker for two tracks of one
+flight. `AsdexDedupeTests` pins both.
+
 ### Track Purge Timing
 
 | Timer | Interval | Action |

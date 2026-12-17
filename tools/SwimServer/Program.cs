@@ -2059,17 +2059,7 @@ void ProcessFlight(XElement flight, string rawXml)
                     // When the radar actually saw it, as opposed to when we got told. Kept
                     // separately so display logic (coast, extrapolation) is unaffected.
                     if (TryParseFixTime(pos, out var fixUtc))
-                    {
                         state.PositionFixTime = fixUtc;
-                        if (DroppedStatus.OnPosition(state, fixUtc))
-                            state.AddEvent(new FlightEvent
-                            {
-                                Time = DateTime.UtcNow.ToString("o"),
-                                Source = "SWIM",
-                                Center = center,
-                                Summary = "Status ACTIVE (inferred): radar positions resumed after SFDPS DROPPED",
-                            });
-                    }
                 }
             }
             var altEl = pos.Elements().FirstOrDefault(e => e.Name.LocalName == "altitude");

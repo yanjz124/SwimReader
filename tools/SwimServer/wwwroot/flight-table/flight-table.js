@@ -681,8 +681,14 @@ function renderDetailHeader(d) {
         statEl.textContent = 'HISTORICAL';
         statEl.className = 'status-badge historical';
     } else {
-        statEl.textContent = d.flightStatus || '';
+        statEl.textContent = (d.flightStatus || '') + (d.statusInferred ? '*' : '');
         statEl.className = 'status-badge ' + (d.flightStatus || '').toLowerCase();
+        // SFDPS said DROPPED, then kept sending radar positions on this flight; see DroppedStatus.
+        statEl.title = d.statusInferred
+            ? 'SFDPS reported DROPPED, but radar positions kept arriving afterward, so this is shown as ACTIVE.'
+            : (d.flightStatus === 'DROPPED'
+                ? 'SFDPS: updates stopped before landing. Not necessarily on the ground; often a center that handed the flight off.'
+                : '');
     }
     document.getElementById('eventCount').textContent = d.events ? ` (${d.events.length})` : '';
 }

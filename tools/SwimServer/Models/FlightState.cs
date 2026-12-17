@@ -12,6 +12,11 @@ class FlightState
     public string? Operator { get; set; }
     public string? Originator { get; set; }
     public string? FlightStatus { get; set; }
+    // See DroppedStatus. When we received SFDPS's DROPPED, radar fixes since, and whether the
+    // current ACTIVE is ours (positions resumed) rather than SFDPS's.
+    public DateTime? DroppedAt { get; set; }
+    public int FixesAfterDrop { get; set; }
+    public bool StatusInferred { get; set; }
     public string? Origin { get; set; }
     public string? Destination { get; set; }
     public string? AlternateAerodrome { get; set; }
@@ -341,6 +346,7 @@ class FlightState
             ComputerIds = ComputerIds.IsEmpty ? null : new Dictionary<string, string>(ComputerIds),
             Operator = _ladd ? null : Operator,
             Originator, FlightStatus,
+            StatusInferred = StatusInferred ? true : (bool?)null,     // only send when true
             Origin, Destination, AircraftType, WakeCategory,
             AssignedAltitude, AssignedVfr, BlockFloor, BlockCeiling,
             InterimAltitude, ReportedAltitude,
@@ -413,6 +419,7 @@ class FlightState
             PointoutOriginatingUnit, PointoutReceivingUnit,
             ClearanceHeading, ClearanceSpeed, ClearanceText,
             FlightStatus,
+            StatusInferred = StatusInferred ? true : (bool?)null,
             LastSeen = LastSeen.ToString("HH:mm:ss"),
             PosAge = LastPositionTime == default ? (int?)null : (int)(DateTime.UtcNow - LastPositionTime).TotalSeconds,
             // Age of the radar fix itself. PosAge minus FixAge is the feed's lag; display logic still

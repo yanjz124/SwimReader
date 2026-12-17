@@ -190,7 +190,7 @@ Both services read these variables. SwimReader.Server also accepts them via `app
 | `SCDSCONNECTION__PASSWORD` | SWIM password | (required) |
 | `SCDSCONNECTION__QUEUENAME` | Solace queue | (required) |
 
-| `SWIMSERVER_STDDS_QUEUE` | A second STDDS queue for SwimServer alone (`_USER`/`_PASS` optional, default to the above) | (unset = share the queue above) |
+| `SWIMSERVER_STDDS_QUEUE` | A second STDDS queue for SwimServer alone (`_USER`/`_PASS`/`_HOST`/`_VPN` optional, default to the above; set `_HOST` when the second subscription is on another broker) | (unset = share the queue above) |
 
 **Note:** SwimServer uses `SCDSCONNECTION__*` vars for its `AsdexBridge` STDDS connection (separate Solace session from the FDPS session). If `SCDSCONNECTION__USERNAME` is empty, ASDE-X is silently disabled.
 

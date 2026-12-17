@@ -6,7 +6,7 @@
 <title>SFDPS - Flight Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>📄</text></svg>">
 <link rel="stylesheet" href="/shared/common.css?v=3">
-<link rel="stylesheet" href="/flight-table/flight-table.css?v=12">
+<link rel="stylesheet" href="/flight-table/flight-table.css?v=13">
 <link rel="stylesheet" href="/shared/frame.css?v=4">
 </head>
 <body>
@@ -39,8 +39,8 @@
     <select class="filter-select" id="filterStatus" title="Lifecycle of the flight, from SFDPS status and the radar together. Hover a row's status dot for details.">
         <option value="active">Airborne</option>
         <option value="proposed">Proposed</option>
-        <option value="dropped">Ended / no radar</option>
-        <option value="landed">Landed / cancelled</option>
+        <option value="dropped">Ended / no radar / left</option>
+        <option value="landed">Landed / arrived / cancelled</option>
         <option value="all">All live</option>
         <option value="historical">Historical</option>
     </select>
@@ -100,7 +100,7 @@
 </div>
 
 <script src="/shared/simbrief.js?v=3"></script>
-<script src="/flight-table/flight-table.js?v=28"></script>
+<script src="/flight-table/flight-table.js?v=29"></script>
 <script src="/idle-timer.js?v=4"></script>
 <script src="/shared/frame.js?v=4"></script>
 <script src="/shared/disclaimer.js?v=2"></script>

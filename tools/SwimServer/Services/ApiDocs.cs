@@ -112,7 +112,7 @@ static class ApiDocs
         ["/api/debug/namevalue-keys"] = "All unique nameValue keys seen in supplementalData",
         ["/api/debug/cpdlc"] = "CPDLC-capable flights (datalink code contains \"J\")",
         ["/api/debug/clearance"] = "Flights with clearance data (heading/speed/text)",
-        ["/api/debug/flight-groups"] = "SFDPS records grouped into flights across centers' copies, with lifecycle counts (PROPOSED, AIRBORNE, LANDED, CANCELLED, ENDED, NO_RADAR)",
+        ["/api/debug/flight-groups"] = "SFDPS records grouped into flights across centers' copies, with lifecycle counts (PROPOSED, AIRBORNE, LANDED, ARRIVED, LEFT, CANCELLED, ENDED, NO_RADAR)",
         ["/api/debug/dropped"] = "SFDPS DROPPED records by cause: handoff orphan, still tracked (shown ACTIVE), fresh, stale",
         ["/api/asdex"] = "Airport directory — [{airport, count, lat, lon}] sorted by track count",
         ["/api/asdex/{airport}"] = "Full snapshot for one airport — {airport, tracks:[...]}",

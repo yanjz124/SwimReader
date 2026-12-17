@@ -943,13 +943,20 @@ which is right for it (CIDs are per facility).
 | AIRBORNE | any copy with a position under 60 s | being tracked, even if SFDPS says DROPPED |
 | CANCELLED | every copy CANCELLED | |
 | PROPOSED | never positioned, nothing ACTIVE | filed, not departed |
-| ENDED | positions stopped, SFDPS DROPPED | updates ended before a landing was reported |
+| ARRIVED | positions stopped within 20 nm of the destination, under 3,000 ft above its NASR field elevation | landed; SFDPS never sent COMPLETED |
+| LEFT | positions stopped, destination not in NASR (foreign) | left FAA airspace |
+| ENDED | positions stopped, SFDPS DROPPED | updates ended en route (oceanic, VFR, lost) |
 | NO_RADAR | positions stopped, SFDPS still ACTIVE | radar lost it, or an ACTIVE plan not tracked yet |
 
-Not yet known: how much of ENDED is a landing SFDPS never reported versus a flight leaving FAA
-airspace. `GET /api/debug/dropped?kind=stale` now carries the last position, origin and
-destination so that can be measured; `GET /api/debug/flight-groups` gives the counts and every
-multi-copy flight. `FlightGroupsTests` pins the rules.
+**SFDPS often never reports a landing.** Of 458 DROPPED flights whose radar had stopped
+(2026-12-17), 237 were last seen within 20 nm of the destination below 6,000 ft, 109 had a
+foreign destination, 69 were within 60 nm of the destination but higher, and 30 were high en
+route (mostly oceanic: MDPC-KBOS, KLAS-PHNL). ARRIVED and LEFT come from that. Field elevation
+matters: SWA2045 last seen at 6,100 ft three miles from Colorado Springs (field 6,187 ft) was on
+the ground. Live after the first grouping deploy: 12,254 records were 12,176 flights, 76 of them
+with more than one copy. `GET /api/debug/flight-groups` gives the counts and every multi-copy
+flight; `GET /api/debug/dropped?kind=stale` the last position and airports of each.
+`FlightGroupsTests` pins the rules.
 
 ### Primary Targets / Uncorrelated Tracks
 SFDPS does **not** contain true primary-only radar returns. Every SFDPS message requires a GUFI and carries an `aircraftIdentification` (callsign). Uncorrelated radar blips that ERAM cannot associate with a flight record are never published to SFDPS — the correlation happens inside ERAM's sensor processing before SFDPS sees the data.

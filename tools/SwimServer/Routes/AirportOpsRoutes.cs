@@ -219,7 +219,7 @@ static class AirportOpsRoutes
         };
     }
 
-    static AirportInfo? Lookup(NasrData? n, string id)
+    internal static AirportInfo? Lookup(NasrData? n, string id)
     {
         if (n is null) return null;
         if (n.AirportInfoIcao.TryGetValue(id, out var byIcao)) return byIcao;

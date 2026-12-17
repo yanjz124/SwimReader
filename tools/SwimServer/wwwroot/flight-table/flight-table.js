@@ -241,6 +241,8 @@ const LIFE_LABEL = {
     CANCELLED: 'Cancelled',
     ENDED: 'Updates ended: SFDPS DROPPED and no radar for 60 s (left FAA airspace, went VFR, or landing never reported)',
     NO_RADAR: 'No radar: plan still ACTIVE but no position for 60 s',
+    ARRIVED: 'Arrived: radar stopped within 20 nm of the destination, low over the field (SFDPS never reported the landing)',
+    LEFT: 'Left FAA airspace: radar stopped, destination is outside the US',
 };
 function lifeOf(f) {
     if (f._historical) return 'HISTORICAL';
@@ -254,9 +256,9 @@ function passesStatus(f, fStatus) {
     if (fStatus === 'historical') return life === 'HISTORICAL';
     if (life === 'HISTORICAL') return false;
     if (fStatus === 'active') return life === 'AIRBORNE';
-    if (fStatus === 'dropped') return life === 'ENDED' || life === 'NO_RADAR';
+    if (fStatus === 'dropped') return life === 'ENDED' || life === 'NO_RADAR' || life === 'LEFT';
     if (fStatus === 'proposed') return life === 'PROPOSED';
-    if (fStatus === 'landed') return life === 'LANDED' || life === 'CANCELLED';
+    if (fStatus === 'landed') return life === 'LANDED' || life === 'ARRIVED' || life === 'CANCELLED';
     return true;                                    // 'all'
 }
 const mergeCopiesEl = document.getElementById('mergeCopies');

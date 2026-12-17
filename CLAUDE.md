@@ -190,6 +190,8 @@ Both services read these variables. SwimReader.Server also accepts them via `app
 | `SCDSCONNECTION__PASSWORD` | SWIM password | (required) |
 | `SCDSCONNECTION__QUEUENAME` | Solace queue | (required) |
 
+| `SWIMSERVER_STDDS_QUEUE` | A second STDDS queue for SwimServer alone (`_USER`/`_PASS` optional, default to the above) | (unset = share the queue above) |
+
 **Note:** SwimServer uses `SCDSCONNECTION__*` vars for its `AsdexBridge` STDDS connection (separate Solace session from the FDPS session). If `SCDSCONNECTION__USERNAME` is empty, ASDE-X is silently disabled.
 
 All services search upward for a `.env` file, so a single `.env` at the repo root covers everything. See `.env.example`.
@@ -739,6 +741,13 @@ and it is specific to our side.
 that is now measured rather than assumed**, since the neighbor gained nothing from 1 -> 3 and
 reaches a 0.1 s floor regardless. The second-queue option below is also unnecessary for
 throughput — the split costs SwimServer freshness, not the queue capacity.
+
+**Measured again 2026-12-17, per TAIS track rather than per queue:** SwimServer saw a PCT/N90
+track update every **16-18 s median, 68-74 s at p99**, against **5.1 s / 28.9 s** in the STARS
+service, so the 60 s TAIS purge was dropping live tracks that came back seconds later, on the
+TAIS page, the NAS map's terminal targets, STARS replay recordings and the scratchpad collector.
+`SWIMSERVER_STDDS_QUEUE` (optional `_USER`/`_PASS`) now gives SwimServer its own queue; the
+startup log says which it bound. It needs the queue created in the SCDS portal first.
 
 **A second STDDS queue would still help, but not for the reason first written here.** It was
 described as "the real fix" on the assumption the queue lacked capacity; it does not. What a

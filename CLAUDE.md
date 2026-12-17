@@ -914,6 +914,43 @@ minutes). Those flips were then misread as per-center statuses; one flight's eve
 above) disproved it. A derived display value cannot flip-flop against the feed; a mutated field
 fighting the feed always will.
 
+### A GUFI is a center's copy, not a flight (`FlightGroups`)
+Each center's ERAM publishes its own copy of a flight plan under its **own GUFI**, so one airplane
+often arrives as two or three records with the same callsign, squawk and departure time and
+positions under a mile apart. Measured on a 9,313-record snapshot (2026-12-17): 440 callsigns had
+more than one record. 250 of those were the airborne leg plus the **next leg already filed**
+(different origin, PROPOSED), which are different flights and stay separate. The real duplicates
+(two ACTIVE copies of one leg from ZNY and ZDC, ZOA and ZLA, ...) were ~25-40 flights. Copies
+can disagree on the **destination** (ERY69 KMIA vs KMFD: a downstream center stores its part),
+so the destination is not part of the key. Keying on the GUFI cannot de-duplicate anything,
+because the GUFI is exactly what differs.
+
+`FlightGroups` (every 5 s) joins records with the same callsign and either the same origin
+(leading K ignored) and actual departure times within 3 min, or two fresh positions within 5 nm.
+Over the snapshot the first rule joined 34 pairs and none were over 20 nm apart. Each record gets
+`flightKey` (lowest member GUFI), `flightPrimary` (false on the copies that do not represent the
+flight: fresh position first, then the copy of the center controlling it), `lifecycle` and
+`flightCopies`. The flight table lists one row per flight by default (ONE ROW PER FLIGHT) and
+filters on lifecycle; if the server's pick is missing client-side it falls back to the freshest
+copy, so a flight can never end up with no row. The ERAM scope keeps its own per-facility dedup,
+which is right for it (CIDs are per facility).
+
+**Lifecycle is the flight's, from SFDPS status and the radar together:**
+
+| lifecycle | rule | what it means |
+|---|---|---|
+| LANDED | any copy COMPLETED | SFDPS reported the landing |
+| AIRBORNE | any copy with a position under 60 s | being tracked, even if SFDPS says DROPPED |
+| CANCELLED | every copy CANCELLED | |
+| PROPOSED | never positioned, nothing ACTIVE | filed, not departed |
+| ENDED | positions stopped, SFDPS DROPPED | updates ended before a landing was reported |
+| NO_RADAR | positions stopped, SFDPS still ACTIVE | radar lost it, or an ACTIVE plan not tracked yet |
+
+Not yet known: how much of ENDED is a landing SFDPS never reported versus a flight leaving FAA
+airspace. `GET /api/debug/dropped?kind=stale` now carries the last position, origin and
+destination so that can be measured; `GET /api/debug/flight-groups` gives the counts and every
+multi-copy flight. `FlightGroupsTests` pins the rules.
+
 ### Primary Targets / Uncorrelated Tracks
 SFDPS does **not** contain true primary-only radar returns. Every SFDPS message requires a GUFI and carries an `aircraftIdentification` (callsign). Uncorrelated radar blips that ERAM cannot associate with a flight record are never published to SFDPS — the correlation happens inside ERAM's sensor processing before SFDPS sees the data.
 

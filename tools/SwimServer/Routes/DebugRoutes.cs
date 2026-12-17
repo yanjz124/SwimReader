@@ -187,14 +187,16 @@ static class DebugRoutes
         //   fresh   - position under 60 s old, no ACTIVE sibling, positions not resumed
         //   stale   - no position for 60 s: what DROPPED describes (left FAA airspace, VFR, ...)
         //   tracked - DROPPED but radar positions still arriving 30 s+ after the drop; shown ACTIVE*
-        app.MapGet("/api/debug/dropped", () =>
+        app.MapGet("/api/debug/dropped", (string? kind, HttpContext http) =>
         {
+            var reveal = LaddService.Reveal(http);
             var now = DateTime.UtcNow;
             int Age(FlightState f) => f.LastPositionTime == default ? int.MaxValue : (int)(now - f.LastPositionTime).TotalSeconds;
             var liveActive = ctx.Flights.Values
                 .Where(f => f.FlightStatus == "ACTIVE" && !string.IsNullOrEmpty(f.Callsign) && Age(f) <= 60)
                 .Select(f => f.Callsign!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var dropped = ctx.Flights.Values.Where(f => f.FlightStatus == "DROPPED").ToList();
+            var dropped = ctx.Flights.Values.Where(f => f.FlightStatus == "DROPPED"
+                && !LaddService.ShouldMask(f.Callsign, f.Registration, reveal, f.ModeSCode)).ToList();
             string Kind(FlightState f) =>
                 f.Callsign is not null && liveActive.Contains(f.Callsign) ? "orphan"
                 : DroppedStatus.StillTracked(f, now) ? "tracked"
@@ -204,13 +206,37 @@ static class DebugRoutes
                 f.Gufi, f.Callsign, f.ReportingFacility, f.ControllingFacility,
                 altFt = f.ReportedAltitude, gs = f.GroundSpeed, posAgeSec = Age(f) == int.MaxValue ? (int?)null : Age(f),
                 droppedAgeSec = f.DroppedAt is { } da ? (int)(now - da).TotalSeconds : (int?)null,
+                lat = f.Latitude, lon = f.Longitude, f.Origin, f.Destination, f.FlightRules, f.Lifecycle,
                 kind = Kind(f),
             }).OrderBy(r => r.kind).ThenBy(r => r.posAgeSec).ToList();
             return Results.Json(new
             {
                 dropped = rows.Count,
                 byKind = rows.GroupBy(r => r.kind).ToDictionary(g => g.Key, g => g.Count()),
-                flights = rows.Take(200),
+                flights = rows.Where(r => kind is null || r.kind == kind).Take(500),
+            }, ctx.JsonOpts);
+        });
+
+        // One flight per airplane across centers' copies, and its lifecycle (see FlightGroups).
+        // Counts per lifecycle, and the flights that have more than one SFDPS record.
+        app.MapGet("/api/debug/flight-groups", (string? lifecycle, HttpContext http) =>
+        {
+            var reveal = LaddService.Reveal(http);
+            var all = ctx.Flights.Values.ToList();
+            var primaries = all.Where(f => f.FlightPrimary).ToList();
+            var multi = all.Where(f => f.FlightPrimary && f.FlightCopies is { Length: > 1 }
+                    && !LaddService.ShouldMask(f.Callsign, f.Registration, reveal, f.ModeSCode)
+                    && (lifecycle is null || f.Lifecycle == lifecycle))
+                .Select(f => new { f.Callsign, f.Origin, f.Destination, f.Lifecycle, f.FlightStatus, copies = f.FlightCopies })
+                .OrderBy(f => f.Callsign).Take(300).ToList();
+            return Results.Json(new
+            {
+                records = all.Count,
+                flights = primaries.Count,
+                multiCopyFlights = all.Count(f => f.FlightPrimary && f.FlightCopies is { Length: > 1 }),
+                byLifecycle = primaries.GroupBy(f => f.Lifecycle ?? "(not yet grouped)")
+                    .ToDictionary(g => g.Key, g => g.Count()),
+                multi,
             }, ctx.JsonOpts);
         });
 

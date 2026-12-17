@@ -182,6 +182,13 @@ body {
 .confirm-box button.danger:hover { border-color: #ff8844; background: #221008; }
 .flight-row .st { width: 8px; height: 8px; border-radius: 50%; margin-top: 3px; }
 .flight-row .st.active { background: #44aa44; }
+.flight-row .st.life-airborne { background: #44aa44; }
+.flight-row .st.life-proposed { background: #4477cc; }
+.flight-row .st.life-landed { background: #888; }
+.flight-row .st.life-cancelled { background: #555; }
+.flight-row .st.life-ended { background: #ff4444; }
+.flight-row .st.life-no_radar { background: #dd9922; }
+.flight-row .st.life-historical { background: #444; }
 .flight-row .st.dropped { background: #ff4444; }
 .flight-row .st.cancelled { background: #555; }
 .flight-row .st.historical { background: #444; }

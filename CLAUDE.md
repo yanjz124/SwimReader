@@ -90,6 +90,7 @@ frontends share the ERAM-yellow dark theme; the home page carries a cover title,
   as real arc segments).
 - **Airport Operations** (`/airport`, `/airport/{id}`) — Tower-style field board: wind on a compass rose with NASR runways to scale, head/crosswind per runway end, altimeter/density altitude/RH/ceiling/visibility, 6-hour trend, raw METAR
 - **Route Finder / Dispatch** (`/dispatch`) — Search persisted flight history by route/airline/aircraft type → real callsign, filed route, cruise, airframe, gate; deep-links each into **SimBrief** (airframe/type/variant picker), **VATSIM prefile** and **FlightAware**. `/api/dispatch/search`.
+- **Airport Research** (`/airports`, `/airports/{code}`) — the airline research index turned around: one airport, every carrier's flying in and out of it. Directory grouped by hub size; per airport a route map, airline and fleet-type filters that apply to every tab, carrier share, fleet mix, and an hour-of-day bank chart in local time. `/api/airports/research[/{code}]`. See Airport research below.
 - **Telegram bot** (`TelegramBridge`, `@swimffbot`) — Follow a flight over inflight "free-messaging" wifi: send a callsign for the same cross-source status the Track page shows; `/sub` pushes updates on meaningful state change. Enabled when `TELEGRAM_BOT_TOKEN` is set. Its TFMS lines (route fallback, status/ETD/ETA, NAS entry fix, centers ahead) are what an inbound international leg shows before SFDPS has it at all — see the Track a Flight section. `GET /api/debug/telegram/{callsign}` returns the exact text the bot would send, so it can be checked without a token.
 - Future: strips, etc.
 
@@ -4260,6 +4261,34 @@ widebody list (which is what I wrote first) would not. The same caveat applies t
 Sanity check worth repeating after changes here: **the per-fleet leg counts must sum to the
 carrier's total** (they do — 46,932 for DAL over 14 days). Tails with no known type are excluded
 from fleets but still counted in the carrier total, so a mismatch means double-counting.
+
+## Airport research (`/airports`)
+
+`AirportResearch.cs` is a `partial` of `AirlineResearch`: the same in-memory window of the per-tail flight log, the
+same rules (carrier = callsign prefix, air time = last seen minus actual departure, a ground stop of 5 h or more is
+a long stop) and the same LADD handling, with the airport as the subject. Only airline callsigns (three letters and
+a digit) count; registration callsigns are counted as `nonAirline` and otherwise left out.
+
+**The server sends movements per (carrier, fleet type) pair**, and each route carries
+`by: [[carrier, type, out, in, airMin, timed], ...]`, so the page's AIRLINE and FLEET TYPE filters apply to the
+map, the KPIs, the carrier and fleet tables and the bank chart without another request. Each dropdown counts under
+the other filter (pick B738 and the airline list shows each airline's B738 flying). The per-day chart and the
+new/dropped destinations are all-carrier only.
+
+**Hub size is our reading, not the FAA's list.** The FAA classes airports by share of US passenger enplanements
+(large 1%+, medium 0.25-1%, small 0.05-0.25%). We apply those thresholds to each US airport's share of observed
+passenger-airline movements, with catalog cargo carriers excluded (or MEM and SDF read as large hubs). An airport
+near a threshold can land one class off. Foreign airports are `intl`, unresolvable codes `unknown`.
+
+**Banks are in local time**, from `AirportTimeZone`: the airport's state (OurAirports `iso_region`, added to
+`AirportDirectory.Airport` as `Region`) with longitude splits for states that straddle a zone line (FL panhandle,
+TN, KY, IN, MI's UP, TX El Paso, KS/NE/SD/ND west, ID, OR's Malheur). Approximate near those lines; the busy airports
+are well clear. Outside the US the chart is UTC. Arrival hour is last seen (a few minutes late), departure hour is
+the actual departure.
+
+Turns and nights here: a tail arriving here whose next leg leaves from here; under 5 h is a turn, longer a night,
+credited to the arriving flight's carrier. `AirportResearchTests` pins the counting, the tuples, local hours, turns,
+LADD, the hub thresholds and the time zone table.
 
 ## Flight history search — what's indexed decides what's findable
 

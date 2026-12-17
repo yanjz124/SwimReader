@@ -96,6 +96,18 @@ static class StaticRoutes
             await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "airlines", "carrier.html"));
         });
 
+        // Airport research — airport directory, and one airport's every-carrier view
+        app.MapGet("/airports", async (HttpContext c) =>
+        {
+            c.Response.ContentType = "text/html";
+            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "airports", "index.html"));
+        });
+        app.MapGet("/airports/{code:length(3,4)}", async (HttpContext c) =>
+        {
+            c.Response.ContentType = "text/html";
+            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "airports", "airport.html"));
+        });
+
         // Track a single flight (mobile) — /track and /track/{callsign}
         app.MapGet("/track", async (HttpContext c) =>
         {

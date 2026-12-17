@@ -26,6 +26,16 @@ static class AirlineRoutes
             return json is null ? Results.NotFound() : Results.Bytes(json, "application/json");
         });
 
+        // Airport research: the same index with one airport as the subject.
+        app.MapGet("/api/airports/research", (HttpContext c, int? days) =>
+            Results.Bytes(research.AirportDirectoryJson(research.ClampDays(days), LaddService.Reveal(c)), "application/json"));
+
+        app.MapGet("/api/airports/research/{code}", (HttpContext c, string code, int? days) =>
+        {
+            var json = research.AirportJson(code, research.ClampDays(days), LaddService.Reveal(c));
+            return json is null ? Results.NotFound() : Results.Bytes(json, "application/json");
+        });
+
         // Coordinates for a comma-separated list of flight-plan airport codes (ICAO, FAA or IATA).
         app.MapGet("/api/airports/find", (string? codes) =>
         {

@@ -14,7 +14,8 @@ namespace SwimServer;
 /// </summary>
 sealed class AirportDirectory
 {
-    public sealed record Airport(string Ident, string Name, string City, string Country, double Lat, double Lon, string Type);
+    public sealed record Airport(string Ident, string Name, string City, string Country, double Lat, double Lon, string Type,
+        string Region = "");   // ISO 3166-2, e.g. US-TX; drives the local time zone on the airport research page
 
     private const string Url = "https://davidmegginson.github.io/ourairports-data/airports.csv";
     private static readonly TimeSpan MaxAge = TimeSpan.FromDays(30);
@@ -90,7 +91,7 @@ sealed class AirportDirectory
                 _ => 5,
             };
             var country = F("iso_country");
-            var a = new Airport(F("ident"), F("name"), F("municipality"), country, lat, lon, type);
+            var a = new Airport(F("ident"), F("name"), F("municipality"), country, lat, lon, type, F("iso_region"));
 
             void Offer(string code, int sourceRank)
             {

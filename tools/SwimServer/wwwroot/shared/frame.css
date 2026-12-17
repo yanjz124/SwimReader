@@ -86,5 +86,5 @@ body.has-up header,
 body.has-up .topbar { padding-left: 168px !important; }
 @media (max-width: 600px) {
     body.has-up header,
-    body.has-up .topbar { padding-left: 12px !important; padding-top: 38px; }
+    body.has-up .topbar { padding-left: 12px !important; padding-top: 38px !important; }
 }

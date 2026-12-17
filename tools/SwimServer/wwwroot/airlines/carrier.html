@@ -568,7 +568,7 @@ function selectAirport(k) {
 function renderSide(nv, shown) {
     const sel = selApt ? nv.airports.find(a => aptKey(a.code) === selApt) : null;
     $('sideHead').innerHTML = sel
-        ? `<b>${esc(sel.code)}</b> ${esc(sel.name || '')}${sel.city ? ' · ' + esc(sel.city) : ''}<br>${n0(sel.dep)} departures · ${n0(sel.arr)} arrivals · ${n0(sel.stops)} long stops · <a href="#" id="clearApt">show all</a>`
+        ? `<b>${esc(sel.code)}</b> ${esc(sel.name || '')}${sel.city ? ' · ' + esc(sel.city) : ''}<br>${n0(sel.dep)} departures · ${n0(sel.arr)} arrivals · ${n0(sel.stops)} long stops · <a href="#" id="clearApt">show all</a> · <a href="/airports/${encodeURIComponent(sel.code)}?days=${days}">every carrier here</a>`
         : `Click an airport on the map or in the list to isolate its routes.`;
     document.querySelectorAll('.sidetabs .tab').forEach(t => t.classList.toggle('active', t.dataset.side === sideTab));
     if (sideTab === 'routes') {

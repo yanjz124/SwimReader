@@ -6,7 +6,7 @@
 <title>SFDPS - Flight Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>📄</text></svg>">
 <link rel="stylesheet" href="/shared/common.css?v=3">
-<link rel="stylesheet" href="/flight-table/flight-table.css?v=11">
+<link rel="stylesheet" href="/flight-table/flight-table.css?v=12">
 <link rel="stylesheet" href="/shared/frame.css?v=4">
 </head>
 <body>
@@ -36,11 +36,15 @@
     <input type="text" class="search-box" id="search" placeholder="Search… (wildcards: foo*, *foo*, multi-word AND)" title="Picks the field from the dropdown. You can also type field:value (cs:NKS9*, dest:KORD), with * wildcards, multiple terms AND'd together. e.g. dest:KORD type:A320">
     <div class="filter-sep"></div>
     <span class="filter-label">STATUS</span>
-    <select class="filter-select" id="filterStatus">
-        <option value="active">Active</option>
-        <option value="dropped">Dropped</option>
+    <select class="filter-select" id="filterStatus" title="Lifecycle of the flight, from SFDPS status and the radar together. Hover a row's status dot for details.">
+        <option value="active">Airborne</option>
+        <option value="proposed">Proposed</option>
+        <option value="dropped">Ended / no radar</option>
+        <option value="landed">Landed / cancelled</option>
+        <option value="all">All live</option>
         <option value="historical">Historical</option>
     </select>
+    <label class="filter-label" title="Each center publishes its own copy of a flight plan under its own GUFI. On: list one row per flight (the copy that represents it). Off: every SFDPS record."><input type="checkbox" id="mergeCopies" checked> ONE ROW PER FLIGHT</label>
     <span class="filter-label">FACILITY</span>
     <select class="filter-select" id="filterFacility">
         <option value="">All</option>
@@ -96,7 +100,7 @@
 </div>
 
 <script src="/shared/simbrief.js?v=3"></script>
-<script src="/flight-table/flight-table.js?v=27"></script>
+<script src="/flight-table/flight-table.js?v=28"></script>
 <script src="/idle-timer.js?v=4"></script>
 <script src="/shared/frame.js?v=4"></script>
 <script src="/shared/disclaimer.js?v=2"></script>

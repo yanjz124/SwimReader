@@ -14,6 +14,12 @@ class FlightState
     public string? FlightStatus { get; set; }
     // See DroppedStatus: when we first got SFDPS's DROPPED for this flight (null otherwise).
     public DateTime? DroppedAt { get; set; }
+    // See FlightGroups: the flight this record is a center copy of, whether it represents it,
+    // the flight's lifecycle, and its copies ("FAC:gufi") when there is more than one.
+    public string? FlightKey { get; set; }
+    public bool FlightPrimary { get; set; } = true;
+    public string? Lifecycle { get; set; }
+    public string[]? FlightCopies { get; set; }
     public string? Origin { get; set; }
     public string? Destination { get; set; }
     public string? AlternateAerodrome { get; set; }
@@ -344,6 +350,9 @@ class FlightState
             Operator = _ladd ? null : Operator,
             Originator, FlightStatus = DroppedStatus.Display(this, DateTime.UtcNow),
             StatusInferred = DroppedStatus.StillTracked(this, DateTime.UtcNow) ? true : (bool?)null,
+            FlightKey, Lifecycle,
+            FlightPrimary = FlightPrimary ? (bool?)null : false,      // only send when false
+            FlightCopies,
             Origin, Destination, AircraftType, WakeCategory,
             AssignedAltitude, AssignedVfr, BlockFloor, BlockCeiling,
             InterimAltitude, ReportedAltitude,
@@ -418,6 +427,9 @@ class FlightState
             FlightStatus = DroppedStatus.Display(this, DateTime.UtcNow),
             SfdpsStatus = FlightStatus,
             StatusInferred = DroppedStatus.StillTracked(this, DateTime.UtcNow) ? true : (bool?)null,
+            FlightKey, Lifecycle,
+            FlightPrimary = FlightPrimary ? (bool?)null : false,      // only send when false
+            FlightCopies,
             LastSeen = LastSeen.ToString("HH:mm:ss"),
             PosAge = LastPositionTime == default ? (int?)null : (int)(DateTime.UtcNow - LastPositionTime).TotalSeconds,
             // Age of the radar fix itself. PosAge minus FixAge is the feed's lag; display logic still

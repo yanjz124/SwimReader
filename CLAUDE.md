@@ -263,7 +263,7 @@ the bottleneck. Each receiver also runs its own silence watchdog, so one dead fl
 reconnected while its siblings are busy.
 
 All five bridges take the same shape now — `SolaceTuning.Receivers(env, default)` and a
-`_processGate` lock per bridge. Defaults: **SFDPS 3, TBFM 6, TFMS 2**, the rest 1, via `SFDPS_FLOWS` /
+`_processGate` lock per bridge. Defaults: **SFDPS 3, TBFM 10, TFMS 3**, the rest 1 (cap 12), via `SFDPS_FLOWS` /
 `TFMS_FLOWS` / `STDDS_FLOWS` / `TFDM_FLOWS` / `ITWS_FLOWS`. TFMS went from 10-12 s of lag to
 **1.1 s** on two receivers; TFDM and ITWS sit at 0.0-0.1 s on one and need nothing.
 
@@ -336,6 +336,16 @@ queue 74 → 183 msg/s.
 measurement and then quietly outgrown. The signature is always the same — a lag floor that
 never reaches zero while `busyPct` and `waitPct` are both low — and it is worth re-checking
 after any period of publisher growth rather than waiting for someone to notice.
+
+### TBFM and TFMS outgrew theirs again (2026-12-17)
+`/api/feed` read both `behind`: **TBFM 13.8 s lag, 10-minute floor 13.3 s** on 8 flows (busy 13%,
+wait 0.8%), and **TFMS 13.0 s, floor 11.6 s** on 2 flows (busy 16%, wait 2%). Same signature as
+every earlier round. TBFM was already at the old cap of 8, so the cap is **12** now and the
+defaults are **TBFM 10, TFMS 3**.
+
+**The Pi's `.env` sets `TBFM_FLOWS=8`, and an env value beats the code default** (the running
+count was 8 against a code default of 6). Raising the default alone changes nothing for TBFM:
+set `TBFM_FLOWS=10` there, or delete the line. Not yet measured after the change.
 
 ### Lag is the metric — `PosAge` cannot show this
 `FeedHealth` reports `lagSec`/`lagPeakSec` per feed (publisher's own timestamp vs our receipt,
@@ -3753,7 +3763,7 @@ Place KML files in the repo root (gitignored, not committed):
 
 **None of the five feeds carry TBFM schedules.** STA and meter-fix delay come from the **TBFM
 Metering Information Service (TBFM MIS)**, a separate SCDS subscription. `TbfmBridge` consumes it
-with `TBFM_HOST`/`TBFM_VPN`/`TBFM_USER`/`TBFM_PASS`/`TBFM_QUEUE` (`TBFM_FLOWS` for receivers, default **6**: TBFM runs 164-550 msg/s, several times SFDPS,
+with `TBFM_HOST`/`TBFM_VPN`/`TBFM_USER`/`TBFM_PASS`/`TBFM_QUEUE` (`TBFM_FLOWS` for receivers, default **10**: TBFM runs 164-550 msg/s, several times SFDPS,
 and 3 flows sat at ~12 s lag that never drained), and
 stays disabled while `TBFM_USER` is unset. It runs inside the `SWIM_FEED_HOST` guard like the others.
 

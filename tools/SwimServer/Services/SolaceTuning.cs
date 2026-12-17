@@ -57,8 +57,9 @@ static class SolaceTuning
     /// How many parallel receivers to bind to one feed's queue. One Solace session has a hard
     /// transport ceiling (SFDPS sat at ~35 msg/s against ~85 msg/s of ingress until it got
     /// three); a queue is competing-consumers, so N flows drain N x faster with no duplication.
+    /// Capped at 12: TBFM reached the old cap of 8 and still sat behind (2026-12-17).
     /// </summary>
-    public static int Receivers(string envName, int fallback) => EnvInt(envName, fallback, 1, 8);
+    public static int Receivers(string envName, int fallback) => EnvInt(envName, fallback, 1, 12);
 
     static int EnvInt(string name, int fallback, int min, int max)
     {

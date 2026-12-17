@@ -75,7 +75,7 @@ partial class TbfmBridge
         // 371 msg/s and 0.6 s lag immediately, with busyPct 13.3% and still zero discards. A flat
         // non-zero lag and real upstream latency look identical; lifting the ceiling is the only
         // way to tell, and this one drained.
-        var receivers = SolaceTuning.Receivers("TBFM_FLOWS", 6);
+        var receivers = SolaceTuning.Receivers("TBFM_FLOWS", 10);
         FeedHealth.Register("TBFM", receivers);
         for (int i = 0; i < receivers; i++)
         {

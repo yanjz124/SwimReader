@@ -215,7 +215,13 @@ class AsdexBridge
         else if (message.XmlContent is { Length: > 0 })
             body = Encoding.UTF8.GetString(message.XmlContent);
         if (body is null) return;
+        ProcessSmesXml(body);
+    }
 
+    /// <summary>The body of <see cref="ProcessSmes"/>, apart from the Solace message so tests
+    /// can feed it SMES XML.</summary>
+    internal void ProcessSmesXml(string body)
+    {
         try
         {
             var doc = XDocument.Parse(body);
@@ -249,7 +255,7 @@ class AsdexBridge
                 double? alt = ParseDouble(altStr);
 
                 var flightId = report.Elements().FirstOrDefault(e => e.Name.LocalName == "flightId");
-                var callsign = flightId?.Elements().FirstOrDefault(e => e.Name.LocalName == "aircraftId")?.Value;
+                var callsign = RealCallsign(flightId?.Elements().FirstOrDefault(e => e.Name.LocalName == "aircraftId")?.Value);
                 var squawk = flightId?.Elements().FirstOrDefault(e => e.Name.LocalName == "mode3ACode")?.Value;
 
                 var info = report.Elements().FirstOrDefault(e => e.Name.LocalName == "flightInfo");
@@ -323,7 +329,7 @@ class AsdexBridge
 
                 var enhanced = report.Elements().FirstOrDefault(e => e.Name.LocalName == "enhancedData");
                 var eramGufi = enhanced?.Elements().FirstOrDefault(e => e.Name.LocalName == "eramGufi")?.Value;
-                var adCallsign = enhanced?.Elements().FirstOrDefault(e => e.Name.LocalName == "callsign")?.Value;
+                var adCallsign = RealCallsign(enhanced?.Elements().FirstOrDefault(e => e.Name.LocalName == "callsign")?.Value);
                 var adAcType = enhanced?.Elements().FirstOrDefault(e => e.Name.LocalName == "aircraftType")?.Value;
                 var sfdpsGufi = enhanced?.Elements().FirstOrDefault(e => e.Name.LocalName == "sfdpsGufi")?.Value;
                 var adDep = enhanced?.Elements().FirstOrDefault(e => e.Name.LocalName == "departureAirport")?.Value;
@@ -809,6 +815,19 @@ class AsdexBridge
         Dedupe(tracks, _dedupPrimary);
 
     internal const double DedupHoldSec = 10;
+
+    /// <summary>
+    /// A callsign that identifies a flight, or null. <b>ASDE-X sends <c>UNKN</c> for a target
+    /// it has not identified</b>, and every path here that matches tracks by callsign took it
+    /// at face value: when a track gained the callsign UNKN, the AT/AD merge found the OTHER
+    /// track currently labelled UNKN, "absorbed" it as a redundant ADS-B copy and deleted it.
+    /// That track came back on its next report a second later, so the airport's unknown targets
+    /// took turns vanishing. Measured at KDFW: one UNKN at a time, each previous one absent from
+    /// the next batch.
+    /// </summary>
+    internal static string? RealCallsign(string? cs) =>
+        string.IsNullOrWhiteSpace(cs) || string.Equals(cs.Trim(), "UNKN", StringComparison.OrdinalIgnoreCase)
+            ? null : cs;
 
     // airport|callsign -> the track id shown last time.
     private readonly ConcurrentDictionary<string, string> _dedupPrimary = new(StringComparer.OrdinalIgnoreCase);

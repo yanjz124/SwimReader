@@ -98,8 +98,15 @@ var stddsQueue = ownStddsQueue ?? Environment.GetEnvironmentVariable("SCDSCONNEC
 Console.WriteLine(ownStddsQueue is null
     ? "[STDDS] shared queue with swimreader-stdds (set SWIMSERVER_STDDS_QUEUE for a full feed)"
     : "[STDDS] own queue (SWIMSERVER_STDDS_QUEUE)");
-var stddsHost = Environment.GetEnvironmentVariable("SCDSCONNECTION__HOST") ?? "tcps://ems2.swim.faa.gov:55443";
-var stddsVpn = Environment.GetEnvironmentVariable("SCDSCONNECTION__MESSAGEVPN") ?? "STDDS";
+// The own queue can live on a different broker than the shared one: SCDS assigns the host per
+// subscription (seen: ems2 for the first STDDS subscription, ems4 for the second), and a queue
+// exists only on its own broker. So _HOST/_VPN follow the same rule as _USER/_PASS: read only
+// when SWIMSERVER_STDDS_QUEUE is set, otherwise the SCDSCONNECTION__ values.
+var stddsHost = (ownStddsQueue is null ? null : EnvOrNull("SWIMSERVER_STDDS_HOST"))
+    ?? Environment.GetEnvironmentVariable("SCDSCONNECTION__HOST") ?? "tcps://ems2.swim.faa.gov:55443";
+var stddsVpn = (ownStddsQueue is null ? null : EnvOrNull("SWIMSERVER_STDDS_VPN"))
+    ?? Environment.GetEnvironmentVariable("SCDSCONNECTION__MESSAGEVPN") ?? "STDDS";
+if (ownStddsQueue is not null) Console.WriteLine($"[STDDS] own queue host {stddsHost}, VPN {stddsVpn}");
 
 // TFMS credentials (Traffic Flow Management)
 var tfmsUser = Environment.GetEnvironmentVariable("TFMS_USER") ?? "";

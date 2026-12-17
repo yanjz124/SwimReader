@@ -143,7 +143,9 @@ function renderThroughputDetail() {
     // our "STDDS" row is a SHARE of the queue rather than the queue's rate.
     if (_stdds && _stdds.reachable !== false && Array.isArray(_stdds.services)) {
         const tot = _stdds.services.find(x => x.feed === 'TOTAL');
-        out.push('<span class="feed-sub">dgscope / stars service &mdash; same STDDS queue, port 5000</span>');
+        const ownQueue = !!(_feed && _feed.stddsOwnQueue);
+        out.push('<span class="feed-sub">dgscope / stars service &mdash; '
+            + (ownQueue ? 'its own STDDS queue' : 'same STDDS queue') + ', port 5000</span>');
         for (const sv of _stdds.services) {
             if (sv.feed === 'TOTAL') continue;
             // flows is reported once for the whole service, not per sub-service, so fold it in
@@ -151,7 +153,10 @@ function renderThroughputDetail() {
             out.push(feedRow(Object.assign({ flows: _stdds.flows }, sv),
                 { noState: true, title: 'STDDS sub-service on the neighboring process' }));
         }
-        if (tot) {
+        if (tot && ownQueue) {
+            out.push('<div class="feed-note">Each service has <b>its own STDDS queue</b> '
+                + '(SWIMSERVER_STDDS_QUEUE), so both rows above are the whole feed, not shares of one.</div>');
+        } else if (tot) {
             const here = feeds.find(f => f.feed === 'STDDS');
             const mine = here ? (here.msgsPerSec || 0) : 0;
             const theirs = tot.msgsPerSec || 0;

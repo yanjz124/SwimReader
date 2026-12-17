@@ -244,6 +244,7 @@ function render(d) {
     drawRose(d);
     drawRunways(d);
     $('rwyList').innerHTML = componentsHtml(d);
+    renderRvr(d.rvr);
     drawTrend(d.history || []);
 
     const notes = [];
@@ -462,6 +463,39 @@ function componentsHtml(d) {
             </div>
           </div>`;
     }).join('');
+}
+
+// ── runway visual range (STDDS APDS) ────────────────────────────────────────
+// Only airports with RVR sensors publish it, so the panel stays hidden otherwise. The values
+// are in feet; 6000 is the top of the scale. Colors follow the approach minimums a reader
+// checks against: under 2400 is below CAT I without TDZ/centerline lights, under 1200 below
+// CAT II.
+function rvrCell(ft, trend) {
+    if (ft == null) return '<span class="dim">--</span>';
+    const cls = ft < 1200 ? 'bad' : ft < 2400 ? 'warn' : '';
+    const arrow = trend === '+' ? ' ↑' : trend === '-' ? ' ↓' : '';
+    return `<span class="${cls}">${ft >= 6000 ? '6000+' : ft}${arrow}</span>`;
+}
+
+function renderRvr(rvr) {
+    const rows = rvr?.runways || [];
+    const down = rvr?.link === 'down';
+    $('rvrPanel').hidden = !rows.length && !down;
+    if ($('rvrPanel').hidden) return;
+    const stale = rows.length && rows.every(r => r.stale);
+    $('rvrSrc').textContent = down ? 'FAA LINK DOWN' : stale ? 'STALE' : 'APDS';
+    $('rvrSrc').className = 'src' + (down || stale ? ' warn' : '');
+    if (!rows.length) {
+        $('rvrList').innerHTML = '<div class="dim">The FAA reports this field\'s RVR link as not normal, and no readings are held.</div>';
+        return;
+    }
+    $('rvrList').innerHTML = `<div class="rvr hdr"><span>RWY</span><span>TD</span><span>MID</span><span>RO</span></div>`
+        + rows.map(r => `<div class="rvr${r.stale ? ' stale' : ''}" title="updated ${r.ageSec}s ago">
+            <span class="rid">${esc(r.runway)}</span>
+            ${rvrCell(r.touchdownFt, r.touchdownTrend)}
+            ${rvrCell(r.midpointFt, r.midpointTrend)}
+            ${rvrCell(r.rolloutFt, r.rolloutTrend)}
+          </div>`).join('');
 }
 
 // ── 6-hour trend ────────────────────────────────────────────────────────────

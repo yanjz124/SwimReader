@@ -243,6 +243,17 @@ i.k.tmp { background: var(--t-temp); }
 .rwy .comp .x.strong { color: var(--warn); }
 .rwy .comp .x.severe { color: var(--bad); }
 .rwy.best { background: var(--panel-2); margin: 0 -6px; padding: 6px; border-radius: 4px; }
+.rvr-list { display: flex; flex-direction: column; gap: 4px; }
+.rvr { display: grid; grid-template-columns: 54px repeat(3, 1fr); gap: 6px; font-size: 14px; color: var(--value); }
+.rvr span { text-align: right; white-space: nowrap; }
+.rvr .rid { text-align: left; font-size: 15px; letter-spacing: 1px; }
+.rvr.hdr { font-size: 10px; color: var(--ink-2); }
+.rvr.hdr span:first-child { text-align: left; }
+.rvr .warn { color: var(--warn); }
+.rvr .bad { color: var(--bad); }
+.rvr.stale { opacity: .55; }
+.panel h3 .src { float: right; color: var(--ink-2); font-size: 9px; letter-spacing: 1px; }
+.panel h3 .src.warn { color: var(--warn); }
 .trend { width: 100%; height: auto; display: block; }
 .trend text { font-family: 'Consolas', ui-monospace, monospace; }
 .trend .t-lbl { fill: var(--ink-2); }

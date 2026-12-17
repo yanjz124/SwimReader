@@ -60,6 +60,9 @@ function renderGrid(airports, hrefFor) {
     // Fill any card the curated table above doesn't name — including an airport that changed
     // identifier, which is what left KPBI blank when it became KDJT.
     window.AirportNames?.fill(grid);
+    // The FAA's link state is about now, so it means nothing over a history grid.
+    if (mode === 'live') window.StddsLinks?.apply('TDES', grid, c => c.dataset.icao);
+    else document.getElementById('stddsLinkNote')?.remove();
 }
 
 async function refresh() {

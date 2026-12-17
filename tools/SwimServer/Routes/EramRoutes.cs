@@ -433,13 +433,18 @@ static class EramRoutes
                 feedBlocked = FeedGuard.BlockedReason,
                 feedHost = FeedGuard.FeedHost,
                 host = Environment.MachineName,
+                // True when SWIMSERVER_STDDS_QUEUE gives this process an STDDS queue of its own;
+                // then the neighbor's figures below are a separate queue, not the other half of ours.
+                stddsOwnQueue = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SWIMSERVER_STDDS_QUEUE")),
                 feeds = FeedHealth.Snapshot(),
             }, ctx.JsonOpts);
         });
 
-        // The OTHER consumer of the STDDS queue.
+        // The OTHER consumer of STDDS.
         //
-        // swimreader-stdds (port 5000) binds the SAME Solace queue as this process's AsdexBridge,
+        // Unless SWIMSERVER_STDDS_QUEUE is set (then each service has its own queue and the two
+        // rates are independent), swimreader-stdds (port 5000) binds the SAME Solace queue as this
+        // process's AsdexBridge,
         // and a Solace queue is competing-consumers: each message is delivered to exactly ONE
         // bound flow. So the "STDDS" figure in /api/feed above is this process's SHARE, not the
         // queue's rate, and the two have to be read together. SWIM_FEED_HOST does not prevent

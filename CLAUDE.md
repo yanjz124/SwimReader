@@ -984,7 +984,9 @@ ERAM pre-resolves the route string into fix-by-fix waypoints with estimated time
 | `GET /api/feed/stdds` | The other consumer's share of the STDDS queue (proxied from :5000) — **operator only** |
 | `GET /api/storage` | Per-dataset disk use, retention span and bucket caps — **operator only** |
 | `GET /api/system` | Process metrics for the home server card — CPU/mem/GC/threads/uptime/disk, plus `wsClients` and `wsByFeed` (see below) — **operator only** |
-| `GET /api/airport/{id}` | Airport ops: NASR airport + runways (with TRUE/magnetic alignment and per-end wind components), current METAR, derived weather, 6 h history |
+| `GET /api/airport/{id}` | Airport ops: NASR airport + runways (with TRUE/magnetic alignment and per-end wind components), current METAR, derived weather, 6 h history, APDS RVR |
+| `GET /api/rvr`, `GET /api/rvr/{airport}` | APDS runway visual range (see APDS/ISMC section) |
+| `GET /api/stdds/status` | ISMC: the FAA's own STDDS link status per site |
 | `GET /api/kml` | List available KML boundary files |
 | `GET /api/kml/{name}` | Serve a specific KML file from repo root |
 | `GET /api/route/{gufi}` | Resolved route waypoints (lat/lon) from NASR data |
@@ -4231,6 +4233,34 @@ page says why earlier bins in a longer window read empty.
 
 Aircraft type is joined from TFMS by callsign (TFDM carries none), kept only when the TFMS record
 departs this airport. Callsigns are LADD-masked like the other TFM endpoints.
+
+## APDS runway visual range and ISMC link status
+
+Both arrive on the STDDS queue at a few messages a minute and were counted by
+`/api/debug/stdds` for months without being read. `Services/ApdsRvr.cs`,
+`Services/StddsStatus.cs`, `Routes/StddsRoutes.cs`; `StddsAuxTests` pins both.
+
+**APDS `RVRDataUpdateMessage`** is one airport, one `runwayData` per runway with RVR sensors:
+touchdown / midpoint / rollout visual range, each with a `+`/`-` trend, plus edge and centerline
+light settings. **A blank field is spaces and means no sensor, not zero.** The value is read as
+hundreds of feet (`60` = 6,000 ft, the top of the scale). The message does not say so, so
+`GET /api/rvr` returns `rawValues`, the distribution of raw values seen, which is how to confirm it
+on a low-visibility day. The runway id is `numericRunwayID` (`04`) plus `runwaySubID` (often a
+space); `ApdsRvr.RunwayKey` normalizes both it and NASR's end ids (`4`, `04L`) to `4` / `4L` so
+`/api/airport/{id}` can attach a reading to each runway end. The board shows an RVR panel only for
+a field that reports it, with every RVR runway listed whether or not NASR matched it.
+
+**ISMC `*ServiceStatus`** is the FAA's own view of each STDDS site: TAIS `starsLink` per STARS
+facility, SMES `asdexLink`, APDS `rvrLink`, TDES `tdlsLink`/`efstsLink`, each with a status, a
+mode and usually an A and a B connection. **One message names only some of the links** (live: an
+SMES message listing only KSTL), so links merge by name. A B connection on `Standby` is the normal
+shape of a redundant pair; a link is `down` only when its status is not Normal, its mode not
+Online, or a connection's status not Normal. A link not reported for 15 min is `stale`, not down.
+`GET /api/stdds/status` is public (it describes the FAA's system, not this deployment). The TAIS,
+ASDE-X and TDLS directories show `FAA LINK DOWN` on a card and, above the grid, the sites the FAA
+reports down (`shared/stdds-links.js`) -- the list matters more than the badge, because a site the
+FAA stopped publishing has no tracks and so no card. `AssetMessage` (heartbeat) and `STDDSStatus`
+(versions and rate meters) are not modeled.
 
 ## ITWS: only PHL has the alerting products (queue subscription, not a bug)
 

@@ -22,13 +22,14 @@ async function refresh() {
 
         grid.innerHTML = facilities.map(f => {
             const href = '/tais/' + f.facility.toLowerCase();
-            return `<a class="card" href="${href}">
+            return `<a class="card" href="${href}" data-site="${f.facility}">
                 <div class="card-id">${f.facility}</div>
                 <div class="card-counts">
                     <div><span class="num">${f.trackCount}</span>TRACKS</div>
                 </div>
             </a>`;
         }).join('');
+        window.StddsLinks?.apply('TAIS', grid, c => c.dataset.site);
     } catch (e) {
         statusEl.textContent = 'ERROR';
         statusEl.className = '';

@@ -315,11 +315,17 @@ var eramAirspace = new VnasAirspace(airspaceHttp,
 var stddsMessageCounts = new ConcurrentDictionary<string, long>();
 // Keep one small XML sample per key (first seen only, capped at 2KB)
 var stddsSamples = new ConcurrentDictionary<string, string>();
+// APDS runway visual range and ISMC link status. Both arrive on the STDDS queue at a few
+// messages a minute; see ApdsRvr / StddsStatus.
+var apdsRvr = new ApdsRvr();
+var stddsStatus = new StddsStatus();
 
 asdex.OnOtherMessage = (topic, body) =>
 {
     tdls.ProcessMessage(topic, body);
     tais.ProcessMessage(topic, body);
+    if (topic.StartsWith("APDS/", StringComparison.OrdinalIgnoreCase)) apdsRvr.Process(body);
+    else if (topic.StartsWith("ISMC/", StringComparison.OrdinalIgnoreCase)) stddsStatus.Process(body);
 
     // Lightweight telemetry: extract topic prefix + root element name
     var slash = topic.IndexOf('/');
@@ -668,6 +674,8 @@ var serverCtx = new ServerContext
     Tfdm = tfdm,
     Itws = itws,
     Tbfm = tbfm,
+    Rvr = apdsRvr,
+    StddsStatus = stddsStatus,
     Stars = stars,
     EramRecorder = eramRecorder,
     ReplayServer = replayServer,
@@ -751,6 +759,8 @@ MiscRoutes.Register(app, serverCtx);
 
 // Airport Operations board (/airport) — NASR runways + METAR, see AirportOpsRoutes
 AirportOpsRoutes.Register(app, serverCtx);
+// APDS runway visual range + ISMC STDDS link status
+StddsRoutes.Register(app, serverCtx);
 
 // STARS NEXRAD single-radar product proxy (per-station GIF from NWS).
 NexradStarsRoutes.Register(app, serverCtx);
@@ -1440,6 +1450,7 @@ var sectorTrackerTimer = new Timer(_ =>
 // ASDEX: flush dirty airports every 1s, purge stale tracks every 10s
 var asdexBatchTimer = new Timer(_ => asdex.FlushDirty(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
 var asdexPurgeTimer = new Timer(_ => asdex.PurgeStaleTracks(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+var stddsAuxPurgeTimer = new Timer(_ => { apdsRvr.Purge(); stddsStatus.Purge(); }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
 
 // TDLS: flush new messages every 1s, purge stale aircraft every 60s
 var tdlsFlushTimer = new Timer(_ => tdls.FlushDirty(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
@@ -1533,7 +1544,7 @@ var taisSnapshotTimer = new Timer(_ =>
 
 // Prevent GC from collecting timers in Release mode — JIT considers local vars dead after last use,
 // so timers silently stop firing. Registering a shutdown callback keeps them reachable.
-var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, healthTimer, nasrTimer, batchTimer, asdexBatchTimer, asdexPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer /*, poFlushTimer, investigationFlushTimer */ };
+var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, healthTimer, nasrTimer, batchTimer, asdexBatchTimer, asdexPurgeTimer, stddsAuxPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer /*, poFlushTimer, investigationFlushTimer */ };
 // Re-encode finished replay hours gzip → zstd (~10x smaller) so the replay budget reaches much further back.
 ReplayCompactor.Start(replayDir, app.Lifetime.ApplicationStopping);
 // Bundled STARS feed (stars/SwimReader.Server.exe in the desktop package). No-op elsewhere.

@@ -24,7 +24,19 @@ public class AirportResearchTests
             key => tails.TryGetValue(key, out var t) ? new AirlineResearch.TailMeta(key, key, key, t.Type, null, t.Blocked) : null,
             code => code != null && Apts.TryGetValue(code, out var a) ? a
                   : code != null && Apts.TryGetValue("K" + code, out a) ? a : null,
-            Path.Combine(dir, "none.json"), 90, () => Now);
+            WriteCatalog(dir), 90, () => Now);
+    }
+
+    private static string WriteCatalog(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "carriers.json");
+        File.WriteAllText(path, """
+            {"asOf":"test","carriers":[
+              {"icao":"AAL","name":"American Airlines","category":"mainline"},
+              {"icao":"FDX","name":"FedEx","category":"cargo"}]}
+            """);
+        return path;
     }
 
     private static AircraftFlightLog.Entry Leg(long dep, long last, string cs, string o, string d) =>
@@ -129,6 +141,22 @@ public class AirportResearchTests
         Assert.Equal("intl", rows["MMMX"].GetProperty("hub").GetString());
         // US denominator only: DFW 10 of 15 US movements.
         Assert.Equal(66.667, rows["KDFW"].GetProperty("sharePct").GetDouble(), 3);
+    }
+
+    [Fact]
+    public void HubShareCountsOnlyCatalogPassengerCarriers()
+    {
+        // EJA (NetJets) files an airline-style callsign but isn't a passenger airline; FDX is cargo.
+        var r = Make(new() { ["A1"] = ("B738", false), ["J1"] = ("C68A", false), ["F1"] = ("B763", false) });
+        long t = Now - 86400;
+        for (int i = 0; i < 4; i++) r.AddForTest("A1", Leg(t + i * 4000, t + i * 4000 + 1800, "AAL" + (10 + i), "KDFW", "KAUS"));
+        for (int i = 0; i < 6; i++) r.AddForTest("J1", Leg(t + i * 4000, t + i * 4000 + 1800, "EJA" + (10 + i), "KORD", "KAUS"));
+        for (int i = 0; i < 6; i++) r.AddForTest("F1", Leg(t + i * 4000, t + i * 4000 + 1800, "FDX" + (10 + i), "KORD", "KAUS"));
+        var rows = JsonDocument.Parse(r.AirportDirectoryJson(7, false)).RootElement.GetProperty("airports").EnumerateArray()
+            .ToDictionary(a => a.GetProperty("code").GetString()!, a => a);
+        Assert.Equal(50.0, rows["KDFW"].GetProperty("sharePct").GetDouble(), 3);   // 4 of the 8 AAL movements
+        Assert.Equal(0.0, rows["KORD"].GetProperty("sharePct").GetDouble(), 3);    // NetJets and FedEx only
+        Assert.Equal("nonhub", rows["KORD"].GetProperty("hub").GetString());
     }
 
     [Theory]

@@ -28,8 +28,14 @@ namespace SwimServer;
 /// tracking it (see DroppedStatus).</item>
 /// <item>CANCELLED: every copy CANCELLED.</item>
 /// <item>PROPOSED: no copy ever had a position, and none says ACTIVE.</item>
-/// <item>ENDED: had positions, none fresh, and SFDPS says DROPPED: updates stopped before a
-/// landing was reported (left FAA airspace, went VFR, or SFDPS never sent COMPLETED).</item>
+/// <item>ARRIVED: positions stopped with the last one within 20 nm of the destination and under
+/// 3,000 ft above its field elevation. SFDPS often never sends COMPLETED: of 458 DROPPED flights
+/// whose radar had stopped (2026-12-17), 237 were last seen within 20 nm of the destination below
+/// 6,000 ft.</item>
+/// <item>LEFT: positions stopped and the destination is outside the FAA's NASR (foreign), so the
+/// flight left FAA airspace (109 of those 458).</item>
+/// <item>ENDED: had positions, none fresh, and SFDPS says DROPPED: updates stopped en route
+/// (oceanic, went VFR, or lost).</item>
 /// <item>NO_RADAR: SFDPS still says ACTIVE but no copy has a fresh position (radar lost the
 /// target, or an ACTIVE plan that has not been tracked yet).</item>
 /// </list>
@@ -40,9 +46,16 @@ static class FlightGroups
     public const double NearNm = 5.0;
     public const double DepartureSlackSec = 180;
 
+    public const double ArrivedNm = 20;
+    public const double ArrivedAglFt = 3000;
+
     public sealed record Result(string Key, bool Primary, string Lifecycle, string[] Copies);
 
-    public static Dictionary<FlightState, Result> Build(IEnumerable<FlightState> flights, DateTime nowUtc)
+    /// <summary>Where an airport is and its field elevation; null when NASR does not know it.</summary>
+    public delegate (double Lat, double Lon, double? ElevFt)? AirportLookup(string id);
+
+    public static Dictionary<FlightState, Result> Build(IEnumerable<FlightState> flights, DateTime nowUtc,
+        AirportLookup? airport = null)
     {
         var result = new Dictionary<FlightState, Result>(ReferenceEqualityComparer.Instance);
         var byCallsign = new Dictionary<string, List<FlightState>>(StringComparer.OrdinalIgnoreCase);
@@ -50,7 +63,7 @@ static class FlightGroups
         {
             if (string.IsNullOrEmpty(f.Callsign))
             {
-                result[f] = Single(f, nowUtc);
+                result[f] = Single(f, nowUtc, airport);
                 continue;
             }
             if (!byCallsign.TryGetValue(f.Callsign, out var l)) byCallsign[f.Callsign] = l = new();
@@ -58,7 +71,7 @@ static class FlightGroups
         }
         foreach (var list in byCallsign.Values)
         {
-            if (list.Count == 1) { result[list[0]] = Single(list[0], nowUtc); continue; }
+            if (list.Count == 1) { result[list[0]] = Single(list[0], nowUtc, airport); continue; }
             var parent = Enumerable.Range(0, list.Count).ToArray();
             int Find(int i) { while (parent[i] != i) i = parent[i] = parent[parent[i]]; return i; }
             for (int i = 0; i < list.Count; i++)
@@ -69,7 +82,7 @@ static class FlightGroups
                 var members = g.Select(i => list[i]).ToList();
                 var primary = members.OrderBy(m => m, Preference(nowUtc)).First();
                 var key = members.Select(m => m.Gufi).Min(StringComparer.Ordinal)!;
-                var life = Lifecycle(members, nowUtc);
+                var life = Lifecycle(members, nowUtc, airport);
                 var copies = members.Select(m => $"{m.ReportingFacility ?? "?"}:{m.Gufi}").ToArray();
                 foreach (var m in members)
                     result[m] = new Result(key, ReferenceEquals(m, primary), life, copies);
@@ -79,9 +92,9 @@ static class FlightGroups
     }
 
     /// <summary>Runs <see cref="Build"/> and stores the answer on each record.</summary>
-    public static void Apply(IEnumerable<FlightState> flights, DateTime nowUtc)
+    public static void Apply(IEnumerable<FlightState> flights, DateTime nowUtc, AirportLookup? airport = null)
     {
-        foreach (var (f, r) in Build(flights, nowUtc))
+        foreach (var (f, r) in Build(flights, nowUtc, airport))
         {
             f.FlightKey = r.Key;
             f.FlightPrimary = r.Primary;
@@ -90,8 +103,8 @@ static class FlightGroups
         }
     }
 
-    static Result Single(FlightState f, DateTime now) =>
-        new(f.Gufi, true, Lifecycle(new[] { f }, now), new[] { $"{f.ReportingFacility ?? "?"}:{f.Gufi}" });
+    static Result Single(FlightState f, DateTime now, AirportLookup? airport) =>
+        new(f.Gufi, true, Lifecycle(new[] { f }, now, airport), new[] { $"{f.ReportingFacility ?? "?"}:{f.Gufi}" });
 
     internal static bool Fresh(FlightState f, DateTime now) =>
         f.Latitude.HasValue && f.LastPositionTime != default && (now - f.LastPositionTime).TotalSeconds <= FreshSec;
@@ -105,16 +118,39 @@ static class FlightGroups
             && Math.Abs((da - db).TotalSeconds) <= DepartureSlackSec;
     }
 
-    internal static string Lifecycle(IReadOnlyCollection<FlightState> m, DateTime now)
+    internal static string Lifecycle(IReadOnlyCollection<FlightState> m, DateTime now, AirportLookup? airport = null)
     {
         if (m.Any(f => f.FlightStatus == "COMPLETED")) return "LANDED";
         if (m.Any(f => Fresh(f, now))) return "AIRBORNE";
         if (m.All(f => f.FlightStatus == "CANCELLED")) return "CANCELLED";
         var everPositioned = m.Any(f => f.LastPositionTime != default && f.Latitude.HasValue);
         if (!everPositioned && !m.Any(f => f.FlightStatus is "ACTIVE" or "DROPPED")) return "PROPOSED";
+        if (everPositioned && airport is not null && WhereItEnded(m, airport) is { } where) return where;
         if (m.Any(f => f.FlightStatus == "ACTIVE")) return "NO_RADAR";
         if (m.Any(f => f.FlightStatus == "DROPPED")) return "ENDED";
         return everPositioned ? "NO_RADAR" : "PROPOSED";
+    }
+
+    /// <summary>
+    /// For a flight whose radar has stopped: ARRIVED if the last position was close to the
+    /// destination and low over its field, LEFT if the destination is not in NASR (foreign), else
+    /// null. Uses the copy with the latest position, and the destination that copy carries.
+    /// </summary>
+    internal static string? WhereItEnded(IReadOnlyCollection<FlightState> m, AirportLookup airport)
+    {
+        var last = m.Where(f => f.Latitude.HasValue && f.LastPositionTime != default)
+            .OrderByDescending(f => f.LastPositionTime).First();
+        var destId = last.Destination ?? m.Select(f => f.Destination).FirstOrDefault(d => d is not null);
+        if (string.IsNullOrWhiteSpace(destId)) return null;
+        var dest = airport(destId.Trim().ToUpperInvariant());
+        if (dest is null)
+            return destId.Length == 4 && char.IsLetter(destId[0]) ? "LEFT" : null;
+        var (lat, lon, elev) = dest.Value;
+        var dLat = last.Latitude!.Value - lat;
+        var dLon = (last.Longitude!.Value - lon) * Math.Cos(lat * Math.PI / 180);
+        var nm = Math.Sqrt(dLat * dLat + dLon * dLon) * 60;
+        var agl = (last.ReportedAltitude ?? double.MaxValue) - (elev ?? 0);
+        return nm <= ArrivedNm && agl <= ArrivedAglFt ? "ARRIVED" : null;
     }
 
     /// <summary>Which copy represents the flight: one being tracked now, by the center whose

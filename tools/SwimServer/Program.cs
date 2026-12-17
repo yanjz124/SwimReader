@@ -1440,7 +1440,12 @@ var batchTimer = new Timer(_ => FlushDirtyBatch(_dirty), null, TimeSpan.FromSeco
 // One flight per airplane across the centers' copies, and its lifecycle; see FlightGroups.
 var flightGroupTimer = new Timer(_ =>
 {
-    try { FlightGroups.Apply(flights.Values, DateTime.UtcNow); }
+    try
+    {
+        var nasrNow = nasrData;
+        FlightGroups.Apply(flights.Values, DateTime.UtcNow, nasrNow is null ? null
+            : id => AirportOpsRoutes.Lookup(nasrNow, id) is { } a ? (a.Lat, a.Lon, a.ElevFt) : null);
+    }
     catch (Exception ex) { Console.Error.WriteLine($"[GROUPS] {ex.GetType().Name}: {ex.Message}"); }
 }, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
 

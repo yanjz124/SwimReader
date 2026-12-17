@@ -86,3 +86,48 @@ public class FlightGroupsTests
         Assert.True(r[cur].Primary);
     }
 }
+
+public class FlightGroupsEndingTests
+{
+    static readonly DateTime Now = new(2026, 12, 17, 18, 0, 0, DateTimeKind.Utc);
+
+    static (double, double, double?)? Apt(string id) => id switch
+    {
+        "KCOS" => (38.8058, -104.7008, 6187),
+        "KMSP" => (44.8848, -93.2223, 841),
+        _ => null,
+    };
+
+    static FlightState Stopped(string dest, double lat, double lon, double alt, string status = "DROPPED") => new()
+    {
+        Gufi = "a", Callsign = "SWA2045", Destination = dest, FlightStatus = status,
+        Latitude = lat, Longitude = lon, ReportedAltitude = alt, LastPositionTime = Now.AddMinutes(-5),
+    };
+
+    [Fact]
+    public void Last_seen_low_over_the_destination_field_is_arrived_even_at_a_high_field()
+    {
+        // 6,100 ft MSL three miles from Colorado Springs (field 6,187 ft) is on the ground there.
+        Assert.Equal("ARRIVED", FlightGroups.Lifecycle(new[] { Stopped("KCOS", 38.85, -104.70, 6100) }, Now, Apt));
+        Assert.Equal("ARRIVED", FlightGroups.Lifecycle(new[] { Stopped("KMSP", 44.9, -93.25, 1100, "ACTIVE") }, Now, Apt));
+    }
+
+    [Fact]
+    public void High_or_far_from_the_destination_is_not_arrived()
+    {
+        Assert.Equal("ENDED", FlightGroups.Lifecycle(new[] { Stopped("KCOS", 38.85, -104.70, 12000) }, Now, Apt));
+        Assert.Equal("NO_RADAR", FlightGroups.Lifecycle(new[] { Stopped("KMSP", 40.0, -93.25, 1100, "ACTIVE") }, Now, Apt));
+    }
+
+    [Fact]
+    public void A_foreign_destination_is_left()
+    {
+        Assert.Equal("LEFT", FlightGroups.Lifecycle(new[] { Stopped("MMUN", 24, -86, 30000) }, Now, Apt));
+    }
+
+    [Fact]
+    public void Without_nasr_the_old_states_stand()
+    {
+        Assert.Equal("ENDED", FlightGroups.Lifecycle(new[] { Stopped("MMUN", 24, -86, 30000) }, Now));
+    }
+}

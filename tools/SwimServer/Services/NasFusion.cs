@@ -231,6 +231,11 @@ class NasFusion
         }
         st.ClassifyMs = Lap(ph); st.ClassifyKB = LapAlloc(ref pa);
 
+        // Each entity's Mode S, for the next pass's contradiction test. Cleared and refilled
+        // rather than reallocated, for the same reason the entity map is pre-sized.
+        _lastHex.Clear();
+        foreach (var e in ents.Values) if (e.ModeS is { } h) _lastHex[e.Id] = h;
+
         // Every 30 s, so a 60 s track key is swept within half its own lifetime. ResolveId
         // refuses an expired key regardless, so the sweep is only about memory.
         if ((now - _lastEvict).TotalSeconds >= 30) { Evict(now); _lastEvict = now; }
@@ -304,7 +309,14 @@ class NasFusion
             if (!string.IsNullOrEmpty(f.FdpsGufi)) keys.Add(NasKey.Gufi(f.FdpsGufi!));
             if (keys.Count == 0) continue;
 
-            var e = Get(ents, keys, now, st);
+            // Only a record with a fresh position may join two entities (see Get): a PROPOSED
+            // next leg shares a callsign with one airframe and a Mode S with another.
+            var hasPos = f.Latitude is not null && f.Longitude is not null;
+            var age = (now - f.LastPositionTime).TotalSeconds;
+            if (f.LastPositionTime == default) age = (now - f.LastSeen).TotalSeconds;
+            var fresh = hasPos && age <= MaxPosAgeSec;
+            var e = Get(ents, keys, now, st, bridge: fresh, hex: f.ModeSCode,
+                lat: fresh ? f.Latitude : null, lon: fresh ? f.Longitude : null);
             e.Sources |= NasSource.Sfdps;
 
             Fill(ref e.Callsign, f.Callsign);
@@ -320,10 +332,8 @@ class NasFusion
                 e.Owner = f.ControllingSector is { Length: > 0 } s
                     ? f.ControllingFacility + "/" + s : f.ControllingFacility;
 
-            if (f.Latitude is null || f.Longitude is null) { st.SfdpsNoPos++; continue; }
-            var age = (now - f.LastPositionTime).TotalSeconds;
-            if (f.LastPositionTime == default) age = (now - f.LastSeen).TotalSeconds;
-            if (age > MaxPosAgeSec) { st.SfdpsStale++; continue; }
+            if (!hasPos) { st.SfdpsNoPos++; continue; }
+            if (!fresh) { st.SfdpsStale++; continue; }
 
             // A DROPPED record is the losing center's dead leg; it loses to a live sibling of the
             // same callsign whatever the timestamps say. Same rule as TrackRoutes.CurrentLegFirst,
@@ -353,7 +363,7 @@ class NasFusion
             if (!string.IsNullOrEmpty(t.ModeSCode)) keys.Add(NasKey.Hex(t.ModeSCode!));
             if (!string.IsNullOrEmpty(t.Callsign)) keys.Add(NasKey.Cs(t.Callsign!));
 
-            var e = Get(ents, keys, now, st);
+            var e = Get(ents, keys, now, st, hex: t.ModeSCode, lat: t.Latitude, lon: t.Longitude);
             e.Sources |= NasSource.Tais;
             e.AddFacility(facility);
             if (t.IsPseudo) e.Pseudo = true;
@@ -392,7 +402,7 @@ class NasFusion
             if (!string.IsNullOrEmpty(t.Callsign)) keys.Add(NasKey.Cs(t.Callsign!));
             if (!string.IsNullOrEmpty(t.SfdpsGufi)) keys.Add(NasKey.Gufi(t.SfdpsGufi!));
 
-            var e = Get(ents, keys, now, st);
+            var e = Get(ents, keys, now, st, lat: t.Latitude, lon: t.Longitude);
             e.Sources |= NasSource.Asdex;
             e.AddAirport(t.Airport);
             if (string.Equals(t.TargetType, "vehicle", StringComparison.OrdinalIgnoreCase))
@@ -857,47 +867,119 @@ class NasFusion
     // Safe because the whole pass runs under _gate on one thread.
     private readonly List<NasKey> _keyScratch = new(4);
 
-    private NasEntity Get(Dictionary<long, NasEntity> ents, List<NasKey> keys, DateTime now, NasFusionStats st)
-    {
-        var id = ResolveId(keys, now, st);
-        if (!ents.TryGetValue(id, out var e)) ents[id] = e = new NasEntity { Id = id };
-        foreach (var k in keys) if (!e.Keys.Contains(k)) e.Keys.Add(k);
-        return e;
-    }
+    // One resolved id per key in _keyScratch, same index. Same reasoning as _keyScratch.
+    private readonly List<long> _ridScratch = new(4);
 
     /// <summary>
-    /// The lowest id any of these keys already resolves to, or a fresh one. Every key is then
-    /// pointed at the winner — which is both how a new key joins an existing entity and how two
-    /// entities that turn out to be one converge instead of alternating.
+    /// The entity these keys belong to.
+    ///
+    /// <para><b>Identity keys join two entities only when the record joining them is a live
+    /// observation of one airplane.</b> The first version took the lowest id any key resolved to
+    /// and re-pointed every key at it, so ANY record that carried two keys merged their
+    /// entities, and the merge stuck: both halves kept refreshing their keys at the shared id
+    /// every pass. SFDPS holds an airframe's NEXT leg as a PROPOSED plan while it is still
+    /// flying this one, and a flight number is not always flown by one airframe through the
+    /// day. Live, GJS4469 was filed EWR-CVG on N509GJ and CVG-ORD on N580GJ, which was flying
+    /// GJS4568; the CVG-ORD plan carried GJS4469's callsign and N580GJ's Mode S, and from then
+    /// on one entity held three GoJet airframes (GJS4568, GJS4469, GJS4399) a hundred miles
+    /// apart. Its callsign, squawk and position changed with whichever record was read first,
+    /// so the target blinked between three aircraft every pass.</para>
+    ///
+    /// <para>Two rules fix it. A record with no fresh position (<paramref name="bridge"/> false)
+    /// attaches to the first entity its keys name but never re-points a key another entity
+    /// holds. And an entity this pass has already positioned or given a Mode S is never handed
+    /// a record that contradicts it: a different Mode S code, or a position over
+    /// <see cref="SplitNm"/> away. That record goes to another entity its keys name, or a new
+    /// one, and keys held by the contradicted entity are left where they are.</para>
     /// </summary>
-    private long ResolveId(List<NasKey> keys, DateTime now, NasFusionStats st)
+    private NasEntity Get(Dictionary<long, NasEntity> ents, List<NasKey> keys, DateTime now, NasFusionStats st,
+        bool bridge = true, string? hex = null, double? lat = null, double? lon = null)
     {
-        long id = 0; int hits = 0;
+        var rids = _ridScratch; rids.Clear();
+        int hits = 0;
         foreach (var k in keys)
         {
-            if (!_idByKey.TryGetValue(k, out var r)) continue;
-            // An expired key is treated as absent rather than deleted here: eviction is a
-            // separate sweep, and a stale TRACK key must stop answering the moment it is stale,
-            // not at the next sweep. Otherwise the recycled-track-number bug survives in the
-            // window between the two.
-            if ((now - r.Seen).TotalSeconds > TtlSeconds(k.Kind)) { st.KeysExpired++; continue; }
-            hits++;
-            if (id == 0 || r.Id < id) id = r.Id;
+            long rid = 0;
+            if (_idByKey.TryGetValue(k, out var r))
+            {
+                // An expired key is treated as absent rather than deleted here: eviction is a
+                // separate sweep, and a stale TRACK key must stop answering the moment it is
+                // stale, not at the next sweep. Otherwise the recycled-track-number bug survives
+                // in the window between the two.
+                if ((now - r.Seen).TotalSeconds > TtlSeconds(k.Kind)) st.KeysExpired++;
+                else { rid = r.Id; hits++; }
+            }
+            rids.Add(rid);
+        }
+
+        // Bridging records take the lowest id (that is how two halves converge); others take
+        // the first key that answers, in the caller's order of strength.
+        long id = 0;
+        if (bridge)
+        {
+            foreach (var rid in rids)
+                if (rid != 0 && (id == 0 || rid < id) && !Contradicts(ents, rid, hex, lat, lon)) id = rid;
+            if (id != 0)
+            {
+                // Any LOWER id that was passed over was passed over because it contradicts.
+                foreach (var rid in rids) if (rid != 0 && rid < id) { st.IdentitySplits++; break; }
+            }
+            else foreach (var rid in rids) if (rid != 0) { st.IdentitySplits++; break; }
+        }
+        else
+        {
+            bool skipped = false;
+            foreach (var rid in rids)
+            {
+                if (rid == 0) continue;
+                if (Contradicts(ents, rid, hex, lat, lon)) { skipped = true; continue; }
+                id = rid; break;
+            }
+            if (skipped) st.IdentitySplits++;
         }
         if (id == 0) { id = Interlocked.Increment(ref _nextId); st.NewIds++; }
         else if (hits > 1) st.KeyAgreements++;
 
-        foreach (var k in keys)
+        for (int i = 0; i < keys.Count; i++)
         {
+            var k = keys[i]; var rid = rids[i];
+            // A key another entity holds is re-pointed only by a bridging record, and only away
+            // from an entity this record does not contradict.
+            if (rid != 0 && rid != id && (!bridge || Contradicts(ents, rid, hex, lat, lon))) continue;
             // Only write when the answer changed or the timestamp is getting old. See
             // RefreshFraction: an unconditional write allocates a dictionary node per key per
             // pass, which was ~3 MB of the garbage for no new information.
-            if (_idByKey.TryGetValue(k, out var cur) && cur.Id == id
+            if (rid == id && _idByKey.TryGetValue(k, out var cur) && cur.Id == id
                 && (now - cur.Seen).TotalSeconds < TtlSeconds(k.Kind) / (double)RefreshFraction)
             { st.KeyWritesSkipped++; continue; }
             _idByKey[k] = new KeyRef(id, now);
         }
-        return id;
+
+        if (!ents.TryGetValue(id, out var e)) ents[id] = e = new NasEntity { Id = id };
+        for (int i = 0; i < keys.Count; i++)
+            if ((rids[i] == 0 || rids[i] == id || (bridge && !Contradicts(ents, rids[i], hex, lat, lon)))
+                && !e.Keys.Contains(keys[i])) e.Keys.Add(keys[i]);
+        return e;
+    }
+
+    /// <summary>Two reports this far apart in one pass are two aircraft. Wide enough to swallow
+    /// the 120 s SFDPS staleness limit at 500 kt (17 NM) plus a sensor's own error.</summary>
+    internal const double SplitNm = 25.0;
+
+    /// <summary>The Mode S each entity carried at the end of the last pass. Without it the test
+    /// below depends on read order: a record whose callsign key still points at a wrongly merged
+    /// entity could claim it before the airframe that owns it has been read this pass.</summary>
+    private readonly Dictionary<long, string> _lastHex = new();
+
+    /// <summary>Whether the entity <paramref name="id"/> is a different airplane from a record
+    /// with this Mode S and position: a different Mode S than it has this pass (or had last
+    /// pass), or a position over <see cref="SplitNm"/> from where this pass has put it.</summary>
+    private bool Contradicts(Dictionary<long, NasEntity> ents, long id, string? hex, double? lat, double? lon)
+    {
+        ents.TryGetValue(id, out var e);
+        var known = e?.ModeS ?? (_lastHex.TryGetValue(id, out var h) ? h : null);
+        if (Conflict(known, hex)) return true;
+        return e is not null && lat is { } la && lon is { } lo && e.Positioned && Nm(e.Lat, e.Lon, la, lo) > SplitNm;
     }
 
     /// <summary>
@@ -1325,7 +1407,7 @@ class NasFusionStats
     public int AsdexRecords, AsdexPositions;
     public int LaddOmitted;
 
-    public int NewIds, KeyAgreements, KeysExpired, KeyWritesSkipped, KeyCount;
+    public int NewIds, KeyAgreements, KeysExpired, KeyWritesSkipped, KeyCount, IdentitySplits;
 
     public int Unidentified, CandidateCells, PositionSampled;
     public int Unpositioned;
@@ -1396,6 +1478,10 @@ class NasFusionStats
             // pass and a few thousand.
             keyWritesSkipped = KeyWritesSkipped,
             keys = KeyCount,
+            // Records that named an entity they contradict (another Mode S, or 25+ NM away)
+            // and were kept apart from it. Each one is a merge of two airplanes that used to
+            // happen.
+            identitySplits = IdentitySplits,
         },
         correlation = new
         {

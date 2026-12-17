@@ -35,6 +35,9 @@ class TaisBridge
 
     public TaisBridge(JsonSerializerOptions jsonOpts) => _jsonOpts = jsonOpts;
 
+    internal ICollection<TaisTrack> TracksByFacilityForTest(string facility) =>
+        _state.TryGetValue(facility, out var t) ? t.Values : Array.Empty<TaisTrack>();
+
     // ── Replay recording — per-facility recorders created on demand (mirrors AsdexBridge) ──
     // Records the masked terminal (STARS/TAIS) picture continuously so incidents can preserve
     // it retroactively. Recording happens regardless of whether any client is connected.
@@ -113,21 +116,27 @@ class TaisBridge
     static readonly object _watchLock = new();
     static readonly string _watchLogPath = Path.Combine(Path.GetTempPath(), "tais-watch.log");
 
-    public void ProcessMessage(string topic, string body)
-    {
-        if (!topic.StartsWith("TAIS/", StringComparison.OrdinalIgnoreCase)) return;
+    public void ProcessMessage(string topic, string body) => Prepare(topic, body)?.Invoke();
 
+    /// <summary>
+    /// The thread-safe half: parse, and return the state update for the caller to run under the
+    /// TAIS gate (null when the message is not a TAIS track report). Parsing is most of the cost
+    /// and runs in parallel across the STDDS receivers.
+    /// </summary>
+    public Action? Prepare(string topic, string body)
+    {
+        if (!topic.StartsWith("TAIS/", StringComparison.OrdinalIgnoreCase)) return null;
+        var root = AsdexBridge.ParseXml(body, "TAIS")?.Root;
+        if (root is null || root.Name.LocalName != "TATrackAndFlightPlan") return null;
+        var facility = ElVal(root, "src");
+        if (facility is null) return null;
+        return () => Apply(root, facility);
+    }
+
+    private void Apply(XElement root, string facility)
+    {
         try
         {
-            var doc = XDocument.Parse(body);
-            var root = doc.Root;
-            if (root is null) return;
-
-            if (root.Name.LocalName != "TATrackAndFlightPlan") return;
-
-            var facility = ElVal(root, "src");
-            if (facility is null) return;
-
             // Debug-watch: log full record XML for matched callsigns.
             if (!WatchCallsigns.IsEmpty)
             {

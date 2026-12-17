@@ -320,12 +320,17 @@ var stddsSamples = new ConcurrentDictionary<string, string>();
 var apdsRvr = new ApdsRvr();
 var stddsStatus = new StddsStatus();
 
-asdex.OnOtherMessage = (topic, body) =>
+// Runs on the STDDS receiver threads OUTSIDE the process gates (see AsdexBridge.PrepareOther):
+// parsing and the telemetry counters below are thread-safe, and the returned action is the
+// state update, which the receiver runs under that sub-service's gate.
+asdex.PrepareOther = (topic, body) =>
 {
-    tdls.ProcessMessage(topic, body);
-    tais.ProcessMessage(topic, body);
-    if (topic.StartsWith("APDS/", StringComparison.OrdinalIgnoreCase)) apdsRvr.Process(body);
-    else if (topic.StartsWith("ISMC/", StringComparison.OrdinalIgnoreCase)) stddsStatus.Process(body);
+    Action? apply =
+        tdls.Prepare(topic, body)
+        ?? tais.Prepare(topic, body)
+        ?? (topic.StartsWith("APDS/", StringComparison.OrdinalIgnoreCase) ? () => apdsRvr.Process(body)
+          : topic.StartsWith("ISMC/", StringComparison.OrdinalIgnoreCase) ? () => stddsStatus.Process(body)
+          : null);
 
     // Lightweight telemetry: extract topic prefix + root element name
     var slash = topic.IndexOf('/');
@@ -356,6 +361,7 @@ asdex.OnOtherMessage = (topic, body) =>
     // Store first sample (truncated to 2KB)
     if (!stddsSamples.ContainsKey(key))
         stddsSamples.TryAdd(key, body.Length > 2048 ? body[..2048] + "\n... (truncated)" : body);
+    return apply;
 };
 
 // ── ASP.NET Core setup ──────────────────────────────────────────────────────

@@ -114,7 +114,11 @@ function feedRow(f, opts) {
         + (settling(f) ? ' Only ' + f.floorSamples + ' of 30 windows so far — not long enough'
             + ' to have seen a trough, so do not read this as pinned yet.' : '') + '">'
         + n1(f.lagFloorSec, 's') + (settling(f) ? '?' : '') + '</span>'
-        + '<span class="nm c-busy' + ((f.busyPct || 0) < 25 ? ' dim' : '') + '">'
+        + '<span class="nm c-busy' + ((f.busyPct || 0) < 25 ? ' dim' : '') + '"'
+        + (f.gates ? ' title="Busiest process gate. Per gate: '
+            + f.gates.map(g => g.name + ' ' + g.busyPct + '%').join(', ')
+            + (f.prepPct != null ? '. Parsing outside the gates: ' + f.prepPct + '% of each receiver' : '')
+            + '."' : '') + '>'
         + (f.busyPct == null ? '--' : f.busyPct + '%') + '</span>'
         + '<span class="nm c-wait' + ((f.waitPct || 0) < 25 ? ' dim' : '') + '"'
         + ' title="Share of a receiver thread spent BLOCKED on this feed\'s process gate, measured'

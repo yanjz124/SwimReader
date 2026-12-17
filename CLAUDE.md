@@ -886,6 +886,24 @@ Discovered from raw NAS FIXM data analysis (500 messages, ~11 seconds, Feb 2026)
 - Other messages that carry `<currentBeaconCode>` outside `<beaconCodeAssignment>` only update `squawk` (received/current)
 - Field E shows `####` (received code) when squawk differs from assignedSquawk, `NONE` when no squawk received
 
+### DROPPED is SFDPS's word, not ours, and it does not mean "on the ground"
+`FlightStatus` is the `fdpsFlightStatus` attribute copied verbatim; nothing here invents a
+status. The FIXM US Extension defines **DROPPED** as "data updates terminated before the flight
+landed; it is unknown whether the flight is still airborne": a flight that left FAA airspace,
+went VFR, or, most often in the air, **a center's record after it handed the flight off** while
+the gaining center tracks it under another GUFI (`eram.js` already hides those orphans behind
+`activeCallsignSet`). So an airborne aircraft showing DROPPED is usually accurate for that one
+record, and the live flight is a sibling row with the same callsign.
+
+What was ours: status only changes when a message carries the attribute, so if radar fixes kept
+arriving on the same GUFI after the drop and nothing re-stated ACTIVE, the record would read
+DROPPED indefinitely, against the definition. `DroppedStatus` sets it back to ACTIVE after two
+fixes whose **fix time** is after we received the drop (fix time, because with several SFDPS
+flows a pre-drop position can be delivered late), flags it `statusInferred` (flight table shows
+`ACTIVE*` with a tooltip) and logs an event. **How often that happens is not known yet**:
+`GET /api/debug/dropped` splits current DROPPED records into `orphan` (fresh ACTIVE sibling),
+`fresh` and `stale`, and counts `reverted`. `DroppedStatusTests` pins the rule.
+
 ### Primary Targets / Uncorrelated Tracks
 SFDPS does **not** contain true primary-only radar returns. Every SFDPS message requires a GUFI and carries an `aircraftIdentification` (callsign). Uncorrelated radar blips that ERAM cannot associate with a flight record are never published to SFDPS — the correlation happens inside ERAM's sensor processing before SFDPS sees the data.
 

@@ -12,10 +12,9 @@ class FlightState
     public string? Operator { get; set; }
     public string? Originator { get; set; }
     public string? FlightStatus { get; set; }
-    // See DroppedStatus. When we received SFDPS's DROPPED, radar fixes since, and whether the
-    // current ACTIVE is ours (positions resumed) rather than SFDPS's.
-    public DateTime? DroppedAt { get; set; }
-    public int FixesAfterDrop { get; set; }
+    // See DroppedStatus. The last status each center published for this GUFI, and whether
+    // FlightStatus is ACTIVE because another center said so while the latest message said DROPPED.
+    public ConcurrentDictionary<string, CenterStatus> StatusByCenter { get; } = new();
     public bool StatusInferred { get; set; }
     public string? Origin { get; set; }
     public string? Destination { get; set; }

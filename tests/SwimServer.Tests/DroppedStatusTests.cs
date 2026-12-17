@@ -7,52 +7,46 @@ public class DroppedStatusTests
     static readonly DateTime T0 = new(2026, 12, 17, 18, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void Dropped_is_kept_while_no_newer_fixes_arrive()
+    public void One_centers_dropped_does_not_override_another_centers_active()
     {
-        var f = new FlightState { FlightStatus = "ACTIVE" };
-        DroppedStatus.OnStatus(f, "DROPPED", T0);
-        Assert.Equal("DROPPED", f.FlightStatus);
-        Assert.False(DroppedStatus.OnPosition(f, T0.AddSeconds(-3)));   // older fix, late delivery
-        Assert.False(DroppedStatus.OnPosition(f, T0));
-        Assert.Equal("DROPPED", f.FlightStatus);
-    }
-
-    [Fact]
-    public void Two_fixes_after_the_drop_restore_active_and_mark_it_inferred()
-    {
-        var f = new FlightState { FlightStatus = "ACTIVE" };
-        DroppedStatus.OnStatus(f, "DROPPED", T0);
-        Assert.False(DroppedStatus.OnPosition(f, T0.AddSeconds(12)));
-        Assert.Equal("DROPPED", f.FlightStatus);
-        Assert.True(DroppedStatus.OnPosition(f, T0.AddSeconds(24)));
+        var f = new FlightState();
+        DroppedStatus.OnStatus(f, "ACTIVE", "ZOB", T0);
+        DroppedStatus.OnStatus(f, "DROPPED", "ZID", T0.AddSeconds(5));
         Assert.Equal("ACTIVE", f.FlightStatus);
         Assert.True(f.StatusInferred);
-    }
-
-    [Fact]
-    public void A_repeated_dropped_does_not_restart_the_clock_and_sfdps_status_clears_the_inference()
-    {
-        var f = new FlightState();
-        DroppedStatus.OnStatus(f, "DROPPED", T0);
-        DroppedStatus.OnStatus(f, "DROPPED", T0.AddSeconds(30));
-        Assert.Equal(T0, f.DroppedAt);
-        DroppedStatus.OnPosition(f, T0.AddSeconds(10));
-        DroppedStatus.OnPosition(f, T0.AddSeconds(20));
-        Assert.True(f.StatusInferred);
-        DroppedStatus.OnStatus(f, "COMPLETED", T0.AddSeconds(60));
+        DroppedStatus.OnStatus(f, "ACTIVE", "ZOB", T0.AddSeconds(12));
         Assert.False(f.StatusInferred);
-        Assert.Null(f.DroppedAt);
-        Assert.False(DroppedStatus.OnPosition(f, T0.AddSeconds(70)));
-        Assert.Equal("COMPLETED", f.FlightStatus);
     }
 
     [Fact]
-    public void A_position_with_no_fix_time_is_not_evidence()
+    public void Dropped_applies_when_no_other_center_is_active()
     {
         var f = new FlightState();
-        DroppedStatus.OnStatus(f, "DROPPED", T0);
-        Assert.False(DroppedStatus.OnPosition(f, null));
-        Assert.False(DroppedStatus.OnPosition(f, null));
+        DroppedStatus.OnStatus(f, "ACTIVE", "ZOB", T0);
+        DroppedStatus.OnStatus(f, "DROPPED", "ZOB", T0.AddSeconds(5));   // the same center
+        Assert.Equal("DROPPED", f.FlightStatus);
+        DroppedStatus.OnStatus(f, "ACTIVE", "ZNY", T0.AddSeconds(6));
+        DroppedStatus.OnStatus(f, "DROPPED", "ZID", T0.AddSeconds(6 + 61)); // ZNY's ACTIVE too old
+        Assert.Equal("DROPPED", f.FlightStatus);
+        Assert.False(f.StatusInferred);
+    }
+
+    [Fact]
+    public void Terminal_statuses_are_taken_as_sent()
+    {
+        var f = new FlightState();
+        DroppedStatus.OnStatus(f, "ACTIVE", "ZOB", T0);
+        DroppedStatus.OnStatus(f, "COMPLETED", "ZNY", T0.AddSeconds(5));
+        Assert.Equal("COMPLETED", f.FlightStatus);
+        Assert.False(f.StatusInferred);
+    }
+
+    [Fact]
+    public void A_message_with_no_center_is_its_own_source()
+    {
+        var f = new FlightState();
+        DroppedStatus.OnStatus(f, "ACTIVE", "", T0);
+        DroppedStatus.OnStatus(f, "DROPPED", null, T0.AddSeconds(1));
         Assert.Equal("DROPPED", f.FlightStatus);
     }
 }

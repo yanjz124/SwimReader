@@ -186,7 +186,8 @@ static class DebugRoutes
         //             DROPPED one is a center's record from before a handoff
         //   fresh   - position under 60 s old, no ACTIVE sibling, positions not resumed
         //   stale   - no position for 60 s: what DROPPED describes (left FAA airspace, VFR, ...)
-        // `reverted` counts records set back to ACTIVE because fixes kept coming after the drop.
+        // `heldActive` counts DROPPED messages not applied because another center publishing the
+        // same GUFI was ACTIVE; `inferredActiveNow` is flights currently ACTIVE for that reason.
         app.MapGet("/api/debug/dropped", () =>
         {
             var now = DateTime.UtcNow;
@@ -202,14 +203,15 @@ static class DebugRoutes
             {
                 f.Gufi, f.Callsign, f.ReportingFacility, f.ControllingFacility,
                 altFt = f.ReportedAltitude, gs = f.GroundSpeed, posAgeSec = Age(f) == int.MaxValue ? (int?)null : Age(f),
-                droppedAgeSec = f.DroppedAt is { } d ? (int)(now - d).TotalSeconds : (int?)null,
-                f.FixesAfterDrop, kind = Kind(f),
+                byCenter = f.StatusByCenter.ToDictionary(kv => kv.Key,
+                    kv => $"{kv.Value.Status} {(int)(now - kv.Value.At).TotalSeconds}s"),
+                kind = Kind(f),
             }).OrderBy(r => r.kind).ThenBy(r => r.posAgeSec).ToList();
             return Results.Json(new
             {
                 dropped = rows.Count,
                 byKind = rows.GroupBy(r => r.kind).ToDictionary(g => g.Key, g => g.Count()),
-                reverted = Interlocked.Read(ref DroppedStatus.Reverted),
+                heldActive = Interlocked.Read(ref DroppedStatus.HeldActive),
                 inferredActiveNow = ctx.Flights.Values.Count(f => f.StatusInferred),
                 flights = rows.Take(200),
             }, ctx.JsonOpts);

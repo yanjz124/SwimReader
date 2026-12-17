@@ -1478,19 +1478,21 @@ Measured at KORD with live traffic: overlapping block pairs 17 → 3, blocks sit
 - `AIRPORT_NAMES` dict for ~41 known airports; unknown airports show blank name
 - ERAM dark style: `#111` background, `#cccc44` text, ERAM font
 
-### The callsign dedupe hid every unknown target but one
+### `UNKN` is not a callsign, and treating it as one deleted unknown targets
 
-`DeduplicateByCallsign` keeps one track per callsign, the freshest, so a radar and an ADS-B
-track of one flight draw once. **ASDE-X labels unidentified targets `UNKN`**, so they all shared a
-"callsign": at KDFW every batch carried exactly one `UNKN` target out of the airport's dozens,
-a different one each second as their LastSeen leapfrogged, and the scope (which removes any track
-id missing from a batch) drew every other unknown target blinking out and back. Found by a 24 h
-removal monitor, not by looking at the scope.
+**ASDE-X labels a target it has not identified `UNKN`**, transiently, and every path here that
+matches tracks by callsign took that at face value. The one that did the damage is the AT/AD
+merge in `ProcessSmesXml`: when a track gains a callsign it "absorbs" any other track with that
+callsign as a redundant ADS-B copy and **deletes it**. So each target labelled `UNKN` deleted
+whichever target had the label before it, and that one was re-created on its next report a
+second later. Measured at KDFW off the live socket: one `UNKN` at a time, each previous one
+absent from the next batch. Found by a 24 h removal monitor, not by looking at the scope.
 
-Now only a real flight id is a key (`IsFlightId`: not `UNKN`, not a vehicle or unknown target
-type), and the shown track is kept between batches while it is within `DedupHoldSec` (10 s) of
-the freshest, since swapping track ids on every batch is the same flicker for two tracks of one
-flight. `AsdexDedupeTests` pins both.
+`RealCallsign` maps `UNKN` (and blank) to null where both AT and AD callsigns are parsed, so no
+matching path can see it. The batch dedupe (`DeduplicateByCallsign`) also skips non-flight ids
+and keeps its pick between batches while it is within `DedupHoldSec` (10 s) of the freshest,
+because swapping track ids every batch is the same flicker for two tracks of one flight.
+`AsdexDedupeTests` pins both, including through `ProcessSmesXml`.
 
 ### Track Purge Timing
 

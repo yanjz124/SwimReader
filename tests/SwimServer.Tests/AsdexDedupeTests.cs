@@ -49,4 +49,29 @@ public class AsdexDedupeTests
         // ...but a track that has stopped reporting gives way.
         Assert.Equal("2", Assert.Single(AsdexBridge.Dedupe(new[] { T("1", "AAL1", ageSec: 30), T("2", "AAL1") }, p)).TrackId);
     }
+
+    [Theory]
+    [InlineData("UNKN", null)]
+    [InlineData("unkn", null)]
+    [InlineData(" ", null)]
+    [InlineData(null, null)]
+    [InlineData("AAL1", "AAL1")]
+    public void UnknIsNotACallsign(string? raw, string? want) => Assert.Equal(want, AsdexBridge.RealCallsign(raw));
+
+    private static string At(string track, string cs, double lat, double lon) =>
+        $"<asdexMsg><airport>KDFW</airport><positionReport full=\"true\"><track>{track}</track>" +
+        $"<flightId><aircraftId>{cs}</aircraftId></flightId><flightInfo><tgtType>unknown</tgtType></flightInfo>" +
+        $"<position><latitude>{lat}</latitude><longitude>{lon}</longitude><altitude>575</altitude></position></positionReport></asdexMsg>";
+
+    /// <summary>Through the real ingest path: a second target labelled UNKN used to be read as
+    /// an ADS-B copy of the first and delete it.</summary>
+    [Fact]
+    public void ASecondUnknTargetDoesNotDeleteTheFirst()
+    {
+        var b = new AsdexBridge("", "", "", "", "", new System.Text.Json.JsonSerializerOptions());
+        b.ProcessSmesXml(At("100", "UNKN", 32.89, -97.04));
+        b.ProcessSmesXml(At("200", "UNKN", 32.91, -97.05));
+        var snap = System.Text.Json.JsonSerializer.SerializeToElement(b.GetSnapshot("KDFW"));
+        Assert.Equal(2, snap.GetProperty("tracks").GetArrayLength());
+    }
 }

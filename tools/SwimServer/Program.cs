@@ -80,10 +80,24 @@ var user = Environment.GetEnvironmentVariable("SFDPS_USER") ?? "";
 var pass = Environment.GetEnvironmentVariable("SFDPS_PASS") ?? "";
 var queue = Environment.GetEnvironmentVariable("SFDPS_QUEUE") ?? "";
 
-// STDDS credentials (ASDE-X / SMES)
-var stddsUser = Environment.GetEnvironmentVariable("SCDSCONNECTION__USERNAME") ?? "";
-var stddsPass = Environment.GetEnvironmentVariable("SCDSCONNECTION__PASSWORD") ?? "";
-var stddsQueue = Environment.GetEnvironmentVariable("SCDSCONNECTION__QUEUENAME") ?? "";
+// STDDS credentials (ASDE-X / SMES / TAIS / TDES)
+//
+// SWIMSERVER_STDDS_QUEUE (and optionally _USER/_PASS) gives this process its OWN STDDS queue.
+// Without it, SwimServer and swimreader-stdds bind the same queue, and a Solace queue hands each
+// message to ONE consumer: measured, a TAIS track here updated every 16-18 s (median) against
+// 5.1 s in the STARS service, so the TAIS page, the NAS map's terminal targets, STARS replay
+// recordings and the scratchpad collector all saw about a quarter of the traffic. Unset = the
+// shared queue, exactly as before.
+static string? EnvOrNull(string k) => Environment.GetEnvironmentVariable(k) is { Length: > 0 } v ? v : null;
+var ownStddsQueue = EnvOrNull("SWIMSERVER_STDDS_QUEUE");
+var stddsUser = (ownStddsQueue is null ? null : EnvOrNull("SWIMSERVER_STDDS_USER"))
+    ?? Environment.GetEnvironmentVariable("SCDSCONNECTION__USERNAME") ?? "";
+var stddsPass = (ownStddsQueue is null ? null : EnvOrNull("SWIMSERVER_STDDS_PASS"))
+    ?? Environment.GetEnvironmentVariable("SCDSCONNECTION__PASSWORD") ?? "";
+var stddsQueue = ownStddsQueue ?? Environment.GetEnvironmentVariable("SCDSCONNECTION__QUEUENAME") ?? "";
+Console.WriteLine(ownStddsQueue is null
+    ? "[STDDS] shared queue with swimreader-stdds (set SWIMSERVER_STDDS_QUEUE for a full feed)"
+    : "[STDDS] own queue (SWIMSERVER_STDDS_QUEUE)");
 var stddsHost = Environment.GetEnvironmentVariable("SCDSCONNECTION__HOST") ?? "tcps://ems2.swim.faa.gov:55443";
 var stddsVpn = Environment.GetEnvironmentVariable("SCDSCONNECTION__MESSAGEVPN") ?? "STDDS";
 

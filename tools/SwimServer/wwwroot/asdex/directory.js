@@ -52,6 +52,7 @@ async function refresh() {
         // Anything the curated table above doesn't name — a new field, or one that changed
         // identifier — gets filled from the server's airport directory.
         window.AirportNames?.fill(grid);
+        window.StddsLinks?.apply('SMES', grid, c => c.dataset.icao);
     } catch (e) {
         statusEl.textContent = 'ERROR';
         statusEl.className = '';

@@ -40,6 +40,10 @@ class ServerContext
     public required TfdmBridge Tfdm { get; init; }
     public required TbfmBridge Tbfm { get; init; }
     public required ItwsBridge Itws { get; init; }
+    /// <summary>APDS runway visual range (STDDS).</summary>
+    public required ApdsRvr Rvr { get; init; }
+    /// <summary>ISMC: the FAA's own link status per STDDS site.</summary>
+    public required StddsStatus StddsStatus { get; init; }
     public required StarsBridge Stars { get; init; }
     public required ReplayRecorder EramRecorder { get; init; }
     public required ReplayServer ReplayServer { get; init; }

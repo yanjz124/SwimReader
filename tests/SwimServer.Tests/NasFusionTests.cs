@@ -332,12 +332,14 @@ public class NasFusionTests
     {
         var s = Fuse(sfdps: new[]
         {
+            // A few miles apart, as the two centers' copies of one aircraft are: two reports a
+            // degree apart are two airplanes and are kept apart (see the identity split tests).
             Flight("g-dead", cs: "NJZ196", lat: 30.0, lon: -95.0, alt: 34000, ageSec: 1, status: "DROPPED"),
-            Flight("g-live", cs: "NJZ196", lat: 31.0, lon: -96.0, alt: 20500, ageSec: 20, status: "ACTIVE"),
+            Flight("g-live", cs: "NJZ196", lat: 30.1, lon: -95.1, alt: 20500, ageSec: 20, status: "ACTIVE"),
         }).Rebuild();
 
         var e = One(s);
-        Assert.Equal(31.0, e.Lat, 3);
+        Assert.Equal(30.1, e.Lat, 3);
         Assert.Equal(20500, e.AltFt);
     }
 
@@ -793,5 +795,140 @@ public class NasFusionTests
         Assert.Equal(35000, d[3]);
         Assert.Equal(90, d[4]);
         Assert.Equal((int)NasClass.EnRoute, d[6]);
+    }
+
+    // -- Identity splits: one entity must never hold two airplanes ----------------------
+
+    private static NasEntity Named(NasSnapshot s, string cs) =>
+        Assert.Single(s.Entities.Values, e => e.Positioned && e.Callsign == cs);
+
+    /// <summary>
+    /// Live: GJS4469 was filed EWR-CVG on N509GJ and CVG-ORD on N580GJ, which was flying
+    /// GJS4568. The CVG-ORD plan carried GJS4469's callsign and N580GJ's Mode S, so it named
+    /// both live flights' entities and merged them, and the merged target blinked between the
+    /// two aircraft every pass. A plan with no position must not join anything.
+    /// </summary>
+    [Fact]
+    public void ANextLegPlanDoesNotJoinTwoAirframes()
+    {
+        var plan = Flight("g-next", cs: "GJS4469", hex: "A00001");
+        plan.Latitude = null; plan.Longitude = null; plan.FlightStatus = "PROPOSED";
+        var src = new[]
+        {
+            Flight("g-a", cs: "GJS4568", hex: "A00001", lat: 38.7, lon: -81.4),
+            Flight("g-b", cs: "GJS4469", hex: "B00002", lat: 40.0, lon: -78.0),
+            plan,
+        };
+        var fusion = Fuse(sfdps: src);
+        long? a = null, b = null;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var s = fusion.Rebuild();
+            var ea = Named(s, "GJS4568"); var eb = Named(s, "GJS4469");
+            Assert.NotEqual(ea.Id, eb.Id);
+            Assert.Equal(38.7, ea.Lat, 3);
+            Assert.Equal(40.0, eb.Lat, 3);
+            a ??= ea.Id; b ??= eb.Id;
+            Assert.Equal(a, ea.Id);
+            Assert.Equal(b, eb.Id);
+        }
+    }
+
+    /// <summary>
+    /// The same bridge where the other flight carries no Mode S, so only the no-position rule
+    /// can keep the plan from re-pointing its callsign. The live GJS4469 is the fresher record,
+    /// so it is read first each pass and would claim the merged id.
+    /// </summary>
+    [Fact]
+    public void ANextLegPlanDoesNotJoinAFlightWithNoModeS()
+    {
+        var plan = Flight("g-next", cs: "GJS4469", hex: "A00001", ageSec: 1);
+        plan.Latitude = null; plan.Longitude = null; plan.FlightStatus = "PROPOSED";
+        var fusion = Fuse(sfdps: new[]
+        {
+            Flight("g-a", cs: "GJS4568", hex: "A00001", lat: 38.7, lon: -81.4, ageSec: 9),
+            Flight("g-b", cs: "GJS4469", lat: 40.0, lon: -78.0, ageSec: 2),
+            plan,
+        });
+        long? a = null, b = null;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var s = fusion.Rebuild();
+            var ea = Named(s, "GJS4568"); var eb = Named(s, "GJS4469");
+            a ??= ea.Id; b ??= eb.Id;
+            Assert.Equal(a, ea.Id);
+            Assert.Equal(b, eb.Id);
+            // The plan belongs with its own airframe, not lending that airframe's code to B.
+            Assert.Equal("A00001", ea.ModeS);
+            Assert.Null(eb.ModeS);
+        }
+    }
+
+    /// <summary>
+    /// A merge made on evidence that later goes away must not outlive it. Pass one has a
+    /// terminal track pairing GJS4469 with N580GJ's code, which joins the callsign to that
+    /// airframe's entity. Once the real GJS4469 (another airframe) reports, its Mode S
+    /// contradicts that entity and it gets its own.
+    /// </summary>
+    [Fact]
+    public void AStaleBridgeIsUndoneByAContradictingModeS()
+    {
+        var sf = new List<FlightState> { Flight("g-a", cs: "GJS4568", hex: "A00001", lat: 38.7, lon: -81.4) };
+        var tais = new List<(string, TaisTrack)> { ("HTS", Tais("HTS", "101", cs: "GJS4469", hex: "A00001", lat: 38.7, lon: -81.4)) };
+        var fusion = Fuse(sfdps: sf, tais: tais);
+        var first = fusion.Rebuild();
+        var aId = Named(first, "GJS4568").Id;
+
+        tais.Clear();
+        sf.Add(Flight("g-b", cs: "GJS4469", hex: "B00002", lat: 40.0, lon: -78.0));
+        long? bId = null;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var s = fusion.Rebuild();
+            Assert.Equal(aId, Named(s, "GJS4568").Id);
+            var eb = Named(s, "GJS4469");
+            Assert.NotEqual(aId, eb.Id);
+            Assert.Equal("B00002", eb.ModeS);
+            bId ??= eb.Id;
+            Assert.Equal(bId, eb.Id);
+        }
+        Assert.True(fusion.Rebuild().Stats.IdentitySplits > 0);
+    }
+
+    /// <summary>
+    /// Two reports of one callsign a hundred miles apart in the same pass are two aircraft (or
+    /// one and a ghost), never one target averaged between them. Live, N226BG was one entity
+    /// across A90, PVD, PWM and Y90.
+    /// </summary>
+    [Fact]
+    public void OneCallsignFarApartIsTwoEntitiesWithStableIds()
+    {
+        var fusion = Fuse(tais: new[]
+        {
+            ("A90", Tais("A90", "1", cs: "N226BG", lat: 42.3, lon: -71.0)),
+            ("PWM", Tais("PWM", "2", cs: "N226BG", lat: 43.6, lon: -70.3)),
+        });
+        long[]? ids = null;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var s = fusion.Rebuild();
+            var got = s.Entities.Values.Where(e => e.Callsign == "N226BG").OrderBy(e => e.Lat).Select(e => e.Id).ToArray();
+            Assert.Equal(2, got.Length);
+            ids ??= got;
+            Assert.Equal(ids, got);
+        }
+    }
+
+    /// <summary>The split must not undo the merges it exists beside: two legs on one Mode S in
+    /// one place are one airplane (SWA519/SWA3872).</summary>
+    [Fact]
+    public void TwoLegsOnOneModeSInOnePlaceStillMerge()
+    {
+        var s = Fuse(sfdps: new[]
+        {
+            Flight("g-1", cs: "SWA519", hex: "A11111", lat: 33.0, lon: -97.0, ageSec: 2),
+            Flight("g-2", cs: "SWA3872", hex: "A11111", lat: 33.01, lon: -97.01, ageSec: 30),
+        }).Rebuild();
+        Assert.Equal("SWA519", One(s).Callsign);
     }
 }

@@ -790,24 +790,62 @@ class AsdexBridge
     }
 
     /// <summary>
-    /// Deduplicate tracks by callsign — when multiple tracks share the same callsign,
-    /// keep only the one with the most recent LastSeen. Tracks without callsigns are always kept.
+    /// Deduplicate tracks by callsign: when several tracks carry one flight's callsign (a
+    /// radar and an ADS-B track of one aircraft, or a recycled track id still holding an old
+    /// callsign), show one of them.
+    ///
+    /// <para><b>Only a real flight id is a key.</b> ASDE-X labels unidentified targets
+    /// <c>UNKN</c>, and keying on that showed exactly ONE of an airport's unknown targets per
+    /// batch, a different one each second as their LastSeen leapfrogged: every other unknown
+    /// target blinked out and back. Vehicles and unknown target types are never merged either;
+    /// a callsign there is not one aircraft's identity.</para>
+    ///
+    /// <para><b>The choice is kept between batches.</b> Picking the freshest each time swaps the
+    /// shown track id whenever the two report a moment apart, and the scope, which keys on track
+    /// id, draws that as the target vanishing and a new one appearing. The previous pick stays
+    /// while it is within <see cref="DedupHoldSec"/> of the freshest.</para>
     /// </summary>
-    private static IEnumerable<AsdexTrack> DeduplicateByCallsign(ICollection<AsdexTrack> tracks)
+    private IEnumerable<AsdexTrack> DeduplicateByCallsign(ICollection<AsdexTrack> tracks) =>
+        Dedupe(tracks, _dedupPrimary);
+
+    internal const double DedupHoldSec = 10;
+
+    // airport|callsign -> the track id shown last time.
+    private readonly ConcurrentDictionary<string, string> _dedupPrimary = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static bool IsFlightId(AsdexTrack t) =>
+        !string.IsNullOrWhiteSpace(t.Callsign)
+        && !string.Equals(t.Callsign, "UNKN", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(t.TargetType, "vehicle", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(t.TargetType, "unknown", StringComparison.OrdinalIgnoreCase);
+
+    internal static List<AsdexTrack> Dedupe(ICollection<AsdexTrack> tracks, ConcurrentDictionary<string, string> primary)
     {
-        var seen = new Dictionary<string, AsdexTrack>(StringComparer.OrdinalIgnoreCase);
-        var noCallsign = new List<AsdexTrack>();
+        // Bounded: an entry is dropped when its callsign stops being shared, but not when the
+        // flight leaves the airport, so cap it rather than keep a day of callsigns.
+        if (primary.Count > 5000) primary.Clear();
+        var groups = new Dictionary<string, List<AsdexTrack>>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<AsdexTrack>(tracks.Count);
         foreach (var t in tracks)
         {
-            if (string.IsNullOrEmpty(t.Callsign))
-            {
-                noCallsign.Add(t);
-                continue;
-            }
-            if (!seen.TryGetValue(t.Callsign, out var existing) || t.LastSeen > existing.LastSeen)
-                seen[t.Callsign] = t;
+            if (!IsFlightId(t)) { result.Add(t); continue; }
+            var k = t.Airport + "|" + t.Callsign;
+            if (!groups.TryGetValue(k, out var g)) groups[k] = g = new List<AsdexTrack>(1);
+            g.Add(t);
         }
-        return seen.Values.Concat(noCallsign);
+        foreach (var (k, g) in groups)
+        {
+            if (g.Count == 1) { result.Add(g[0]); primary.TryRemove(k, out _); continue; }
+            var best = g[0];
+            foreach (var t in g) if (t.LastSeen > best.LastSeen) best = t;
+            if (primary.TryGetValue(k, out var prevId))
+                foreach (var t in g)
+                    if (t.TrackId == prevId && (best.LastSeen - t.LastSeen).TotalSeconds <= DedupHoldSec)
+                    { best = t; break; }
+            primary[k] = best.TrackId;
+            result.Add(best);
+        }
+        return result;
     }
 }
 

@@ -1478,6 +1478,20 @@ Measured at KORD with live traffic: overlapping block pairs 17 → 3, blocks sit
 - `AIRPORT_NAMES` dict for ~41 known airports; unknown airports show blank name
 - ERAM dark style: `#111` background, `#cccc44` text, ERAM font
 
+### The callsign dedupe hid every unknown target but one
+
+`DeduplicateByCallsign` keeps one track per callsign, the freshest, so a radar and an ADS-B
+track of one flight draw once. **ASDE-X labels unidentified targets `UNKN`**, so they all shared a
+"callsign": at KDFW every batch carried exactly one `UNKN` target out of the airport's dozens,
+a different one each second as their LastSeen leapfrogged, and the scope (which removes any track
+id missing from a batch) drew every other unknown target blinking out and back. Found by a 24 h
+removal monitor, not by looking at the scope.
+
+Now only a real flight id is a key (`IsFlightId`: not `UNKN`, not a vehicle or unknown target
+type), and the shown track is kept between batches while it is within `DedupHoldSec` (10 s) of
+the freshest, since swapping track ids on every batch is the same flicker for two tracks of one
+flight. `AsdexDedupeTests` pins both.
+
 ### Track Purge Timing
 
 | Timer | Interval | Action |
@@ -2242,6 +2256,34 @@ airplanes. Nothing errors. With per-kind TTLs the map plateaus at **64-68k keys*
 Timestamps are refreshed only past a third of their own lifetime — `ConcurrentDictionary` cannot
 write a 16-byte value atomically, so it **allocates a node per update**, and that was ~68,000
 allocations a pass for stamps that had barely moved. ~60,000 writes are skipped per pass now.
+
+### A key may join two entities only if the record carrying it is a live sighting
+
+Reported as aircraft blinking in the TSD, after the dedupe fix (below) had already cut it 200x.
+Watching one id on the live stream: **entity 979022 was GJS4568, GJS4399 and GJS4469 in turn,
+every few seconds, three airframes over 100 NM apart**, and 304796 was BWA603/BWA423/BWA480.
+
+The cause was a flight plan, not a radar track. GJS4469 was filed EWR-CVG on N509GJ and the
+CVG-ORD leg, under the same number, on N580GJ, which was at the time flying GJS4568. That
+PROPOSED plan carried GJS4469's callsign and N580GJ's Mode S, so `ResolveId` (lowest id wins,
+every key re-pointed) joined the two live flights. **And the merge never came apart**: both live
+flights kept refreshing their keys at the shared id every pass, so it outlived the plan that made
+it. The entity's callsign, squawk and position then came from whichever record was read first.
+
+`Get` now has two rules, and `identitySplits` in `/api/nas/stats` counts what they prevent:
+
+- **Only a record with a fresh position bridges.** A PROPOSED plan, or a stale fix, attaches to
+  the first entity its keys name (Mode S, then callsign, then GUFI) and never re-points a key
+  another entity holds.
+- **An entity is never handed a record that contradicts it**: a different Mode S than it has
+  this pass *or had last pass* (`_lastHex`), or a position more than `SplitNm` (25 NM) from where
+  this pass has put it. The record goes to another entity its keys name, or a new one; the keys
+  the contradicted entity holds stay where they are. Last pass's Mode S is what makes this
+  independent of read order: without it, the fresher record reads first and claims the bad id.
+
+Two legs on one Mode S in one place still merge (SWA519/SWA3872): that is one airplane.
+`NasFusionTests` pins it; turning bridging back on for unpositioned records, dropping the Mode S
+or distance test, or dropping `_lastHex`, each fails a test.
 
 ### Position precedence is by source; identity comes from the current leg
 ASDE-X reports every second, TAIS every ~5, SFDPS every ~12, so position rank is

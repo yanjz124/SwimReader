@@ -51,10 +51,6 @@ const DR_MAX_MS = 60000;
 // Labels are unreadable in a crowd and expensive to lay out, so they are
 // suppressed above this many on screen however the checkbox is set.
 const TRAIL_MIN_MS = 4000;   // don't record a trail dot more often than this
-const TRAIL_KEEP = 32;       // the most a trail control can ask to draw
-// The history interval: a dot is kept at most this often. Read once per change
-// rather than per record, since apply() runs for every target on every delta.
-let trailIntMs = TRAIL_MIN_MS;
 const DR_TICK_MS = 110;      // idle repaint rate, so dead reckoning is visible
 
 // ── Map ────────────────────────────────────────────────────────────────────────
@@ -157,14 +153,8 @@ function updateWx() {
     // The layer name is `nexrad-n0q-900913`, NOT `nexrad-n0q` — the short name is
     // not in IEM's GetCapabilities at all and silently returns nothing, which cost
     // this repo a debugging round once already.
-    // MRMS comes from IEM's MRMS WMS. Its sub-layers list only EPSG:4326 in
-    // GetCapabilities but the service as a whole declares 3857 and answers it
-    // (checked: tiles carry data), so the same WMS tile layer serves both.
-    const src = $('wxsrc').value;
-    const mrms = src === 'mrms_a2m' || src === 'mrms_p1h';
-    wxLayer = L.tileLayer.wms(mrms ? 'https://mesonet.agron.iastate.edu/cgi-bin/wms/us/mrms.cgi'
-                                   : 'https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi', {
-        layers: mrms ? src : 'nexrad-n0q-900913',
+    wxLayer = L.tileLayer.wms('https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi', {
+        layers: 'nexrad-n0q-900913',
         format: 'image/png',
         transparent: true,
         opacity: num('wxop', 45) / 100,
@@ -321,51 +311,9 @@ function colorOf(t) {
     switch ($('color').value) {
         case 'alt': return ramp(t.alt || 0);
         case 'energy': return ramp(energyFt(t.alt, t.gs));
-        case 'delay': return DELAY_CATS[delayCat(t)].col;
         default: return CLASS_COLOR[t.cls] || '#8b94a2';
     }
 }
-
-// ── Delay (the TSD's question: who is being held, and how much) ───────────────
-//
-// Joined by callsign from /api/nas/delays, polled while this mode or the DLY label
-// field is on. The TBFM hold is the chain MAXIMUM the server computed, never a sum.
-// An EDCT is SFDPS's controlled departure time and stays on the plan after takeoff,
-// so on an airborne target it means "was given a slot", not "is waiting for one";
-// a live metering hold outranks it because it is about now.
-const DELAY_CATS = [
-    { k: 'none',  col: '#3f4654', label: 'no TMI' },
-    { k: 'edct',  col: '#c77dff', label: 'EDCT' },
-    { k: 'met',   col: '#5ee07a', label: 'metered <1 min' },
-    { k: 'd1',    col: '#ffd84d', label: '1–5 min' },
-    { k: 'd5',    col: '#ff9f43', label: '5–15 min' },
-    { k: 'd15',   col: '#ff4d4d', label: '15+ min' },
-];
-let delays = new Map();   // CALLSIGN -> {h, e}
-let delayTs = 0;
-function delayOfT(t) { return t.cs ? delays.get(t.cs.toUpperCase()) : undefined; }
-function delayCat(t) {
-    const d = delayOfT(t);
-    if (!d) return 0;
-    if (d.h !== null && d.h !== undefined) return d.h >= 15 ? 5 : d.h >= 5 ? 4 : d.h >= 1 ? 3 : 2;
-    return d.e ? 1 : 0;
-}
-async function loadDelays() {
-    if ($('color').value !== 'delay' && !$('lfDly').checked) return;
-    if (Date.now() - delayTs < 15000) return;
-    delayTs = Date.now();
-    try {
-        const r = await fetch('/api/nas/delays', { cache: 'no-store' });
-        if (!r.ok) return;
-        const j = await r.json();
-        const m = new Map();
-        for (const [cs, v] of Object.entries(j.flights || {})) m.set(cs.toUpperCase(), v);
-        delays = m;
-        renderLegend();
-        paint();
-    } catch { /* keep the last answer */ }
-}
-setInterval(loadDelays, 5000);
 
 // ── Symbols ────────────────────────────────────────────────────────────────────
 //
@@ -542,12 +490,6 @@ function labelLines(t, f) {
     if (f.sq && t.sqk) second.push(t.sqk);
     if (second.length) lines.push(second.join(' '));
     if (f.rte && (t.org || t.dst)) lines.push(`${t.org || '?'}-${t.dst || '?'}`);
-    if (f.dly) {
-        const d = delayOfT(t);
-        if (d && d.h !== null && d.h !== undefined && Math.abs(d.h) >= 0.5)
-            lines.push((d.h > 0 ? '+' : '') + Math.round(d.h));
-        else if (d && d.e) lines.push('E' + String(d.e).slice(11, 16).replace(':', ''));
-    }
     return lines;
 }
 
@@ -566,7 +508,6 @@ function labelFields() {
     return {
         id: $('lfId').checked, type: $('lfType').checked, alt: $('lfAlt').checked,
         spd: $('lfSpd').checked, rte: $('lfRte').checked, sq: $('lfSq').checked,
-        dly: $('lfDly').checked,
     };
 }
 
@@ -619,18 +560,12 @@ function draw() {
         g.globalAlpha = 1;
     }
 
-    // Map items (airports, VORs, plotted fixes, range rings) under the traffic.
-    drawItems(g, w, h);
-
-    // Leaders: the point this aircraft reaches in N minutes on its current track
-    // and ground speed. Everything, or only what is pinned or selected.
-    const leadAll = $('leadwho').value !== 'pin';
+    // Leaders.
     if (leaderMin > 0) {
         g.lineWidth = 0.6;
         g.globalAlpha = 0.45;
         for (const t of visList) {
             if (!t.gs || t.trk === null || t.trk === undefined) continue;
-            if (!leadAll && !isPinned(t) && t.id !== selId) continue;
             const nm = t.gs * (leaderMin / 60);
             const rad = t.trk * Math.PI / 180;
             const cosLat = Math.cos(t._lat * Math.PI / 180) || 1e-6;
@@ -647,162 +582,12 @@ function draw() {
         drawSymbol(g, t, t._sx, t._sy, r, colorOf(t), t.id === hoverId || t.id === selId);
     }
 
-    // Labels last so nothing is drawn over them, and the pinned and hovered data
-    // blocks over the labels.
+    // Labels last so nothing is drawn over them.
     lastLabelStat = null;
     if (labels) drawLabels(g, r);
-    drawBlocks(g, r);
-
-    // The delay legend counts what is on screen, so it follows the view.
-    if ($('color').value === 'delay' && now - legendT > 1000) { legendT = now; renderLegend(); }
 }
 
 let lastLabelStat = null;
-let legendT = 0;
-
-// ── Pinned data blocks ─────────────────────────────────────────────────────────
-// A pinned flight keeps a full block whatever the label setting, and the hovered
-// one shows its block too, so a busy map can run with labels off and still say
-// who the flights that matter are. Pins are by callsign: an entity id is not kept
-// across a server restart, and a callsign is what the user picked.
-const ALL_FIELDS = { id: true, type: true, alt: true, spd: true, rte: true, sq: false, dly: true };
-function isPinned(t) { return !!(t.cs && pins.has(t.cs.toUpperCase())); }
-
-function drawBlocks(g, r) {
-    const fs = Math.round(9 + r), lineH = fs + 2;
-    g.font = `${fs}px Consolas, monospace`;
-    g.textBaseline = 'top';
-    for (const t of visList) {
-        const pinned = isPinned(t);
-        if (!pinned && t.id !== hoverId) continue;
-        const lines = labelLines(t, ALL_FIELDS);
-        if (!lines.length) continue;
-        const px = t._sx + r + 6, py = t._sy - lines.length * lineH - 4;
-        const bw = Math.max(...lines.map(l => g.measureText(l).width)) + 8;
-        g.fillStyle = 'rgba(5,8,12,.82)';
-        g.fillRect(px - 4, py - 3, bw, lines.length * lineH + 4);
-        g.strokeStyle = pinned ? '#cccc44' : '#5b708a';
-        g.lineWidth = 1;
-        g.strokeRect(px - 4, py - 3, bw, lines.length * lineH + 4);
-        g.beginPath(); g.moveTo(t._sx, t._sy); g.lineTo(px - 4, py + lines.length * lineH + 1); g.stroke();
-        for (let i = 0; i < lines.length; i++) {
-            g.fillStyle = i === 0 ? (pinned ? '#ffff88' : '#e6edf3') : '#b5bdc8';
-            g.fillText(lines[i], px, py + i * lineH);
-        }
-    }
-    g.textBaseline = 'alphabetic';
-}
-
-// ── Map items: airports, VORs, plotted points, range rings ─────────────────────
-// Drawn on the target canvas, so they pan with it for free. Airports and VORs
-// come from NASR once, on first use; plotted idents resolve one by one through
-// /api/nasr/find and are cached, misses included, so a typo is asked once.
-let itemApts = null, itemVors = null, itemLoading = false;
-const pointCache = new Map();   // IDENT -> {lat, lon} | null (not found)
-
-async function loadItems() {
-    if (itemLoading) return;
-    itemLoading = true;
-    try {
-        if ($('miApt').value && !itemApts) {
-            const r = await fetch('/api/nasr/airports');
-            if (r.ok) itemApts = await r.json();
-        }
-        if ($('miVor').checked && !itemVors) {
-            const r = await fetch('/api/nasr/navaids');
-            if (r.ok) itemVors = await r.json();
-        }
-        const want = new Set([...parseIdents($('miFix').value), ...parseRings($('miRings').value).map(x => x.id)]);
-        for (const id of want) {
-            if (pointCache.has(id)) continue;
-            pointCache.set(id, null);
-            try {
-                const r = await fetch('/api/nasr/find/' + encodeURIComponent(id));
-                if (r.ok) { const j = await r.json(); pointCache.set(id, { lat: j.lat, lon: j.lon }); }
-            } catch { /* stays not found */ }
-        }
-        const missing = [...want].filter(id => pointCache.get(id) === null);
-        $('miMiss').textContent = missing.length ? `Not found: ${missing.join(' ')}` : '';
-    } finally { itemLoading = false; }
-    paint();
-}
-function parseIdents(v) {
-    return (v || '').toUpperCase().split(/[\s,;]+/).filter(x => /^[A-Z0-9]{2,6}$/.test(x)).slice(0, 60);
-}
-// "DCA 10 20 30; JFK 5" -> [{id:'DCA', nm:[10,20,30]}, {id:'JFK', nm:[5]}]
-function parseRings(v) {
-    const out = [];
-    for (const part of (v || '').toUpperCase().split(/[;\n]+/)) {
-        const bits = part.trim().split(/[\s,]+/).filter(Boolean);
-        if (!bits.length || !/^[A-Z0-9]{2,6}$/.test(bits[0])) continue;
-        const nm = bits.slice(1).map(Number).filter(n => n > 0 && n <= 500).slice(0, 8);
-        out.push({ id: bits[0], nm: nm.length ? nm : [10, 20, 30] });
-        if (out.length >= 12) break;
-    }
-    return out;
-}
-
-function drawItems(g, w, h) {
-    const z = map.getZoom();
-    const inView = (p, m) => p.x > -m && p.y > -m && p.x < w + m && p.y < h + m;
-    g.font = '10px Consolas, monospace';
-    g.textBaseline = 'middle';
-    // Airports: a small ring. Labels once zoomed in enough that they can be read.
-    const aptCls = $('miApt').value;
-    if (aptCls && itemApts) {
-        g.strokeStyle = '#6f8aa6'; g.fillStyle = '#8ea6bf'; g.lineWidth = 1;
-        for (const a of itemApts) {
-            if (!aptCls.includes(a.cls)) continue;
-            const p = layer.pt(a.lat, a.lon);
-            if (!inView(p, 10)) continue;
-            g.beginPath(); g.arc(p.x, p.y, 3, 0, 2 * Math.PI); g.stroke();
-            if (z >= (a.cls === 'B' ? 5 : a.cls === 'C' ? 7 : 8)) g.fillText(a.lid, p.x + 5, p.y);
-        }
-    }
-    // VORs: a hexagon, the chart symbol.
-    if ($('miVor').checked && itemVors) {
-        g.strokeStyle = '#5f9f86'; g.fillStyle = '#7fbfa6'; g.lineWidth = 1;
-        for (const v of itemVors) {
-            const p = layer.pt(v.lat, v.lon);
-            if (!inView(p, 10)) continue;
-            g.beginPath();
-            for (let i = 0; i < 6; i++) {
-                const a = Math.PI / 3 * i;
-                g[i ? 'lineTo' : 'moveTo'](p.x + 3.5 * Math.cos(a), p.y + 3.5 * Math.sin(a));
-            }
-            g.closePath(); g.stroke();
-            if (z >= 6) g.fillText(v.id, p.x + 6, p.y);
-        }
-    }
-    // Plotted points: a triangle, always labeled.
-    g.strokeStyle = '#d0b44a'; g.fillStyle = '#e8d070';
-    for (const id of parseIdents($('miFix').value)) {
-        const q = pointCache.get(id);
-        if (!q) continue;
-        const p = layer.pt(q.lat, q.lon);
-        if (!inView(p, 40)) continue;
-        g.beginPath(); g.moveTo(p.x, p.y - 4); g.lineTo(p.x + 4, p.y + 3); g.lineTo(p.x - 4, p.y + 3); g.closePath(); g.stroke();
-        g.fillText(id, p.x + 6, p.y);
-    }
-    // Range rings. A degree of latitude is 60 nm everywhere, so the radius in
-    // pixels is read off a point due north; exact enough at any useful zoom.
-    g.strokeStyle = 'rgba(208,180,74,.55)'; g.fillStyle = 'rgba(232,208,112,.85)';
-    g.setLineDash([5, 4]);
-    for (const ring of parseRings($('miRings').value)) {
-        const q = pointCache.get(ring.id);
-        if (!q) continue;
-        const c = layer.pt(q.lat, q.lon);
-        for (const nm of ring.nm) {
-            const rad = Math.abs(c.y - layer.pt(q.lat + nm / 60, q.lon).y);
-            if (rad < 3) continue;
-            g.beginPath(); g.arc(c.x, c.y, rad, 0, 2 * Math.PI); g.stroke();
-            g.fillText(String(nm), c.x + 3, c.y - rad + 7);
-        }
-        g.fillText(ring.id, c.x + 5, c.y);
-    }
-    g.setLineDash([]);
-    g.textBaseline = 'alphabetic';
-}
 
 function drawLabels(g, r) {
     const f = labelFields();
@@ -1363,9 +1148,9 @@ function apply(m) {
         const [id, lat, lon, alt, trk, gs, cls] = r;
         const t = targets.get(id);
         if (!t) continue;
-        if ((t.lat !== lat || t.lon !== lon) && now - t.trailT > trailIntMs) {
+        if ((t.lat !== lat || t.lon !== lon) && now - t.trailT > TRAIL_MIN_MS) {
             t.trail.push([t.lat, t.lon]);
-            if (t.trail.length > TRAIL_KEEP) t.trail.shift();
+            if (t.trail.length > 24) t.trail.shift();
             t.trailT = now;
         }
         t.lat = lat; t.lon = lon; t.alt = alt; t.trk = trk; t.gs = gs;
@@ -1445,18 +1230,6 @@ function renderLegend() {
     const bar = $('scale');
     if (mode === 'class') { bar.style.display = 'none'; return; }
     bar.style.display = '';
-    const cats = mode === 'delay';
-    $('scaleBar').style.display = cats ? 'none' : '';
-    $('scaleTicks').style.display = cats ? 'none' : '';
-    $('scaleCats').style.display = cats ? '' : 'none';
-    if (cats) {
-        const n = new Array(DELAY_CATS.length).fill(0);
-        for (const t of visList) n[delayCat(t)]++;
-        $('scaleLabel').textContent = 'DELAY  TBFM hold · EDCT';
-        $('scaleCats').innerHTML = DELAY_CATS.map((c, i) =>
-            `<span><i style="background:${c.col}"></i>${c.label} <b>${n[i]}</b></span>`).join('');
-        return;
-    }
     const stops = RAMP.map(([v, c]) =>
         `${rgb(c)} ${Math.round(100 * v / RAMP[RAMP.length - 1][0])}%`).join(', ');
     $('scaleBar').style.background = `linear-gradient(to right, ${stops})`;
@@ -1596,41 +1369,13 @@ map.on('click', ev => {
         if (compact()) setCtlOpen(false);
         return;
     }
-    if (t.id !== selId) clearRoute();
     selId = t.id;
     paint();
     openDetail(t);
 });
 
-// ── Route of the selected flight ──────────────────────────────────────────────
-// The TSD draws a selected flight's route. This is the filed SFDPS route resolved
-// through NASR by /api/route (the same resolver the ERAM scope's QU uses), so a
-// STAR shows with all of its transitions and can zig-zag near the arrival end.
-let routeLayer = null, routeFor = null;
-function clearRoute() {
-    if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
-    routeFor = null;
-}
-async function showRoute(gufi, id) {
-    if (!gufi || routeFor === gufi) return;
-    routeFor = gufi;
-    try {
-        const r = await fetch('/api/route/' + encodeURIComponent(gufi));
-        if (!r.ok) return;
-        const j = await r.json();
-        if (selId !== id || routeFor !== gufi) return;   // the selection moved on
-        const wps = (j.waypoints || []).filter(p => p && isFinite(p[0]) && isFinite(p[1]));
-        if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
-        if (wps.length < 2) return;
-        routeLayer = L.polyline(wps, {
-            color: '#cccc44', weight: 1.5, opacity: 0.75, dashArray: '6 4', interactive: false,
-        }).addTo(map);
-    } catch { /* no route is a fine answer */ }
-}
-
 function closeDetail() {
     detail.classList.remove('open');
-    clearRoute();
     selId = null;
     clearInterval(detailTimer);
     paint();
@@ -1638,24 +1383,9 @@ function closeDetail() {
 
 $('dClose').addEventListener('click', closeDetail);
 
-function syncPinBtn(t) {
-    const b = $('dPin');
-    b.disabled = !t || !t.cs;
-    b.classList.toggle('on', !!(t && isPinned(t)));
-    b.textContent = t && isPinned(t) ? 'PINNED' : 'PIN';
-}
-$('dPin').addEventListener('click', () => {
-    const t = targets.get(selId);
-    if (!t || !t.cs) return;
-    const k = t.cs.toUpperCase();
-    if (pins.has(k)) pins.delete(k); else pins.add(k);
-    savePins(); syncPinBtn(t); paint();
-});
-
 function openDetail(t) {
     detail.classList.add('open');
     $('dTitle').textContent = t.cs || t.cls;
-    syncPinBtn(t);
     const body = $('dBody');
 
     // What the stream already gave us renders immediately; the cross-source
@@ -1740,7 +1470,6 @@ function renderDetail(d) {
         ['Handoff', sf.handoffReceivingMapped || sf.handoffReceiving],
     ]);
 
-    if (sf.gufi && t) showRoute(sf.gufi, t.id);
     if (sf.route) html += '<div class="d-sec">FILED ROUTE</div>'
                        + `<div class="d-route">${esc(sf.route)}</div>`;
 
@@ -1822,13 +1551,7 @@ function esc(s) {
 // Every access is wrapped. In a private window, or with site data blocked, the
 // accessor itself THROWS rather than returning empty -- and a map that will not
 // render without its settings is worse than one that opens on the defaults.
-// The TSD (/tfm/tsd, /tfm/tsd/{apt}, beside sector load) is this same map in a fixed mode: colored by delay,
-// delay labels on, and one airport's arrivals when the URL names one. It keeps its own saved
-// settings so using the TSD never changes how /nas opens, and the reverse.
-const TSD_PATH = /^\/tfm\/tsd(?:\/([A-Za-z0-9]+))?\/?$/i.exec(location.pathname);
-const TSD = !!TSD_PATH;
-const TSD_APT = TSD_PATH && TSD_PATH[1] ? TSD_PATH[1].toUpperCase() : '';
-const PREF_KEY = TSD ? 'tsd.prefs.v1' : 'nas.prefs.v1';
+const PREF_KEY = 'nas.prefs.v1';
 
 // Saved by element id, so ADDING a control needs no migration: an unknown key is
 // ignored on read and a control that no longer exists is skipped. Bump the key
@@ -1838,29 +1561,18 @@ const PREF_KEY = TSD ? 'tsd.prefs.v1' : 'nas.prefs.v1';
 // The SEARCH BOX IS DELIBERATELY NOT SAVED. It lives outside #ctl, and a query is
 // a question about one flight right now, not a preference -- a filter restored
 // from last week that hides most of the country reads as the map being broken.
-const PIN_KEY = PREF_KEY + '.pins', SETS_KEY = PREF_KEY + '.sets';
-const store = {
-    get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* unavailable */ } },
-};
-const pins = new Set((store.get(PIN_KEY, []) || []).filter(x => typeof x === 'string'));
-function savePins() { store.set(PIN_KEY, [...pins]); }
-
-function prefSnapshot() {
-    const v = {};
-    for (const el of $('ctl').querySelectorAll('input[id], select[id]')) {
-        if (el.hasAttribute('data-noprefs')) continue;
-        v[el.id] = el.type === 'checkbox' ? el.checked : el.value;
-    }
-    v._cls = [...document.querySelectorAll('.cls')].filter(c => c.checked).map(c => c.value);
-    v._open = $('ctl').classList.contains('open');
-    const c = map.getCenter();
-    v._view = [+c.lat.toFixed(4), +c.lng.toFixed(4), map.getZoom()];
-    return v;
-}
-
 function savePrefs() {
-    store.set(PREF_KEY, prefSnapshot());
+    try {
+        const v = {};
+        for (const el of $('ctl').querySelectorAll('input[id], select[id]'))
+            v[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+        // The class filters are a group sharing one class and carrying no ids.
+        v._cls = [...document.querySelectorAll('.cls')].filter(c => c.checked).map(c => c.value);
+        v._open = $('ctl').classList.contains('open');
+        const c = map.getCenter();
+        v._view = [+c.lat.toFixed(4), +c.lng.toFixed(4), map.getZoom()];
+        localStorage.setItem(PREF_KEY, JSON.stringify(v));
+    } catch (e) { /* storage unavailable -- settings are a convenience, not state */ }
 }
 
 // Returns the saved [lat, lon, zoom], or null, for the caller to apply or discard.
@@ -1872,7 +1584,7 @@ function loadPrefs() {
     for (const [id, val] of Object.entries(v)) {
         if (id[0] === '_') continue;
         const el = document.getElementById(id);
-        if (!el || !$('ctl').contains(el) || el.hasAttribute('data-noprefs')) continue;
+        if (!el || !$('ctl').contains(el)) continue;
         if (el.type === 'checkbox') el.checked = !!val;
         // A SELECT is checked against its own options: an option that has since
         // been removed would otherwise leave the control holding a value nothing
@@ -1909,8 +1621,8 @@ function syncLabelUi() {
                 ? `${st.drawn} labels — fixed to the right of each target, overlap and all.`
                 : 'Fixed to the right of each target; they overlap rather than disappear.';
 }
-for (const id of ['lfId', 'lfType', 'lfAlt', 'lfSpd', 'lfRte', 'lfSq', 'lfDly']) {
-    $(id).addEventListener('change', () => { delayTs = 0; loadDelays(); paint(); setTimeout(syncLabelUi, 60); });
+for (const id of ['lfId', 'lfType', 'lfAlt', 'lfSpd', 'lfRte', 'lfSq']) {
+    $(id).addEventListener('change', () => { paint(); setTimeout(syncLabelUi, 60); });
 }
 $('labels').addEventListener('change', () => { paint(); setTimeout(syncLabelUi, 60); });
 setInterval(syncLabelUi, 1500);
@@ -1930,62 +1642,10 @@ $('dedupe').addEventListener('change', () => sendView());
 
 for (const id of ['bFca', 'bFea']) $(id).addEventListener('change', updateFca);
 
-for (const id of ['trail', 'leader', 'leadwho', 'labels', 'size']) {
+for (const id of ['trail', 'leader', 'labels', 'size']) {
     $(id).addEventListener('change', paint);
 }
-const readTrailInt = () => { trailIntMs = Math.max(TRAIL_MIN_MS, num('trailint', 4) * 1000); };
-$('trailint').addEventListener('change', readTrailInt);
-for (const id of ['miApt', 'miVor']) $(id).addEventListener('change', loadItems);
-for (const id of ['miFix', 'miRings']) {
-    let tm = null;
-    $(id).addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(loadItems, 500); });
-}
-
-// ── Saved views ────────────────────────────────────────────────────────────────
-// A view is the same snapshot the settings use, plus the search and the pins.
-// Opening one writes it as the current settings and reloads with the search and
-// position in the URL, which is the one path that already restores every layer
-// in the right order (see the bootstrap below).
-function renderSets() {
-    const sets = store.get(SETS_KEY, {}) || {};
-    const cur = $('vSet').value;
-    $('vSet').innerHTML = '<option value="">&mdash;</option>' +
-        Object.keys(sets).sort().map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
-    if (sets[cur]) $('vSet').value = cur;
-}
-$('vSave').addEventListener('click', () => {
-    const name = ($('vName').value || $('vSet').value || '').trim().slice(0, 40);
-    if (!name) { $('vName').focus(); return; }
-    const sets = store.get(SETS_KEY, {}) || {};
-    sets[name] = Object.assign(prefSnapshot(), { _q: qEl.value, _pins: [...pins] });
-    store.set(SETS_KEY, sets);
-    $('vName').value = '';
-    renderSets();
-    $('vSet').value = name;
-});
-$('vDel').addEventListener('click', () => {
-    const name = $('vSet').value;
-    if (!name) return;
-    const sets = store.get(SETS_KEY, {}) || {};
-    delete sets[name];
-    store.set(SETS_KEY, sets);
-    renderSets();
-});
-// stopPropagation: the panel's delegated savePrefs listener would otherwise run
-// right after this and write the CURRENT settings back over the view just loaded.
-$('vSet').addEventListener('change', ev => {
-    ev.stopPropagation();
-    const v = (store.get(SETS_KEY, {}) || {})[$('vSet').value];
-    if (!v) return;
-    const { _q, _pins, ...prefs } = v;
-    store.set(PREF_KEY, prefs);
-    if (Array.isArray(_pins)) store.set(PIN_KEY, _pins);
-    const u = new URLSearchParams();
-    if (_q) u.set('q', _q);
-    if (Array.isArray(prefs._view)) { u.set('lat', prefs._view[0]); u.set('lon', prefs._view[1]); u.set('z', prefs._view[2]); }
-    location.href = location.pathname + (u.toString() ? '?' + u : '');
-});
-$('color').addEventListener('change', () => { delayTs = 0; loadDelays(); renderLegend(); paint(); });
+$('color').addEventListener('change', () => { renderLegend(); paint(); });
 // Altitude does double duty: it filters targets AND reshapes the sector volumes,
 // which is the thing the FAVs can do and the legacy KML cannot.
 // Altitude does triple duty: it filters targets, reshapes the sector volumes (the
@@ -1997,7 +1657,7 @@ $('alt').addEventListener('change', () => {
     if ($('bFca').checked || $('bFea').checked) drawFca();
 });
 for (const id of ['base', 'basedim']) $(id).addEventListener('change', updateBase);
-for (const id of ['wx', 'wxop', 'wxsrc']) $(id).addEventListener('change', updateWx);
+for (const id of ['wx', 'wxop']) $(id).addEventListener('change', updateWx);
 $('bArtcc').addEventListener('change', updateArtccLayer);
 $('bSectors').addEventListener('change', updateSectorLayer);
 $('bKml').addEventListener('change', updateKmlLayer);
@@ -2031,67 +1691,19 @@ $('ctlToggle').addEventListener('click', () => {
 // Settings come back BEFORE the deep link is read, because a URL someone was SENT
 // is a statement about where to look and has to win over wherever this browser
 // happened to be last -- otherwise every shared /nas link lands somewhere else.
-if (TSD) {
-    // First-visit defaults; a saved TSD setting still overrides them.
-    $('labels').value = 'auto';
-    $('lfDly').checked = true;
-}
 const savedView = loadPrefs();
-if (TSD) {
-    // Delay coloring is what this page is, so it is not a setting here.
-    $('color').value = 'delay';
-    $('color').disabled = true;
-    $('color').title = 'The TSD is always colored by delay; the NAS map has the other modes';
-    document.querySelector('#bar .brand').textContent = 'TSD';
-    document.title = (TSD_APT ? TSD_APT + ' ' : '') + 'TSD';
-    // The airport strip when there is an airport, and a way to sector load either way: the TSD
-    // and the Monitor Alert matrix answer the same TFM question from two sides.
-    const nav = document.createElement('nav');
-    nav.className = 'aptnav';
-    nav.id = 'aptnav';
-    $('topStack').appendChild(nav);
-    if (TSD_APT && window.AptNav) window.AptNav.render(TSD_APT, 'tsd', nav);
-    const up = document.createElement('a');
-    up.href = '/tfm/sectors';
-    up.textContent = 'SECTOR LOAD';
-    up.className = 'aptnav-up';
-    nav.prepend(up);
-    nav.hidden = false;
-}
-setTimeout(loadDelays, 0);
 syncLabelUi();
 lastBase = $('base').value;
 updateBase();
 
 // Deep link: /nas?q=UAL1&lat=..&lon=..&z=..
-// Also /nas?apt=ORD&color=delay, which the airport tab strip's TSD tab sends: filter to that
-// field's arrivals and center on it. A color is applied only if it is one of the control's own
-// options, the same check a restored preference gets.
 const qs = new URLSearchParams(location.search);
-const qApt = TSD_APT || (qs.get('apt') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 if (qs.get('q')) qEl.value = qs.get('q');
-else if (qApt) qEl.value = '>' + qApt;
-const qColor = qs.get('color');
-if (qColor && [...$('color').options].some(o => o.value === qColor)) {
-    $('color').value = qColor;
-    delayTs = 0;
-    setTimeout(loadDelays, 0);
-}
 const qlat = parseFloat(qs.get('lat')), qlon = parseFloat(qs.get('lon'));
 if (Number.isFinite(qlat) && Number.isFinite(qlon)) {
     map.setView([qlat, qlon], parseInt(qs.get('z') || '7', 10));
 } else if (savedView) {
     map.setView([savedView[0], savedView[1]], savedView[2]);
-}
-if (qApt && !(Number.isFinite(qlat) && Number.isFinite(qlon))) {
-    fetch('/api/airports/find?codes=' + encodeURIComponent(qApt))
-        .then(r => r.ok ? r.json() : null)
-        .then(j => {
-            const a = j && j.airports && j.airports[0];
-            if (a && Number.isFinite(a.lat) && Number.isFinite(a.lon))
-                map.setView([a.lat, a.lon], parseInt(qs.get('z') || '7', 10));
-        })
-        .catch(() => { /* stay on the saved view */ });
 }
 
 // Now that every declaration above exists, build the canvas layer (see the note
@@ -2114,9 +1726,6 @@ updateKmlLayer();
 updateFlow();
 updateFca();
 updateWx();
-readTrailInt();
-renderSets();
-loadItems();
 
 // ONE delegated listener instead of a save inside each handler: a control added
 // later would otherwise quietly not persist, which reads as storage failing

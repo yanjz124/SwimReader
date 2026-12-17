@@ -8,9 +8,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="/shared/common.css">
 <link rel="stylesheet" href="/nas/nas.css">
-<link rel="stylesheet" href="/shared/aptnav.css">
 <script defer src="/shared/pwa.js"></script>
-<script src="/shared/aptnav.js"></script>
 </head>
 <body>
 
@@ -35,7 +33,7 @@
 <!-- Search / filter -->
 <div class="panel search" id="searchPanel">
     <input id="q" type="search" autocomplete="off" spellcheck="false"
-           placeholder="callsign, type, airport, &gt;KATL arrivals, KATL&gt; departures, KJFK-KLAX&hellip;">
+           placeholder="callsign, type, operator, airport, KJFK-KLAX&hellip;">
     <button id="qclear" title="Clear">&times;</button>
 </div>
 
@@ -45,8 +43,7 @@
 <div class="panel scale" id="scale" style="display:none">
     <div class="scale-label" id="scaleLabel"></div>
     <div class="scale-bar" id="scaleBar"></div>
-    <div class="scale-ticks" id="scaleTicks"><span>SFC</span><span>FL180</span><span>FL300</span><span>FL520</span></div>
-    <div class="scale-cats" id="scaleCats"></div>
+    <div class="scale-ticks"><span>SFC</span><span>FL180</span><span>FL300</span><span>FL520</span></div>
 </div>
 
 <!-- Layers and display controls -->
@@ -111,7 +108,6 @@
                     <option value="class" selected>by class</option>
                     <option value="alt">by altitude</option>
                     <option value="energy">by energy</option>
-                    <option value="delay">by delay (TSD)</option>
                 </select>
             </label>
             <label for="size">Size
@@ -129,16 +125,6 @@
                     <option value="4" selected>4</option>
                     <option value="8">8</option>
                     <option value="16">16</option>
-                    <option value="32">32</option>
-                </select>
-            </label>
-            <label for="trailint" title="How often a history dot is kept. Longer intervals spread the same number of dots over more of the flight.">Trail every
-                <select id="trailint">
-                    <option value="4" selected>update</option>
-                    <option value="15">15 s</option>
-                    <option value="30">30 s</option>
-                    <option value="60">1 min</option>
-                    <option value="120">2 min</option>
                 </select>
             </label>
             <label for="leader">Leader
@@ -147,15 +133,6 @@
                     <option value="1" selected>1 min</option>
                     <option value="2">2 min</option>
                     <option value="4">4 min</option>
-                    <option value="8">8 min</option>
-                    <option value="15">15 min</option>
-                    <option value="30">30 min</option>
-                </select>
-            </label>
-            <label for="leadwho" title="Draw lead lines for every target, or only the pinned and selected ones">Leader on
-                <select id="leadwho">
-                    <option value="all" selected>all</option>
-                    <option value="pin">pinned + selected</option>
                 </select>
             </label>
             <label for="labels">Labels
@@ -172,7 +149,6 @@
                 <label title="Ground speed in knots"><input type="checkbox" id="lfSpd"> SPD</label>
                 <label title="Origin and destination"><input type="checkbox" id="lfRte"> RTE</label>
                 <label title="Beacon code"><input type="checkbox" id="lfSq"> SQ</label>
-                <label title="TBFM metering hold in minutes, or E and the EDCT"><input type="checkbox" id="lfDly"> DLY</label>
             </div>
             <div class="note" id="lbNote"></div>
             <label><input type="checkbox" id="dedupe" checked> Merge cross-facility duplicates</label>
@@ -191,36 +167,6 @@
                     <option value="30000-99000">FL300+</option>
                 </select>
             </label>
-        </div>
-
-        <div class="grp">
-            <div class="grp-h">MAP ITEMS</div>
-            <label for="miApt">Airports
-                <select id="miApt">
-                    <option value="" selected>off</option>
-                    <option value="BC">class B and C</option>
-                    <option value="BCD">class B, C and D</option>
-                </select>
-            </label>
-            <label><input type="checkbox" id="miVor"> VORs</label>
-            <label for="miFix" class="wide">Plot <input id="miFix" type="text" autocomplete="off" spellcheck="false" placeholder="CAMRN JFK ROBUC"></label>
-            <label for="miRings" class="wide">Rings <input id="miRings" type="text" autocomplete="off" spellcheck="false" placeholder="DCA 10 20 30; JFK 5"></label>
-            <div class="note miss" id="miMiss"></div>
-            <div class="note">Any fix, navaid or airport. Rings are in nautical miles. Pinned flights
-                (PIN in a flight's panel) keep their data block; hover shows the block for any other.</div>
-        </div>
-
-        <div class="grp">
-            <div class="grp-h">SAVED VIEWS</div>
-            <label for="vSet">View
-                <select id="vSet" data-noprefs><option value="">&mdash;</option></select>
-            </label>
-            <div class="vrow">
-                <input id="vName" type="text" data-noprefs autocomplete="off" spellcheck="false" placeholder="name" aria-label="name for this view">
-                <button type="button" id="vSave">SAVE</button>
-                <button type="button" id="vDel">DELETE</button>
-            </div>
-            <div class="note">A view keeps the search, filters, overlays, pins and map position, in this browser.</div>
         </div>
 
         <div class="grp">
@@ -265,16 +211,7 @@
 
         <div class="grp">
             <div class="grp-h">WEATHER</div>
-            <label><input type="checkbox" id="wx"> Weather</label>
-            <label for="wxsrc">Source
-                <select id="wxsrc">
-                    <option value="n0q" selected>NEXRAD reflectivity</option>
-                    <option value="mrms_a2m">MRMS precip rate (2 min)</option>
-                    <option value="mrms_p1h">MRMS precip (1 h)</option>
-                </select>
-            </label>
-            <div class="note">MRMS here is precipitation (rate and 1-hour total), not reflectivity:
-                IEM publishes no MRMS reflectivity layer. NEXRAD is the base reflectivity mosaic.</div>
+            <label><input type="checkbox" id="wx"> NEXRAD</label>
             <label for="wxop">Opacity
                 <select id="wxop">
                     <option value="25">25%</option>
@@ -310,7 +247,6 @@
 <aside class="detail" id="detail">
     <div class="d-head">
         <span id="dTitle">&mdash;</span>
-        <button id="dPin" class="d-pin" type="button" title="Keep this flight's data block on the map">PIN</button>
         <button id="dClose" title="Close">&times;</button>
     </div>
     <div class="d-body" id="dBody"></div>

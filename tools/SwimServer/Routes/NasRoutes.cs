@@ -38,10 +38,10 @@ static class NasRoutes
         // "delay" number: TBFM's hold is airborne arrival metering (and is a chain MAXIMUM, never
         // a sum — a center that has absorbed the hold reads ~0 one point downstream), while
         // TFDM's is surface and departure constraint. An airport can have one without the other.
-        // Per-callsign delay state for the map's "by delay" (TSD) color mode: the TBFM metering
-        // hold (chain maximum) and any EDCT SFDPS carries. Polled by the page and joined to the
-        // stream by callsign, rather than added to the stream's wire rows, because it changes on
-        // a different clock and only one color mode wants it.
+        // Per-callsign delay state for the TSD's color-by-delay: the TBFM metering hold (chain
+        // maximum) and any EDCT SFDPS carries. Polled by the TSD page and joined to the stream by
+        // callsign, rather than added to the stream's wire rows, because it changes on a
+        // different clock and only that mode wants it.
         //
         // EDCT is SFDPS's controlled departure time, which stays on the plan after takeoff: on
         // an airborne target it means "was given a slot", not "is waiting for one". LADD flights

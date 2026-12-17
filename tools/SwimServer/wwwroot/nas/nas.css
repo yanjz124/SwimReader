@@ -225,10 +225,6 @@ body.by-value .ctl .sym { color: #8b94a2; }
     height: 8px;
     border: 1px solid #2a2f38;
 }
-.scale-cats { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 10px; color: #aab2bd; max-width: 260px; }
-.scale-cats span { white-space: nowrap; }
-.scale-cats i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; vertical-align: -1px; }
-.scale-cats b { color: #6f7885; font-weight: normal; }
 .scale-ticks {
     display: flex;
     justify-content: space-between;
@@ -521,31 +517,3 @@ body.by-value .ctl .sym { color: #8b94a2; }
 .fca-lb.fca { color: #ffb02e; border: 1px solid rgba(255, 176, 46, .45); }
 .fca-lb.fea { color: #9ec9e6; border: 1px solid rgba(95, 168, 211, .3); }
 .fca-lb i { color: #8b94a2; font-style: normal; }
-
-/* The TSD (/tfm/tsd) puts the shared airport strip in the top stack. It is a
-   floating panel here rather than a full-width row under a header. */
-.topstack .aptnav {
-    pointer-events: auto;
-    align-self: flex-start;
-    max-width: 100%;
-    padding: 0 6px;
-    background: rgba(10, 12, 16, 0.88);
-    border: 1px solid #2a2f38;
-}
-.topstack .aptnav .aptnav-up {
-    color: #8a8a8a; border-bottom: 2px solid transparent; margin-right: 4px;
-}
-.topstack .aptnav .aptnav-up::before { content: '\2191  '; }
-
-/* Map items and saved views */
-.ctl label.wide { display: flex; gap: 6px; align-items: center; }
-.ctl label.wide input { flex: 1; min-width: 0; }
-.ctl input[type=text] { background: #0b0f14; color: #dde; border: 1px solid #2a3340; font: inherit; padding: 2px 5px; text-transform: uppercase; }
-.ctl .vrow { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
-.ctl .vrow input { flex: 1; min-width: 0; text-transform: none; }
-.ctl .vrow button, .d-head .d-pin { background: #0b0f14; color: #cccc44; border: 1px solid #3a4350; font: inherit; font-size: 11px; cursor: pointer; padding: 2px 8px; }
-.d-head .d-pin { margin-left: auto; margin-right: 8px; font-size: 11px; min-width: 0; min-height: 0; }
-.d-head .d-pin.on { background: #3a3a10; color: #ffff88; border-color: #cccc44; }
-.d-head .d-pin:disabled { opacity: .35; cursor: default; }
-.d-head .d-pin + button { margin-left: 0; }
-.ctl .note.miss { color: #e07a5f; }

@@ -754,6 +754,38 @@ described as "the real fix" on the assumption the queue lacked capacity; it does
 second queue buys is removing the race for a share, which is what costs SwimServer its 3.5 s of
 freshness — a freshness fix, not a throughput one.
 
+
+### With its own queue, SwimServer's one STDDS gate read "saturated" (2026-12-17)
+Once `SWIMSERVER_STDDS_QUEUE` gave SwimServer the **whole** STDDS stream instead of a ~23% share,
+`/api/feed` showed it `saturated` at ~290-660 msg/s with ~9.5 s lag on 3 flows. That verdict is
+`busyPct >= 60`: the single `_processGate` was held most of wall time, because every SMES, TAIS
+and TDES message was **parsed and applied back to back under one lock**. More flows could not
+help (they queue on the same lock), and a second queue would not either: each queue already
+delivers the full stream, so splitting work across queues only moves it.
+
+The fix is less work under the lock and more locks:
+- **Parsing moved outside the gate.** `XDocument.Parse` touches no shared state and is most of the
+  cost, so the receivers now do it in parallel. Each bridge has a parse half and an apply half:
+  `AsdexBridge.ParseXml` + `ApplySmes`, `TaisBridge.Prepare` (returns the update as an `Action`),
+  `TdlsBridge.Prepare`. `AsdexBridge.OnOtherMessage` became `PrepareOther`, which Program.cs
+  implements by asking each bridge in turn; the telemetry counters run outside the gate too.
+- **One gate per sub-service** (`GateFor(topic)`: SMES, TAIS, TDES, AUX). Each bridge's state is
+  still updated by one thread at a time, which is what it was written for, but a TAIS update no
+  longer waits behind an ASDE-X one.
+
+`FeedHealth` had to learn about it, or the metric would lie in the other direction: summed across
+four gates, busy time is not the utilization of anything (four gates at 20% would read 80% and
+"saturated"). A feed that calls `RegisterGates` books busy **per gate**, and `busyPct` is the
+**busiest gate**, which is what "a serial resource is near its limit" means. `/api/feed` adds
+`gates` (per-gate busy) and `prepPct` (parse time per receiver, done before `Scope.Waiting()`;
+parallel, so high prep means more flows *would* help). The home page shows the per-gate split
+in the BUSY tooltip. `StddsGateTests` pins the routing, the parse/apply split and both metrics.
+
+**Not measured yet:** `/api/feed` is operator-only and this was written without access to the Pi.
+After deploy, read `curl -s http://127.0.0.1:5001/api/feed` on the Pi: STDDS `gates` says which
+sub-service dominates, and if one gate (likely TAIS) still reads >= 60% the next step is a
+per-facility lock inside `TaisBridge`, not more flows.
+
 ## SFDPS Data Pipeline (SwimServer)
 
 ### Message Flow

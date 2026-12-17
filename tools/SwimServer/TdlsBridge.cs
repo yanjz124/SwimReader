@@ -36,16 +36,21 @@ class TdlsBridge
     // ── Message processing ─────────────────────────────────────────────────────
 
     /// <summary>Called by AsdexBridge for non-SMES messages.</summary>
-    public void ProcessMessage(string topic, string body)
-    {
-        if (!topic.StartsWith("TDES/", StringComparison.OrdinalIgnoreCase)) return;
+    public void ProcessMessage(string topic, string body) => Prepare(topic, body)?.Invoke();
 
+    /// <summary>Parses outside the TDES gate; returns the state update to run under it.</summary>
+    public Action? Prepare(string topic, string body)
+    {
+        if (!topic.StartsWith("TDES/", StringComparison.OrdinalIgnoreCase)) return null;
+        var root = AsdexBridge.ParseXml(body, "TDLS")?.Root;
+        if (root is null) return null;
+        return () => Apply(root);
+    }
+
+    private void Apply(XElement root)
+    {
         try
         {
-            var doc = XDocument.Parse(body);
-            var root = doc.Root;
-            if (root is null) return;
-
             var rootName = root.Name.LocalName;
             switch (rootName)
             {

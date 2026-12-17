@@ -24,6 +24,8 @@ namespace SwimServer;
 /// </summary>
 static class FeedHealth
 {
+    internal const int MaxGates = 8;
+
     internal sealed class Counters
     {
         public long Msgs;                 // total messages handed to us
@@ -37,6 +39,19 @@ static class FeedHealth
         // exceed wall time (one thread holds the lock at a time), so it must NOT be divided by
         // the flow count — see Sample().
         public bool Gated;
+        // A feed with several gates (STDDS: one per sub-service) also books busy time per gate,
+        // because a sum across gates is not the utilization of anything: four gates at 20% each
+        // would read 80% "busy" and call it saturated when no single lock is near its limit.
+        // BusyPct for such a feed is the BUSIEST gate's share, which is what "saturated" means.
+        public string[]? GateNames;
+        public readonly long[] GateBusy = new long[MaxGates];
+        public readonly long[] PrevGateBusy = new long[MaxGates];
+        public readonly double[] GateBusyPct = new double[MaxGates];
+        // Work a receiver does before asking for a gate (XML parsing, for STDDS). It runs in
+        // parallel across receivers, so it is per-thread like WaitPct; high values mean every
+        // receiver thread is busy parsing and more flows WOULD help.
+        public long PrepTicks, PrevPrepTicks;
+        public double PrepPct;
         public long LastDiscardTicks;     // UTC ticks of the most recent discard indication
         // End-to-end lag: the publisher's own timestamp vs when we got the message. This is the
         // metric whose absence hid a halved feed for months — PosAge counts from RECEIPT, so a
@@ -89,6 +104,16 @@ static class FeedHealth
     {
         var c = _feeds.GetOrAdd(feed, _ => new Counters());
         c.Flows = flows;
+    }
+
+    /// <summary>
+    /// Names the feed's process gates, in the index order passed to <see cref="Scope.Locked"/>.
+    /// Only needed by a feed with more than one gate.
+    /// </summary>
+    public static void RegisterGates(string feed, string[] names)
+    {
+        if (names.Length > MaxGates) throw new ArgumentException($"at most {MaxGates} gates");
+        _feeds.GetOrAdd(feed, _ => new Counters()).GateNames = names;
     }
 
     /// <summary>
@@ -188,17 +213,30 @@ static class FeedHealth
         private readonly Counters? _c;
         private readonly long _t0;
         private long _acquired;   // when the gate was taken; 0 = this feed has no gate
+        private long _waiting;    // when the handler asked for the gate; 0 = not marked
+        private int _gate;
 
-        internal Scope(Counters c) { _c = c; _t0 = System.Diagnostics.Stopwatch.GetTimestamp(); _acquired = 0; }
+        internal Scope(Counters c)
+        {
+            _c = c; _t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            _acquired = 0; _waiting = 0; _gate = 0;
+        }
+
+        /// <summary>
+        /// Optional: call just before taking the gate, for a handler that does real work (such as
+        /// parsing) outside it. Time before this is booked as prep, not as wait.
+        /// </summary>
+        public void Waiting() => _waiting = System.Diagnostics.Stopwatch.GetTimestamp();
 
         /// <summary>
         /// Call as the FIRST statement inside the feed's <c>lock (_processGate)</c>. Everything
         /// before it counts as wait, everything after as parse. A feed that never calls it has
         /// all of its handler time charged to parse, which is correct for an ungated feed.
         /// </summary>
-        public void Locked()
+        public void Locked(int gate = 0)
         {
             _acquired = System.Diagnostics.Stopwatch.GetTimestamp();
+            _gate = gate;
             if (_c is not null) _c.Gated = true;
         }
 
@@ -212,8 +250,11 @@ static class FeedHealth
             }
             else
             {
-                Interlocked.Add(ref _c.WaitTicks, _acquired - _t0);
+                var waitFrom = _waiting != 0 ? _waiting : _t0;
+                if (_waiting != 0) Interlocked.Add(ref _c.PrepTicks, _waiting - _t0);
+                Interlocked.Add(ref _c.WaitTicks, _acquired - waitFrom);
                 Interlocked.Add(ref _c.BusyTicks, end - _acquired);
+                Interlocked.Add(ref _c.GateBusy[_gate], end - _acquired);
             }
         }
     }
@@ -221,10 +262,15 @@ static class FeedHealth
     private static void Sample()
     {
         var now = DateTime.UtcNow;
-        foreach (var c in _feeds.Values)
+        foreach (var c in _feeds.Values) SampleOne(c, now);
+    }
+
+    /// <summary>Closes one feed's 10s window. Internal so tests can drive it.</summary>
+    internal static void SampleOne(Counters c, DateTime now)
+    {
         {
             var elapsed = (now - c.WindowStart).TotalSeconds;
-            if (elapsed <= 0) continue;
+            if (elapsed <= 0) return;
             var msgs = Interlocked.Read(ref c.Msgs);
             var busy = Interlocked.Read(ref c.BusyTicks);
             var wait = Interlocked.Read(ref c.WaitTicks);
@@ -255,6 +301,21 @@ static class FeedHealth
             // concurrently, so the sum genuinely can reach N x elapsed. Near 100% means every
             // receiver is queueing on the gate and extra flows would buy nothing.
             c.WaitPct = Math.Round((wait - c.PrevWaitTicks) / TicksPerMs / (elapsed * 1000.0 * threads) * 100.0, 1);
+            var prep = Interlocked.Read(ref c.PrepTicks);
+            c.PrepPct = Math.Round((prep - c.PrevPrepTicks) / TicksPerMs / (elapsed * 1000.0 * threads) * 100.0, 1);
+            c.PrevPrepTicks = prep;
+            if (c.GateNames is { Length: > 1 } names)
+            {
+                double max = 0;
+                for (int g = 0; g < names.Length; g++)
+                {
+                    var gb = Interlocked.Read(ref c.GateBusy[g]);
+                    c.GateBusyPct[g] = Math.Round((gb - c.PrevGateBusy[g]) / TicksPerMs / (elapsed * 1000.0) * 100.0, 1);
+                    c.PrevGateBusy[g] = gb;
+                    max = Math.Max(max, c.GateBusyPct[g]);
+                }
+                c.BusyPct = max;
+            }
             // Mean over the window, then reset — a running mean since startup would hide a lag
             // that is growing right now, which is the whole point of the metric.
             var n = Interlocked.Exchange(ref c.LagSamples, 0);
@@ -403,6 +464,13 @@ static class FeedHealth
                 // waitPct with low busyPct means processing is serialized, not slow, and adding
                 // flows cannot help — see Scope for why these must be measured apart.
                 waitPct = c.WaitPct,
+                // Share of a receiver thread spent on work done before taking a gate (STDDS:
+                // XML parsing). Parallel across receivers, so high values mean more flows help.
+                prepPct = c.PrepPct,
+                // Per-gate utilization for a feed with several gates; busyPct is the busiest.
+                gates = c.GateNames is { Length: > 1 } gn
+                    ? gn.Select((n, i) => new { name = n, busyPct = c.GateBusyPct[i] }).ToArray()
+                    : null,
                 // Throughput over one session. A compressed Solace session is a single serial
                 // zlib stream, so this is the number to compare against when throughput looks
                 // capped rather than bursty.

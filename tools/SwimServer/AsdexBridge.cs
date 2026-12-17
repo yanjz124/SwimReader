@@ -41,8 +41,13 @@ class AsdexBridge
     // airport → HoldbarMapper
     private readonly ConcurrentDictionary<string, HoldbarMapper> _holdbarMappers = new();
 
-    /// <summary>Callback for non-SMES messages (topic, xmlBody). Set before Start().</summary>
-    public Action<string, string>? OnOtherMessage { get; set; }
+    /// <summary>
+    /// Handler for non-SMES messages (topic, xmlBody). Called OUTSIDE the process gates, so it
+    /// may only parse and touch thread-safe state; it returns the state update, which the
+    /// receiver runs under the topic's gate, or null when there is nothing to apply. Set
+    /// before Start().
+    /// </summary>
+    public Func<string, string, Action?>? PrepareOther { get; set; }
 
     /// <summary>Called for each track during FlushDirty to enrich with SFDPS/TDLS data. Set before Start().</summary>
     public Action<AsdexTrack>? OnEnrich { get; set; }
@@ -82,6 +87,7 @@ class AsdexBridge
     {
         var receivers = SolaceTuning.Receivers("STDDS_FLOWS", 1);
         FeedHealth.Register("STDDS", receivers);
+        FeedHealth.RegisterGates("STDDS", GateNames);
         for (int i = 0; i < receivers; i++)
         {
             var idx = i;
@@ -97,9 +103,27 @@ class AsdexBridge
     /// the shared queue. Several of these drain the queue in parallel — see SolaceTuning and the
     /// CLAUDE.md note on the per-session ceiling.
     /// </summary>
-    // Receivers run in parallel for the transport only; message processing stays serialized so
-    // the per-track/per-flight state updates keep the single-threaded world they were written for.
-    private readonly object _processGate = new();
+    // One gate per STDDS sub-service. Each bridge's state (ASDE-X tracks, TAIS tracks, TDLS
+    // messages) is still updated by one thread at a time, which is the world it was written for,
+    // but the bridges no longer queue behind each other: with the whole queue now ours
+    // (SWIMSERVER_STDDS_QUEUE) a single gate held SMES + TAIS + TDES parsing back to back and
+    // read "saturated". XML parsing happens before the gate, in parallel across receivers.
+    internal const int GateSmes = 0, GateTais = 1, GateTdes = 2, GateAux = 3;
+    internal static readonly string[] GateNames = { "SMES", "TAIS", "TDES", "AUX" };
+    private readonly object[] _gates = { new(), new(), new(), new() };
+
+    internal static int GateFor(string topic) =>
+        topic.StartsWith("SMES/", StringComparison.OrdinalIgnoreCase) ? GateSmes
+        : topic.StartsWith("TAIS/", StringComparison.OrdinalIgnoreCase) ? GateTais
+        : topic.StartsWith("TDES/", StringComparison.OrdinalIgnoreCase) ? GateTdes
+        : GateAux;
+
+    private static string? Body(IMessage m, Encoding enc)
+    {
+        if (m.BinaryAttachment is { Length: > 0 }) return enc.GetString(m.BinaryAttachment);
+        if (m.XmlContent is { Length: > 0 }) return enc.GetString(m.XmlContent);
+        return null;
+    }
 
     private void Run(int receiverIndex)
     {
@@ -148,32 +172,38 @@ class AsdexBridge
                         using var h = FeedHealth.Track("STDDS", m);
                         var topic = m.Destination?.Name ?? "";
                         Interlocked.Exchange(ref lastMsgTicks, DateTime.UtcNow.Ticks);
-                        lock (_processGate)
+                        // Parse first, outside any lock: XDocument.Parse is most of the cost
+                        // and touches no shared state, so the receivers do it in parallel.
+                        // Only the state update runs under a gate, and each sub-service has
+                        // its own (see GateFor), so a TAIS update never waits on an SMES one.
+                        var gate = GateFor(topic);
+                        Action? apply = null;
+                        if (gate == GateSmes)
                         {
-                            h.Locked();
-                            if (topic.StartsWith("SMES/", StringComparison.OrdinalIgnoreCase))
-                            {
-                                ProcessSmes(m);
-                            }
-                            else if (OnOtherMessage is not null)
-                            {
-                                string? body = null;
-                                // FAA TAIS publishes XML declared as encoding="UTF-8" but
-                                // stuffs raw single-byte sector codes (0x80-0xFF) into
-                                // <scratchPad2> and <runway> on inter-facility handoffs.
-                                // UTF-8 decode replaces those bytes with U+FFFD, losing
-                                // the receiver-TCP data. Decode as ISO-8859-1 instead —
-                                // round-trips every byte 0x00-0xFF to U+0000-U+00FF
-                                // losslessly. The XML body is essentially ASCII + a
-                                // handful of high bytes, so Latin-1 is safe here even
-                                // though the declared encoding lies.
-                                var enc = Encoding.GetEncoding(28591); // ISO-8859-1
-                                if (m.BinaryAttachment is { Length: > 0 })
-                                    body = enc.GetString(m.BinaryAttachment);
-                                else if (m.XmlContent is { Length: > 0 })
-                                    body = enc.GetString(m.XmlContent);
-                                if (body is not null) OnOtherMessage(topic, body);
-                            }
+                            var smesBody = Body(m, Encoding.UTF8);
+                            var doc = smesBody is null ? null : ParseXml(smesBody, "SMES");
+                            if (doc is not null) apply = () => ApplySmes(doc);
+                        }
+                        else if (PrepareOther is not null)
+                        {
+                            // FAA TAIS publishes XML declared as encoding="UTF-8" but
+                            // stuffs raw single-byte sector codes (0x80-0xFF) into
+                            // <scratchPad2> and <runway> on inter-facility handoffs.
+                            // UTF-8 decode replaces those bytes with U+FFFD, losing
+                            // the receiver-TCP data. Decode as ISO-8859-1 instead —
+                            // round-trips every byte 0x00-0xFF to U+0000-U+00FF
+                            // losslessly. The XML body is essentially ASCII + a
+                            // handful of high bytes, so Latin-1 is safe here even
+                            // though the declared encoding lies.
+                            var body = Body(m, Encoding.GetEncoding(28591)); // ISO-8859-1
+                            if (body is not null) apply = PrepareOther(topic, body);
+                        }
+                        if (apply is null) return;
+                        h.Waiting();
+                        lock (_gates[gate])
+                        {
+                            h.Locked(gate);
+                            apply();
                         }
                     },
                     (_, flowArgs) => Console.WriteLine($"[STDDS Flow] {flowArgs.Event} - {flowArgs.Info}"));
@@ -207,24 +237,33 @@ class AsdexBridge
 
     // ── SMES XML parsing ────────────────────────────────────────────────────
 
-    private void ProcessSmes(IMessage message)
+    /// <summary>Parse + apply for one SMES body, apart from the Solace message so tests can
+    /// feed it SMES XML. The receivers call the two halves separately.</summary>
+    internal void ProcessSmesXml(string body)
     {
-        string? body = null;
-        if (message.BinaryAttachment is { Length: > 0 })
-            body = Encoding.UTF8.GetString(message.BinaryAttachment);
-        else if (message.XmlContent is { Length: > 0 })
-            body = Encoding.UTF8.GetString(message.XmlContent);
-        if (body is null) return;
-        ProcessSmesXml(body);
+        var doc = ParseXml(body, "SMES");
+        if (doc is not null) ApplySmes(doc);
     }
 
-    /// <summary>The body of <see cref="ProcessSmes"/>, apart from the Solace message so tests
-    /// can feed it SMES XML.</summary>
-    internal void ProcessSmesXml(string body)
+    /// <summary>
+    /// Parses a message body with no shared state touched, so the receivers can run it in
+    /// parallel OUTSIDE the process gates. Null on malformed XML (logged).
+    /// </summary>
+    internal static XDocument? ParseXml(string body, string tag)
+    {
+        try { return XDocument.Parse(body); }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[{tag}] {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>The state-changing half of <see cref="ProcessSmesXml"/>; runs under the SMES gate.</summary>
+    internal void ApplySmes(XDocument doc)
     {
         try
         {
-            var doc = XDocument.Parse(body);
             var root = doc.Root;
             if (root is null || root.Name.LocalName != "asdexMsg")
             {

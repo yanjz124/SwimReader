@@ -118,8 +118,9 @@ class NasView
             // leader stands for the whole group, so a follower that passed a filter the leader
             // failed would otherwise reappear as the second copy this exists to remove.
             if (Dedupe && e.DupFollower) continue;
-            if (e.Lat < South || e.Lat > North) continue;
-            if (!LonInRange(e.Lon, West, East)) continue;
+            var at = e.Drawn(Dedupe);
+            if (at.Lat < South || at.Lat > North) continue;
+            if (!LonInRange(at.Lon, West, East)) continue;
             if (Classes is not null && !Classes.Contains(e.Cls)) continue;
             if (Text is not null && !Matches(e, Text)) continue;
             matched++;
@@ -146,11 +147,11 @@ class NasView
         foreach (var e in inView)
         {
             keep.Add(e.Id);
-            var vol = VolatileHash(e);
+            var vol = VolatileHash(e, Dedupe);
             var ident = e.IdentityHash(Dedupe);
             if (!_sent.TryGetValue(e.Id, out var prev)) adds.Add(Row(e));
             else if (prev.Ident != ident) adds.Add(Row(e));      // upsert: who it is changed
-            else if (prev.Vol != vol) upds.Add(e.ToDelta());
+            else if (prev.Vol != vol) upds.Add(e.ToDelta(Dedupe));
             _sent[e.Id] = (vol, ident);
         }
 
@@ -219,14 +220,15 @@ class NasView
     /// precision actually transmitted — a delta stream that sends everything, every time, while
     /// looking like it is working.</para>
     /// </summary>
-    internal static int VolatileHash(NasEntity e)
+    internal static int VolatileHash(NasEntity e, bool dedupe = false)
     {
+        var p = e.Drawn(dedupe);
         var h = new HashCode();
-        h.Add((long)Math.Round(e.Lat * 100000));
-        h.Add((long)Math.Round(e.Lon * 100000));
-        h.Add(e.AltFt ?? 0);
-        h.Add(e.Trk ?? 0);
-        h.Add(e.Gs ?? 0);
+        h.Add((long)Math.Round(p.Lat * 100000));
+        h.Add((long)Math.Round(p.Lon * 100000));
+        h.Add(p.AltFt ?? 0);
+        h.Add(p.Trk ?? 0);
+        h.Add(p.Gs ?? 0);
         h.Add((int)e.Cls);
         return h.ToHashCode();
     }

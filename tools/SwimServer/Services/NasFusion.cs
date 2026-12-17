@@ -665,9 +665,36 @@ class NasFusion
                 tokens.Sort(StringComparer.Ordinal);
                 string? label = null;
                 foreach (var t in tokens) label = NasEntity.AddToken(label, t);
-                foreach (var m in cluster) m.DupOf = lead.Id;
-                lead.DupN = cluster.Count;
-                lead.DupFacility = label;
+
+                // ── THE FACE IS NOT THE BEST POSITION ──
+                //
+                // Which member a deduping viewer is SENT (its id, callsign, class) and whose
+                // position it is drawn at are two different questions, and answering both with
+                // `lead` made aircraft blink. Measured on the live stream over the northeast:
+                // 1,376 named flights deleted and re-added within 2-6 s in five minutes, and
+                // 256 of 300 sampled deletions replaced in the same message by an UNNAMED
+                // Untagged member at the same spot. The best-position member trades places
+                // with its siblings every few seconds as each report ages (sigma is mostly
+                // gs x age, so a fresh 5-second TAIS fix and a 12-second SFDPS one swap bands
+                // all the time), and every swap changed the drawn entity: a delete plus an add,
+                // a different id, and usually no callsign or the wrong class, so a callsign-only
+                // or class-filtered viewer (the TSD is both) drew nothing at all.
+                //
+                // So the face is chosen by what does not move: a NAMED member first (Agrees has
+                // already refused any group with two different names), then the lowest id. The
+                // position is still the most accurate member's, carried in DupPos.
+                var face = cluster[0];
+                foreach (var m in cluster)
+                {
+                    var named = m.Callsign is not null;
+                    var faceNamed = face.Callsign is not null;
+                    if (named != faceNamed) { if (named) face = m; continue; }
+                    if (m.Id < face.Id) face = m;
+                }
+                foreach (var m in cluster) m.DupOf = face.Id;
+                face.DupN = cluster.Count;
+                face.DupFacility = label;
+                face.DupPos = ReferenceEquals(face, lead) ? null : lead;
                 st.DupGroups++;
                 st.DupMerged += cluster.Count - 1;
                 if (cluster.Count > st.DupMaxGroup) st.DupMaxGroup = cluster.Count;
@@ -1008,6 +1035,13 @@ class NasEntity
     /// <summary>A member a deduping viewer should not draw, because the leader stands for it.
     /// Never the leader itself.</summary>
     public bool DupFollower => DupOf != 0 && DupOf != Id;
+    /// <summary>On the group's face only: the member whose position is most accurate, when that
+    /// is not the face itself. A deduping viewer draws the face at THIS member's position, so
+    /// the drawn id stays put while the best report moves between facilities.</summary>
+    public NasEntity? DupPos;
+    /// <summary>Whose position a viewer draws: the group's best member for a deduping viewer,
+    /// this entity's own otherwise.</summary>
+    public NasEntity Drawn(bool dedupe) => dedupe && DupPos is { } p ? p : this;
 
     /// <summary>
     /// Record a terminal facility reporting this target. Several legitimately do: a primary
@@ -1147,11 +1181,15 @@ class NasEntity
     ///
     /// <para>A field added here goes on the END — clients decode by index.</para>
     /// </summary>
-    public object[] ToDelta() => new object[]
+    public object[] ToDelta(bool dedupe = false)
     {
-        Id, Math.Round(Lat, 5), Math.Round(Lon, 5),
-        AltFt ?? 0, Trk ?? 0, Gs ?? 0, (int)Cls,
-    };
+        var p = Drawn(dedupe);
+        return new object[]
+        {
+            Id, Math.Round(p.Lat, 5), Math.Round(p.Lon, 5),
+            p.AltFt ?? 0, p.Trk ?? 0, p.Gs ?? 0, (int)Cls,
+        };
+    }
 
     /// <summary>
     /// The form sent when a target FIRST enters a client's view: the volatile fields plus the
@@ -1166,10 +1204,12 @@ class NasEntity
     ///
     /// <para>Same rule as ToDelta: a new field goes on the END.</para>
     /// </summary>
-    public object[] ToAdd() => new object[]
+    public object[] ToAdd(bool dedupe = false) => ToAdd(Drawn(dedupe));
+
+    private object[] ToAdd(NasEntity p) => new object[]
     {
-        Id, Math.Round(Lat, 5), Math.Round(Lon, 5),
-        AltFt ?? 0, Trk ?? 0, Gs ?? 0, (int)Cls,
+        Id, Math.Round(p.Lat, 5), Math.Round(p.Lon, 5),
+        p.AltFt ?? 0, p.Trk ?? 0, p.Gs ?? 0, (int)Cls,
         Callsign ?? "", Type ?? "", Origin ?? "", Dest ?? "", Owner ?? "",
         // Appended, never inserted — clients decode by index. These three are what an
         // UNTAGGED target has instead of an identity: who is reporting it and what it is
@@ -1184,16 +1224,16 @@ class NasEntity
     /// one entity's, and the member count appended so the client can say so rather than silently
     /// showing fewer targets than the index holds.
     /// </summary>
-    public object[] ToAddDeduped() => Grown(DupN > 1 ? DupFacility ?? Facility : null, DupN > 1 ? DupN : 0);
+    public object[] ToAddDeduped() => Grown(DupN > 1 ? DupFacility ?? Facility : null, DupN > 1 ? DupN : 0, true);
 
     /// <summary>The same row for a viewer that is NOT deduping: this entity's own facility, and
     /// a group count of 0. Same length as the deduped form on purpose - a client that decodes by
     /// index must not have to know which mode produced the row.</summary>
-    public object[] ToAddRaw() => Grown(null, 0);
+    public object[] ToAddRaw() => Grown(null, 0, false);
 
-    private object[] Grown(string? facility, int dupN)
+    private object[] Grown(string? facility, int dupN, bool dedupe)
     {
-        var r = ToAdd();
+        var r = ToAdd(dedupe);
         var row = new object[r.Length + 1];
         Array.Copy(r, row, r.Length);
         if (facility is not null) row[FacilityField] = facility;

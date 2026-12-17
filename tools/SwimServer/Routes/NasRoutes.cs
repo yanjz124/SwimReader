@@ -263,10 +263,11 @@ static class NasRoutes
                 // from a count that went up.
                 if (dupes == 1 && ent.DupOf == 0) continue;
                 if (want is not null && !want.Contains(ent.Cls.ToString())) continue;
-                if (ent.Positioned && (ent.Lat < s || ent.Lat > n || ent.Lon < w || ent.Lon > e)) continue;
+                var at = ent.Drawn(dedupe == 1);
+                if (ent.Positioned && (at.Lat < s || at.Lat > n || at.Lon < w || at.Lon > e)) continue;
                 matched++;
                 if (rows.Count >= cap) continue;
-                rows.Add(delta == 1 ? ent.ToDelta() : ent.ToJson());
+                rows.Add(delta == 1 ? ent.ToDelta(dedupe == 1) : ent.ToJson());
             }
             return Results.Json(new
             {

@@ -74,7 +74,7 @@ partial class TfmsBridge
             Console.WriteLine("[TFMS] No credentials configured — TFMS disabled");
             return;
         }
-        var receivers = SolaceTuning.Receivers("TFMS_FLOWS", 2);
+        var receivers = SolaceTuning.Receivers("TFMS_FLOWS", 3);
         FeedHealth.Register("TFMS", receivers);
         for (int i = 0; i < receivers; i++)
         {

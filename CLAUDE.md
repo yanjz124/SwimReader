@@ -895,20 +895,24 @@ the gaining center tracks it under another GUFI (`eram.js` already hides those o
 `activeCallsignSet`). So an airborne aircraft showing DROPPED is usually accurate for that one
 record, and the live flight is a sibling row with the same callsign.
 
-What was ours: **the status is per center and we kept one.** Every SFDPS message carries it,
-position (TH) messages included, and several centers publish on the same GUFI. Measured live on
-RPA4587: ZOB, ZNY and ZID all sent TH; a center that had dropped its track kept sending DROPPED
-beside the others' ACTIVE, and our single field took whichever arrived last, so the flight flipped
-every few seconds. `DroppedStatus` keeps the last status per center (`StatusByCenter`); a DROPPED
-does not override another center's ACTIVE seen within 60 s, and the flight reads ACTIVE with
-`statusInferred` (flight table `ACTIVE*` with a tooltip). Anything else is taken as sent.
-`GET /api/debug/dropped` lists current DROPPED records as `orphan` (fresh ACTIVE sibling GUFI),
-`fresh` or `stale`, with each center's last status, and counts `heldActive`.
+**On the live feed it also appears while the flight is plainly being worked.** DAL459
+(KSEA-KBOS, FL350): ZLC sent a CL as it released its copy of the flight plan after the handoff,
+and from then on every TH from **ZMP, the controlling center (ZMP/23), with a fix every 12 s,
+carried DROPPED**. The status in each message is SFDPS's one status for the flight, not the
+sending center's view, and nothing re-stated ACTIVE. That is the "airborne but DROPPED" case.
 
-**A first version got this wrong**, and the shape is worth keeping: it restored ACTIVE after two
-radar fixes arrived following a drop. The dropping center's own TH carry positions, so it
-"resumed" on its own DROPPED messages: 771 flips in five minutes on the live feed. A rule that
-reads "positions keep arriving" as "someone is tracking it" has to ask *who* sent them.
+`FlightStatus` keeps the raw value and every server rule reads it. For **display only**,
+`DroppedStatus.Display` reports ACTIVE (plus `statusInferred`, flight table `ACTIVE*` with a
+tooltip; detail also carries `sfdpsStatus`) while radar positions have kept arriving at least
+30 s after we got the drop and the latest is under 30 s old. `GET /api/debug/dropped` lists
+current DROPPED records as `orphan` (fresh ACTIVE sibling GUFI), `tracked` (shown ACTIVE),
+`fresh` or `stale`.
+
+**Two earlier versions were wrong, both on 2026-12-17.** Writing ACTIVE back into the state after
+two fixes flipped straight back, because the next TH carries DROPPED again (771 flips in five
+minutes). Those flips were then misread as per-center statuses; one flight's event log (DAL459
+above) disproved it. A derived display value cannot flip-flop against the feed; a mutated field
+fighting the feed always will.
 
 ### Primary Targets / Uncorrelated Tracks
 SFDPS does **not** contain true primary-only radar returns. Every SFDPS message requires a GUFI and carries an `aircraftIdentification` (callsign). Uncorrelated radar blips that ERAM cannot associate with a flight record are never published to SFDPS — the correlation happens inside ERAM's sensor processing before SFDPS sees the data.

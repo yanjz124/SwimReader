@@ -685,7 +685,7 @@ function renderDetailHeader(d) {
         statEl.className = 'status-badge ' + (d.flightStatus || '').toLowerCase();
         // SFDPS said DROPPED, then kept sending radar positions on this flight; see DroppedStatus.
         statEl.title = d.statusInferred
-            ? 'One center reported DROPPED, but another center publishing this flight reported ACTIVE in the last minute.'
+            ? 'SFDPS reports DROPPED, but radar positions are still arriving, so this is shown as ACTIVE.'
             : (d.flightStatus === 'DROPPED'
                 ? 'SFDPS: updates stopped before landing. Not necessarily on the ground; often a center that handed the flight off.'
                 : '');

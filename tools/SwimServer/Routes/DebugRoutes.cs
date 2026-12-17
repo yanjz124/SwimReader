@@ -186,8 +186,7 @@ static class DebugRoutes
         //             DROPPED one is a center's record from before a handoff
         //   fresh   - position under 60 s old, no ACTIVE sibling, positions not resumed
         //   stale   - no position for 60 s: what DROPPED describes (left FAA airspace, VFR, ...)
-        // `heldActive` counts DROPPED messages not applied because another center publishing the
-        // same GUFI was ACTIVE; `inferredActiveNow` is flights currently ACTIVE for that reason.
+        //   tracked - DROPPED but radar positions still arriving 30 s+ after the drop; shown ACTIVE*
         app.MapGet("/api/debug/dropped", () =>
         {
             var now = DateTime.UtcNow;
@@ -198,21 +197,19 @@ static class DebugRoutes
             var dropped = ctx.Flights.Values.Where(f => f.FlightStatus == "DROPPED").ToList();
             string Kind(FlightState f) =>
                 f.Callsign is not null && liveActive.Contains(f.Callsign) ? "orphan"
+                : DroppedStatus.StillTracked(f, now) ? "tracked"
                 : Age(f) <= 60 ? "fresh" : "stale";
             var rows = dropped.Select(f => new
             {
                 f.Gufi, f.Callsign, f.ReportingFacility, f.ControllingFacility,
                 altFt = f.ReportedAltitude, gs = f.GroundSpeed, posAgeSec = Age(f) == int.MaxValue ? (int?)null : Age(f),
-                byCenter = f.StatusByCenter.ToDictionary(kv => kv.Key,
-                    kv => $"{kv.Value.Status} {(int)(now - kv.Value.At).TotalSeconds}s"),
+                droppedAgeSec = f.DroppedAt is { } da ? (int)(now - da).TotalSeconds : (int?)null,
                 kind = Kind(f),
             }).OrderBy(r => r.kind).ThenBy(r => r.posAgeSec).ToList();
             return Results.Json(new
             {
                 dropped = rows.Count,
                 byKind = rows.GroupBy(r => r.kind).ToDictionary(g => g.Key, g => g.Count()),
-                heldActive = Interlocked.Read(ref DroppedStatus.HeldActive),
-                inferredActiveNow = ctx.Flights.Values.Count(f => f.StatusInferred),
                 flights = rows.Take(200),
             }, ctx.JsonOpts);
         });

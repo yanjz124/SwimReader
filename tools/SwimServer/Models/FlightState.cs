@@ -12,10 +12,8 @@ class FlightState
     public string? Operator { get; set; }
     public string? Originator { get; set; }
     public string? FlightStatus { get; set; }
-    // See DroppedStatus. The last status each center published for this GUFI, and whether
-    // FlightStatus is ACTIVE because another center said so while the latest message said DROPPED.
-    public ConcurrentDictionary<string, CenterStatus> StatusByCenter { get; } = new();
-    public bool StatusInferred { get; set; }
+    // See DroppedStatus: when we first got SFDPS's DROPPED for this flight (null otherwise).
+    public DateTime? DroppedAt { get; set; }
     public string? Origin { get; set; }
     public string? Destination { get; set; }
     public string? AlternateAerodrome { get; set; }
@@ -344,8 +342,8 @@ class FlightState
             ComputerId,
             ComputerIds = ComputerIds.IsEmpty ? null : new Dictionary<string, string>(ComputerIds),
             Operator = _ladd ? null : Operator,
-            Originator, FlightStatus,
-            StatusInferred = StatusInferred ? true : (bool?)null,     // only send when true
+            Originator, FlightStatus = DroppedStatus.Display(this, DateTime.UtcNow),
+            StatusInferred = DroppedStatus.StillTracked(this, DateTime.UtcNow) ? true : (bool?)null,
             Origin, Destination, AircraftType, WakeCategory,
             AssignedAltitude, AssignedVfr, BlockFloor, BlockCeiling,
             InterimAltitude, ReportedAltitude,
@@ -417,8 +415,9 @@ class FlightState
             HandoffEvent, HandoffReceiving, HandoffTransferring, HandoffAccepting, HandoffForced,
             PointoutOriginatingUnit, PointoutReceivingUnit,
             ClearanceHeading, ClearanceSpeed, ClearanceText,
-            FlightStatus,
-            StatusInferred = StatusInferred ? true : (bool?)null,
+            FlightStatus = DroppedStatus.Display(this, DateTime.UtcNow),
+            SfdpsStatus = FlightStatus,
+            StatusInferred = DroppedStatus.StillTracked(this, DateTime.UtcNow) ? true : (bool?)null,
             LastSeen = LastSeen.ToString("HH:mm:ss"),
             PosAge = LastPositionTime == default ? (int?)null : (int)(DateTime.UtcNow - LastPositionTime).TotalSeconds,
             // Age of the radar fix itself. PosAge minus FixAge is the feed's lag; display logic still

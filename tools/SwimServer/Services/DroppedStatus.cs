@@ -1,54 +1,49 @@
-using System.Collections.Concurrent;
-
 namespace SwimServer;
 
 /// <summary>
-/// SFDPS's DROPPED status, and why a flight showed it while plainly airborne.
+/// SFDPS's DROPPED status, and why an airborne flight showed it.
 ///
-/// <para>DROPPED is real: it is the <c>fdpsFlightStatus</c> attribute, copied as sent. The FIXM
-/// US Extension defines it as "data updates terminated before the flight landed; it is unknown
-/// whether the flight is still airborne". It does not mean the airplane is on the ground.</para>
+/// <para>DROPPED is real: it is the <c>fdpsFlightStatus</c> attribute, copied as sent and kept
+/// as sent in <see cref="FlightState.FlightStatus"/>. The FIXM US Extension defines it as "data
+/// updates terminated before the flight landed; it is unknown whether the flight is still
+/// airborne".</para>
 ///
-/// <para><b>The status is per center, and we kept one.</b> Every SFDPS message carries it,
-/// position (TH) messages included, and several centers publish on the same GUFI. Measured on
-/// RPA4587: ZOB, ZNY and ZID all sent TH; a center that had dropped its track kept sending
-/// DROPPED beside the others' ACTIVE, and our single field took whichever arrived last, so the
-/// flight flipped between ACTIVE and DROPPED every few seconds. A center's own DROPPED is only
-/// that center's view, so it does not override another center's ACTIVE seen within
-/// <see cref="ActiveWindow"/>; the flight reads ACTIVE with <see cref="FlightState.StatusInferred"/>
-/// set. Any other status (COMPLETED, CANCELLED, PROPOSED, ACTIVE) is taken as sent.</para>
+/// <para><b>On the live feed it also appears while updates continue.</b> Measured on DAL459
+/// (KSEA-KBOS, FL350): ZLC sent a CL as it released the flight plan after handing off, and from
+/// then on every TH from ZMP, the center controlling the flight (ZMP/23) with a fix every 12 s,
+/// carried DROPPED. The status in each message is SFDPS's one status for the flight, not that
+/// center's view, and nothing re-stated ACTIVE.</para>
 ///
-/// <para>A first version instead restored ACTIVE after radar fixes arrived following a drop. That
-/// was wrong: the dropping center's own TH carry positions, so it "resumed" on its own DROPPED
-/// messages (771 flips in five minutes on the live feed).</para>
+/// <para>So for DISPLAY a DROPPED flight reads ACTIVE (with <c>statusInferred</c> set) while radar
+/// positions have kept arriving for at least <see cref="TrackedFor"/> after we got the drop and
+/// the latest is under <see cref="FreshFor"/> old. Server logic keeps reading the raw value.</para>
+///
+/// <para>Two earlier versions were wrong and are worth not repeating: restoring ACTIVE in the
+/// state after two fixes flipped back on the very next TH (which carries DROPPED again), 771
+/// times in five minutes; and reading the flips as per-center statuses was a misreading of
+/// those flips.</para>
 /// </summary>
 static class DroppedStatus
 {
-    public static readonly TimeSpan ActiveWindow = TimeSpan.FromSeconds(60);
-    /// <summary>DROPPED messages that were not applied because another center was ACTIVE.</summary>
-    public static long HeldActive;
+    public static readonly TimeSpan TrackedFor = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan FreshFor = TimeSpan.FromSeconds(30);
 
-    public static void OnStatus(FlightState s, string status, string? center, DateTime nowUtc)
+    /// <summary>A message carried <c>fdpsFlightStatus</c>; stored as sent.</summary>
+    public static void OnStatus(FlightState s, string status, DateTime nowUtc)
     {
-        var key = string.IsNullOrEmpty(center) ? "?" : center;
-        s.StatusByCenter[key] = new CenterStatus(status, nowUtc);
-        if (status == "DROPPED" && ActiveElsewhere(s, key, nowUtc))
-        {
-            s.FlightStatus = "ACTIVE";
-            s.StatusInferred = true;
-            Interlocked.Increment(ref HeldActive);
-            return;
-        }
+        if (status == "DROPPED") s.DroppedAt ??= nowUtc;
+        else s.DroppedAt = null;
         s.FlightStatus = status;
-        s.StatusInferred = false;
     }
 
-    static bool ActiveElsewhere(FlightState s, string center, DateTime nowUtc)
-    {
-        foreach (var (c, st) in s.StatusByCenter)
-            if (c != center && st.Status == "ACTIVE" && nowUtc - st.At <= ActiveWindow) return true;
-        return false;
-    }
+    /// <summary>DROPPED, but radar positions are still arriving well after the drop.</summary>
+    public static bool StillTracked(FlightState s, DateTime nowUtc) =>
+        s.FlightStatus == "DROPPED"
+        && s.DroppedAt is { } d
+        && s.LastPositionTime - d >= TrackedFor
+        && nowUtc - s.LastPositionTime <= FreshFor;
+
+    /// <summary>The status to show: ACTIVE for a DROPPED flight that is still being tracked.</summary>
+    public static string? Display(FlightState s, DateTime nowUtc) =>
+        StillTracked(s, nowUtc) ? "ACTIVE" : s.FlightStatus;
 }
-
-readonly record struct CenterStatus(string Status, DateTime At);

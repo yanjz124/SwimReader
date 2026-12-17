@@ -2727,61 +2727,18 @@ a **dark halo** rather than merely brightened: raising the color cannot help whe
 Steady state at midday: index **150 ms CPU/pass = 7.5% of one core**, ~19 GB/h allocation against
 the process's own ~273 GB/h. The stream adds a per-client diff bounded by that client's cap.
 
-### Delay coloring, one-direction filters, the selected flight's route (`/nas`)
+### The TSD features came off `/nas`
 
-The TFMS Traffic Situation Display questions, answered on this map rather than a second one:
+Before the TSD had its own page (`/tfm/tsd`, below), it was this map in a fixed mode, and `/nas`
+picked up its features along the way: color by delay with a DLY label field, the selected flight's
+route line, pinned data blocks, long lead lines, a trail interval, MAP ITEMS (airports, VORs,
+plotted fixes, range rings), SAVED VIEWS and an MRMS weather source. The TSD page does all of
+them, so they were removed here and `/nas` is back to the fused-traffic map. A saved setting
+naming a removed control or option is ignored on load (`color: "delay"` falls back to by class).
 
-- **Color by delay (TSD).** `GET /api/nas/delays` gives `{callsign: {h, e}}`: `h` is the TBFM
-  metering hold (`TbfmBridge.HoldsByCallsign`, the chain **maximum** like everywhere else, falling
-  back to the runway delay), `e` the EDCT SFDPS carries. The page polls it every 15 s while the
-  mode or the DLY label field is on, and joins by callsign. It is **not** on the stream's wire
-  rows: it changes on its own clock and only this mode wants it. Categories: no TMI, EDCT,
-  metered under 1 min, 1-5, 5-15, 15+. A live hold outranks an EDCT, because **an EDCT stays on
-  the plan after takeoff**; on an airborne target it means "was given a slot", not "is waiting".
-  The legend counts what is **on screen**, refreshed about once a second from the draw loop.
-- **`>KATL` is arrivals, `KATL>` departures** (also `-` for `>`), in `NasView.Matches`. A trailing
-  separator used to fall back to a plain match as a "half-typed pair"; departures-only serves that
-  case just as well (the finished pair is a subset of it) and is a real question in its own right.
-- **The selected flight's route** is drawn dashed from `/api/route/{gufi}`, the resolver the ERAM
-  scope's QU uses. That resolver expands a STAR with all of its transitions, so a route can
-  zig-zag near the arrival end. That is the resolver's limit, not the drawing's.
-- A **DLY** label field shows the hold (`+3`) or `E` plus the EDCT time.
-
-Not done: TFMS flights that have not departed (the TSD's "proposed" traffic). The fused index is
-built from positions, so they would need their own layer.
-
-### Pins, lead lines, history, map items, saved views (`/nas`)
-
-Ideas taken from vTSD (CC BY-NC-SA, so ideas only, no code; this repo is GPLv3 and the two
-licenses do not mix):
-
-- **PIN** in a flight's panel keeps its full data block (callsign, type, altitude, speed, route,
-  delay) on the map whatever the label setting; hovering any other target shows the same block.
-  Pins are **by callsign**, not entity id, since an id does not survive a server restart. Kept in
-  `{prefKey}.pins`.
-- **Leader** goes to 8, 15 and 30 minutes, and **Leader on** can limit lead lines to pinned and
-  selected flights, which is what makes a long one readable.
-- **Trail every** sets how often a history dot is kept (every update, 15 s to 2 min); up to 32 are
-  held, so a 2-minute interval shows about an hour of track. It applies to new dots only.
-- **MAP ITEMS**: class B/C(/D) airports and VORs from NASR (`/api/nasr/airports`,
-  `/api/nasr/navaids`, fetched once on first use), any idents typed into **Plot**, and **Rings**
-  (`DCA 10 20 30; JFK 5`, nautical miles, default 10/20/30). Idents resolve through
-  `/api/nasr/find/{id}`, cached including misses; misses are listed. All drawn on the target
-  canvas, so they pan with it. Ring radius comes from a point due north (60 nm per degree of
-  latitude).
-- **SAVED VIEWS**: a named copy of the settings snapshot plus the search and the pins, in
-  `{prefKey}.sets`. Opening one writes it as the current settings and reloads with `q`, `lat`,
-  `lon`, `z` in the URL, the one path that already restores every layer in the right order. The
-  `vSet` handler **must stop propagation**: the panel's delegated `savePrefs` listener runs after
-  it and would otherwise write the current settings back over the view just loaded (found in a
-  browser check: everything saved, nothing restored). Controls marked `data-noprefs` are left out
-  of the snapshot.
-
-**Weather source**: NEXRAD base reflectivity (as before) or **MRMS** from IEM's MRMS WMS
-(`cgi-bin/wms/us/mrms.cgi`, layers `mrms_a2m` 2-minute precipitation rate and `mrms_p1h` 1-hour
-total). That is precipitation, not reflectivity: IEM publishes no MRMS reflectivity layer, and the
-control says so. Its sub-layers list only EPSG:4326 in GetCapabilities, but the service declares
-3857 and its 3857 tiles carry data (checked), so the same Leaflet WMS layer serves both.
+What stayed, because the TSD page uses it: `GET /api/nas/delays` (the TSD's delay coloring) and
+the one-direction search in `NasView.Matches` (`>KATL` arrivals, `KATL>` departures, also with
+`-`), which still works in the `/nas` search box though the placeholder no longer advertises it.
 
 ### The controls are remembered, and the basemap is a choice
 
@@ -4018,8 +3975,7 @@ to stay registered to the conic boundaries.
 
 `/tfm/tsd/{apt}` opens with one Select Flights row for that field's arrivals (Filter on, data
 blocks on), centered 180 nm around it. It keeps its own settings (`tsd2apt.*`) apart from the
-national view (`tsd2.*`). The old `/tbfm/tsd` links still 301 here. `nas.js` still carries its
-TSD mode (`TSD_PATH`), now unreachable; `/nas?color=delay` remains the NAS map's own option.
+national view (`tsd2.*`). The old `/tbfm/tsd` links still 301 here.
 
 Served by `StampDir(c, "tsd")` in `NasRoutes`, stamped over `tsd/` and `shared/`.
 

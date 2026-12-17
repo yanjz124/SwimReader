@@ -87,40 +87,40 @@ class StddsStatus
 
         // <starsLinks><starsLink>…, <tdlsLinks>, <efstsLinks/>: any "*Links" container.
         foreach (var group in root.Elements().Where(e => e.Name.LocalName.EndsWith("Links", StringComparison.Ordinal)))
-        foreach (var le in group.Elements())
-        {
-            var name = Child(le, "name")?.Trim();
-            if (string.IsNullOrEmpty(name)) continue;
-            var kind = le.Name.LocalName.EndsWith("Link", StringComparison.Ordinal)
-                ? le.Name.LocalName[..^4] : le.Name.LocalName;
-            var status = Child(le, "linkStatus")?.Trim();
-            var mode = Child(le, "linkMode")?.Trim();
-            var conns = le.Elements().Where(e => e.Name.LocalName == "connections")
-                .SelectMany(c => c.Elements())
-                .Select(c => new Connection(
-                    Child(c, "name")?.Trim() ?? "",
-                    Child(c, "connectionStatus")?.Trim(),
-                    Child(c, "connectionState")?.Trim(),
-                    Child(c, "connectionMode")?.Trim()))
-                .ToList();
-
-            lock (_gate)
+            foreach (var le in group.Elements())
             {
-                var key = svc + "/" + name;
-                if (!_links.TryGetValue(key, out var l))
+                var name = Child(le, "name")?.Trim();
+                if (string.IsNullOrEmpty(name)) continue;
+                var kind = le.Name.LocalName.EndsWith("Link", StringComparison.Ordinal)
+                    ? le.Name.LocalName[..^4] : le.Name.LocalName;
+                var status = Child(le, "linkStatus")?.Trim();
+                var mode = Child(le, "linkMode")?.Trim();
+                var conns = le.Elements().Where(e => e.Name.LocalName == "connections")
+                    .SelectMany(c => c.Elements())
+                    .Select(c => new Connection(
+                        Child(c, "name")?.Trim() ?? "",
+                        Child(c, "connectionStatus")?.Trim(),
+                        Child(c, "connectionState")?.Trim(),
+                        Child(c, "connectionMode")?.Trim()))
+                    .ToList();
+
+                lock (_gate)
                 {
-                    l = new Link { Service = svc, Name = name, Kind = kind, Since = at };
-                    _links[key] = l;
+                    var key = svc + "/" + name;
+                    if (!_links.TryGetValue(key, out var l))
+                    {
+                        l = new Link { Service = svc, Name = name, Kind = kind, Since = at };
+                        _links[key] = l;
+                    }
+                    else if (!string.Equals(l.Status, status, StringComparison.OrdinalIgnoreCase)
+                          || !string.Equals(l.Mode, mode, StringComparison.OrdinalIgnoreCase))
+                        l.Since = at;
+                    l.Status = status;
+                    l.Mode = mode;
+                    l.Connections = conns;
+                    l.LastSeen = at;
                 }
-                else if (!string.Equals(l.Status, status, StringComparison.OrdinalIgnoreCase)
-                      || !string.Equals(l.Mode, mode, StringComparison.OrdinalIgnoreCase))
-                    l.Since = at;
-                l.Status = status;
-                l.Mode = mode;
-                l.Connections = conns;
-                l.LastSeen = at;
             }
-        }
     }
 
     public IReadOnlyList<Link> Links(DateTime? now = null)

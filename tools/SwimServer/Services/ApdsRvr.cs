@@ -11,10 +11,10 @@ namespace SwimServer;
 /// plus the edge and centerline light settings. A blank field is sent as spaces, which means
 /// that sensor does not exist or is not reporting, not zero.
 ///
-/// The value is in hundreds of feet (<c>60</c> = 6,000 ft, the top of the scale on most
-/// runways). That reading is what the FAA RVR display uses; it is not stated in the message,
-/// so <see cref="RawValues"/> keeps the distribution of raw values seen, which is how to check
-/// it against a low-visibility day.
+/// The value is in hundreds of feet (<c>60</c> = 6,000 ft, the top of the scale). The message
+/// does not say so; it was confirmed against METAR RVR groups on 2026-12-17 (KFLL 10L 2400 vs
+/// <c>R10L/1200V2000FT</c>, KSMF 17R 1000 vs <c>R17R/0800FT</c>, KFAT 29R 6000 vs
+/// <c>R29R/P6000FT</c>). <see cref="RawValues"/> keeps the distribution of raw values seen.
 ///
 /// Live state rebuilt from the feed, like every other bridge. Nothing is persisted.
 /// </summary>
@@ -25,7 +25,10 @@ class ApdsRvr
     /// <summary>A runway not reported for this long is dropped.</summary>
     public const int PurgeSec = 2 * 60 * 60;
 
-    public sealed record Sensor(int? Ft, string? Trend);
+    /// <summary><c>Code</c> is a non-numeric value as sent (live: <c>FF</c>, on a few
+    /// runways), kept rather than read as "no sensor" because what it means is not documented
+    /// here; the board shows it as-is.</summary>
+    public sealed record Sensor(int? Ft, string? Trend, string? Code = null);
 
     public sealed record Runway(string Id, Sensor Touchdown, Sensor Midpoint, Sensor Rollout,
         int? EdgeLights, int? CenterlineLights, DateTime At);
@@ -73,7 +76,8 @@ class ApdsRvr
         if (!string.IsNullOrEmpty(t)) _raw.AddOrUpdate(t, 1, (_, v) => v + 1);
         int? ft = int.TryParse(t, out var h) && h >= 0 ? h * 100 : null;
         var trend = Child(rd, name + "Trend")?.Trim();
-        return new Sensor(ft, trend is "+" or "-" ? trend : null);
+        return new Sensor(ft, trend is "+" or "-" ? trend : null,
+            ft is null && !string.IsNullOrEmpty(t) ? t : null);
     }
 
     /// <summary>Runway id as NASR writes the end: no leading zero on the number, then the
@@ -122,9 +126,9 @@ class ApdsRvr
     public static object ToJson(Runway r, DateTime now) => new
     {
         runway = r.Id,
-        touchdownFt = r.Touchdown.Ft, touchdownTrend = r.Touchdown.Trend,
-        midpointFt = r.Midpoint.Ft, midpointTrend = r.Midpoint.Trend,
-        rolloutFt = r.Rollout.Ft, rolloutTrend = r.Rollout.Trend,
+        touchdownFt = r.Touchdown.Ft, touchdownTrend = r.Touchdown.Trend, touchdownCode = r.Touchdown.Code,
+        midpointFt = r.Midpoint.Ft, midpointTrend = r.Midpoint.Trend, midpointCode = r.Midpoint.Code,
+        rolloutFt = r.Rollout.Ft, rolloutTrend = r.Rollout.Trend, rolloutCode = r.Rollout.Code,
         edgeLights = r.EdgeLights,
         centerlineLights = r.CenterlineLights,
         ageSec = (int)(now - r.At).TotalSeconds,

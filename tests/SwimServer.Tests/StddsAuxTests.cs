@@ -45,6 +45,17 @@ public class StddsAuxTests
     }
 
     [Fact]
+    public void ANonNumericValueIsKeptAsACode()
+    {
+        var rvr = new ApdsRvr();
+        rvr.Process(Rvr.Replace("<rolloutVisualRange>60<", "<rolloutVisualRange>FF<"), T0);
+        var r4 = rvr.ForAirport("KGSP", T0).Single(r => r.Id == "4");
+        Assert.Null(r4.Rollout.Ft);
+        Assert.Equal("FF", r4.Rollout.Code);
+        Assert.Null(r4.Midpoint.Code);         // blank is still no sensor
+    }
+
+    [Fact]
     public void RvrAcceptsTheFaaLidAndAgesOut()
     {
         var rvr = new ApdsRvr();

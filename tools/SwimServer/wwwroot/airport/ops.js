@@ -470,8 +470,9 @@ function componentsHtml(d) {
 // are in feet; 6000 is the top of the scale. Colors follow the approach minimums a reader
 // checks against: under 2400 is below CAT I without TDZ/centerline lights, under 1200 below
 // CAT II.
-function rvrCell(ft, trend) {
-    if (ft == null) return '<span class="dim">--</span>';
+function rvrCell(ft, trend, code) {
+    // A non-numeric value (live: "FF") is shown as sent; its meaning is not documented here.
+    if (ft == null) return code ? `<span class="warn" title="sensor sent ${esc(code)}">${esc(code)}</span>` : '<span class="dim">--</span>';
     const cls = ft < 1200 ? 'bad' : ft < 2400 ? 'warn' : '';
     const arrow = trend === '+' ? ' ↑' : trend === '-' ? ' ↓' : '';
     return `<span class="${cls}">${ft >= 6000 ? '6000+' : ft}${arrow}</span>`;
@@ -492,9 +493,9 @@ function renderRvr(rvr) {
     $('rvrList').innerHTML = `<div class="rvr hdr"><span>RWY</span><span>TD</span><span>MID</span><span>RO</span></div>`
         + rows.map(r => `<div class="rvr${r.stale ? ' stale' : ''}" title="updated ${r.ageSec}s ago">
             <span class="rid">${esc(r.runway)}</span>
-            ${rvrCell(r.touchdownFt, r.touchdownTrend)}
-            ${rvrCell(r.midpointFt, r.midpointTrend)}
-            ${rvrCell(r.rolloutFt, r.rolloutTrend)}
+            ${rvrCell(r.touchdownFt, r.touchdownTrend, r.touchdownCode)}
+            ${rvrCell(r.midpointFt, r.midpointTrend, r.midpointCode)}
+            ${rvrCell(r.rolloutFt, r.rolloutTrend, r.rolloutCode)}
           </div>`).join('');
 }
 

@@ -326,7 +326,7 @@ public class NasDedupeTests
         var f = Fuse(sfdps: new[] { fl }, tais: new[] { ("IND", blip) });
         var snap = f.Rebuild();
 
-        var lead = Assert.Single(Leaders(snap));
+        var lead = Assert.Single(Leaders(snap)).Drawn(true);
         Assert.Equal(NasPosRank.Sfdps, lead.PosRank);
         Assert.True(lead.PosAgeSec < 10, $"led with a {lead.PosAgeSec}s fix");
     }
@@ -417,10 +417,107 @@ public class NasDedupeTests
         var f = Fuse(tais: new[] { ("CLE", stale), ("IND", fresh) });
         var snap = f.Rebuild();
 
-        var lead = Assert.Single(Leaders(snap));
-        Assert.True(lead.PosAgeSec < 10, $"led with a {lead.PosAgeSec}s fix");
-        Assert.True(lead.Id > snap.Entities.Values.Min(e => e.Id),
+        var face = Assert.Single(Leaders(snap));
+        var drawn = face.Drawn(true);
+        Assert.True(drawn.PosAgeSec < 10, $"drawn at a {drawn.PosAgeSec}s fix");
+        Assert.True(drawn.Id > snap.Entities.Values.Min(e => e.Id),
                     "the stale record holds the lower id, so this only passes on the error band");
+        // ...while the drawn ENTITY stays the lowest id, which is what keeps it from blinking.
+        Assert.Equal(snap.Entities.Values.Min(e => e.Id), face.Id);
+    }
+
+    /// <summary>
+    /// <b>The drawn entity is the NAMED member, wherever the best position is.</b>
+    ///
+    /// <para>Found on the live stream as aircraft blinking on the TSD: 256 of 300 sampled
+    /// deletions of a named flight were replaced, in the same message, by an unnamed Untagged
+    /// member of its group at the same spot. The best-position member moves between siblings
+    /// every few seconds as each report ages, and when the drawn entity moved with it the
+    /// viewer was sent a different id with no callsign and the wrong class.</para>
+    /// </summary>
+    [Fact]
+    public void TheNamedMemberIsDrawnAtTheBestPosition()
+    {
+        // An unnamed terminal blip with the fresher fix (and so the better position)...
+        var blip = Blip("IND", "202", "4512", lat: 39.5, lon: -84.0);
+        blip.ModeSCode = "A1B2C3";   // keeps tier 3 out
+        blip.GroundSpeedKnots = 400; blip.GroundTrackDegrees = 90;
+
+        // ...and the named en-route record of the same airplane, 20 s old.
+        var fl = Flight("g1", "DAL123", "4512", lat: 39.5, lon: -84.0 - 400.0 * 20 / 3600 / 60 / Math.Cos(39.5 * Math.PI / 180));
+        fl.LastPositionTime = DateTime.UtcNow.AddSeconds(-20);
+        fl.LastSeen = fl.LastPositionTime;
+        fl.TrackVelocityX = 400; fl.TrackVelocityY = 0; fl.GroundSpeed = 400;
+
+        var f = Fuse(sfdps: new[] { fl }, tais: new[] { ("IND", blip) });
+        var snap = f.Rebuild();
+
+        var face = Assert.Single(Leaders(snap));
+        Assert.Equal("DAL123", face.Callsign);
+        Assert.Equal(NasClass.EnRoute, face.Cls);
+        Assert.Equal(NasPosRank.Tais, face.Drawn(true).PosRank);
+
+        // The row a deduping viewer gets carries BOTH: the name and the better position.
+        var row = face.ToAddDeduped();
+        Assert.Equal("DAL123", row[7]);
+        Assert.Equal(Math.Round(blip.Longitude, 5), row[2]);
+        Assert.Equal(Math.Round(blip.Longitude, 5), face.ToDelta(true)[2]);
+        // A viewer that is not deduping still gets this entity's own report.
+        Assert.Equal(Math.Round(fl.Longitude!.Value, 5), face.ToAddRaw()[2]);
+    }
+
+    /// <summary>
+    /// The drawn id must not move when the best position does. Each swap of the drawn entity is
+    /// a delete plus an add to every deduping viewer, which is the blink.
+    /// </summary>
+    [Fact]
+    public void TheDrawnIdHoldsWhileTheBestPositionMovesBetweenMembers()
+    {
+        var a = Blip("CLE", "101", "0513", lat: 39.5, lon: -84.0);
+        var b = Blip("IND", "202", "0513", lat: 39.5, lon: -84.0);
+        a.GroundSpeedKnots = b.GroundSpeedKnots = 450;
+        a.GroundTrackDegrees = b.GroundTrackDegrees = 90;
+        var f = Fuse(tais: new[] { ("CLE", a), ("IND", b) });
+
+        var faces = new HashSet<long>();
+        var drawnFrom = new HashSet<string?>();
+        foreach (var (ageA, ageB) in new[] { (1, 12), (12, 1), (1, 12), (12, 1) })
+        {
+            a.LastSeen = DateTime.UtcNow.AddSeconds(-ageA);
+            b.LastSeen = DateTime.UtcNow.AddSeconds(-ageB);
+            var snap = f.Rebuild();
+            var face = Assert.Single(Leaders(snap));
+            faces.Add(face.Id);
+            drawnFrom.Add(face.Drawn(true).Facility);
+        }
+        Assert.Single(faces);                 // one id the whole time
+        Assert.Equal(2, drawnFrom.Count);     // while the position came from each in turn
+    }
+
+    /// <summary>
+    /// And the view itself: a group whose best report swaps between two members sends position
+    /// updates, never a delete and re-add.
+    /// </summary>
+    [Fact]
+    public void ADedupingViewerSeesUpdatesNotDeletesWhenTheBestReportMoves()
+    {
+        var a = Blip("CLE", "101", "0513", lat: 39.5, lon: -84.0);
+        var b = Blip("IND", "202", "0513", lat: 39.5, lon: -84.0);
+        a.GroundSpeedKnots = b.GroundSpeedKnots = 450;
+        a.GroundTrackDegrees = b.GroundTrackDegrees = 90;
+        var f = Fuse(tais: new[] { ("CLE", a), ("IND", b) });
+        var view = new NasView();
+        Assert.True(view.Apply("""{"cmd":"view","bbox":[30,-90,45,-75],"dedupe":true}"""));
+
+        a.LastSeen = DateTime.UtcNow.AddSeconds(-1); b.LastSeen = DateTime.UtcNow.AddSeconds(-12);
+        view.Compute(f.Rebuild());
+        for (int i = 0; i < 3; i++)
+        {
+            (a.LastSeen, b.LastSeen) = (b.LastSeen, a.LastSeen);
+            var p = view.Compute(f.Rebuild());
+            Assert.Null(p?.Del);
+            Assert.Null(p?.Add);
+        }
     }
 
     /// <summary>Within one band, the better SENSOR wins - stably, because rank cannot creep the
@@ -437,8 +534,9 @@ public class NasDedupeTests
         fl.GroundSpeed = 0; fl.TrackVelocityX = 0; fl.TrackVelocityY = 0;
 
         var f = Fuse(sfdps: new[] { fl }, tais: new[] { ("IND", blip) });
-        var lead = Assert.Single(Leaders(f.Rebuild()));
-        Assert.Equal(NasPosRank.Tais, lead.PosRank);
+        var face = Assert.Single(Leaders(f.Rebuild()));
+        Assert.Equal(NasPosRank.Tais, face.Drawn(true).PosRank);
+        Assert.Equal("DAL123", face.Callsign);
     }
 
     /// <summary>

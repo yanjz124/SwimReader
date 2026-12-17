@@ -2365,7 +2365,7 @@ rather than 3.0 raw — tighter *and* catching more. Where track or speed is mis
 to the raw pair and the wider gate rather than pretending to a precision it does not have. After
 the change, measured again: compensated spread p50 **0.24**, p90 **1.05**, p99 **2.01** NM.
 
-#### Leadership is by estimated error, because the leader is what gets drawn
+#### The drawn position is the lowest estimated error
 
 ```
 sigma = hypot( gs * age,  source floor,  azimuth error * range from the facility )
@@ -2401,6 +2401,28 @@ the fixture happened to insert the fresher record first — the replacement test
 one first, which is the only arrangement that tells the two rules apart.
 
 Cost: the dedupe phase is ~27 ms of the pass; the index went from 7.5% to **~9% of one core**.
+
+#### The drawn ENTITY is not the best-position member: that made aircraft blink
+
+Reported as "aircraft disappear and reappear in the TSD". Recorded off the live `/nas/ws` over
+the northeast with `dedupe:true`: **1,376 named flights deleted and re-added within 2-6 s in five
+minutes**, against **0** on a second socket with `dedupe:false` over the same box at the same
+time. Of 300 sampled deletions, **256 were replaced in the same message by an unnamed, Untagged
+member of the same group at the same spot**.
+
+The best-position member was also the entity sent to the viewer, and it does not hold still:
+sigma is mostly ground speed times age, so a 5-second TAIS cadence and a 12-second SFDPS one
+trade bands every few seconds however the banding is set. Each trade was a delete plus an add
+with a different id, usually no callsign and the wrong class. A viewer that filters on class
+or skips unnamed targets (the TSD does both) drew nothing; `/nas` showed the label vanish.
+
+The two questions are now answered separately. The **face** (`DupOf`, the id, callsign, class)
+is the named member if there is one (`Agrees` already refuses two different names), then the
+lowest id, which do not change between passes. The **position** is still the lowest-error
+member's, carried on the face as `DupPos` and read through `Drawn(dedupe)` by `ToDelta`,
+`ToAdd`, `VolatileHash` and the bbox test. A viewer that is not deduping still gets each
+entity's own report. `NasDedupeTests` pins both halves; five tests fail if the face is set back
+to the best-position member.
 
 ### Classification, because half the uncorrelated population is not aircraft
 `enroute / terminal / surface / vehicle / untagged / primary`. **1,725 of 3,483 untagged TAIS

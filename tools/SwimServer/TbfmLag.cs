@@ -85,6 +85,9 @@ partial class TbfmBridge
         {
             foreach (var (key, a) in _lagCur)
             {
+                // A center that sent nothing this window keeps its last real reading rather than
+                // reporting null; the feed-wide row still records the empty window.
+                if (a.N == 0 && key != AllCenters) continue;
                 var w = new LagWindow(now, a.N,
                     a.N > 0 ? a.SrcSum / a.N / 1000.0 : double.NaN,
                     a.HopN > 0 ? a.HopSum / a.HopN / 1000.0 : double.NaN,

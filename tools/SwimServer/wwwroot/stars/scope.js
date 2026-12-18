@@ -1510,17 +1510,25 @@ function buildDataBlock(t, fp) {
     ? "R" + String((fp.RequestedAltitude / 100) | 0).padStart(3, "0")
     : type;
 
-  // ── FDB line-2 variants — Aircraft.cs:452-460 ───────────────────────────
-  // EXACT DGScope composition. Variant 3 deliberately drops handoffchar in
-  // the yscratch2.Length===4 branch (cs:458 `yscratch2 + type`); previous
-  // port had a deviation here, removed.
+  // ── FDB line-2 variants — columns per the CRC STARS docs, not DGScope ─────
+  // Measured off every example in the CRC "Data Blocks" section (Table 9 and the
+  // figures around it), in character columns:
+  //   0-2  left field  (altitude / scratchpad / destination)   "072", "BOS"
+  //   3    left-field suffix — a 4-char scratchpad's "+", else blank
+  //   4    handoff recipient                                   "072 D28"
+  //   5-   right field (ground speed / aircraft type / R###)   "072  28", "BOS  E145", "BOS  R240"
+  //   7    flight-rules char after a speed (V / E)             "100  30V"
+  //   8    category (wake / CWT), 9 RNAV caret                 "089  02 F^"
+  // DGScope packs the handoff char into column 3, which puts every right field one
+  // column left of CRC's — the type under the handoff column, the speed jammed
+  // against the altitude.
   const speed10 = String((dbSpeed / 10) | 0).padStart(2, "0");
-  const fdb1line2 = `${altstring}${handoffchar}${speed10}${vfrchar}${catchar} `;
-  const fdb2line2 = `${yscratch}${handoffchar}${reqalt} `;
+  const fdb1line2 = `${altstring} ${handoffchar}${speed10}${vfrchar}${catchar}`;
+  const fdb2line2 = `${yscratch} ${handoffchar}${reqalt}`;
   let fdb3line2;
-  if (!yscratch2)                  fdb3line2 = `${yscratch}${handoffchar}${type} `;
-  else if (yscratch2.length === 4) fdb3line2 = `${yscratch2}${type}`;            // cs:458 — no handoffchar
-  else                              fdb3line2 = `${yscratch2}${handoffchar}${type} `;
+  if (!yscratch2)                  fdb3line2 = `${yscratch} ${handoffchar}${type}`;
+  else if (yscratch2.length === 4) fdb3line2 = `${yscratch2}${handoffchar}${type}`;   // "+" fills column 3
+  else                              fdb3line2 = `${yscratch2} ${handoffchar}${type}`;
 
   // ── Mode (FDB / LDB) — Aircraft.cs:464 ─────────────────────────────────
   // DGScope: `if (FDB || ShowCallsignWithNoSquawk)` else LDB. We compute
@@ -1563,7 +1571,8 @@ function buildDataBlock(t, fp) {
     }
   } else {
     // ── LDB — Aircraft.cs:581-630 ───────────────────────────────────────
-    if (prefSet.LdbBeaconCodesInhibited && !t.ShowCallsignWithNoSquawk) {
+    const isPdb = !t.ShowCallsignWithNoSquawk && !!fp?.Callsign && !!(fp.Owner || t.PositionInd);
+    if (prefSet.LdbBeaconCodesInhibited && !t.ShowCallsignWithNoSquawk && !isPdb) {
       // BCB inhibited (cs:584-589): altitude line + 2 padding lines.
       lines.push(`${altstring}${handoffchar}${vfrchar}${catchar}`);
       lines.push("     ");
@@ -1573,6 +1582,17 @@ function buildDataBlock(t, fp) {
       lines.push(t.Squawk ?? "");
       lines.push(`${altstring}${handoffchar}${vfrchar}${catchar}`);
       lines.push(t.Callsign ?? "");
+    } else if (isPdb) {
+      // Partial data block (CRC "Partial Data Blocks (PDB)", Fig. 29 and Table 9):
+      // an associated track owned by another position shows ONE line — line 2 of
+      // an FDB, altitude and ground speed ("072  28"), the altitude time-sharing
+      // with the scratchpads. DGScope has no PDB tier and drew these as an LDB
+      // (beacon code over altitude), which is what an UNassociated track looks like.
+      const pads = [altstring];
+      if (fp.Scratchpad1) pads.push(fp.Scratchpad1.padEnd(3));
+      if (fp.Scratchpad2) pads.push(fp.Scratchpad2.padEnd(3).slice(0, 3));
+      const left = pads[ClockPhase.phase % pads.length] ?? altstring;
+      lines.push(`${left} ${handoffchar}${speed10}`);
     } else {
       // Normal LDB (cs:611-628): squawk + altitude + blank.
       lines.push(t.Squawk ?? "");
@@ -1656,9 +1676,7 @@ function dataBlockMode(t, fp) {
   return "LDB";
 }
 
-// Leader-direction offset (RadarWindow.cs OffsetDatablockLocation, ~5750+).
-// Returns the pixel offset from target center to the data block top-left/right
-// corner. dataBlockOffset = (0.5 + LeaderLength) × charHeight.
+// Leader direction (keypad enum) → unit-ish screen vector; see dbLayout.
 function leaderDirToVector(dir) {
   switch (dir) {
     case 1: return { x: -1, y: -1 }; // NW
@@ -1705,28 +1723,52 @@ function ldrEnum(v) {
   return 2; // 0/undefined/unknown → N
 }
 
-// Block top-left {x,y,w,h} for a given leader direction — mirrors the switch in
-// drawDataBlockAndLeader (block position only), used by autoOffsetPass to test placements.
-function blockOrigin(screen, w, h, dir) {
-  const charHeight = prefSet.CharSize.DataBlock + 2;
-  const off = (0.5 + prefSet.LeaderLength) * charHeight;
-  const dOff = off * Math.SQRT2 / 2;
-  const sr = prefSet.CharSize.Position * 0.5;
-  const pL = screen.x - sr, pR = screen.x + sr, pT = screen.y - sr, pB = screen.y + sr;
-  const SF = charHeight * 2.5, SN = charHeight * 1.25;
-  let x, y;
-  switch (dir) {
-    case 2: x = screen.x - w / 2; y = pT - off + SN - h; break;   // N
-    case 8: x = screen.x - w / 2; y = pB + off + SF - h; break;   // S
-    case 6: x = pR + off;         y = screen.y + SF - h; break;   // E
-    case 4: x = pL - off - w;     y = screen.y + SF - h; break;   // W
-    case 3: x = pR + dOff;        y = pT - dOff + SN - h; break;  // NE
-    case 9: x = pR + dOff;        y = pB + dOff + SF - h; break;  // SE
-    case 1: x = pL - dOff - w;    y = pT - dOff + SN - h; break;  // NW
-    case 7: x = pL - dOff - w;    y = pB + dOff + SF - h; break;  // SW
-    default: x = pR + off;        y = screen.y + SF - h;          // default E
-  }
-  return { x, y, w, h };
+// ── Data block geometry — measured off the CRC STARS docs ────────────────────
+// Every figure in CRC's "Data Blocks" section (Figs. 29-34, Table 9) was measured
+// in units of one character advance P (the font is monospaced):
+//   • line pitch                         1.31 P   (DGScope's fontSize+2 ran ~2 P)
+//   • the leader ENDS at the vertical middle of line 1 — never at a block corner
+//   • text starts 0.3 P (ink) to the right of the leader, block left-justified
+//   • the leader starts at the edge of the position symbol, pointing the leader
+//     direction; at the default length it is ~2.5 P long (Fig. 30), and ~0.9 P at
+//     the shortest (Fig. 33), i.e. (0.5 + LeaderLength) × 1.7 P
+//   • for N and S the leader is vertical with the block to its RIGHT (Figs. 29-34
+//     are all drawn that way) — not centered over the target as DGScope does
+// Blocks on the left (NW/W/SW) mirror it: same leader, block ending 0.3 P left of
+// the leader end, still left-justified so the columns of every line line up.
+// The old code also assumed an advance of 0.55 em; FixedDemiBold's is 0.75 em, so
+// every block was ~27% wider than the box it was positioned and collision-tested with.
+const DB_LINE_PITCH = 1.31;   // × advance
+const DB_TEXT_GAP   = 0.25;   // × advance, leader to the text cell (0.3 P to the ink)
+const DB_LEADER_K   = 1.7;    // × advance per (0.5 + LeaderLength)
+function dbMetrics() {
+  const fontSize = prefSet.CharSize.DataBlock;
+  ctx.font = `${fontSize}px FixedDemiBold, ui-monospace, "Cascadia Mono", monospace`;
+  const adv = ctx.measureText("0").width || fontSize * 0.75;
+  const cap = ctx.measureText("D").actualBoundingBoxAscent || fontSize * 0.76;
+  return { fontSize, adv, cap, lineH: Math.round(adv * DB_LINE_PITCH) };
+}
+// Layout for one block: leader start/end, the x where text starts (left edge), the
+// baseline of line 1, and the block rect {x,y,w,h} (lines 1..n) for auto-offset.
+function dbLayout(screen, lines, dir, m) {
+  const v = leaderDirToVector(dir);
+  const len = Math.hypot(v.x, v.y) || 1;
+  const ux = v.x / len, uy = v.y / len;
+  const r = prefSet.CharSize.Position * 0.5;               // position-symbol radius
+  const leaderLen = (0.5 + prefSet.LeaderLength) * DB_LEADER_K * m.adv;
+  const sx = screen.x + ux * r, sy = screen.y + uy * r;
+  const ex = sx + ux * leaderLen, ey = sy + uy * leaderLen;
+  const cols = Math.max(1, ...lines.map(l => l.trimEnd().length));
+  const w = cols * m.adv;
+  const gap = DB_TEXT_GAP * m.adv;
+  const left = v.x < 0;                                    // NW / W / SW
+  const textX = left ? ex - gap - w : ex + gap;
+  const baseline1 = ey + m.cap / 2;                        // leader → middle of line 1
+  const top = baseline1 - m.cap - (m.lineH - m.cap) / 2;
+  return {
+    leaderStartX: sx, leaderStartY: sy, leaderEndX: ex, leaderEndY: ey,
+    textX, baseline1, rect: { x: textX, y: top, w, h: lines.length * m.lineH },
+  };
 }
 
 // Auto-offset (F7 O E) — RadarWindow.cs:6311-6385. For each FDB track with no explicit leader
@@ -1738,9 +1780,7 @@ function autoOffsetPass(suppressed) {
     for (const t of tracks.values()) t._autoLeaderDir = null;
     return;
   }
-  const fontSize = prefSet.CharSize.DataBlock;
-  ctx.font = `${fontSize}px FixedDemiBold, ui-monospace, monospace`;
-  const charHeight = fontSize + 2, charWidth = fontSize * 0.55;
+  const m = dbMetrics();
   const sr = prefSet.CharSize.Position * 0.5;
   const items = [];
   for (const t of tracks.values()) {
@@ -1751,12 +1791,11 @@ function autoOffsetPass(suppressed) {
     const screen = geoToScreen(pos);
     const lines = buildDataBlock(t, fp);
     if (!lines.length) continue;
-    const w = Math.max(...lines.map(l => l.length)) * charWidth, h = lines.length * charHeight;
     const base = effectiveLeaderDir(t, fp);
     const explicit = !!(t._leaderOverride || fp?.LDRDirection);
-    items.push({ t, fp, screen, w, h, base, explicit,
+    items.push({ t, fp, screen, lines, base, explicit,
       target: { x: screen.x - sr, y: screen.y - sr, w: sr * 2, h: sr * 2 },
-      rect: blockOrigin(screen, w, h, base) });
+      rect: dbLayout(screen, lines, base, m).rect });
   }
   const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   const order = [2, 6, 8, 4, 3, 9, 1, 7];   // N,E,S,W,NE,SE,NW,SW
@@ -1765,7 +1804,7 @@ function autoOffsetPass(suppressed) {
     let best = it.base, bestC = Infinity;
     const dirs = [it.base, ...order.filter(d => d !== it.base)];
     for (const dir of dirs) {
-      const r = blockOrigin(it.screen, it.w, it.h, dir);
+      const r = dbLayout(it.screen, it.lines, dir, m).rect;
       let c = 0;
       for (const o of items) {
         if (o === it) continue;
@@ -1776,7 +1815,7 @@ function autoOffsetPass(suppressed) {
       if (c === 0) break;
     }
     it.t._autoLeaderDir = best;
-    it.rect = blockOrigin(it.screen, it.w, it.h, best);   // subsequent tracks avoid the chosen slot
+    it.rect = dbLayout(it.screen, it.lines, best, m).rect;   // subsequent tracks avoid the chosen slot
   }
 }
 
@@ -1786,135 +1825,11 @@ function drawDataBlockAndLeader(t, fp, posNow) {
   const lines = buildDataBlock(t, fp);
   if (lines.length === 0) return;
 
-  const fontSize = prefSet.CharSize.DataBlock;
-  ctx.font = `${fontSize}px FixedDemiBold, ui-monospace, "Cascadia Mono", monospace`;
-  const charHeight = fontSize + 2;
-  const charWidth  = fontSize * 0.55;
-
-  // ── OffsetDatablockLocation — RadarWindow.cs:4044-4046 + 5765-5828 ─────
-  // dataBlockOffsetScale = Font.Height * pixelScale     (cs:4044)
-  // dataBlockOffset      = (0.5 + LeaderLength) * scale (cs:4045)
-  // dataBlockDiagonalOffset = dataBlockOffset * √2/2    (cs:4046)
-  //
-  // PLATFORM NOTE: DGScope renders in OpenGL Y-UP (geoToScreen at cs:4037-
-  // 4040 has positive Y scale; higher lat = north = higher Y). RectangleF
-  // .Bottom is therefore the NORTH edge (higher Y) and adding offset moves
-  // FURTHER NORTH. Canvas is Y-DOWN, so a literal "Bottom + offset"
-  // translation goes SOUTH. We translate by direction-vector semantics:
-  // the visual placement is identical to DGScope per LeaderDirection name.
-  const dataBlockOffsetScale    = charHeight;
-  const dataBlockOffset         = (0.5 + prefSet.LeaderLength) * dataBlockOffsetScale;
-  const dataBlockDiagonalOffset = dataBlockOffset * Math.SQRT2 / 2;
-  const symbolRadius = prefSet.CharSize.Position * 0.5;
+  const m = dbMetrics();
   const screen = geoToScreen(posNow);
-  const posLeft   = screen.x - symbolRadius;
-  const posRight  = screen.x + symbolRadius;
-  const posTop    = screen.y - symbolRadius;     // canvas: top = lower Y = north visually
-  const posBottom = screen.y + symbolRadius;     // canvas: bottom = higher Y = south
-
-  const blockWidth  = Math.max(...lines.map(l => l.length)) * charWidth;
-  const blockHeight = lines.length * charHeight;
-
-  // Block top-left + leader start/end per direction.
-  //
-  // DGScope translation: TransparentLabel.LocationF is the label's BOTTOM-
-  // LEFT in OpenGL Y-up (verified at cs:6449-6459 where the quad vertices
-  // are (x, y) → (x, y+height) with y+height being visually higher).
-  // RadarWindow.cs:5773-5828 sets blockLocation.Y per direction, then
-  // cs:5862 unconditionally subtracts 2.5*dataBlockOffsetScale from it.
-  // In Y-up "Y -= 2.5*scale" means the label shifts visually DOWN — in
-  // canvas Y-down (where label coord is top-left, not bottom-left), the
-  // equivalent shift is "blockY += 2.5*scale" applied AFTER converting
-  // label-bottom-Y to label-top-Y via "- blockHeight".
-  //
-  // Net for canvas:  blockY = canvasLabelBottom - blockHeight
-  //                  canvasLabelBottom = (visual position of DGScope label
-  //                                       bottom translated to canvas Y)
-  //
-  // For N direction: DGScope label bottom (Y-up) = posBottom_yup + offset
-  //                  − 2.5*scale = symbol_visual_top + 1.5*scale − 2.5*scale
-  //                  = symbol_visual_top − 1*scale (visually 1 scale below
-  //                  symbol top, i.e. INSIDE the symbol vertically by 1
-  //                  char-height — DGScope's actual block placement OVERLAPS
-  //                  the symbol slightly for the N-family).
-  //                  Canvas equivalent: posTop + 1*scale.
-  //                  blockY = posTop + 1*scale − blockHeight  (= posTop −
-  //                  (lines−1)*scale for 3-line FDB).
-  //
-  // For E/W (cardinal horizontal): DGScope leaves blockLocation.Y at
-  // LocationF.Y (target Y in Y-up) then -=2.5*scale → label bottom
-  // visually 2.5 scale below target. Canvas: blockLabelBottom = screen.y
-  // + 2.5*scale → blockY = screen.y + 2.5*scale − blockHeight.
-  // SHIFT — DGScope RadarWindow.cs:5862 unconditional `-=2.5*scale`.
-  // Per the commented guard at cs:5860, the author noted this shift makes
-  // N-family directions overlap the symbol; the canvas equivalent reduces
-  // the visible gap below what's comfortable. Apply SHIFT to S/SE/SW + E/W
-  // (where it pulls the label visually toward the symbol nicely), and the
-  // smaller SHIFT/2 to N-family so the gap stays reasonable.
-  const SHIFT_FULL = dataBlockOffsetScale * 2.5;
-  const SHIFT_N    = dataBlockOffsetScale * 1.25;
-  let blockX, blockY;
-  let leaderStartX, leaderStartY;
-  let leaderEndX,   leaderEndY;
-  switch (dir) {
-    case 2: /* N  — block above target */
-      blockX = screen.x - blockWidth / 2;
-      blockY = posTop - dataBlockOffset + SHIFT_N - blockHeight;
-      leaderStartX = screen.x;    leaderStartY = posTop;
-      leaderEndX   = screen.x;    leaderEndY   = posTop - dataBlockOffset;
-      break;
-    case 8: /* S  — block below */
-      blockX = screen.x - blockWidth / 2;
-      blockY = posBottom + dataBlockOffset + SHIFT_FULL - blockHeight;
-      leaderStartX = screen.x;    leaderStartY = posBottom;
-      leaderEndX   = screen.x;    leaderEndY   = posBottom + dataBlockOffset;
-      break;
-    case 6: /* E  — block right */
-      blockX = posRight + dataBlockOffset;
-      blockY = screen.y + SHIFT_FULL - blockHeight;
-      leaderStartX = posRight;    leaderStartY = screen.y;
-      leaderEndX   = blockX;      leaderEndY   = screen.y;
-      break;
-    case 4: /* W  — block left */
-      blockX = posLeft - dataBlockOffset - blockWidth;
-      blockY = screen.y + SHIFT_FULL - blockHeight;
-      leaderStartX = posLeft;     leaderStartY = screen.y;
-      leaderEndX   = blockX + blockWidth; leaderEndY = screen.y;
-      break;
-    case 3: /* NE — block upper-right */
-      blockX = posRight + dataBlockDiagonalOffset;
-      blockY = posTop   - dataBlockDiagonalOffset + SHIFT_N - blockHeight;
-      leaderStartX = posRight;    leaderStartY = posTop;
-      leaderEndX   = blockX;      leaderEndY   = posTop - dataBlockDiagonalOffset;
-      break;
-    case 9: /* SE — block lower-right */
-      blockX = posRight  + dataBlockDiagonalOffset;
-      blockY = posBottom + dataBlockDiagonalOffset + SHIFT_FULL - blockHeight;
-      leaderStartX = posRight;    leaderStartY = posBottom;
-      leaderEndX   = blockX;      leaderEndY   = posBottom + dataBlockDiagonalOffset;
-      break;
-    case 1: /* NW — block upper-left */
-      blockX = posLeft - dataBlockDiagonalOffset - blockWidth;
-      blockY = posTop  - dataBlockDiagonalOffset + SHIFT_N - blockHeight;
-      leaderStartX = posLeft;     leaderStartY = posTop;
-      leaderEndX   = blockX + blockWidth; leaderEndY = posTop - dataBlockDiagonalOffset;
-      break;
-    case 7: /* SW — block lower-left */
-      blockX = posLeft   - dataBlockDiagonalOffset - blockWidth;
-      blockY = posBottom + dataBlockDiagonalOffset + SHIFT_FULL - blockHeight;
-      leaderStartX = posLeft;     leaderStartY = posBottom;
-      leaderEndX   = blockX + blockWidth; leaderEndY = posBottom + dataBlockDiagonalOffset;
-      break;
-    default:
-      blockX = posRight + dataBlockOffset;
-      blockY = screen.y + SHIFT_FULL - blockHeight;
-      leaderStartX = posRight;    leaderStartY = screen.y;
-      leaderEndX   = blockX;      leaderEndY   = screen.y;
-  }
-  // padLeft = block extends to the left of the target (text right-aligned
-  // so it hugs the leader-side edge — matches DGScope's PadLeft(9) in
-  // Aircraft.cs:485-498 for the W/NW/SW direction cases).
-  const padLeft = blockX + blockWidth <= screen.x;
+  const L = dbLayout(screen, lines, dir, m);
+  const charHeight = m.lineH;
+  const { leaderStartX, leaderStartY, leaderEndX, leaderEndY } = L;
 
   // Data-block color priority — from RadarWindow.cs:5436-5468, with the first branch
   // deliberately dropped (see the SPC note below; CRC gives no block color for one):
@@ -1981,15 +1896,11 @@ function drawDataBlockAndLeader(t, fp, posNow) {
   // Flash visual handled via dbBright above — TransparentLabel dims to
   // half-intensity on the OFF phase rather than hiding (cs:74-87). The
   // 750ms cadence comes from FlashTimer (TransparentLabel.cs:38).
-  ctx.textBaseline = "top";
-  ctx.textAlign = padLeft ? "right" : "left";
-  // textX = side of the block closest to the target = block's leader-side edge.
-  const textX = padLeft ? (blockX + blockWidth) : blockX;
-  // Pad callsign when right-aligned (DGScope's PadLeft(9) — keeps short callsigns
-  // aligned with the rest of the block when text-align=right).
-  if (padLeft && lines.length > 0) {
-    lines[0] = lines[0].padStart(9);
-  }
+  // All lines left-justified at the block's left edge, so columns line up whichever
+  // side of the target the block is on (see dbLayout).
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  const textX = L.textX;
   // Brightness category per RadarWindow.cs:6391-6399 — Owned → FullDataBlocks,
   // other FDB → OtherFDBs, LDB → LimitedDataBlocks. The collapsed
   // Brightness.DataBlock alias is only kept for renderers that haven't been
@@ -2017,10 +1928,9 @@ function drawDataBlockAndLeader(t, fp, posNow) {
   // render it on its own line so the callsign + altitude lines never shift
   // horizontally when an annotation appears/blinks (the previous inline-
   // prefix approach jiggled the callsign as CA blinked).
-  ctx.textAlign = padLeft ? "right" : "left";
   const line0 = buildLineZero(t);
   if (line0.text) {
-    const y = blockY - charHeight;
+    const y = L.baseline1 - charHeight;
     // Blink — CRC: "blinking red until acknowledged then solid red". Items
     // with their own acked flag survive the blink test.
     const blinkPhase = (Date.now() % 1000) < 500;
@@ -2035,22 +1945,20 @@ function drawDataBlockAndLeader(t, fp, posNow) {
     }
   }
   for (let i = 0; i < lines.length; i++) {
-    const y = blockY + i * charHeight;
+    const y = L.baseline1 + i * charHeight;
     ctx.fillStyle = normColor;
     ctx.fillText(lines[i], textX, y);
   }
 
-  // Leader line — Aircraft.ConnectingLine (RadarWindow.cs:5913).
-  // Start = position-symbol edge (per direction, set above); End = data-
-  // block corner nearest the target. cs:4045 — LeaderLength=0 means
-  // dataBlockOffset shrinks to 0.5*scale so the gap closes; the line is
-  // still drawn (a 1-pixel adornment), matching DGScope.
+  // Leader line — from the position-symbol edge to the middle of line 1 (dbLayout).
+  // LeaderLength 0 still draws a short leader, as in CRC Fig. 33.
   ctx.strokeStyle = ctx.fillStyle;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(leaderStartX, leaderStartY);
   ctx.lineTo(leaderEndX, leaderEndY);
   ctx.stroke();
+  ctx.textBaseline = "top";   // leave the state as this function always did
 }
 
 // ── Position symbol render ──────────────────────────────────────────────────

@@ -1,0 +1,57 @@
+using System.Text.RegularExpressions;
+
+namespace SwimServer.Tests;
+
+/// <summary>
+/// The STARS data block layout follows the CRC STARS docs ("Data Blocks", Figs. 29-34 and
+/// Table 9), measured off the figures in character columns. None of it can fail loudly: a block
+/// one column off, or a leader to the wrong corner, still renders as a plausible data block.
+///
+/// <para>Line 2 is <c>[left 3][col 3][handoff col 4][right field from col 5]</c> —
+/// "072 D28", "072  28", "BOS  E145". DGScope packs the handoff char into column 3, which put
+/// every type and speed one column left of CRC's.</para>
+///
+/// <para>The leader ends at the vertical middle of line 1 with the block beside it (to the
+/// right for N/S, as every CRC figure is drawn), and the char advance is MEASURED: the old code
+/// assumed 0.55 em while FixedDemiBold's is 0.75 em, so every block was wider than the box it
+/// was placed and collision-tested with.</para>
+/// </summary>
+public class StarsDataBlockContractTests
+{
+    private static string ScopeJs()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "SwimReader.sln")))
+            dir = Path.GetDirectoryName(dir);
+        Assert.NotNull(dir);
+        return File.ReadAllText(Path.Combine(dir!, "tools", "SwimServer", "wwwroot", "stars", "scope.js"));
+    }
+
+    [Fact]
+    public void Line2PutsTheHandoffCharInColumnFour()
+    {
+        var src = ScopeJs();
+        Assert.Contains("const fdb1line2 = `${altstring} ${handoffchar}${speed10}${vfrchar}${catchar}`;", src);
+        Assert.Contains("const fdb2line2 = `${yscratch} ${handoffchar}${reqalt}`;", src);
+        Assert.Contains("fdb3line2 = `${yscratch} ${handoffchar}${type}`;", src);
+    }
+
+    [Fact]
+    public void AssociatedTracksOwnedElsewhereGetAPartialDataBlock()
+    {
+        var src = ScopeJs();
+        Assert.Contains("lines.push(`${left} ${handoffchar}${speed10}`);", src);
+    }
+
+    [Fact]
+    public void BlockGeometryComesFromOneMeasuredLayout()
+    {
+        var src = ScopeJs();
+        Assert.Contains("ctx.measureText(\"0\").width", src);              // advance measured, not assumed
+        Assert.Contains("const baseline1 = ey + m.cap / 2;", src);          // leader → middle of line 1
+        Assert.DoesNotContain("fontSize * 0.55", src);
+        // Both the draw and auto-offset go through dbLayout, so they cannot disagree.
+        Assert.True(Regex.Matches(src, @"dbLayout\(").Count >= 4);
+        Assert.DoesNotContain("function blockOrigin(", src);
+    }
+}

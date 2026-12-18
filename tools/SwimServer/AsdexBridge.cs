@@ -838,15 +838,13 @@ class AsdexBridge
     /// target blinked out and back. Vehicles and unknown target types are never merged either;
     /// a callsign there is not one aircraft's identity.</para>
     ///
-    /// <para><b>The choice is kept between batches.</b> Picking the freshest each time swaps the
-    /// shown track id whenever the two report a moment apart, and the scope, which keys on track
-    /// id, draws that as the target vanishing and a new one appearing. The previous pick stays
-    /// while it is within <see cref="DedupHoldSec"/> of the freshest.</para>
+    /// <para><b>The shown id is kept between batches.</b> Picking the freshest each time swaps the
+    /// shown track id whenever the tracks report a moment apart, and the scope, which keys on
+    /// track id, draws that as the target vanishing and a new one appearing. The previous id
+    /// stays for as long as that track exists, drawn at the freshest member's position.</para>
     /// </summary>
     private IEnumerable<AsdexTrack> DeduplicateByCallsign(ICollection<AsdexTrack> tracks) =>
         Dedupe(tracks, _dedupPrimary);
-
-    internal const double DedupHoldSec = 10;
 
     /// <summary>
     /// A callsign that identifies a flight, or null. <b>ASDE-X sends <c>UNKN</c> for a target
@@ -887,14 +885,18 @@ class AsdexBridge
         foreach (var (k, g) in groups)
         {
             if (g.Count == 1) { result.Add(g[0]); primary.TryRemove(k, out _); continue; }
-            var best = g[0];
-            foreach (var t in g) if (t.LastSeen > best.LastSeen) best = t;
+            var fresh = g[0];
+            foreach (var t in g) if (t.LastSeen > fresh.LastSeen) fresh = t;
+            // The face keeps the id shown last time for as long as that track exists, and is
+            // drawn at the freshest member's position. ASDE-X sends several AT track numbers
+            // for one aircraft (live: five for RPA4409 at KDCA, three for DAL1716 at KORD),
+            // and they take turns reporting; handing the face to whichever reported last made
+            // the scope draw the target vanishing and a new one appearing every few seconds.
+            var face = fresh;
             if (primary.TryGetValue(k, out var prevId))
-                foreach (var t in g)
-                    if (t.TrackId == prevId && (best.LastSeen - t.LastSeen).TotalSeconds <= DedupHoldSec)
-                    { best = t; break; }
-            primary[k] = best.TrackId;
-            result.Add(best);
+                foreach (var t in g) if (t.TrackId == prevId) { face = t; break; }
+            primary[k] = face.TrackId;
+            result.Add(ReferenceEquals(face, fresh) ? face : face.DrawnAt(fresh));
         }
         return result;
     }
@@ -923,6 +925,19 @@ class AsdexTrack
 
     // Previous position used to derive heading when SMES doesn't provide it (unknowns/primaries)
     private double? _prevLat, _prevLon;
+
+    /// <summary>A copy of this track (same id and identity) at <paramref name="at"/>'s position
+    /// and age: one aircraft's face drawn where its freshest duplicate track says it is.</summary>
+    internal AsdexTrack DrawnAt(AsdexTrack at)
+    {
+        var c = (AsdexTrack)MemberwiseClone();
+        c.Latitude = at.Latitude; c.Longitude = at.Longitude;
+        c.AltitudeFeet = at.AltitudeFeet ?? AltitudeFeet;
+        c.SpeedKts = at.SpeedKts ?? SpeedKts;
+        c.HeadingDegrees = at.HeadingDegrees ?? HeadingDegrees;
+        c.LastSeen = at.LastSeen;
+        return c;
+    }
     private const double MinMovementMeters = 2.0;  // below this, position noise dominates
 
     // From AD enhanced data (ADS-B reports)

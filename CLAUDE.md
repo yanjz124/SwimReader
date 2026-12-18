@@ -1658,6 +1658,11 @@ its callsign and squawk, at the same spot (five for RPA4409 at KDCA, three for D
 KORD). The callsign dedupe showed one and, with a 10 s hold, handed the face to whichever had
 reported last as they took turns. The face now keeps its id until that track is purged and is
 drawn at the freshest member's position, the same face/position split the NAS dedupe uses.
+A lone track is remembered as the face as well, so a second track of the same flight that
+appears later (and is fresher, having just reported) does not take the face from the one
+already on the scope; entries for callsigns no longer at the airport are dropped each batch.
+After both changes: 10 blinks across 43 airports in 10 minutes, mostly ADS-B-only targets with
+real reporting gaps.
 
 `AsdexDedupeTests` pins all of it; each new test fails on the old code.
 

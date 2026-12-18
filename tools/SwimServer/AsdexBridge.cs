@@ -870,9 +870,9 @@ class AsdexBridge
 
     internal static List<AsdexTrack> Dedupe(ICollection<AsdexTrack> tracks, ConcurrentDictionary<string, string> primary)
     {
-        // Bounded: an entry is dropped when its callsign stops being shared, but not when the
-        // flight leaves the airport, so cap it rather than keep a day of callsigns.
-        if (primary.Count > 5000) primary.Clear();
+        // Bounded: entries for this airport whose callsign is gone are dropped below; the cap
+        // is a backstop.
+        if (primary.Count > 20000) primary.Clear();
         var groups = new Dictionary<string, List<AsdexTrack>>(StringComparer.OrdinalIgnoreCase);
         var result = new List<AsdexTrack>(tracks.Count);
         foreach (var t in tracks)
@@ -884,7 +884,9 @@ class AsdexBridge
         }
         foreach (var (k, g) in groups)
         {
-            if (g.Count == 1) { result.Add(g[0]); primary.TryRemove(k, out _); continue; }
+            // A lone track is remembered as the face too, so a second track of the same flight
+            // appearing later does not take the face from the one already on the scope.
+            if (g.Count == 1) { result.Add(g[0]); primary[k] = g[0].TrackId; continue; }
             var fresh = g[0];
             foreach (var t in g) if (t.LastSeen > fresh.LastSeen) fresh = t;
             // The face keeps the id shown last time for as long as that track exists, and is
@@ -897,6 +899,13 @@ class AsdexBridge
                 foreach (var t in g) if (t.TrackId == prevId) { face = t; break; }
             primary[k] = face.TrackId;
             result.Add(ReferenceEquals(face, fresh) ? face : face.DrawnAt(fresh));
+        }
+        if (tracks.Count > 0)
+        {
+            var prefix = tracks.First().Airport + "|";
+            foreach (var k in primary.Keys)
+                if (k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !groups.ContainsKey(k))
+                    primary.TryRemove(k, out _);
         }
         return result;
     }

@@ -2258,7 +2258,7 @@ void ProcessFlight(XElement flight, string rawXml)
         var wake = acft.Attribute("wakeTurbulence")?.Value;
         if (!string.IsNullOrEmpty(wake)) state.WakeCategory = wake;
         var modeS = acft.Attribute("aircraftAddress")?.Value;
-        if (!string.IsNullOrEmpty(modeS)) state.ModeSCode = modeS;
+        if (!string.IsNullOrEmpty(modeS)) ModeSAddress.Report(state, modeS);
         var equip = acft.Attribute("equipmentQualifier")?.Value;
         if (!string.IsNullOrEmpty(equip)) state.EquipmentQualifier = equip;
         var perf = acft.Attribute("aircraftPerformance")?.Value;
@@ -2405,7 +2405,7 @@ void ProcessFlight(XElement flight, string rawXml)
             var hex = val.TrimStart('-').Trim();
             if (hex.Length is >= 5 and <= 6
                 && hex.All(c => char.IsAsciiHexDigit(c)))
-                state.ModeSCode = hex.ToUpperInvariant().PadLeft(6, '0');
+                ModeSAddress.Report(state, hex.PadLeft(6, '0'));
         }
     }
 

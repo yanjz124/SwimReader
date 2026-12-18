@@ -2140,6 +2140,17 @@ which reads exactly like "this aircraft has no Mode S code". Parsing it took SFD
 distance gate and cannot be ambiguous, and **21.7%** of untagged targets carry a Mode S code with
 a *non-discrete* squawk, so nothing else can reach them. `ModeSSourceTests` pins it.
 
+**And it is not always this flight's code.** On 2026-12-18 one GUFI's record for N318TC
+alternated between A36635 (its own: a US tail's code follows from the registration) and
+AC8439, and N652SV between A895CC (also what the terminal radar reported) and ABA694. Taking
+the latest value flipped the code every few messages, and the NAS index, which rightly reads a
+different Mode S as a different airplane, split the flight off under a new id each time: a
+TSD delete plus add every few seconds. `ModeSAddress.Report` now settles it. A US N-number
+registration fixes the code outright (`FromNNumber`, the FAA's assignment); otherwise a new
+code replaces the current one only after three consecutive messages carry it.
+`GET /api/nas/splits` (operator-only) lists recent identity splits with their reason, which is
+how this was found. `ModeSAddressTests` pins both rules.
+
 **The candidates are shaped as `AdsbFiAircraft` and merged into the one existing index**, not
 matched by a parallel path, so they inherit every tier, every gate, the non-discrete beacon rule
 and the decline-on-ambiguity rule unchanged. The ambiguity rule in particular *only works if all

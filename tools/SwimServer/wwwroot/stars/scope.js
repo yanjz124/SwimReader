@@ -2756,6 +2756,11 @@ function drawTracks() {
   autoOffsetPass(suppressed);
 
   // ── Draw pass — cs:6184-6342 ────────────────────────────────────────────
+  // Drawn in LAYERS across all tracks, not track by track: history trails, then
+  // PTLs, then data blocks, then target symbols on top. Per-track order let the
+  // next track's history trail paint over an earlier track's data block; symbols
+  // go last so no data block or leader ever hides where an aircraft actually is.
+  const layered = [];
   for (const t of tracks.values()) {
     if (!t.Location) continue;                       // no position fix yet
     if (suppressed.has(t.Guid)) continue;            // sibling of another GUID (port-only)
@@ -2790,11 +2795,13 @@ function drawTracks() {
     // Record history every frame (not just every 1s background ticker) so turns
     // are captured at high fidelity using actual measured positions
     tickHistory(t, posNow);
-    if (inFilter || isFdb) drawHistory(t);   // cs:6424 — history follows the filter too
-    drawPTL(t, posNow);
-    drawPosition(t, posNow);
-    if (showBlock) drawDataBlockAndLeader(t, fp, posNow);
+    layered.push({ t, fp, posNow, showBlock, showHistory: inFilter || isFdb });  // cs:6424 — history follows the filter too
   }
+  for (const d of layered) if (d.showHistory) drawHistory(d.t);
+  for (const d of layered) drawPTL(d.t, d.posNow);
+  for (const d of layered) if (d.showBlock) drawDataBlockAndLeader(d.t, d.fp, d.posNow);
+  for (const d of layered) drawPosition(d.t, d.posNow);
+  ctx.textBaseline = "top";   // the state later passes saw when a data block drew last
 }
 
 // ── Main render loop ────────────────────────────────────────────────────────

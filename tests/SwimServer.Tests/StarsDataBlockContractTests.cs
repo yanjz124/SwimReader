@@ -44,6 +44,17 @@ public class StarsDataBlockContractTests
     }
 
     [Fact]
+    public void LayersAreTrailsThenBlocksThenSymbols()
+    {
+        var src = ScopeJs();
+        var history = src.IndexOf("for (const d of layered) if (d.showHistory) drawHistory(d.t);", StringComparison.Ordinal);
+        var blocks  = src.IndexOf("for (const d of layered) if (d.showBlock) drawDataBlockAndLeader(", StringComparison.Ordinal);
+        var symbols = src.IndexOf("for (const d of layered) drawPosition(", StringComparison.Ordinal);
+        Assert.True(history > 0 && blocks > history);
+        Assert.True(symbols > blocks);   // target symbols stay above data blocks
+    }
+
+    [Fact]
     public void LdbWithNoBeaconCodeHasNoEmptyFirstLine()
     {
         Assert.Contains("if (t.Squawk) lines.push(t.Squawk);", ScopeJs());

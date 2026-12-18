@@ -74,4 +74,75 @@ public class AsdexDedupeTests
         var snap = System.Text.Json.JsonSerializer.SerializeToElement(b.GetSnapshot("KDFW"));
         Assert.Equal(2, snap.GetProperty("tracks").GetArrayLength());
     }
+
+    private static AsdexBridge Bridge() => new("", "", "", "", "", new System.Text.Json.JsonSerializerOptions());
+
+    private static string AtRaw(string track, double lat, double lon, string? cs = null, string? sq = null, string tgt = "aircraft") =>
+        $"<asdexMsg><airport>KORD</airport><positionReport full=\"true\"><track>{track}</track>" +
+        $"<flightId>{(cs is null ? "" : $"<aircraftId>{cs}</aircraftId>")}{(sq is null ? "" : $"<mode3ACode>{sq}</mode3ACode>")}</flightId>" +
+        $"<flightInfo><tgtType>{tgt}</tgtType></flightInfo>" +
+        $"<position><latitude>{lat}</latitude><longitude>{lon}</longitude></position></positionReport></asdexMsg>";
+
+    private static string Ad(string track, double lat, double lon, string? cs = null, string? sq = null) =>
+        $"<asdexMsg><airport>KORD</airport><adsbReport full=\"{(cs is null ? "false" : "true")}\"><report><basicReport><track>{track}</track>" +
+        $"<position><lat>{lat}</lat><lon>{lon}</lon></position></basicReport>" +
+        $"{(sq is null ? "" : $"<mode3ACode><code>{sq}</code></mode3ACode>")}</report>" +
+        $"{(cs is null ? "" : $"<enhancedData><callsign>{cs}</callsign><aircraftType>B738</aircraftType></enhancedData>")}</adsbReport></asdexMsg>";
+
+    private static List<(string id, string? cs)> Tracks(AsdexBridge b)
+    {
+        var snap = System.Text.Json.JsonSerializer.SerializeToElement(b.GetSnapshot("KORD"));
+        return snap.GetProperty("tracks").EnumerateArray()
+            .Select(t => (t.GetProperty("trackId").GetString()!, t.GetProperty("callsign").GetString()))
+            .OrderBy(x => x.Item1).ToList();
+    }
+
+    /// <summary>AT and AD number tracks separately. An AD report merging into its AT track used
+    /// to remove "its standalone copy" by bare number, deleting the unrelated AT track 500.</summary>
+    [Fact]
+    public void AnAdTrackNumberDoesNotDeleteTheAtTrackWithTheSameNumber()
+    {
+        var b = Bridge();
+        b.ProcessSmesXml(AtRaw("500", 41.97, -87.90));                    // a parked, untagged target
+        b.ProcessSmesXml(AtRaw("700", 41.98, -87.91, cs: "UAL1"));
+        b.ProcessSmesXml(Ad("500", 41.98, -87.91, cs: "UAL1"));            // UAL1's ADS-B track is AD 500
+        Assert.Equal(new[] { "500", "700" }, Tracks(b).Select(t => t.id));
+    }
+
+    /// <summary>A tug at a parked aircraft's nose: two untagged AT tracks a few meters apart.
+    /// Each must keep its own reports; the nearby merge sent both into one id.</summary>
+    [Fact]
+    public void TwoAtTracksSideBySideKeepTheirOwnReports()
+    {
+        var b = Bridge();
+        b.ProcessSmesXml(AtRaw("10", 41.97000, -87.90000));
+        b.ProcessSmesXml(AtRaw("11", 41.97005, -87.90005, tgt: "vehicle"));
+        b.ProcessSmesXml(AtRaw("10", 41.97001, -87.90001));
+        Assert.Equal(new[] { "10", "11" }, Tracks(b).Select(t => t.id));
+    }
+
+    /// <summary>Partial AD reports carry no callsign. Once AD 900 is linked to AT 42 they keep
+    /// landing there, instead of re-creating a bare standalone target after each full report.</summary>
+    [Fact]
+    public void PartialAdReportsStayOnTheLinkedAtTrack()
+    {
+        var b = Bridge();
+        b.ProcessSmesXml(AtRaw("42", 41.97, -87.90, cs: "UAL2620"));
+        b.ProcessSmesXml(Ad("900", 41.97, -87.90, cs: "UAL2620"));
+        b.ProcessSmesXml(Ad("900", 41.97001, -87.90001));
+        b.ProcessSmesXml(Ad("900", 41.97002, -87.90002));
+        Assert.Equal(new[] { ("42", (string?)"UAL2620") }, Tracks(b));
+    }
+
+    /// <summary>An ADS-B track seen before its AT track is folded in once the AT track appears.</summary>
+    [Fact]
+    public void AStandaloneAdTrackIsFoldedIntoItsAtTrack()
+    {
+        var b = Bridge();
+        b.ProcessSmesXml(Ad("900", 41.97, -87.90, cs: "UAL3"));
+        Assert.Equal(new[] { ("AD:900", (string?)"UAL3") }, Tracks(b));
+        b.ProcessSmesXml(AtRaw("42", 41.97001, -87.90001, cs: "UAL3"));
+        b.ProcessSmesXml(Ad("900", 41.97002, -87.90002));
+        Assert.Equal(new[] { ("42", (string?)"UAL3") }, Tracks(b));
+    }
 }

@@ -285,6 +285,29 @@ let shownN = 0, totalN = 0, truncated = false;
 const normApt = s => { s = (s || '').toUpperCase(); return s.length === 4 && s[0] === 'K' ? s.slice(1) : s; };
 function pf(cs) { let p = perFlight.get(cs); if (!p) perFlight.set(cs, p = {}); return p; }
 
+// On the ground or flying, decided with a hold so one noisy sample cannot flip it.
+//
+// The TSD shows airborne traffic only, and the first version decided that per sample: under
+// 40 kt hidden, else shown, and the stream was asked for EnRoute + Terminal only, so the server
+// deleted a target the moment ASDE-X called it Surface and re-added it when it didn't. Every
+// input to that test is noisy around the field: STARS ground speed on a slow target near the
+// surface swings across 40 kt from one return to the next, ASDE-X's speed on a high-speed exit
+// does the same (which flips Surface <-> Terminal on the server), and a source with no speed
+// arrives as 0. Each crossing was a delete and an add, so landing, taxiing and departing traffic
+// blinked in and out on the airport view.
+//
+// Now the stream includes Surface and the decision is made here: a flight is on the ground when
+// it is Surface or slower than GND_KTS, and the state only changes after the new answer has held
+// for GND_HOLD_MS. First sight takes the answer as it is, so nothing waits to appear on load.
+const GND_KTS = 40, GND_HOLD_MS = 10000;
+function groundStep(f, now) {
+    const g = f.cls === 'Surface' || (f.gs != null && f.gs < GND_KTS);
+    if (f.gnd === undefined) { f.gnd = g; f.gndSince = null; return; }
+    if (g === f.gnd) { f.gndSince = null; return; }
+    if (f.gndSince == null) f.gndSince = now;
+    if (now - f.gndSince >= GND_HOLD_MS) { f.gnd = g; f.gndSince = null; }
+}
+
 function applyMsg(m) {
     if (m.type === 'snapshot') flights.clear();
     const now = Date.now();
@@ -292,13 +315,18 @@ function applyMsg(m) {
         const [id, lat, lon, alt, trk, gs, cls, cs, type, org, dst] = r;
         if (!cs) continue;
         const prev = flights.get(id);
-        flights.set(id, { id, lat, lon, alt, trk, gs, cls: CLASS_NAMES[cls], cs, type: type || '', org: org || '', dst: dst || '',
-            hist: prev ? prev.hist : [], histT: prev ? prev.histT : 0, t: now });
+        const f = { id, lat, lon, alt, trk, gs, cls: CLASS_NAMES[cls], cs, type: type || '', org: org || '', dst: dst || '',
+            hist: prev ? prev.hist : [], histT: prev ? prev.histT : 0, t: now,
+            gnd: prev ? prev.gnd : undefined, gndSince: prev ? prev.gndSince : null };
+        groundStep(f, now);
+        flights.set(id, f);
     }
     for (const r of m.upd || []) {
-        const [id, lat, lon, alt, trk, gs] = r;
+        const [id, lat, lon, alt, trk, gs, cls] = r;
         const f = flights.get(id); if (!f) continue;
         Object.assign(f, { lat, lon, alt, trk, gs, t: now });
+        if (cls != null) f.cls = CLASS_NAMES[cls];
+        groundStep(f, now);
     }
     for (const id of m.del || []) flights.delete(id);
     if (S.fd.collectHist) {
@@ -344,9 +372,10 @@ function visibleFlights() {
     for (const f of flights.values()) {
         const p = perFlight.get(f.cs);
         if (p?.hidden) continue;
-        // The TSD shows airborne traffic. Under 40 kt is on the surface (the threshold /track and the
-        // NAS index use); landed arrivals otherwise pile up as a knot of blocks on the field.
-        if (f.gs != null && f.gs < 40) continue;
+        // The TSD shows airborne traffic; landed arrivals otherwise pile up as a knot of blocks on
+        // the field. Ground or not is held state (groundStep), never the raw sample, or ground
+        // traffic blinks as its speed crosses the threshold.
+        if (f.gnd) continue;
         if (S.alt.on && (f.alt == null || f.alt < S.alt.lo * 100 || f.alt > S.alt.hi * 100)) continue;
         const row = classify(f);
         if (row === null && S.filters.some(r => r.show && r.filter)) continue;
@@ -723,7 +752,7 @@ let lastView = '';
 function sendView(force) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     const b = viewBox(), pad = 0.3, dLa = (b.n - b.s) * pad, dLo = (b.e - b.w) * pad;
-    const msg = JSON.stringify({ cmd: 'view', bbox: [b.s - dLa, b.w - dLo, b.n + dLa, b.e + dLo], cap: 10000, dedupe: true, cls: ['EnRoute', 'Terminal'] });
+    const msg = JSON.stringify({ cmd: 'view', bbox: [b.s - dLa, b.w - dLo, b.n + dLa, b.e + dLo], cap: 10000, dedupe: true, cls: ['EnRoute', 'Terminal', 'Surface'] });
     if (!force && msg === lastView) return;
     lastView = msg; ws.send(msg);
 }
@@ -1227,7 +1256,7 @@ function openSelectFlights() {
         render();
         okApplyCancel(w, () => {
             S.filters = rows.filter(r => r.arr || r.dep).map(r => ({ ...r }));
-            for (const r of S.filters) if (r.drawRoute || r.showRoute) for (const f of flights.values()) if (classify(f) === r) routeWant.add(f.cs);
+            for (const r of S.filters) if (r.drawRoute || r.showRoute) for (const f of flights.values()) if (!f.gnd && classify(f) === r) routeWant.add(f.cs);
             save(); dirty = true;
         });
     });

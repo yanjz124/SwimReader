@@ -83,6 +83,7 @@ partial class TbfmBridge
             new Thread(() => Run(idx)) { IsBackground = true, Name = $"TbfmReceiver{idx}" }.Start();
         }
         if (receivers > 1) Console.WriteLine($"[TBFM] {receivers} receivers on the queue");
+        StartLagSampler();
     }
 
     // Transport runs per receiver; processing is serialized (same rule as every other bridge).
@@ -136,7 +137,9 @@ partial class TbfmBridge
                             else if (m.XmlContent is { Length: > 0 } xc)
                                 body = System.Text.Encoding.UTF8.GetString(xc);
                             if (string.IsNullOrWhiteSpace(body)) return;
-                            lock (_processGate) { h.Locked(); Process(body!); }
+                            long senderTs = 0;
+                            try { senderTs = m.SenderTimestamp; } catch { /* not set */ }
+                            lock (_processGate) { h.Locked(); Process(body!, senderTs); }
                         }
                         catch (Exception ex) { Console.Error.WriteLine("[TBFM] parse: " + ex.Message); }
                     },
@@ -183,7 +186,7 @@ partial class TbfmBridge
     // ── Parsing ──────────────────────────────────────────────────────────────
 
     /// <summary>Parse one TBFM MIS message. Public so tests can drive it without Solace.</summary>
-    public void Process(string xml)
+    public void Process(string xml, long senderTsMs = 0)
     {
         Interlocked.Increment(ref _msgCount);
 
@@ -209,6 +212,12 @@ partial class TbfmBridge
         var envSrce = FindAncestorOrSelfAttr(root, "env", "envSrce");
         var ctr = CenterOf(envSrce);
         if (ctr != null) Center(ctr).LastMessage = now;
+        // Split this message's age into the FAA-side and our-side hops (see TbfmLag.cs). envTime
+        // is on the root <env>; <tma msgTime> carries the same instant and is the fallback.
+        NoteLag(ctr, ParseTime(Attr(root, "envTime"))
+                     ?? ParseTime(root.Elements().FirstOrDefault(e => e.Name.LocalName == "tma") is { } tma0
+                                  ? Attr(tma0, "msgTime") : null),
+                senderTsMs, now);
 
         foreach (var tma in root.DescendantsAndSelf().Where(e => e.Name.LocalName == "tma"))
             foreach (var kind in tma.Elements())

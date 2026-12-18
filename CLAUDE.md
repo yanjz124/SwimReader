@@ -1629,6 +1629,31 @@ and keeps its pick between batches while it is within `DedupHoldSec` (10 s) of t
 because swapping track ids every batch is the same flicker for two tracks of one flight.
 `AsdexDedupeTests` pins both, including through `ProcessSmesXml`.
 
+### AT and AD are two numbering spaces, and sharing one dictionary made KORD flicker
+
+The 24 h monitor caught KORD targets vanishing and returning: 2,069 in a day, 1,303 missing
+from one or two batches and 766 purged at 45 s and back within minutes, mostly untagged
+targets and vehicles. Three causes, all in how an ADS-B (AD) report finds its surface (AT)
+track:
+
+- **AD and AT track numbers are separate, and both were stored by bare number.** An AD report
+  merging into its AT track removed "its standalone copy" with `TryRemove(adNumber)`, which
+  deleted whatever AT track had that number. It came back on its next report. Standalone AD
+  tracks are keyed `AD:{n}` now (`AdKey`, `AsdexTrack.IsAd`).
+- **The AD link was not remembered.** Only full AD reports carry the callsign, so each one
+  merged into the AT track and removed the standalone, and the next partial report created it
+  again with no callsign. Live: UAL2620's AD track went absent and came back blank, same
+  GUFI, same spot. `_adLink` keeps AD number to AT track for the life of the AT track.
+- **AT reports were redirected to any track within 20 m** that was untagged or shared the
+  squawk. A tug at a parked aircraft's nose took the aircraft's reports (or the reverse); the
+  other track stopped updating, was purged 45 s later, and reappeared once they separated. An
+  AT report now always lands on its own track number, and only a standalone AD track can be
+  folded into a new one (`FindAdTwin`). If ASDE-X ever sends two AT tracks for one target,
+  both are now shown.
+
+`AsdexDedupeTests` pins all three through `ProcessSmesXml`; each fails on the old code. The
+rate after deploy was not measured when this was written.
+
 ### Track Purge Timing
 
 | Timer | Interval | Action |

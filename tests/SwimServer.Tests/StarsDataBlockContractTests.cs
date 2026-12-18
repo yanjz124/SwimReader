@@ -40,7 +40,25 @@ public class StarsDataBlockContractTests
     public void AssociatedTracksOwnedElsewhereGetAPartialDataBlock()
     {
         var src = ScopeJs();
-        Assert.Contains("lines.push(`${left} ${handoffchar}${speed10}`);", src);
+        Assert.Contains("? `${left} ${handoffchar}${speed10}`", src);
+    }
+
+    [Fact]
+    public void PdbGroundSpeedIsAPersistedAuxToggle()
+    {
+        var src = ScopeJs();
+        // The PDB drops the speed when the toggle is off...
+        Assert.Contains(": `${left} ${handoffchar}`);", src);
+        // ...the toggle is handled, defaults on (CRC's default) and survives a reload...
+        Assert.Contains("case \"PDB_SPD\":", src);
+        Assert.Contains("PdbGroundSpeed: true,", src);
+        Assert.Contains("PdbGroundSpeed: prefSet.PdbGroundSpeed,", src);
+        // ...and the AUX menu has the button.
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "SwimReader.sln")))
+            dir = Path.GetDirectoryName(dir);
+        var dcb = File.ReadAllText(Path.Combine(dir!, "tools", "SwimServer", "wwwroot", "stars", "dcb.js"));
+        Assert.Contains("btn(\"PDB_SPD\"", dcb);
     }
 
     [Fact]

@@ -92,6 +92,11 @@ const prefSet = {
   PTLLength: 1,
   PTLOwn: false,
   PTLAll: false,
+  // Ground speed in partial data blocks. CRC: PDBs show line 2 of an FDB "with the
+  // exception of ground speed, if the Facility Engineer has configured the STARS
+  // system to suppress" it. A facility setting there; a user toggle here (DCB AUX
+  // "PDB SPD"). On = speed shown, CRC's default.
+  PdbGroundSpeed: true,
   HistoryNum: 10,                 // PrefSet.cs:38 — WPF default 10
   HistoryRate: 4.5,
   LeaderLength: 1,
@@ -1592,7 +1597,9 @@ function buildDataBlock(t, fp) {
       if (fp.Scratchpad1) pads.push(fp.Scratchpad1.padEnd(3));
       if (fp.Scratchpad2) pads.push(fp.Scratchpad2.padEnd(3).slice(0, 3));
       const left = pads[ClockPhase.phase % pads.length] ?? altstring;
-      lines.push(`${left} ${handoffchar}${speed10}`);
+      lines.push(prefSet.PdbGroundSpeed !== false
+        ? `${left} ${handoffchar}${speed10}`
+        : `${left} ${handoffchar}`);
     } else {
       // Normal LDB (cs:611-628): squawk + altitude + blank.
       lines.push(t.Squawk ?? "");
@@ -3228,6 +3235,7 @@ function savePrefsToLocalStorage() {
       PTLLength: prefSet.PTLLength,
       PTLOwn: prefSet.PTLOwn,
       PTLAll: prefSet.PTLAll,
+      PdbGroundSpeed: prefSet.PdbGroundSpeed,
       DCBLocation: prefSet.DCBLocation,
       OwnedDataBlockPosition: prefSet.OwnedDataBlockPosition,
       UnownedDataBlockPosition: prefSet.UnownedDataBlockPosition,
@@ -3349,6 +3357,9 @@ function handleNumAdjust(id, dir) {
       // RadarWindow.cs:3854-3857 — toggling PTL ALL clears PTL OWN.
       prefSet.PTLAll = !prefSet.PTLAll;
       if (prefSet.PTLAll) prefSet.PTLOwn = false;
+      break;
+    case "PDB_SPD":
+      prefSet.PdbGroundSpeed = !prefSet.PdbGroundSpeed;
       break;
     case "RR_CNTR":
       prefSet.RangeRingsCentered = !prefSet.RangeRingsCentered;

@@ -240,6 +240,7 @@ static class ApiDocs
         ["/api/tbfm/airports"] = "Lists airports TBFM is metering arrivals into, with flight counts, delayed count and total/max delay, centers, TRACON, AAR and next STA.",
         ["/api/tbfm/center/{center}"] = "Returns one center's TBFM meter-point board built from its own live schedules; 404 if the center is unknown.",
         ["/api/tbfm/centers"] = "One row per TBFM center system: heartbeat and message age, schedule count, delay totals, TRACONs, adaptation size and acceptance rates.",
+        ["/api/tbfm/lag"] = "Splits TBFM message age per center into upstream (the center's TBFM to the SCDS publisher) and delivery (SCDS publish to our receipt), with 10-minute floors and peaks.",
         ["/api/tbfm/debug"] = "Returns TBFM feed diagnostics: message and record counts, unknown message kinds with samples, element name counts and recent raw samples.",
         ["/api/tbfm/eram"] = "Returns compact live TBFM metering records (point, runway, STAs/ETAs, arcs, meter points, flags) used by the ERAM scope's STA/DELAY RDBs.",
         ["/api/tbfm/flight/{callsign}"] = "Returns every center's full TBFM record for one callsign, including raw flt/mrp/sch blocks and all times; empty for LADD-blocked callsigns.",

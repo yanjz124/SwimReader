@@ -33,6 +33,7 @@ static class TbfmRoutes
         app.MapGet("/api/tbfm/adaptation/{center}", (string center) =>
             ctx.Tbfm.Adaptation(center) is { } a ? Results.Json(a, ctx.JsonOpts) : Results.NotFound());
 
+        app.MapGet("/api/tbfm/lag", () => Results.Json(ctx.Tbfm.LagSnapshot(), ctx.JsonOpts));
         app.MapGet("/api/tbfm/debug", () => Results.Json(ctx.Tbfm.DebugSnapshot(), ctx.JsonOpts));
 
         // ── Dashboard ────────────────────────────────────────────────────────

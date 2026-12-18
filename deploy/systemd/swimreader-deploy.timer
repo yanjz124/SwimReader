@@ -1,0 +1,11 @@
+# Reference copy of /etc/systemd/system/swimreader-deploy.timer (matches the Pi as of 2026-12-18).
+# OnBootSec is what makes a deploy interrupted by a reboot resume 30 s after boot.
+[Unit]
+Description=Poll origin/master for SwimReader deploys
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=60
+
+[Install]
+WantedBy=timers.target

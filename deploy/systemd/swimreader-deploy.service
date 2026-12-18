@@ -1,0 +1,21 @@
+# Reference copy of /etc/systemd/system/swimreader-deploy.service.
+# Install: sudo cp deploy/systemd/swimreader-deploy.* /etc/systemd/system/ && sudo systemctl daemon-reload
+#
+# ExecStart must point at deploy/check-deploy.sh in the repo. Until 2026-12-18 the Pi ran an
+# untracked /home/JY/SwimReader/check-deploy.sh (Feb 13) that called an untracked deploy.sh,
+# so no change to deploy/ in this repo ever reached the deploy that actually ran.
+[Unit]
+Description=SwimReader auto-deploy (poll origin/master, resume interrupted builds)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=JY
+ExecStart=/home/JY/SwimReader/deploy/check-deploy.sh
+# The build is the heaviest thing this box does; keep it behind the live services.
+Nice=15
+IOSchedulingClass=idle
+CPUWeight=10
+# Reclaim the build's memory before the watchdog's min-memory check does it by rebooting.
+MemoryHigh=1500M

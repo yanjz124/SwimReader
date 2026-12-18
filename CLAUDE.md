@@ -4925,7 +4925,33 @@ journalctl -u swimreader-stdds -f
 - **Smart restart**: Only restarts services when `.cs`/`.csproj` files change. Frontend-only changes (`wwwroot/`) take effect immediately without restart (ASP.NET serves static files from disk).
 - **CI**: GitHub Actions workflow (`.github/workflows/ci.yml`) runs build + test on push/PR to master
 
+**Reboot-safe (2026-12-18).** `deploy.sh` used to pull first and build second, and
+`check-deploy.sh` compared HEAD with `origin/master`. A reboot mid-build (2026-12-17, ~20:05Z)
+left HEAD at the new commit with nothing built, every later poll read "up to date", and the Pi
+ran the old binaries until someone rebuilt by hand. The last **completed** deploy is now recorded
+apart from the checkout, in `~/.local/state/swimreader-deploy/` (`deploy/deploy-state.sh`):
+`deployed` (build and restart both finished), `pending` (a deploy in progress; a reboot leaves it
+behind and the next tick resumes with `--no-incremental`, because a killed compiler can leave a
+truncated assembly in `obj/` that is newer than every source), and `failed` (a real compile error,
+retried after 30 min rather than every minute). What to build is the diff from `deployed`, not
+from the pre-pull HEAD. Builds run under `nice -n 15 ionice -c 3`, and `dotnet build-server
+shutdown` frees the resident compiler afterwards.
+
+**The timer was not running these scripts.** Found the same day: `swimreader-deploy.service` ran an
+untracked `/home/JY/SwimReader/check-deploy.sh` (dated Feb 13) that called an untracked root-level
+`deploy.sh`, so every change to `deploy/` in this repo had never reached the deploy that actually
+ran. `deploy/systemd/` holds the reference units; ExecStart must be `deploy/check-deploy.sh`.
+
+**The watchdog's `min-memory` is in pages, and this kernel's pages are 64 KB** (the daemon logs
+"65536 byte pages" at startup). `min-memory = 10000` is therefore **~625 MB**, not ~40 MB, and the
+2026-12-17 23:01 EST reboot was that check firing with 606 MB still available. The 15:08 EST reset
+had no shutdown record and no watchdog error: the box stalled (Kestrel logged 51 s of thread-pool
+starvation, swap nearly full) while the deploy compiled SwimServer, and the hardware timer reset it.
+
 ```bash
+# What is deployed vs checked out
+cat ~/.local/state/swimreader-deploy/{deployed,pending,failed} 2>/dev/null; git -C ~/SwimReader rev-parse HEAD
+
 # Check deploy timer
 systemctl list-timers swimreader-deploy.timer
 

@@ -8,8 +8,8 @@ namespace SwimServer.Tests;
 /// one column off, or a leader to the wrong corner, still renders as a plausible data block.
 ///
 /// <para>Line 2 is <c>[left 3][handoff][speed 2][rules][category]</c> — a real STARS handoff
-/// reads "027Q08VI" — and in the type phase <c>[left 3][handoff][blank][type]</c>, type in column
-/// 5 as in every CRC figure ("BOS  E145").</para>
+/// reads "027Q08VI" — and the type phase is the same shape, <c>[left 3][handoff][type]</c>
+/// ("BOS E145").</para>
 ///
 /// <para>The leader ends at the vertical middle of line 1 with the block beside it (to the
 /// right for N/S, as every CRC figure is drawn), and the char advance is MEASURED: the old code
@@ -32,8 +32,8 @@ public class StarsDataBlockContractTests
     {
         var src = ScopeJs();
         Assert.Contains("const fdb1line2 = `${altstring}${handoffchar}${speed10}${vfrchar}${catchar}`;", src);
-        Assert.Contains("const fdb2line2 = `${yscratch}${handoffchar} ${reqalt}`;", src);
-        Assert.Contains("fdb3line2 = `${yscratch}${handoffchar} ${type}`;", src);
+        Assert.Contains("const fdb2line2 = `${yscratch}${handoffchar}${reqalt}`;", src);
+        Assert.Contains("fdb3line2 = `${yscratch}${handoffchar}${type}`;", src);
     }
 
     [Fact]

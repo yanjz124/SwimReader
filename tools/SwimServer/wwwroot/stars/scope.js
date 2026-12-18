@@ -1519,18 +1519,19 @@ function buildDataBlock(t, fp) {
   //   0-2  left field  (altitude / scratchpad / destination)
   //   3    handoff recipient, directly after the left field     "027Q08VI"
   //   speed phase:  speed 4-5, flight rules 6 (V/E), category 7  "090 29 H", "100 30V"
-  //   type phase:   type (or R###) from column 5                  "BOS  E145", "BOS  R240"
+  //   type phase:   type (or R###) right after the handoff letter  "BOS E145", "BOSQB738"
   // A real STARS handoff ("027Q08VI", N157MR) has the handoff letter right after the
   // altitude and the speed right after it, as do the older CRC figures ("090 29 H",
   // "140*16"). Some newer CRC screenshots ("072 D28", "089  02 F^") shift the speed a
-  // column right; the real scope wins. Every CRC figure has the type in column 5.
+  // column right; the real scope wins. The CRC figures also put the type in column 5
+  // ("BOS  E145"); it follows the same rule as the speed here instead.
   const speed10 = String((dbSpeed / 10) | 0).padStart(2, "0");
   const fdb1line2 = `${altstring}${handoffchar}${speed10}${vfrchar}${catchar}`;
-  const fdb2line2 = `${yscratch}${handoffchar} ${reqalt}`;
+  const fdb2line2 = `${yscratch}${handoffchar}${reqalt}`;
   let fdb3line2;
-  if (!yscratch2)                  fdb3line2 = `${yscratch}${handoffchar} ${type}`;
-  else if (yscratch2.length === 4) fdb3line2 = `${yscratch2}${handoffchar}${type}`;   // "+" fills column 3
-  else                              fdb3line2 = `${yscratch2}${handoffchar} ${type}`;
+  if (!yscratch2)                  fdb3line2 = `${yscratch}${handoffchar}${type}`;
+  else if (yscratch2.length === 4) fdb3line2 = `${yscratch2}${handoffchar}${type}`;   // "+" pushes it one column right
+  else                              fdb3line2 = `${yscratch2}${handoffchar}${type}`;
 
   // ── Mode (FDB / LDB) — Aircraft.cs:464 ─────────────────────────────────
   // DGScope: `if (FDB || ShowCallsignWithNoSquawk)` else LDB. We compute

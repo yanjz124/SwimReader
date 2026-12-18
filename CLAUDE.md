@@ -1625,8 +1625,9 @@ absent from the next batch. Found by a 24 h removal monitor, not by looking at t
 
 `RealCallsign` maps `UNKN` (and blank) to null where both AT and AD callsigns are parsed, so no
 matching path can see it. The batch dedupe (`DeduplicateByCallsign`) also skips non-flight ids
-and keeps its pick between batches while it is within `DedupHoldSec` (10 s) of the freshest,
-because swapping track ids every batch is the same flicker for two tracks of one flight.
+and keeps the shown track id for as long as that track exists, drawing it at the freshest
+member's position (`AsdexTrack.DrawnAt`), because swapping track ids is the same flicker for
+two tracks of one flight.
 `AsdexDedupeTests` pins both, including through `ProcessSmesXml`.
 
 ### AT and AD are two numbering spaces, and sharing one dictionary made KORD flicker
@@ -1648,11 +1649,17 @@ track:
   squawk. A tug at a parked aircraft's nose took the aircraft's reports (or the reverse); the
   other track stopped updating, was purged 45 s later, and reappeared once they separated. An
   AT report now always lands on its own track number, and only a standalone AD track can be
-  folded into a new one (`FindAdTwin`). If ASDE-X ever sends two AT tracks for one target,
-  both are now shown.
+  folded into a new one (`FindAdTwin`).
 
-`AsdexDedupeTests` pins all three through `ProcessSmesXml`; each fails on the old code. The
-rate after deploy was not measured when this was written.
+After that deploy, all 43 airports together showed 25 blinks in 10 minutes (KORD 18 in 9
+minutes before, 2 after; 29 airports had none). Eleven of the 25 were the case the removed 20 m
+merge had been hiding: **ASDE-X itself sends several AT track numbers for one aircraft**, with
+its callsign and squawk, at the same spot (five for RPA4409 at KDCA, three for DAL1716 at
+KORD). The callsign dedupe showed one and, with a 10 s hold, handed the face to whichever had
+reported last as they took turns. The face now keeps its id until that track is purged and is
+drawn at the freshest member's position, the same face/position split the NAS dedupe uses.
+
+`AsdexDedupeTests` pins all of it; each new test fails on the old code.
 
 ### Track Purge Timing
 

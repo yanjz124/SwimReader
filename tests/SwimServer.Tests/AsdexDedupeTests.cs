@@ -46,8 +46,14 @@ public class AsdexDedupeTests
         var p = new ConcurrentDictionary<string, string>();
         Assert.Equal("1", Assert.Single(AsdexBridge.Dedupe(new[] { T("1", "AAL1"), T("2", "AAL1", ageSec: 2) }, p)).TrackId);
         Assert.Equal("1", Assert.Single(AsdexBridge.Dedupe(new[] { T("1", "AAL1", ageSec: 1), T("2", "AAL1") }, p)).TrackId);
-        // ...but a track that has stopped reporting gives way.
-        Assert.Equal("2", Assert.Single(AsdexBridge.Dedupe(new[] { T("1", "AAL1", ageSec: 30), T("2", "AAL1") }, p)).TrackId);
+        // ...and keeps it after it stops reporting, drawn where the other track says it is.
+        var t2 = T("2", "AAL1"); t2.Latitude = 41.5;
+        var shown = Assert.Single(AsdexBridge.Dedupe(new[] { T("1", "AAL1", ageSec: 30), t2 }, p));
+        Assert.Equal("1", shown.TrackId);
+        Assert.Equal(41.5, shown.Latitude);
+        Assert.True((DateTime.UtcNow - shown.LastSeen).TotalSeconds < 2);
+        // Once the shown track is purged, the face moves on.
+        Assert.Equal("2", Assert.Single(AsdexBridge.Dedupe(new[] { t2 }, p)).TrackId);
     }
 
     [Theory]
@@ -144,5 +150,21 @@ public class AsdexDedupeTests
         b.ProcessSmesXml(AtRaw("42", 41.97001, -87.90001, cs: "UAL3"));
         b.ProcessSmesXml(Ad("900", 41.97002, -87.90002));
         Assert.Equal(new[] { ("42", (string?)"UAL3") }, Tracks(b));
+    }
+
+    /// <summary>Five AT tracks of one aircraft reporting in turn (RPA4409 at KDCA): the shown id
+    /// never changes, whichever of them reported last.</summary>
+    [Fact]
+    public void SplitTracksReportingInTurnKeepOneShownId()
+    {
+        var p = new ConcurrentDictionary<string, string>();
+        var ids = new List<string>();
+        for (int round = 0; round < 10; round++)
+        {
+            var g = Enumerable.Range(0, 5).Select(i => T((3600 + i).ToString(), "RPA4409", "unknown_aircraft",
+                ageSec: (i - round % 5 + 5) % 5 * 3)).ToArray();
+            ids.Add(Assert.Single(AsdexBridge.Dedupe(g, p)).TrackId);
+        }
+        Assert.Single(ids.Distinct());
     }
 }

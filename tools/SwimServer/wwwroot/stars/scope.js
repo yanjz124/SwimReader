@@ -1753,7 +1753,13 @@ function dbMetrics() {
   const fontSize = prefSet.CharSize.DataBlock;
   ctx.font = `${fontSize}px FixedDemiBold, ui-monospace, "Cascadia Mono", monospace`;
   const adv = ctx.measureText("0").width || fontSize * 0.75;
+  // actualBoundingBoxAscent is measured from the CURRENT textBaseline. The canvas is
+  // usually left on "top" (or "middle"), which made the cap height ~0 and put the
+  // leader at the bottom of line 1 instead of its middle — so measure on "alphabetic".
+  const prevBaseline = ctx.textBaseline;
+  ctx.textBaseline = "alphabetic";
   const cap = ctx.measureText("D").actualBoundingBoxAscent || fontSize * 0.76;
+  ctx.textBaseline = prevBaseline;
   return { fontSize, adv, cap, lineH: Math.round(adv * DB_LINE_PITCH) };
 }
 // Layout for one block: leader start/end, the x where text starts (left edge), the

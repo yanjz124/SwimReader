@@ -55,6 +55,17 @@ public class StarsDataBlockContractTests
     }
 
     [Fact]
+    public void CapHeightIsMeasuredOnTheAlphabeticBaseline()
+    {
+        // Measured on "top" (the canvas's usual state) the ascent is ~0 and the leader
+        // lands on the bottom of line 1 instead of its middle.
+        var src = ScopeJs();
+        var set = src.IndexOf("ctx.textBaseline = \"alphabetic\";\n  const cap = ctx.measureText(\"D\")", StringComparison.Ordinal);
+        if (set < 0) set = src.IndexOf("ctx.textBaseline = \"alphabetic\";\r\n  const cap = ctx.measureText(\"D\")", StringComparison.Ordinal);
+        Assert.True(set > 0);
+    }
+
+    [Fact]
     public void LdbWithNoBeaconCodeHasNoEmptyFirstLine()
     {
         Assert.Contains("if (t.Squawk) lines.push(t.Squawk);", ScopeJs());

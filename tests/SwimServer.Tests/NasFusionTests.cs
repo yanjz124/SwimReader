@@ -919,6 +919,37 @@ public class NasFusionTests
         }
     }
 
+    /// <summary>
+    /// A record split off an entity it contradicts must keep the id it was given. Its own
+    /// track key still pointed at the old entity, and only a bridge to a non-contradicted id
+    /// re-pointed a key, so every pass split it again under a new id: live, JIA5098 went through
+    /// four ids in 2.5 minutes, each a delete plus an add on the TSD. The record's own key (a
+    /// track number, a surface track, its own GUFI) names the record, not the airplane, so it
+    /// follows the record wherever the split puts it.
+    /// </summary>
+    [Fact]
+    public void ARecordSplitOffAnEntityKeepsItsNewIdOnLaterPasses()
+    {
+        var sf = new List<FlightState>();
+        var tais = new List<(string, TaisTrack)> { ("CLT", Tais("CLT", "77", cs: "JIA5098", hex: "A55555", lat: 35.2, lon: -80.9)) };
+        var fusion = Fuse(sfdps: sf, tais: tais);
+        var oldId = Named(fusion.Rebuild(), "JIA5098").Id;
+
+        // The airframe's SFDPS record now holds the entity (read first) and the terminal track
+        // reports from 100 NM away, so the track contradicts it on position.
+        sf.Add(Flight("g-jia", cs: "JIA5098", hex: "A55555", lat: 36.6, lon: -80.9));
+        long? splitId = null;
+        for (int pass = 0; pass < 4; pass++)
+        {
+            var s = fusion.Rebuild();
+            Assert.Equal(oldId, s.Entities.Values.Single(e => e.Positioned && e.Lat > 36).Id);
+            var track = s.Entities.Values.Single(e => e.Positioned && e.Lat < 36);
+            Assert.NotEqual(oldId, track.Id);
+            splitId ??= track.Id;
+            Assert.Equal(splitId, track.Id);
+        }
+    }
+
     /// <summary>The split must not undo the merges it exists beside: two legs on one Mode S in
     /// one place are one airplane (SWA519/SWA3872).</summary>
     [Fact]

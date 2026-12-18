@@ -2422,6 +2422,15 @@ Two legs on one Mode S in one place still merge (SWA519/SWA3872): that is one ai
 `NasFusionTests` pins it; turning bridging back on for unpositioned records, dropping the Mode S
 or distance test, or dropping `_lastHex`, each fails a test.
 
+**A split record's own key has to go with it.** The record's track number, surface track or
+GUFI names the record, not the airplane, but the split left it pointing at the entity the record
+contradicted. Next pass it led the record back there, the split fired again and minted another
+id, so the target was deleted and re-added every 2 s pass for as long as the contradiction held:
+on the live TSD stream JIA5098 went through four ids in 2.5 minutes. `Get` now takes the record's
+`own` key (TAIS track, ASDE-X track, SFDPS `Gufi`, never `FdpsGufi`, which several centers'
+copies can share) and always re-points it. `ARecordSplitOffAnEntityKeepsItsNewIdOnLaterPasses`
+pins it.
+
 ### Position precedence is by source; identity comes from the current leg
 ASDE-X reports every second, TAIS every ~5, SFDPS every ~12, so position rank is
 **ASDE-X > TAIS > SFDPS** regardless of write order, and within SFDPS an un-ended leg beats an

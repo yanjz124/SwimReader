@@ -315,8 +315,11 @@ class NasFusion
             var age = (now - f.LastPositionTime).TotalSeconds;
             if (f.LastPositionTime == default) age = (now - f.LastSeen).TotalSeconds;
             var fresh = hasPos && age <= MaxPosAgeSec;
+            // f.Gufi alone is the record's own key: FdpsGufi may be shared by several centers'
+            // copies, and the ASDE-X feed carries GUFIs too.
             var e = Get(ents, keys, now, st, bridge: fresh, hex: f.ModeSCode,
-                lat: fresh ? f.Latitude : null, lon: fresh ? f.Longitude : null);
+                lat: fresh ? f.Latitude : null, lon: fresh ? f.Longitude : null,
+                own: string.IsNullOrEmpty(f.Gufi) ? null : NasKey.Gufi(f.Gufi));
             e.Sources |= NasSource.Sfdps;
 
             Fill(ref e.Callsign, f.Callsign);
@@ -363,7 +366,7 @@ class NasFusion
             if (!string.IsNullOrEmpty(t.ModeSCode)) keys.Add(NasKey.Hex(t.ModeSCode!));
             if (!string.IsNullOrEmpty(t.Callsign)) keys.Add(NasKey.Cs(t.Callsign!));
 
-            var e = Get(ents, keys, now, st, hex: t.ModeSCode, lat: t.Latitude, lon: t.Longitude);
+            var e = Get(ents, keys, now, st, hex: t.ModeSCode, lat: t.Latitude, lon: t.Longitude, own: keys[0]);
             e.Sources |= NasSource.Tais;
             e.AddFacility(facility);
             if (t.IsPseudo) e.Pseudo = true;
@@ -402,7 +405,7 @@ class NasFusion
             if (!string.IsNullOrEmpty(t.Callsign)) keys.Add(NasKey.Cs(t.Callsign!));
             if (!string.IsNullOrEmpty(t.SfdpsGufi)) keys.Add(NasKey.Gufi(t.SfdpsGufi!));
 
-            var e = Get(ents, keys, now, st, lat: t.Latitude, lon: t.Longitude);
+            var e = Get(ents, keys, now, st, lat: t.Latitude, lon: t.Longitude, own: keys[0]);
             e.Sources |= NasSource.Asdex;
             e.AddAirport(t.Airport);
             if (string.Equals(t.TargetType, "vehicle", StringComparison.OrdinalIgnoreCase))
@@ -891,9 +894,15 @@ class NasFusion
     /// a record that contradicts it: a different Mode S code, or a position over
     /// <see cref="SplitNm"/> away. That record goes to another entity its keys name, or a new
     /// one, and keys held by the contradicted entity are left where they are.</para>
+    ///
+    /// <para><b>Except the record's own key</b> (<paramref name="own"/>: its track number,
+    /// surface track or GUFI), which names the record, not the airplane, and so follows it. Left
+    /// pointing at the contradicted entity, it sent the record back there next pass, the split
+    /// minted yet another id, and the target was deleted and re-added on every pass: live,
+    /// JIA5098 went through four ids in 2.5 minutes.</para>
     /// </summary>
     private NasEntity Get(Dictionary<long, NasEntity> ents, List<NasKey> keys, DateTime now, NasFusionStats st,
-        bool bridge = true, string? hex = null, double? lat = null, double? lon = null)
+        bool bridge = true, string? hex = null, double? lat = null, double? lon = null, NasKey? own = null)
     {
         var rids = _ridScratch; rids.Clear();
         int hits = 0;
@@ -944,8 +953,9 @@ class NasFusion
         {
             var k = keys[i]; var rid = rids[i];
             // A key another entity holds is re-pointed only by a bridging record, and only away
-            // from an entity this record does not contradict.
-            if (rid != 0 && rid != id && (!bridge || Contradicts(ents, rid, hex, lat, lon))) continue;
+            // from an entity this record does not contradict. The record's own key always follows it.
+            var isOwn = own is { } o && k.Equals(o);
+            if (!isOwn && rid != 0 && rid != id && (!bridge || Contradicts(ents, rid, hex, lat, lon))) continue;
             // Only write when the answer changed or the timestamp is getting old. See
             // RefreshFraction: an unconditional write allocates a dictionary node per key per
             // pass, which was ~3 MB of the garbage for no new information.
@@ -957,7 +967,8 @@ class NasFusion
 
         if (!ents.TryGetValue(id, out var e)) ents[id] = e = new NasEntity { Id = id };
         for (int i = 0; i < keys.Count; i++)
-            if ((rids[i] == 0 || rids[i] == id || (bridge && !Contradicts(ents, rids[i], hex, lat, lon)))
+            if ((rids[i] == 0 || rids[i] == id || (own is { } o && keys[i].Equals(o))
+                    || (bridge && !Contradicts(ents, rids[i], hex, lat, lon)))
                 && !e.Keys.Contains(keys[i])) e.Keys.Add(keys[i]);
         return e;
     }

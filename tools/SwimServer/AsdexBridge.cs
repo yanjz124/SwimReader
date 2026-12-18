@@ -625,9 +625,19 @@ class AsdexBridge
     // ── Timer callbacks ──────────────────────────────────────────────────────
 
     /// <summary>Called every 1s. Enriches all dirty airports and sends batch updates to connected clients.</summary>
+    // FlushDirty and PurgeStaleTracks run on separate timer threads. Without this a batch
+    // built just before a purge was sent after its "remove", and put the target back on the
+    // scope until the next batch.
+    private readonly object _flushGate = new();
+
     public void FlushDirty()
     {
         if (_dirty.IsEmpty) return;
+        lock (_flushGate) FlushDirtyLocked();
+    }
+
+    private void FlushDirtyLocked()
+    {
 
         foreach (var airport in _dirty.Keys.ToArray())
         {
@@ -665,6 +675,11 @@ class AsdexBridge
     /// <summary>Called every 10s. Removes tracks not seen in 45s and notifies clients.</summary>
     public void PurgeStaleTracks()
     {
+        lock (_flushGate) PurgeStaleTracksLocked();
+    }
+
+    private void PurgeStaleTracksLocked()
+    {
         var cutoff = DateTime.UtcNow.AddSeconds(-45);
         foreach (var (airport, tracks) in _state)
         {
@@ -672,7 +687,13 @@ class AsdexBridge
                               .Select(kv => kv.Key).ToList();
             foreach (var trackId in stale)
             {
-                tracks.TryRemove(trackId, out _);
+                tracks.TryRemove(trackId, out var gone);
+                // A shown id that another live track of the same flight now carries stays on
+                // the scope (see Dedupe), so no "remove" for it.
+                if (gone is not null && IsFlightId(gone)
+                    && _dedupPrimary.TryGetValue(airport + "|" + gone.Callsign, out var shownId) && shownId == trackId
+                    && tracks.Values.Any(o => IsFlightId(o) && string.Equals(o.Callsign, gone.Callsign, StringComparison.OrdinalIgnoreCase)))
+                    continue;
                 GetRecorder(airport)?.RecordRemove(new { airport, trackId }, DateTime.UtcNow);
                 if (_clients.TryGetValue(airport, out var ac))
                 {
@@ -882,23 +903,27 @@ class AsdexBridge
             if (!groups.TryGetValue(k, out var g)) groups[k] = g = new List<AsdexTrack>(1);
             g.Add(t);
         }
+        var ids = new HashSet<string>(tracks.Select(t => t.TrackId), StringComparer.Ordinal);
         foreach (var (k, g) in groups)
         {
-            // A lone track is remembered as the face too, so a second track of the same flight
-            // appearing later does not take the face from the one already on the scope.
-            if (g.Count == 1) { result.Add(g[0]); primary[k] = g[0].TrackId; continue; }
             var fresh = g[0];
             foreach (var t in g) if (t.LastSeen > fresh.LastSeen) fresh = t;
-            // The face keeps the id shown last time for as long as that track exists, and is
-            // drawn at the freshest member's position. ASDE-X sends several AT track numbers
-            // for one aircraft (live: five for RPA4409 at KDCA, three for DAL1716 at KORD),
-            // and they take turns reporting; handing the face to whichever reported last made
-            // the scope draw the target vanishing and a new one appearing every few seconds.
-            var face = fresh;
-            if (primary.TryGetValue(k, out var prevId))
-                foreach (var t in g) if (t.TrackId == prevId) { face = t; break; }
-            primary[k] = face.TrackId;
-            result.Add(ReferenceEquals(face, fresh) ? face : face.DrawnAt(fresh));
+            // The shown id is kept for as long as the flight has any live track, drawn at the
+            // freshest member's position. ASDE-X sends several AT track numbers for one
+            // aircraft (live: five for RPA4409 at KDCA, three for DAL1716 at KORD), takes turns
+            // reporting on them, and starts new ones for an aircraft it already tracks; any
+            // change of the shown id draws on the scope as the target vanishing and a new one
+            // appearing. A lone track is remembered too, so a later duplicate cannot take over.
+            var shown = fresh;
+            if (primary.TryGetValue(k, out var prevId) && prevId != fresh.TrackId)
+            {
+                var prev = g.FirstOrDefault(t => t.TrackId == prevId);
+                if (prev is not null) shown = prev.DrawnAt(fresh);
+                // The shown track was purged; keep its id unless another target now holds it.
+                else if (!ids.Contains(prevId)) shown = fresh.DrawnAt(fresh, prevId);
+            }
+            primary[k] = shown.TrackId;
+            result.Add(shown);
         }
         if (tracks.Count > 0)
         {
@@ -937,9 +962,10 @@ class AsdexTrack
 
     /// <summary>A copy of this track (same id and identity) at <paramref name="at"/>'s position
     /// and age: one aircraft's face drawn where its freshest duplicate track says it is.</summary>
-    internal AsdexTrack DrawnAt(AsdexTrack at)
+    internal AsdexTrack DrawnAt(AsdexTrack at, string? asId = null)
     {
         var c = (AsdexTrack)MemberwiseClone();
+        if (asId is not null) c.TrackId = asId;
         c.Latitude = at.Latitude; c.Longitude = at.Longitude;
         c.AltitudeFeet = at.AltitudeFeet ?? AltitudeFeet;
         c.SpeedKts = at.SpeedKts ?? SpeedKts;

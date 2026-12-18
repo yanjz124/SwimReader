@@ -1661,8 +1661,16 @@ drawn at the freshest member's position, the same face/position split the NAS de
 A lone track is remembered as the face as well, so a second track of the same flight that
 appears later (and is fresher, having just reported) does not take the face from the one
 already on the scope; entries for callsigns no longer at the airport are dropped each batch.
-After both changes: 10 blinks across 43 airports in 10 minutes, mostly ADS-B-only targets with
-real reporting gaps.
+
+**The shown id outlives its track.** ASDE-X also starts a new track number for an aircraft it
+already tracks; the new one picks up the callsign, and the old one goes quiet and is purged 45 s
+later. With the face held, that purge was when the id switched (11 of 28 blinks in one 10-minute
+capture). Now the flight keeps the id it was shown under, at the live track's position, until
+ASDE-X reuses that number for another target, and the purge sends no `remove` for it. One
+consequence: a flight's shown `trackId` need not be any track ASDE-X currently reports; nothing
+looks a track up by it. `FlushDirty` and `PurgeStaleTracks` also share a lock now: on separate
+timer threads, a batch built just before a purge arrived after its `remove` and redrew the
+target for a second.
 
 `AsdexDedupeTests` pins all of it; each new test fails on the old code.
 

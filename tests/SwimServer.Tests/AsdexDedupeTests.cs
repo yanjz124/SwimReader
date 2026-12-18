@@ -167,4 +167,24 @@ public class AsdexDedupeTests
         }
         Assert.Single(ids.Distinct());
     }
+
+    /// <summary>A second track of a flight that appears later (fresher, since it just reported)
+    /// must not take the face from the track already on the scope.</summary>
+    [Fact]
+    public void ANewDuplicateDoesNotTakeTheFaceFromTheShownTrack()
+    {
+        var p = new ConcurrentDictionary<string, string>();
+        Assert.Equal("1847", Assert.Single(AsdexBridge.Dedupe(new[] { T("1847", "UAL1307", ageSec: 3) }, p)).TrackId);
+        Assert.Equal("1847", Assert.Single(AsdexBridge.Dedupe(new[] { T("1847", "UAL1307", ageSec: 4), T("2901", "UAL1307") }, p)).TrackId);
+    }
+
+    /// <summary>A callsign that has left the airport is forgotten, so the memory stays bounded.</summary>
+    [Fact]
+    public void AGoneCallsignIsForgotten()
+    {
+        var p = new ConcurrentDictionary<string, string>();
+        AsdexBridge.Dedupe(new[] { T("1", "AAL1"), T("2", "AAL2") }, p);
+        AsdexBridge.Dedupe(new[] { T("2", "AAL2") }, p);
+        Assert.Equal(new[] { "KDFW|AAL2" }, p.Keys.ToArray());
+    }
 }

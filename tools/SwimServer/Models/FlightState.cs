@@ -27,6 +27,10 @@ class FlightState
     public string? Registration { get; set; }
     public string? WakeCategory { get; set; }
     public string? ModeSCode { get; set; }
+    /// <summary>A reported Mode S code that differs from <see cref="ModeSCode"/>, and how many
+    /// consecutive messages have carried it. See <see cref="ModeSAddress"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? ModeSCandidate { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public int ModeSCandidateCount { get; set; }
     public string? EquipmentQualifier { get; set; }
     public string? AircraftPerformance { get; set; } // ICAO performance category (A-E)
     public string? Squawk { get; set; }            // Current/received beacon code

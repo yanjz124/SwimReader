@@ -40,9 +40,10 @@ public class ModeSSourceTests
         // names the key too, so a plain IndexOf finds the prose and proves nothing.
         var i = src.IndexOf("name == \"ADSB_02M_52B\"", StringComparison.Ordinal);
         Assert.True(i > 0, "no `name == \"ADSB_02M_52B\"` branch in ProcessFlight");
-        // ...and it must still assign ModeSCode, not merely be counted as a seen key.
+        // ...and it must still apply the code, not merely count the key. It goes through
+        // ModeSAddress, which settles a code the feed flips between messages.
         var window = src.Substring(i, Math.Min(600, src.Length - i));
-        Assert.Contains("state.ModeSCode", window);
+        Assert.Contains("ModeSAddress.Report(state", window);
     }
 
     [Fact]

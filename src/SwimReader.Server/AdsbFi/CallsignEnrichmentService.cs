@@ -19,8 +19,18 @@ public sealed class CallsignEnrichmentService : BackgroundService
     private readonly AdsbFiOptions _options;
     private readonly ILogger<CallsignEnrichmentService> _logger;
 
-    // Track which targets we've already enriched to avoid re-publishing
+    // Targets not to try again yet, mapped to the time they may be tried again. A published
+    // match holds for EnrichedHold; a match skipped because its callsign was already in use is
+    // retried after DuplicateRetry. That second case used to hold for the full five minutes too,
+    // so one bad pairing (an untagged return that happened to sit next to an aircraft the
+    // facility already had tagged) left the target unnamed for five minutes after the two had
+    // separated.
     private readonly ConcurrentDictionary<string, DateTime> _enrichedTargets = new();
+    private static readonly TimeSpan EnrichedHold = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan DuplicateRetry = TimeSpan.FromSeconds(30);
+
+    private bool Suppressed(string key)
+        => _enrichedTargets.TryGetValue(key, out var until) && until > DateTime.UtcNow;
     // Track callsigns we've already published per facility to prevent duplicates
     private readonly ConcurrentDictionary<string, DateTime> _publishedCallsigns = new();
 
@@ -44,7 +54,7 @@ public sealed class CallsignEnrichmentService : BackgroundService
     // from one that never gets a candidate.
     private long _srcAdsb, _srcSfdps, _srcTais;
     private long _seen, _queued, _matchHex, _matchSquawk, _matchPosition,
-                 _posNoCoverage, _posNoCandidate, _posAmbiguous,
+                 _posNoCoverage, _posNoCandidate, _posAmbiguous, _posUnplaceable,
                  _skippedNonDiscrete, _published, _skippedDuplicate;
     private DateTime _lastMatch;
 
@@ -69,6 +79,11 @@ public sealed class CallsignEnrichmentService : BackgroundService
         positionNoCoverage = Interlocked.Read(ref _posNoCoverage),
         positionNoCandidate = Interlocked.Read(ref _posNoCandidate),
         positionAmbiguous = Interlocked.Read(ref _posAmbiguous),
+        // Candidates near a position-only track that were left out because their position could
+        // not be placed at the track's time (age unknown, older than 75 s, or no velocity and
+        // more than 10 s off). See EnrichmentGate: comparing those raw is what made the tier
+        // both miss real matches and hand out wrong callsigns.
+        positionCandidatesUnplaceable = Interlocked.Read(ref _posUnplaceable),
         // Tracks whose only identifier was a non-discrete code (1200, 7700, any xx00), so the
         // squawk tier correctly refused them and they fell through to position-only.
         nonDiscreteSquawk = Interlocked.Read(ref _skippedNonDiscrete),
@@ -82,6 +97,10 @@ public sealed class CallsignEnrichmentService : BackgroundService
         matchedFromSfdps = Interlocked.Read(ref _srcSfdps),
         matchedFromTais = Interlocked.Read(ref _srcTais),
         swim = _swim.Stats(),
+        // Per ADS-B API: answers, failures, and whether it is out of rotation (403 = needs an API
+        // key, 429 = quota spent). Two of three sources were dead for an unknown time before
+        // this existed, because their failures were logged at Debug.
+        adsbSources = _multiClient.Stats(),
     };
 
     public CallsignEnrichmentService(
@@ -154,7 +173,7 @@ public sealed class CallsignEnrichmentService : BackgroundService
                     : $"PX:{track.Facility}:{track.TrackNumber}";
 
             // Skip already-enriched targets
-            if (_enrichedTargets.ContainsKey(enrichKey))
+            if (Suppressed(enrichKey))
                 continue;
 
             // Queue for enrichment (update with latest position data)
@@ -189,20 +208,24 @@ public sealed class CallsignEnrichmentService : BackgroundService
         // matters is the index's age, not the track's.
         var refreshInterval = _options.EnrichmentRegionRefresh;
         var matchInterval = TimeSpan.FromSeconds(Math.Max(5, refreshInterval.TotalSeconds / 6));
+        //
+        // The region refresh runs on its OWN loop. It used to be awaited inside this one, so no
+        // matching happened while it ran — and with two of the three ADS-B sources refusing us,
+        // a refresh took 44-164 s on the Pi (median ~105), during which `pending` grew from
+        // 4,781 to 9,373 in five minutes. Now a slow refresh only delays the index, never the
+        // matching against the index already held.
+        _ = RegionRefreshLoopAsync(refreshInterval, ct);
+
         using var timer = new PeriodicTimer(matchInterval);
-        var lastRefresh = DateTime.MinValue;
+        var lastHexPass = DateTime.MinValue;
 
         while (true)
         {
             try
             {
-                var refreshed = DateTime.UtcNow - lastRefresh >= refreshInterval;
-                if (refreshed)
-                {
-                    await RefreshRegionsAsync(ct);
-                    lastRefresh = DateTime.UtcNow;
-                }
-                await ProcessAllPendingAsync(allowHexLookups: refreshed, ct);
+                var hexPass = DateTime.UtcNow - lastHexPass >= refreshInterval;
+                if (hexPass) lastHexPass = DateTime.UtcNow;
+                await ProcessAllPendingAsync(allowHexLookups: hexPass, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -214,6 +237,21 @@ public sealed class CallsignEnrichmentService : BackgroundService
             }
 
             await timer.WaitForNextTickAsync(ct);
+        }
+    }
+
+    private async Task RegionRefreshLoopAsync(TimeSpan interval, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            var started = DateTime.UtcNow;
+            try { await RefreshRegionsAsync(ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex) { _logger.LogWarning(ex, "ADS-B region refresh failed"); }
+            var wait = interval - (DateTime.UtcNow - started);
+            if (wait < TimeSpan.FromSeconds(5)) wait = TimeSpan.FromSeconds(5);
+            try { await Task.Delay(wait, ct); }
+            catch (OperationCanceledException) { return; }
         }
     }
 
@@ -258,6 +296,7 @@ public sealed class CallsignEnrichmentService : BackgroundService
         var regions = _options.EnrichmentRegions;
         if (regions.Count == 0) return;
 
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var allAircraft = new Dictionary<string, AdsbFiAircraft>(StringComparer.OrdinalIgnoreCase);
 
         // Three at a time: the rate limiters are per-source and GetByLocationAsync now rotates
@@ -290,8 +329,8 @@ public sealed class CallsignEnrichmentService : BackgroundService
             _cache.SetHex(hex, ac);
 
         _logger.LogInformation(
-            "Enrichment regions refreshed: {RegionCount} regions, {AcCount} ADS-B aircraft",
-            regions.Count, allAircraft.Count);
+            "Enrichment regions refreshed: {RegionCount} regions, {AcCount} ADS-B aircraft in {Seconds:F1} s",
+            regions.Count, allAircraft.Count, sw.Elapsed.TotalSeconds);
     }
 
     /// <summary>
@@ -367,7 +406,7 @@ public sealed class CallsignEnrichmentService : BackgroundService
         {
             if (!_pendingWork.TryRemove(key, out var track))
                 continue;
-            if (_enrichedTargets.ContainsKey(key))
+            if (Suppressed(key))
                 continue;
 
             totalCount++;
@@ -427,8 +466,9 @@ public sealed class CallsignEnrichmentService : BackgroundService
                 // 1.5 NM / 500 ft gate is a real near-miss and is about the gate.
                 var neighborhood = Nearby(index.ByCell,
                     track.Position.Latitude, track.Position.Longitude).ToList();
-                var near = WithinGate(neighborhood, track,
-                    PositionOnlyMatchNm, PositionOnlyAltitudeFeet);
+                var near = EnrichmentGate.Within(neighborhood, track,
+                    PositionOnlyMatchNm, PositionOnlyAltitudeFeet, out var unplaceable);
+                if (unplaceable > 0) Interlocked.Add(ref _posUnplaceable, unplaceable);
                 aircraft = near.Count == 1 ? near[0] : null;
 
                 if (aircraft is not null)
@@ -456,9 +496,11 @@ public sealed class CallsignEnrichmentService : BackgroundService
             return;
         }
 
-        foreach (var (key, track) in msRemaining.Take(50))
+        // 15, not 50: these share adsb.fi's 1.1 s gate with the region sweep, and 50 of them held
+        // the matching pass for close to a minute.
+        foreach (var (key, track) in msRemaining.Take(15))
         {
-            if (_enrichedTargets.ContainsKey(key))
+            if (Suppressed(key))
                 continue;
 
             var hex = ModeSCodeHelper.ToHexString(track.ModeSCode!.Value);
@@ -505,56 +547,11 @@ public sealed class CallsignEnrichmentService : BackgroundService
     private const double PositionOnlyMatchNm = 1.5;
     private const int PositionOnlyAltitudeFeet = 500;
 
-    /// <summary>
-    /// Everything inside the position/altitude gate, nearest first.
-    ///
-    /// TAIS reports altitude 0 to mean "no Mode-C data" (a primary-only return), NOT ground
-    /// level, so the altitude test is skipped for those rather than comparing against 0 and
-    /// rejecting every airborne candidate.
-    /// </summary>
-    private static List<AdsbFiAircraft> WithinGate(
+    /// <summary>Nearest candidate inside the gate at the track's time, or null. For tiers where
+    /// an identifier (hex or discrete beacon code) has already narrowed the field.</summary>
+    private static AdsbFiAircraft? ClosestWithin(
         IEnumerable<AdsbFiAircraft> candidates, TrackPositionEvent track, double nm, int feet)
-    {
-        var hasAltitude = track.AltitudeFeet.HasValue && track.AltitudeFeet.Value > 0;
-        return candidates
-            .Where(ac =>
-                // A tagged track from the SAME facility is not independent evidence — it is this
-                // facility's own radar picture, so a hit means two of its tracks are within the
-                // gate of each other, which is a duplicate or a genuinely different airplane,
-                // never a correlation. The value of the TAIS source is specifically the
-                // NEIGHBOURING facility that has already identified the same target.
-                !(ac.SyntheticFacility is { } sf && sf == track.Facility) &&
-                ac.Lat.HasValue && ac.Lon.HasValue &&
-                GeoDistanceNm(track.Position.Latitude, track.Position.Longitude,
-                    ac.Lat.Value, ac.Lon.Value) <= nm &&
-                (!hasAltitude || (ac.ParsedAltBaro.HasValue &&
-                    Math.Abs(ac.ParsedAltBaro.Value - track.AltitudeFeet!.Value) <= feet)))
-            .OrderBy(ac => GeoDistanceNm(
-                track.Position.Latitude, track.Position.Longitude,
-                ac.Lat!.Value, ac.Lon!.Value))
-            .ToList();
-    }
-
-    /// <summary>Nearest candidate inside the gate, or null. For tiers where an identifier
-    /// (hex or discrete beacon code) has already narrowed the field.</summary>
-    private AdsbFiAircraft? ClosestWithin(
-        IEnumerable<AdsbFiAircraft> candidates, TrackPositionEvent track, double nm, int feet)
-        => WithinGate(candidates, track, nm, feet).FirstOrDefault();
-
-    /// <summary>
-    /// The single candidate inside the gate — null if there are none OR more than one.
-    ///
-    /// Used only by the position-only tier, where nothing but the geometry supports the match.
-    /// With two aircraft in the box there is no tiebreaker, so taking the closer one is a coin
-    /// flip that produces a confidently-wrong callsign; returning null leaves the track
-    /// untagged, which is the honest answer and what a controller can see is happening.
-    /// </summary>
-    private static AdsbFiAircraft? SoleCandidateWithin(
-        IEnumerable<AdsbFiAircraft> candidates, TrackPositionEvent track, double nm, int feet)
-    {
-        var hits = WithinGate(candidates, track, nm, feet);
-        return hits.Count == 1 ? hits[0] : null;
-    }
+        => EnrichmentGate.Within(candidates, track, nm, feet, out _).FirstOrDefault();
 
     private async Task PublishEnrichmentAsync(
         string enrichKey, TrackPositionEvent track, AdsbFiAircraft aircraft, CancellationToken ct)
@@ -586,7 +583,7 @@ public sealed class CallsignEnrichmentService : BackgroundService
         if (_trackState.HasCallsign(aircraft.TrimmedCallsign, track.Facility) ||
             _publishedCallsigns.ContainsKey(csKey))
         {
-            _enrichedTargets[enrichKey] = DateTime.UtcNow;
+            _enrichedTargets[enrichKey] = DateTime.UtcNow + DuplicateRetry;
             Interlocked.Increment(ref _skippedDuplicate);
             _logger.LogDebug("Skipping enrichment for {Key}: callsign {Callsign} already in use",
                 enrichKey, aircraft.TrimmedCallsign);
@@ -637,20 +634,26 @@ public sealed class CallsignEnrichmentService : BackgroundService
         Interlocked.Increment(ref _published);
         _lastMatch = DateTime.UtcNow;
 
-        // If TAIS has no altitude but ADS-B does, supplement the track
+        // If TAIS has no altitude but ADS-B does, supplement the track.
+        //
+        // The position stays the RADAR's. This used to send the candidate's own lat/lon, which is
+        // from a sweep up to a minute old: the target jumped back along its path to where the
+        // ADS-B aircraft had been, and the next real TAIS update jumped it forward again. The
+        // altitude is the candidate's, moved to the track's time along its vertical rate.
+        var supplementAlt = EnrichmentGate.Project(aircraft, EnrichmentGate.TrackTime(track),
+            out _, out _, out var projectedAlt) ? projectedAlt : null;
         if ((!track.AltitudeFeet.HasValue || track.AltitudeFeet.Value == 0) &&
-            aircraft.ParsedAltBaro.HasValue && aircraft.ParsedAltBaro.Value > 0)
+            supplementAlt is > 0)
         {
             var trackUpdate = new TrackPositionEvent
             {
-                Timestamp = DateTime.UtcNow,
+                Timestamp = track.Timestamp,
+                FixTime = track.FixTime,
                 Source = "ADSB_ENRICH",
-                Position = new GeoPosition(
-                    aircraft.Lat ?? track.Position.Latitude,
-                    aircraft.Lon ?? track.Position.Longitude),
+                Position = track.Position,
                 ModeSCode = track.ModeSCode,
                 TrackNumber = track.TrackNumber,
-                AltitudeFeet = aircraft.ParsedAltBaro,
+                AltitudeFeet = supplementAlt,
                 AltitudeType = AltitudeType.Pressure,
                 GroundSpeedKnots = aircraft.GroundSpeed.HasValue
                     ? (int)Math.Round(aircraft.GroundSpeed.Value) : track.GroundSpeedKnots,
@@ -664,33 +667,23 @@ public sealed class CallsignEnrichmentService : BackgroundService
             await _eventBus.PublishAsync(trackUpdate, ct);
         }
 
-        _enrichedTargets[enrichKey] = DateTime.UtcNow;
+        _enrichedTargets[enrichKey] = DateTime.UtcNow + EnrichedHold;
         _publishedCallsigns[csKey] = DateTime.UtcNow;
 
         _logger.LogDebug("Enriched {Key} with callsign {Callsign} (LADD={IsLadd})",
             enrichKey, aircraft.TrimmedCallsign, isModeSTarget);
     }
 
-    internal static double GeoDistanceNm(double lat1, double lon1, double lat2, double lon2)
-    {
-        const double R = 3440.065; // Earth radius in NM
-        var dLat = (lat2 - lat1) * Math.PI / 180;
-        var dLon = (lon2 - lon1) * Math.PI / 180;
-        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
-                Math.Cos(lat1 * Math.PI / 180) * Math.Cos(lat2 * Math.PI / 180) *
-                Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
-        return R * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
-    }
-
     private async Task CleanupLoopAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(2));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
         while (await timer.WaitForNextTickAsync(ct))
         {
-            var cutoff = DateTime.UtcNow.AddMinutes(-5);
+            var now = DateTime.UtcNow;
+            var cutoff = now.AddMinutes(-5);
             foreach (var kvp in _enrichedTargets)
             {
-                if (kvp.Value < cutoff)
+                if (kvp.Value < now)
                     _enrichedTargets.TryRemove(kvp.Key, out _);
             }
             foreach (var kvp in _publishedCallsigns)

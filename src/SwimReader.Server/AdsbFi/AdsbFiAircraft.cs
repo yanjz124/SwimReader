@@ -82,6 +82,16 @@ public sealed class AdsbFiAircraft
     [JsonIgnore]
     public string? SyntheticFacility { get; set; }
 
+    /// <summary>
+    /// When this position was true (UTC). Every candidate source reports a position that is
+    /// already some seconds old by the time it is matched — an ADS-B region sweep is held for a
+    /// whole refresh interval, SFDPS lags its own radar fix, a neighboring facility's track is
+    /// kept for two minutes — so matching has to move each one forward to the TRACON track's own
+    /// time before comparing them. Null means unknown age; the position tiers then refuse it.
+    /// </summary>
+    [JsonIgnore]
+    public DateTime? PositionTime { get; set; }
+
     public string? TrimmedCallsign => Flight?.Trim();
 
     public bool IsMilitary => (DbFlags & 1) == 1;

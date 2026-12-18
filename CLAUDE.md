@@ -343,9 +343,19 @@ wait 0.8%), and **TFMS 13.0 s, floor 11.6 s** on 2 flows (busy 16%, wait 2%). Sa
 every earlier round. TBFM was already at the old cap of 8, so the cap is **12** now and the
 defaults are **TBFM 10, TFMS 3**.
 
-**The Pi's `.env` sets `TBFM_FLOWS=8`, and an env value beats the code default** (the running
-count was 8 against a code default of 6). Raising the default alone changes nothing for TBFM:
-set `TBFM_FLOWS=10` there, or delete the line. Not yet measured after the change.
+**The Pi's `.env` set `TBFM_FLOWS=8` and `TFMS_FLOWS=2`, and an env value beats the code
+default**, so the deploy alone changed nothing: both still read 8 and 2 flows and `behind` 20
+minutes after it. The `.env` now says 10 and 3. Measured after that (2026-12-18), eight samples over
+four minutes from 15:05Z (10:05 Eastern):
+
+| | lag samples | 10-min floor | state |
+|---|---|---|---|
+| TBFM, 10 flows, 368-504 msg/s | 12.9-15.5 s | **0.6 s** (was 13.3) | `lagging` |
+| TFMS, 3 flows, 58-124 msg/s | 0.3-14.7 s | **0.1 s** (was 11.6) | ok / `lagging` |
+
+Both floors now reach ~0, which is the test. TBFM's samples still sit at 13-15 s between drains,
+the same upstream sawtooth described for 6 flows above, so a single reading of it still looks
+broken; the floor is what changed. Overnight (02:15Z) the floors were 0.3 s and 0.1 s.
 
 ### Lag is the metric — `PosAge` cannot show this
 `FeedHealth` reports `lagSec`/`lagPeakSec` per feed (publisher's own timestamp vs our receipt,

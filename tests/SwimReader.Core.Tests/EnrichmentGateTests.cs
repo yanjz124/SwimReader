@@ -29,11 +29,21 @@ public class EnrichmentGateTests
     };
 
     private static AdsbFiAircraft Ac(string cs, double lat, double lon, int alt, DateTime? at,
-        double? gs = null, double? trk = null, int? rate = null) => new()
+        double? gs = null, double? trk = null, int? rate = null)
     {
-        Hex = cs, Flight = cs, Lat = lat, Lon = lon, AltitudeOverrideFeet = alt,
-        PositionTime = at, GroundSpeed = gs, Track = trk, BaroRate = rate,
-    };
+        return new AdsbFiAircraft
+        {
+            Hex = cs,
+            Flight = cs,
+            Lat = lat,
+            Lon = lon,
+            AltitudeOverrideFeet = alt,
+            PositionTime = at,
+            GroundSpeed = gs,
+            Track = trk,
+            BaroRate = rate,
+        };
+    }
 
     [Fact]
     public void A_moving_candidate_is_matched_where_it_is_now_not_where_it_was()

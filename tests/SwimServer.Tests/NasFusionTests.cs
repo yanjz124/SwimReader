@@ -948,6 +948,8 @@ public class NasFusionTests
             splitId ??= track.Id;
             Assert.Equal(splitId, track.Id);
         }
+        // The split is logged with its reason, which is the only way to explain one live.
+        Assert.Contains(fusion.RecentSplits(), n => n.Refused == oldId && n.Why.StartsWith("distance"));
     }
 
     /// <summary>The split must not undo the merges it exists beside: two legs on one Mode S in

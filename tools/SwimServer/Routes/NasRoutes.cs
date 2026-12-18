@@ -187,6 +187,18 @@ static class NasRoutes
         // and reports its byte length. That is measured on request rather than every pass because
         // serializing ~12k targets twice a second to produce a number nobody reads would be the
         // sort of self-inflicted cost this index is trying to avoid.
+        // Every recent identity split and the reason for it. Operator-only like /api/nas/stats:
+        // it is the index's internals, and a split is otherwise visible only as a target that
+        // changed id.
+        app.MapGet("/api/nas/splits", (HttpContext http, string? q) =>
+        {
+            if (!LaddService.OperatorView(http)) return LaddService.OperatorOnly();
+            var notes = ctx.Nas.RecentSplits();
+            var list = string.IsNullOrWhiteSpace(q) ? notes
+                : notes.Where(n => n.Record.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+            return Results.Json(new { count = list.Count, splits = list });
+        });
+
         app.MapGet("/api/nas/stats", (HttpContext http, int? payload) =>
         {
             if (!LaddService.OperatorView(http)) return LaddService.OperatorOnly();

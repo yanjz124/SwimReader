@@ -1515,25 +1515,22 @@ function buildDataBlock(t, fp) {
     ? "R" + String((fp.RequestedAltitude / 100) | 0).padStart(3, "0")
     : type;
 
-  // ── FDB line-2 variants — columns per the CRC STARS docs, not DGScope ─────
-  // Measured off every example in the CRC "Data Blocks" section (Table 9 and the
-  // figures around it), in character columns:
-  //   0-2  left field  (altitude / scratchpad / destination)   "072", "BOS"
-  //   3    left-field suffix — a 4-char scratchpad's "+", else blank
-  //   4    handoff recipient                                   "072 D28"
-  //   5-   right field (ground speed / aircraft type / R###)   "072  28", "BOS  E145", "BOS  R240"
-  //   7    flight-rules char after a speed (V / E)             "100  30V"
-  //   8    category (wake / CWT), 9 RNAV caret                 "089  02 F^"
-  // DGScope packs the handoff char into column 3, which puts every right field one
-  // column left of CRC's — the type under the handoff column, the speed jammed
-  // against the altitude.
+  // ── FDB line-2 variants — character columns ─────────────────────────────
+  //   0-2  left field  (altitude / scratchpad / destination)
+  //   3    handoff recipient, directly after the left field     "027Q08VI"
+  //   speed phase:  speed 4-5, flight rules 6 (V/E), category 7  "090 29 H", "100 30V"
+  //   type phase:   type (or R###) from column 5                  "BOS  E145", "BOS  R240"
+  // A real STARS handoff ("027Q08VI", N157MR) has the handoff letter right after the
+  // altitude and the speed right after it, as do the older CRC figures ("090 29 H",
+  // "140*16"). Some newer CRC screenshots ("072 D28", "089  02 F^") shift the speed a
+  // column right; the real scope wins. Every CRC figure has the type in column 5.
   const speed10 = String((dbSpeed / 10) | 0).padStart(2, "0");
-  const fdb1line2 = `${altstring} ${handoffchar}${speed10}${vfrchar}${catchar}`;
-  const fdb2line2 = `${yscratch} ${handoffchar}${reqalt}`;
+  const fdb1line2 = `${altstring}${handoffchar}${speed10}${vfrchar}${catchar}`;
+  const fdb2line2 = `${yscratch}${handoffchar} ${reqalt}`;
   let fdb3line2;
-  if (!yscratch2)                  fdb3line2 = `${yscratch} ${handoffchar}${type}`;
+  if (!yscratch2)                  fdb3line2 = `${yscratch}${handoffchar} ${type}`;
   else if (yscratch2.length === 4) fdb3line2 = `${yscratch2}${handoffchar}${type}`;   // "+" fills column 3
-  else                              fdb3line2 = `${yscratch2} ${handoffchar}${type}`;
+  else                              fdb3line2 = `${yscratch2}${handoffchar} ${type}`;
 
   // ── Mode (FDB / LDB) — Aircraft.cs:464 ─────────────────────────────────
   // DGScope: `if (FDB || ShowCallsignWithNoSquawk)` else LDB. We compute
@@ -1590,7 +1587,7 @@ function buildDataBlock(t, fp) {
     } else if (isPdb) {
       // Partial data block (CRC "Partial Data Blocks (PDB)", Fig. 29 and Table 9):
       // an associated track owned by another position shows ONE line — line 2 of
-      // an FDB, altitude and ground speed ("072  28"), the altitude time-sharing
+      // an FDB, altitude and ground speed ("072 28"), the altitude time-sharing
       // with the scratchpads. DGScope has no PDB tier and drew these as an LDB
       // (beacon code over altitude), which is what an UNassociated track looks like.
       const pads = [altstring];
@@ -1598,8 +1595,8 @@ function buildDataBlock(t, fp) {
       if (fp.Scratchpad2) pads.push(fp.Scratchpad2.padEnd(3).slice(0, 3));
       const left = pads[ClockPhase.phase % pads.length] ?? altstring;
       lines.push(prefSet.PdbGroundSpeed !== false
-        ? `${left} ${handoffchar}${speed10}`
-        : `${left} ${handoffchar}`);
+        ? `${left}${handoffchar}${speed10}`
+        : `${left}${handoffchar}`);
     } else {
       // Normal LDB (cs:611-628): squawk + altitude + blank. With no beacon code
       // (often ADS-B-only surface targets) the code line is dropped so the altitude

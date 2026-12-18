@@ -7,9 +7,9 @@ namespace SwimServer.Tests;
 /// Table 9), measured off the figures in character columns. None of it can fail loudly: a block
 /// one column off, or a leader to the wrong corner, still renders as a plausible data block.
 ///
-/// <para>Line 2 is <c>[left 3][col 3][handoff col 4][right field from col 5]</c> —
-/// "072 D28", "072  28", "BOS  E145". DGScope packs the handoff char into column 3, which put
-/// every type and speed one column left of CRC's.</para>
+/// <para>Line 2 is <c>[left 3][handoff][speed 2][rules][category]</c> — a real STARS handoff
+/// reads "027Q08VI" — and in the type phase <c>[left 3][handoff][blank][type]</c>, type in column
+/// 5 as in every CRC figure ("BOS  E145").</para>
 ///
 /// <para>The leader ends at the vertical middle of line 1 with the block beside it (to the
 /// right for N/S, as every CRC figure is drawn), and the char advance is MEASURED: the old code
@@ -28,19 +28,19 @@ public class StarsDataBlockContractTests
     }
 
     [Fact]
-    public void Line2PutsTheHandoffCharInColumnFour()
+    public void Line2PutsTheHandoffCharRightAfterTheAltitude()
     {
         var src = ScopeJs();
-        Assert.Contains("const fdb1line2 = `${altstring} ${handoffchar}${speed10}${vfrchar}${catchar}`;", src);
-        Assert.Contains("const fdb2line2 = `${yscratch} ${handoffchar}${reqalt}`;", src);
-        Assert.Contains("fdb3line2 = `${yscratch} ${handoffchar}${type}`;", src);
+        Assert.Contains("const fdb1line2 = `${altstring}${handoffchar}${speed10}${vfrchar}${catchar}`;", src);
+        Assert.Contains("const fdb2line2 = `${yscratch}${handoffchar} ${reqalt}`;", src);
+        Assert.Contains("fdb3line2 = `${yscratch}${handoffchar} ${type}`;", src);
     }
 
     [Fact]
     public void AssociatedTracksOwnedElsewhereGetAPartialDataBlock()
     {
         var src = ScopeJs();
-        Assert.Contains("? `${left} ${handoffchar}${speed10}`", src);
+        Assert.Contains("? `${left}${handoffchar}${speed10}`", src);
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class StarsDataBlockContractTests
     {
         var src = ScopeJs();
         // The PDB drops the speed when the toggle is off...
-        Assert.Contains(": `${left} ${handoffchar}`);", src);
+        Assert.Contains(": `${left}${handoffchar}`);", src);
         // ...the toggle is handled, defaults on (CRC's default) and survives a reload...
         Assert.Contains("case \"PDB_SPD\":", src);
         Assert.Contains("PdbGroundSpeed: true,", src);

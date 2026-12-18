@@ -946,8 +946,10 @@ class NasFusion
             }
             if (skipped) st.IdentitySplits++;
         }
-        if (id == 0) { id = Interlocked.Increment(ref _nextId); st.NewIds++; }
+        var minted = id == 0;
+        if (minted) { id = Interlocked.Increment(ref _nextId); st.NewIds++; }
         else if (hits > 1) st.KeyAgreements++;
+        NoteSplits(ents, keys, rids, id, minted, now, hex, lat, lon, bridge);
 
         for (int i = 0; i < keys.Count; i++)
         {
@@ -971,6 +973,37 @@ class NasFusion
                     || (bridge && !Contradicts(ents, rids[i], hex, lat, lon)))
                 && !e.Keys.Contains(keys[i])) e.Keys.Add(keys[i]);
         return e;
+    }
+
+    /// <summary>One identity split: which record, which entity refused it, and why.</summary>
+    internal sealed record SplitNote(DateTime T, string Record, long Refused, long Got, bool Minted, bool Bridge, string Why);
+
+    private readonly ConcurrentQueue<SplitNote> _splits = new();
+    private const int MaxSplitNotes = 400;
+
+    /// <summary>The most recent identity splits, newest last. Diagnostic only: a split is
+    /// invisible on the map except as a target changing id, so this is how one is explained.</summary>
+    internal IReadOnlyList<SplitNote> RecentSplits() => _splits.ToArray();
+
+    private void NoteSplits(Dictionary<long, NasEntity> ents, List<NasKey> keys, List<long> rids, long id, bool minted,
+        DateTime now, string? hex, double? lat, double? lon, bool bridge)
+    {
+        for (int i = 0; i < rids.Count; i++)
+        {
+            var rid = rids[i];
+            if (rid == 0 || rid == id || !Contradicts(ents, rid, hex, lat, lon)) continue;
+            bool seen = false;
+            for (int j = 0; j < i; j++) if (rids[j] == rid) { seen = true; break; }
+            if (seen) continue;
+            ents.TryGetValue(rid, out var e);
+            var known = e?.ModeS ?? (_lastHex.TryGetValue(rid, out var h) ? h : null);
+            string why = Conflict(known, hex)
+                ? $"modeS {known}{(e?.ModeS is null ? " (last pass)" : "")} vs {hex}"
+                : $"distance {Nm(e!.Lat, e.Lon, lat!.Value, lon!.Value):F1} nm: entity at {e.Lat:F4},{e.Lon:F4} via {e.PosRank} ({e.Callsign}), record at {lat:F4},{lon:F4}";
+            var label = string.Join(" ", keys.Select(k => k.ToString()));
+            _splits.Enqueue(new SplitNote(now, label, rid, id, minted, bridge, why));
+            while (_splits.Count > MaxSplitNotes) _splits.TryDequeue(out _);
+        }
     }
 
     /// <summary>Two reports this far apart in one pass are two aircraft. Wide enough to swallow

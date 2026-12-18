@@ -97,6 +97,11 @@ const prefSet = {
   // system to suppress" it. A facility setting there; a user toggle here (DCB AUX
   // "PDB SPD"). On = speed shown, CRC's default.
   PdbGroundSpeed: true,
+  // Untagged targets with no beacon code: no flight plan and no transponder code,
+  // i.e. the `*` / diamond returns showing only "000". Most are momentary clutter
+  // that appears for a scan or two and vanishes, so they are hidden by default
+  // (DCB AUX "NO BCN"). On = shown, as the feed sends them.
+  ShowNoBeaconTargets: false,
   HistoryNum: 10,                 // PrefSet.cs:38 — WPF default 10
   HistoryRate: 4.5,
   LeaderLength: 1,
@@ -1985,6 +1990,14 @@ function drawDataBlockAndLeader(t, fp, posNow) {
 //        - else selectedSquawkChar    (SelectedBeaconCodes prefix match)
 //        - else "◇" if PrimaryOnly
 //        - else "*"
+// An untagged target with no beacon code: no flight plan, no callsign readout, and no
+// transponder code (blank or 0000). Hidden unless prefSet.ShowNoBeaconTargets.
+function isNoBeaconTarget(t, fp) {
+  if (fp?.Callsign || t.ShowCallsignWithNoSquawk) return false;
+  const sq = (t.Squawk || "").trim();
+  return !sq || sq === "0000";
+}
+
 function positionSymbolText(t, fp) {
   // Aircraft.cs:632-639 verbatim:
   //   if (!IsNullOrEmpty(PositionInd))  → PositionInd.Last().ToString()
@@ -2763,9 +2776,9 @@ function drawTracks() {
 
   // ── Draw pass — cs:6184-6342 ────────────────────────────────────────────
   // Drawn in LAYERS across all tracks, not track by track: history trails, then
-  // PTLs, then data blocks, then target symbols on top. Per-track order let the
-  // next track's history trail paint over an earlier track's data block; symbols
-  // go last so no data block or leader ever hides where an aircraft actually is.
+  // PTLs, then target symbols, then data blocks on top. Per-track order let the
+  // next track's history trail (or target symbol) paint over an earlier track's
+  // data block; blocks go last so their text is never covered.
   const layered = [];
   for (const t of tracks.values()) {
     if (!t.Location) continue;                       // no position fix yet
@@ -2776,6 +2789,7 @@ function drawTracks() {
     // mergedFp — see PORT-ONLY block above. DGScope reads fp fields off the
     // single Aircraft instance; we merge across sibling GUIDs.
     const fp = mergedFp(t.Guid);
+    if (!prefSet.ShowNoBeaconTargets && isNoBeaconTarget(t, fp)) continue;
     // PrefSet AltitudeFilterAssociated{Min,Max} / UnAssociated{Min,Max}
     // gate — RadarWindow.cs InFilter (called from cs:5595). DGScope's
     // InFilter also checks SelectedBeaconCodes / overrides; we apply the
@@ -2805,8 +2819,8 @@ function drawTracks() {
   }
   for (const d of layered) if (d.showHistory) drawHistory(d.t);
   for (const d of layered) drawPTL(d.t, d.posNow);
-  for (const d of layered) if (d.showBlock) drawDataBlockAndLeader(d.t, d.fp, d.posNow);
   for (const d of layered) drawPosition(d.t, d.posNow);
+  for (const d of layered) if (d.showBlock) drawDataBlockAndLeader(d.t, d.fp, d.posNow);
   ctx.textBaseline = "top";   // the state later passes saw when a data block drew last
 }
 
@@ -3250,6 +3264,7 @@ function savePrefsToLocalStorage() {
       PTLOwn: prefSet.PTLOwn,
       PTLAll: prefSet.PTLAll,
       PdbGroundSpeed: prefSet.PdbGroundSpeed,
+      ShowNoBeaconTargets: prefSet.ShowNoBeaconTargets,
       DCBLocation: prefSet.DCBLocation,
       OwnedDataBlockPosition: prefSet.OwnedDataBlockPosition,
       UnownedDataBlockPosition: prefSet.UnownedDataBlockPosition,
@@ -3374,6 +3389,9 @@ function handleNumAdjust(id, dir) {
       break;
     case "PDB_SPD":
       prefSet.PdbGroundSpeed = !prefSet.PdbGroundSpeed;
+      break;
+    case "NO_BCN":
+      prefSet.ShowNoBeaconTargets = !prefSet.ShowNoBeaconTargets;
       break;
     case "RR_CNTR":
       prefSet.RangeRingsCentered = !prefSet.RangeRingsCentered;
@@ -3603,6 +3621,8 @@ function pickAircraft(px, py) {
   let best = null, bestD = Infinity;
   for (const t of tracks.values()) {
     if (!t.Location) continue;
+    // A hidden no-beacon target must not take a click meant for a visible one.
+    if (!prefSet.ShowNoBeaconTargets && isNoBeaconTarget(t, mergedFp(t.Guid))) continue;
     const p = geoToScreen(displayPos(t));
     const d = Math.hypot(p.x - px, p.y - py);
     if (d < bestD && d < 12) { best = t; bestD = d; }

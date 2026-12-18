@@ -44,14 +44,14 @@ public class StarsDataBlockContractTests
     }
 
     [Fact]
-    public void LayersAreTrailsThenBlocksThenSymbols()
+    public void LayersAreTrailsThenSymbolsThenBlocks()
     {
         var src = ScopeJs();
         var history = src.IndexOf("for (const d of layered) if (d.showHistory) drawHistory(d.t);", StringComparison.Ordinal);
         var blocks = src.IndexOf("for (const d of layered) if (d.showBlock) drawDataBlockAndLeader(", StringComparison.Ordinal);
         var symbols = src.IndexOf("for (const d of layered) drawPosition(", StringComparison.Ordinal);
         Assert.True(history > 0 && blocks > history);
-        Assert.True(symbols > blocks);   // target symbols stay above data blocks
+        Assert.True(blocks > symbols);   // data blocks draw above target symbols
     }
 
     [Fact]
@@ -63,6 +63,17 @@ public class StarsDataBlockContractTests
         var set = src.IndexOf("ctx.textBaseline = \"alphabetic\";\n  const cap = ctx.measureText(\"D\")", StringComparison.Ordinal);
         if (set < 0) set = src.IndexOf("ctx.textBaseline = \"alphabetic\";\r\n  const cap = ctx.measureText(\"D\")", StringComparison.Ordinal);
         Assert.True(set > 0);
+    }
+
+    [Fact]
+    public void NoBeaconTargetsAreAPersistedAuxToggleThatDefaultsHidden()
+    {
+        var src = ScopeJs();
+        Assert.Contains("ShowNoBeaconTargets: false,", src);
+        Assert.Contains("ShowNoBeaconTargets: prefSet.ShowNoBeaconTargets,", src);
+        Assert.Contains("case \"NO_BCN\":", src);
+        // Hidden from both the draw pass and click picking.
+        Assert.Equal(2, Regex.Matches(src, @"!prefSet\.ShowNoBeaconTargets && isNoBeaconTarget\(").Count);
     }
 
     [Fact]

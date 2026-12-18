@@ -44,6 +44,12 @@ public class StarsDataBlockContractTests
     }
 
     [Fact]
+    public void LdbWithNoBeaconCodeHasNoEmptyFirstLine()
+    {
+        Assert.Contains("if (t.Squawk) lines.push(t.Squawk);", ScopeJs());
+    }
+
+    [Fact]
     public void PdbGroundSpeedIsAPersistedAuxToggle()
     {
         var src = ScopeJs();

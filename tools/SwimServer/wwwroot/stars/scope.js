@@ -1601,8 +1601,11 @@ function buildDataBlock(t, fp) {
         ? `${left} ${handoffchar}${speed10}`
         : `${left} ${handoffchar}`);
     } else {
-      // Normal LDB (cs:611-628): squawk + altitude + blank.
-      lines.push(t.Squawk ?? "");
+      // Normal LDB (cs:611-628): squawk + altitude + blank. With no beacon code
+      // (often ADS-B-only surface targets) the code line is dropped so the altitude
+      // sits at the leader end, as in CRC's altitude-only LDB ("030", Table 9) —
+      // an empty first line left the leader pointing at nothing.
+      if (t.Squawk) lines.push(t.Squawk);
       lines.push(`${altstring}${handoffchar}${vfrchar}${catchar}`);
       lines.push("     ");
     }

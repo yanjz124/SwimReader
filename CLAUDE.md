@@ -4203,8 +4203,15 @@ Rules a full sweep of every control found, each of which looked fine until check
   there is no precipitation. Drawn as served it covers the map in a gray quilt. Only saturated
   pixels are kept (precipitation is always colored), and the 24x16 warp cells are assembled on
   their own canvas and blended once, since blending each overlapping cell darkens every seam.
-- **Surface traffic (under 40 kt) is not drawn**: landed arrivals otherwise pile up as a knot of
-  data blocks on the field on the airport view.
+- **Surface traffic (under 40 kt, or Surface class) is not drawn**: landed arrivals otherwise pile
+  up as a knot of data blocks on the field on the airport view. **It is held state, not a
+  sample** (`groundStep`, `GND_HOLD_MS` = 10 s). The first version hid any flight whose latest
+  speed was under 40 kt and asked the stream for EnRoute + Terminal only, so the server deleted a
+  target whenever ASDE-X called it Surface. STARS speed on a slow target near the ground, ASDE-X
+  speed on a high-speed exit and a missing speed (sent as 0) all cross 40 kt from one update to
+  the next, so traffic on and around the field blinked. The stream now includes Surface and the
+  page flips a flight between ground and airborne only after the new answer has held 10 s.
+  `TsdGroundContractTests` pins it.
 - Move/Zoom, range rings and the airport view locate an identifier with `/api/nasr/find` alone;
   `resolveIdent` also downloads the NASR airport and navaid lists to name the type, which made a
   first "Go" take seconds.

@@ -52,8 +52,8 @@ public class AsdexDedupeTests
         Assert.Equal("1", shown.TrackId);
         Assert.Equal(41.5, shown.Latitude);
         Assert.True((DateTime.UtcNow - shown.LastSeen).TotalSeconds < 2);
-        // Once the shown track is purged, the face moves on.
-        Assert.Equal("2", Assert.Single(AsdexBridge.Dedupe(new[] { t2 }, p)).TrackId);
+        // Once the shown track is purged, the flight keeps that id at the live track's position.
+        Assert.Equal("1", Assert.Single(AsdexBridge.Dedupe(new[] { t2 }, p)).TrackId);
     }
 
     [Theory]
@@ -149,7 +149,8 @@ public class AsdexDedupeTests
         Assert.Equal(new[] { ("AD:900", (string?)"UAL3") }, Tracks(b));
         b.ProcessSmesXml(AtRaw("42", 41.97001, -87.90001, cs: "UAL3"));
         b.ProcessSmesXml(Ad("900", 41.97002, -87.90002));
-        Assert.Equal(new[] { ("42", (string?)"UAL3") }, Tracks(b));
+        // One target, still under the id it was first shown with.
+        Assert.Equal(new[] { ("AD:900", (string?)"UAL3") }, Tracks(b));
     }
 
     /// <summary>Five AT tracks of one aircraft reporting in turn (RPA4409 at KDCA): the shown id
@@ -186,5 +187,31 @@ public class AsdexDedupeTests
         AsdexBridge.Dedupe(new[] { T("1", "AAL1"), T("2", "AAL2") }, p);
         AsdexBridge.Dedupe(new[] { T("2", "AAL2") }, p);
         Assert.Equal(new[] { "KDFW|AAL2" }, p.Keys.ToArray());
+    }
+
+    /// <summary>ASDE-X starts a new track number for an aircraft it already tracks. When the old
+    /// one is purged, the flight keeps the id it was shown under, at the new track's position;
+    /// switching ids drew as the target vanishing and a new one appearing.</summary>
+    [Fact]
+    public void TheShownIdOutlivesItsTrack()
+    {
+        var p = new ConcurrentDictionary<string, string>();
+        AsdexBridge.Dedupe(new[] { T("883", "EDV5017") }, p);
+        AsdexBridge.Dedupe(new[] { T("883", "EDV5017", ageSec: 20), T("1228", "EDV5017") }, p);
+        var b = T("1228", "EDV5017"); b.Latitude = 42.2;
+        var shown = Assert.Single(AsdexBridge.Dedupe(new[] { b }, p));
+        Assert.Equal("883", shown.TrackId);
+        Assert.Equal(42.2, shown.Latitude);
+        Assert.Equal("883", Assert.Single(AsdexBridge.Dedupe(new[] { b }, p)).TrackId);
+    }
+
+    /// <summary>...unless ASDE-X has reused that number for another target.</summary>
+    [Fact]
+    public void AReusedTrackNumberEndsTheAlias()
+    {
+        var p = new ConcurrentDictionary<string, string>();
+        AsdexBridge.Dedupe(new[] { T("883", "EDV5017") }, p);
+        var got = AsdexBridge.Dedupe(new[] { T("1228", "EDV5017"), T("883", null, "vehicle") }, p);
+        Assert.Equal(new[] { "1228", "883" }, got.Select(t => t.TrackId).OrderBy(x => x).ToArray());
     }
 }

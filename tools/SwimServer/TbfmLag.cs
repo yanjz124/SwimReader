@@ -1,5 +1,3 @@
-namespace SwimServer;
-
 /// <summary>
 /// Where TBFM's lag is spent, split into the two hops a message crosses, per center.
 ///

@@ -1990,10 +1990,13 @@ function drawDataBlockAndLeader(t, fp, posNow) {
 //        - else selectedSquawkChar    (SelectedBeaconCodes prefix match)
 //        - else "◇" if PrimaryOnly
 //        - else "*"
-// An untagged target with no beacon code: no flight plan, no callsign readout, and no
+// An untagged target with no beacon code: no flight plan, no callsign, and no
 // transponder code (blank or 0000). Hidden unless prefSet.ShowNoBeaconTargets.
+// Holding F1 un-hides one only when it has a callsign to reveal (t.Callsign, the ADS-B
+// enrichment); otherwise the readout is an empty code line, "000" and nothing else.
 function isNoBeaconTarget(t, fp) {
-  if (fp?.Callsign || t.ShowCallsignWithNoSquawk) return false;
+  if (fp?.Callsign) return false;
+  if (t.ShowCallsignWithNoSquawk && t.Callsign) return false;
   const sq = (t.Squawk || "").trim();
   return !sq || sq === "0000";
 }

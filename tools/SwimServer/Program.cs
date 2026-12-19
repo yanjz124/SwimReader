@@ -1525,6 +1525,10 @@ var tbfmPurgeTimer = new Timer(_ => { tbfm.PurgeStale(); tbfm.SaveAdaptationIfDi
 // 15 min ago. Sampling runs GroupFlights once (what one /tbfm board request costs) and writes only
 // on close, so ~3,000 small appends a day. Pending accumulators saved every 10 min and on shutdown.
 int flowTicks = 0;
+void SaveFlowPending()
+{
+    if (tbfm.Configured) flowRecorder.SavePending(cacheDir);
+}
 var flowTimer = new Timer(_ =>
 {
     if (!tbfm.Configured) return;
@@ -1532,7 +1536,7 @@ var flowTimer = new Timer(_ =>
     {
         var now = DateTime.UtcNow;
         flowRecorder.Tick(tbfm.OutcomeSamples(now), now);
-        if (++flowTicks % 10 == 0) flowRecorder.SavePending(cacheDir);
+        if (++flowTicks % 10 == 0) SaveFlowPending();
         if (flowTicks % 1440 == 1) flowRecorder.Prune(now);
     }
     catch (Exception ex) { Console.WriteLine($"[FLOW] tick failed: {ex.Message}"); }
@@ -1625,7 +1629,7 @@ app.Lifetime.ApplicationStopping.Register(() => GracefulShutdown.Run(
    // publishes adaptation rarely, so what the 60s timer hasn't written yet may not come round
    // again for hours, and pointType reads null for that center until it does.
     ("tbfm adaptation", () => tbfm.SaveAdaptationIfDirty()),
-    ("flow outcomes", () => { if (tbfm.Configured) flowRecorder.SavePending(cacheDir); }),   // a few hundred KB
+    ("flow outcomes", () => SaveFlowPending()),   // a few hundred KB
     ("replay recorders", () => { eramRecorder.Dispose(); asdex.DisposeRecorders(); tais.DisposeRecorders(); }
 ), // 1.9s
     ("flight cache", () => FlightCacheService.Save(flights, cacheDir, cacheJsonOpts, backfill: false)),

@@ -77,6 +77,18 @@ public class StarsDataBlockContractTests
     }
 
     [Fact]
+    public void PrimaryReturnsAlwaysDrawAndNeverGetADataBlock()
+    {
+        // DGScope: a PrimaryOnly target always draws its return and diamond, and gets a
+        // data block only if FDB or Associated (RadarWindow.cs:6657), F1 or not.
+        var src = ScopeJs();
+        var start = src.IndexOf("function isNoBeaconTarget(", StringComparison.Ordinal);
+        var body = src.Substring(start, src.IndexOf('}', start) - start);
+        Assert.Contains("if (isPrimaryOnly(t)) return false;", body);
+        Assert.Contains("&& (isFdb || (!!fp && Object.keys(fp).length > 0) || !isPrimaryOnly(t));", src);
+    }
+
+    [Fact]
     public void HoldingF1DoesNotRevealHiddenNoBeaconTargets()
     {
         // F1 sets ShowCallsignWithNoSquawk on every track. If that exempted a target from

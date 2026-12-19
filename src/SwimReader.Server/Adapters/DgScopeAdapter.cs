@@ -382,6 +382,18 @@ public sealed class DgScopeAdapter : BackgroundService
         }
     }
 
+    // TAIS reports a primary-only return (no beacon code, no Mode S) with reportedAltitude 0
+    // rather than leaving it out. A target with no transponder has no Mode C, so that 0 is
+    // "no altitude", and sending it as a real 0 ft made DGScope's PrimaryOnly test fail: the
+    // scope drew "*" with an LDB reading "000" instead of a primary symbol with no block.
+    internal static bool IsPrimaryNoModeC(TrackPositionEvent track)
+    {
+        var sq = track.Squawk?.Trim();
+        return (string.IsNullOrEmpty(sq) || sq == "0000")
+            && (track.ModeSCode ?? 0) == 0
+            && track.AltitudeFeet == 0;
+    }
+
     // internal, not private: AdsbBeaconReaderTests asserts on the emitted JSON. The bug this
     // guards was an enrichment that filled fields the display never reads — invisible to any
     // end-to-end check, because nothing errored and the scope just showed nothing.
@@ -389,6 +401,7 @@ public sealed class DgScopeAdapter : BackgroundService
     {
         var guid = _trackState.GetTrackGuid(track.ModeSCode, track.TrackNumber, track.Facility);
         var positionOnly = track.IsPseudo;
+        var noModeC = IsPrimaryNoModeC(track);
 
         var update = new DstarsTrackUpdate
         {
@@ -403,7 +416,7 @@ public sealed class DgScopeAdapter : BackgroundService
             // treats them as PrimaryOnly (position symbol only, no datablock).
             // Frozen tracks keep all data — they're real correlated aircraft
             // that temporarily lost radar coverage (coast), not uncorrelated targets.
-            Altitude = !positionOnly && track.AltitudeFeet.HasValue ? new DstarsAltitude
+            Altitude = !positionOnly && !noModeC && track.AltitudeFeet.HasValue ? new DstarsAltitude
             {
                 Value = track.AltitudeFeet.Value,
                 AltitudeType = (int)track.AltitudeType

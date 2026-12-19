@@ -122,6 +122,12 @@ function auxMenu(state, dcb) {
     btn("PTL_LEN", `PTL\nLNTH\n${p.PTLLength}`),                                           // 80 (RadarWindow.cs:3954)
     btn("PTL_OWN", "PTL OWN", { active: p.PTLOwn, half: true }),                          // 40
     btn("PTL_ALL", "PTL ALL", { active: p.PTLAll, half: true }),                          // 40
+    // Not a real STARS button: CRC makes PDB ground speed a facility setting, so it
+    // lives here as a user toggle. Lit = speed shown in partial data blocks.
+    btn("PDB_SPD", "PDB\nSPD", { active: p.PdbGroundSpeed !== false }),                  // 80
+    // Not a real STARS button: untagged targets with no beacon code are mostly
+    // momentary clutter, so they are hidden unless this is lit.
+    btn("NO_BCN", "NO\nBCN", { active: !!p.ShowNoBeaconTargets }),                       // 80
     btn("SHIFT", "SHIFT", { submenu: "MAIN" }),                                            // 80
   ];
   return list;

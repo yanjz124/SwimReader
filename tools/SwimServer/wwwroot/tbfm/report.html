@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TBFM Metering Report</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>⏱</text></svg>">
+<link rel="stylesheet" href="/shared/common.css?v=2">
+<link rel="stylesheet" href="/tbfm/tbfm.css?v=3">
+<link rel="stylesheet" href="/shared/frame.css?v=4">
+<link rel="stylesheet" href="/shared/aptnav.css">
+<link rel="stylesheet" href="/tbfm/report.css">
+</head>
+<body class="has-up">
+<header>
+    <a class="nav-home" href="/">&larr; HOME</a>
+    <h1 id="title">METERING REPORT</h1>
+    <span class="header-label" id="aptname"></span>
+    <span id="status">loading…</span>
+</header>
+<nav class="aptnav" id="aptnav" hidden></nav>
+
+<div class="filterbar">
+    <label for="days">WINDOW</label>
+    <select id="days">
+        <option value="1">last day</option>
+        <option value="3">3 days</option>
+        <option value="7" selected>7 days</option>
+        <option value="14">14 days</option>
+        <option value="30">30 days</option>
+        <option value="90">90 days</option>
+    </select>
+    <span class="count" id="range"></span>
+</div>
+
+<div id="content"><div class="empty">Loading…</div></div>
+
+<div class="note" id="note">
+    Recorded from the live feeds, one line per metered flight once TBFM stops scheduling it.
+    <b>Hold</b> is the governing TBFM delay (the largest STA minus ETA along the flight's metering
+    chain, never the sum) at its worst moment: what the flight was asked to absorb, an upper
+    bound on what it flew. <b>Metered</b> means a hold of at least 1 minute; smaller values are
+    sequencing. <b>Landing times</b> come from TFMS and <b>EDCTs</b> from SFDPS, joined by
+    callsign when TBFM lets the flight go. History starts when this recorder was deployed.
+</div>
+
+<script src="/shared/aptnav.js"></script>
+<script src="/tbfm/report.js"></script>
+<script src="/idle-timer.js?v=3"></script>
+<script src="/shared/frame.js?v=4"></script>
+<script src="/shared/disclaimer.js?v=2"></script>
+</body>
+</html>

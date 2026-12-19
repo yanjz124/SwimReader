@@ -1,0 +1,38 @@
+/* Metering report (/tbfm/report, /tbfm/{apt}/report). Loaded after tbfm.css. */
+.filterbar select {
+    background: #0d0d0d; color: #ccc; border: 1px solid #333;
+    font-family: inherit; font-size: 11px; padding: 3px 6px;
+}
+.panels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    gap: 0;
+}
+.panel { border-bottom: 1px solid #1a1a1a; border-right: 1px solid #1a1a1a; min-width: 0; }
+.panel h2.sec { margin-top: 0; }
+.panel .body { padding: 6px 18px 14px; overflow-x: auto; }
+.panel .hint { font-size: 10px; color: #555; padding: 0 18px 8px; line-height: 1.5; }
+
+svg.chart { display: block; width: 100%; height: auto; }
+svg.chart .grid line { stroke: #1d1d1d; stroke-width: 1; }
+svg.chart .axis text { fill: #666; font-size: 10px; font-family: inherit; }
+svg.chart rect.bar { fill: #b8b83c; }
+svg.chart rect.bar.hold { fill: #d9873a; }
+svg.chart rect.bar:hover { fill: #eeee77; }
+svg.chart rect.bar.hold:hover { fill: #ffb070; }
+svg.chart text.val { fill: #999; font-size: 9px; font-family: inherit; }
+
+table.kv { border-collapse: collapse; font-size: 11px; width: 100%; }
+table.kv th { text-align: left; color: #555; font-weight: normal; font-size: 9px;
+              letter-spacing: 1px; padding: 3px 8px 3px 0; border-bottom: 1px solid #222; }
+table.kv td { padding: 3px 8px 3px 0; border-bottom: 1px solid #141414; white-space: nowrap; }
+table.kv td.barcell { width: 40%; }
+.hbar { height: 6px; background: #b8b83c; border-radius: 0 3px 3px 0; min-width: 1px; }
+.hbar.hold { background: #d9873a; }
+.toggle { font-size: 10px; color: #666; padding: 0 18px 8px; }
+.toggle a { color: #888; margin-right: 10px; cursor: pointer; }
+.toggle a.on { color: #cccc44; }
+@media (max-width: 560px) {
+    .panels { grid-template-columns: 1fr; }
+    .panel .body { padding: 6px 10px 12px; }
+}

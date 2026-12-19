@@ -4193,10 +4193,48 @@ the pages use — `tcr` (route with per-fix crossing times), `cfx`/`ctm` (coordi
 `GET /api/tbfm/flight/{callsign}` returns them today; the board shows `typ`/`acs`/`bcn`/`tds`/`ara`
 and the filed route (`a10`).
 
+### The metering report (`/tbfm/report`, `/tbfm/{apt}/report`) and the outcome recorder
+
+TBFM, TFMS and TFDM keep **no history**: TBFM is live state only and TFMS/TFDM drop a flight 30
+minutes after its last message. So "how much holding did PHX take last week" had nothing under it.
+`FlowOutcomeRecorder` (`Services/FlowOutcomes.cs`) samples every live metered flight once a minute
+through `TbfmBridge.OutcomeSamples` (the same `GroupFlights` grouping, liveness and chain-maximum
+rule the board uses) and folds it into one accumulator per `(callsign, destination)`: hold at
+first sight, peak (with the center and point holding it), last; each center's own largest delay;
+when the schedule froze and the runway STA then; runway STA/ETA first and last. A flight is closed
+**15 minutes after TBFM stops scheduling it**, joined to TFMS (runway on/off, original times) and
+SFDPS (EDCT), and appended as one line to `flow-outcomes/YYYY-MM-DD.jsonl` (UTC day of landing).
+In-progress accumulators are saved to `flight-cache/flow-pending.json` every 10 min and on
+shutdown. Kept 365 days; a few MB a day. Cost on the Pi: one `GroupFlights` pass a minute (what one
+board request costs) and ~3,000 small appends a day. LADD flights never reach it (`IsLive`), and
+the report masks callsigns again on the way out in case the list grew since.
+
+`FlowReport` (pure, pinned by `FlowOutcomeTests`) builds `/api/tbfm/report?days=` (airports by hold
+hours) and `/api/tbfm/report/{apt}?days=` (by local hour and day, distribution, where the hold sat,
+centers asked to hold, gate/runway/config/origin/type, STA accuracy, EDCT compliance, longest
+holds). Responses are cached 5 min, since a 30-day window is tens of MB of JSON lines.
+
+Rules that render as a plausible number when wrong:
+- **"Metered" is a peak hold of at least 1 minute.** Most schedules carry 0-30 s of sequencing;
+  counting those makes every field look ~90% metered.
+- **Hold totals sum the peak, which is an upper bound** on delay absorbed. What the flight
+  actually flew is not in the feed.
+- **"Centers asked to hold" overlaps by design**: a center whose point carried >= 1 min. TBFM moves
+  a hold upstream, so one flight can count under several. "Where the hold sat" is the one that
+  adds up (one center per flight, the one carrying the peak).
+- **Accuracy is actual minus predicted** (+ = landed later), only for flights TFMS still held with
+  a runway arrival time when TBFM let go; errors over 2 h are dropped as a wrong-leg join. The page
+  says how many it could score.
+- **EDCT compliance** is takeoff minus EDCT inside -5/+5 min.
+
+**Not verified live when written** (no .NET in the container that wrote it): the first day files
+appear ~15 min after deploy, and TFMS's `RunwayArrival` coverage decides how much of the accuracy
+table fills. Check `flow-outcomes/` and the `withLanding` count after a day.
+
 ### The airport tab strip (`shared/aptnav.js`)
 
 The per-airport traffic-management pages are one tab strip apart: **METERING** (`/tbfm/{apt}`),
-**TIMELINE** (`/tbfm/{apt}/tgui`), **DEMAND** (`/tfm/demand?apt=`), **DEP QUEUE**
+**TIMELINE** (`/tbfm/{apt}/tgui`), **REPORT** (`/tbfm/{apt}/report`), **DEMAND** (`/tfm/demand?apt=`), **DEP QUEUE**
 (`/tfdm/{apt}/queue`), **SURFACE** (`/tfdm/{apt}`) and **TSD** (`/tfm/tsd/{apt}`), the current one
 underlined. Styles live in `shared/aptnav.css`, linked by every page that shows the strip. Each page has an
 empty `<nav class="aptnav" id="aptnav" hidden>` under its header and calls

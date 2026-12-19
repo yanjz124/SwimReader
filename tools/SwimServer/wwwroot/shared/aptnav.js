@@ -1,5 +1,5 @@
 // Airport tab strip shared by the per-airport traffic-management pages: TBFM metering board,
-// TBFM timeline, demand chart, TFDM departure queue and TFDM surface board, plus the TBFM TSD
+// TBFM timeline, TBFM metering report, demand chart, TFDM departure queue and TFDM surface board, plus the TBFM TSD
 // (/tfm/tsd/{apt}). Styles are in shared/aptnav.css. Each page holds an
 // empty <nav class="aptnav" id="aptnav"> right under its header and calls
 // AptNav.render(airport, current) once it knows the airport (again if the airport changes).
@@ -10,6 +10,7 @@
     const TABS = [
         { key: 'tbfm',   label: 'METERING',  href: a => '/tbfm/' + a.toLowerCase() },
         { key: 'tgui',   label: 'TIMELINE',  href: a => '/tbfm/' + a.toLowerCase() + '/tgui' },
+        { key: 'report', label: 'REPORT',    href: a => '/tbfm/' + a.toLowerCase() + '/report' },
         { key: 'demand', label: 'DEMAND',    href: a => '/tfm/demand?apt=' + encodeURIComponent(a) },
         { key: 'queue',  label: 'DEP QUEUE', href: a => '/tfdm/' + a.toLowerCase() + '/queue' },
         { key: 'tfdm',   label: 'SURFACE',   href: a => '/tfdm/' + a.toLowerCase() },

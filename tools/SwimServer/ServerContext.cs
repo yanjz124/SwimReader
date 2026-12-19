@@ -53,6 +53,10 @@ class ServerContext
     /// position data in <see cref="Airspace"/>.</summary>
     public required VnasAirspace EramAirspace { get; init; }
     public required NexradStations NexradStations { get; init; }
+    /// <summary>Per-flight TBFM/TFMS outcome recorder behind the metering report. Null in tests.</summary>
+    public FlowOutcomeRecorder? Flow { get; init; }
+    /// <summary>OurAirports/NASR airport lookup (for an airport's time zone). Null in tests.</summary>
+    public Func<string?, AirportDirectory.Airport?>? FindAirport { get; init; }
 
     /// <summary>
     /// The fused NAS picture (SFDPS + TAIS + ASDE-X as one entity per airplane). Not

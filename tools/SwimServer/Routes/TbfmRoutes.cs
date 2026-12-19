@@ -70,6 +70,41 @@ static class TbfmRoutes
                             // NASR is where a position comes from.
                             field: FieldPoint(ctx, apt)));
 
+        // ── Metering report (recorded outcomes, see FlowOutcomeRecorder) ─────────
+        // Reads finished day files, so the answer for a window barely moves; cached 5 min, which
+        // keeps a 30-day request (~90 MB of JSON lines) from being re-parsed on every refresh.
+        app.MapGet("/api/tbfm/report", (HttpContext c) =>
+        {
+            if (ctx.Flow is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            int days = Days(c);
+            var body = Cached($"dir|{days}", () =>
+            {
+                var d = ctx.Flow.Days(days);
+                return FlowReport.Summary(ctx.Flow.Read(d), days, d.ToArray());
+            });
+            return Results.Json(body, ctx.JsonOpts);
+        });
+        app.MapGet("/api/tbfm/report/{apt}", (HttpContext c, string apt) =>
+        {
+            if (ctx.Flow is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            apt = (apt ?? "").Trim().ToUpperInvariant();
+            if (apt.Length == 4 && apt[0] == 'K') apt = apt[1..];   // TBFM keys airports by FAA LID
+            if (apt.Length is < 2 or > 4 || !apt.All(char.IsLetterOrDigit)) return Results.BadRequest();
+            int days = Days(c);
+            bool reveal = LaddService.Reveal(c);
+            var body = Cached($"apt|{apt}|{days}|{reveal}", () =>
+            {
+                var d = ctx.Flow.Days(days);
+                var tzName = AirportTimeZone.For(ctx.FindAirport?.Invoke(apt));
+                TimeZoneInfo? tz = null;
+                if (tzName != null) { try { tz = TimeZoneInfo.FindSystemTimeZoneById(tzName); } catch { tzName = null; } }
+                return FlowReport.Airport(apt, ctx.Flow.Read(d), d.ToArray(), tz, tzName,
+                    cs => LaddService.MaskCallsign(cs, null, reveal) ?? cs);
+            });
+            return Results.Json(body, ctx.JsonOpts);
+        });
+
+        app.MapGet("/tbfm/report", async (HttpContext c) => await Page(c, ctx, "report.html"));
         app.MapGet("/tbfm", async (HttpContext c) => await Page(c, ctx, "directory.html"));
         // Literal before parameter, so "center" can't be taken for an airport id.
         app.MapGet("/tbfm/center/{center:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string center) =>
@@ -81,10 +116,27 @@ static class TbfmRoutes
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/tsd", (HttpContext c, string apt) =>
             Results.Redirect("/tfm/tsd/" + Uri.EscapeDataString(apt.ToUpperInvariant()) + c.Request.QueryString, permanent: true));
         // TGUI-style timeline ("the ladder") for one airport, over the same /api/tbfm/airport data.
+        app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/report", async (HttpContext c, string apt) =>
+            await Page(c, ctx, "report.html"));
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/tgui", async (HttpContext c, string apt) =>
             await Page(c, ctx, "tgui.html"));
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string apt) =>
             await Page(c, ctx, "airport.html"));
+    }
+
+    private static int Days(HttpContext c) =>
+        int.TryParse(c.Request.Query["days"], out var d) ? Math.Clamp(d, 1, 90) : 7;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _reportCache = new();
+
+    private static object Cached(string key, Func<object> build)
+    {
+        var now = DateTime.UtcNow;
+        if (_reportCache.TryGetValue(key, out var hit) && now - hit.At < TimeSpan.FromMinutes(5)) return hit.Body;
+        var body = build();
+        if (_reportCache.Count > 200) _reportCache.Clear();
+        _reportCache[key] = (now, body);
+        return body;
     }
 
     /// <summary>

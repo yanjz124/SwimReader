@@ -296,6 +296,28 @@ itws.SetHistoryDir(Path.Combine(Directory.GetCurrentDirectory(), "itws-history")
 // TBFM bridge — own Solace session for metering schedules (ERAM STA / DELAY RDBs)
 var tbfm = new TbfmBridge(tbfmUser, tbfmPass, tbfmQueue, tbfmHost, tbfmVpn);
 
+// Per-flight metering outcomes (TBFM + TFMS runway times + SFDPS EDCT), one line per flight per
+// day, behind /tbfm/report. TBFM/TFMS keep no history of their own; see FlowOutcomeRecorder.
+var flowRecorder = new FlowOutcomeRecorder(Path.Combine(Directory.GetCurrentDirectory(), "flow-outcomes"),
+    (aid, apt, dep) =>
+    {
+        static string Lid(string? a) => a is { Length: 4 } && (a[0] == 'K' || a[0] == 'P') ? a[1..] : (a ?? "");
+        var t = tfms.FindByCallsign(aid, apt);
+        if (t != null && !string.Equals(Lid(t.ArrArpt), Lid(apt), StringComparison.OrdinalIgnoreCase)) t = null;
+        DateTime? edct = null, atd = null;
+        var legs = flights.Values.Where(f => string.Equals(f.Callsign, aid, StringComparison.OrdinalIgnoreCase)
+                                          && string.Equals(Lid(f.Destination), Lid(apt), StringComparison.OrdinalIgnoreCase));
+        if (TrackRoutes.CurrentLegFirst(legs).FirstOrDefault() is { } sf)
+        {
+            edct = FlowOutcomeRecorder.ParseIso(sf.EdctTime);
+            atd = FlowOutcomeRecorder.ParseIso(sf.ActualDepartureTime);
+        }
+        if (t == null && edct == null && atd == null) return null;
+        return new FlowJoin(On: t?.RunwayArrival, Off: t?.RunwayDeparture ?? atd,
+                            OrigArr: t?.OriginalArrival, OrigDep: t?.OriginalDeparture,
+                            Edct: edct, TfmsStatus: t?.FlightStatus);
+    });
+
 // STARS bridge — vNAS profile cache (no Solace; HTTP fetch from data-api.vnas.vatsim.net)
 var starsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 starsHttp.DefaultRequestHeaders.UserAgent.ParseAdd("SwimReader-STARS/1.0");
@@ -680,6 +702,8 @@ var serverCtx = new ServerContext
     Tfdm = tfdm,
     Itws = itws,
     Tbfm = tbfm,
+    Flow = tbfm.Configured ? flowRecorder : null,
+    FindAirport = airportDir.Find,
     Rvr = apdsRvr,
     StddsStatus = stddsStatus,
     Stars = stars,
@@ -937,6 +961,7 @@ airspaceBridge.SetCacheDir(cacheDir);
 airspaceBridge.Load(cacheDir);
 tbfm.SetCacheDir(cacheDir);
 tbfm.LoadAdaptation(cacheDir);   // TBFM publishes adaptation rarely; keep what we've seen
+flowRecorder.LoadPending(cacheDir);   // metered flights still in the air when we stopped
 
 // ── Flight history persistence (save purged flights to daily JSONL files) ─────
 // History budget: keep total disk usage under 85%. Calculated dynamically each cleanup cycle.
@@ -1496,6 +1521,26 @@ var nasFusionTimer = nasFusionMs > 0
     : null;
 
 var tbfmPurgeTimer = new Timer(_ => { tbfm.PurgeStale(); tbfm.SaveAdaptationIfDirty(); }, null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
+// Metering outcomes: sample every live metered flight once a minute, close the ones TBFM let go of
+// 15 min ago. Sampling runs GroupFlights once (what one /tbfm board request costs) and writes only
+// on close, so ~3,000 small appends a day. Pending accumulators saved every 10 min and on shutdown.
+int flowTicks = 0;
+void SaveFlowPending()
+{
+    if (tbfm.Configured) flowRecorder.SavePending(cacheDir);
+}
+var flowTimer = new Timer(_ =>
+{
+    if (!tbfm.Configured) return;
+    try
+    {
+        var now = DateTime.UtcNow;
+        flowRecorder.Tick(tbfm.OutcomeSamples(now), now);
+        if (++flowTicks % 10 == 0) SaveFlowPending();
+        if (flowTicks % 1440 == 1) flowRecorder.Prune(now);
+    }
+    catch (Exception ex) { Console.WriteLine($"[FLOW] tick failed: {ex.Message}"); }
+}, null, TimeSpan.FromSeconds(90), TimeSpan.FromSeconds(60));
 // ITWS: persist 24h time-series history to disk every 5 min (and on shutdown)
 var itwsHistoryTimer = new Timer(_ => itws.SaveHistory(), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
 // Centralized disk-budget enforcement across all persisted data (replay + flight-history + tdls-history).
@@ -1561,7 +1606,7 @@ var taisSnapshotTimer = new Timer(_ =>
 
 // Prevent GC from collecting timers in Release mode — JIT considers local vars dead after last use,
 // so timers silently stop firing. Registering a shutdown callback keeps them reachable.
-var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, healthTimer, nasrTimer, batchTimer, flightGroupTimer, asdexBatchTimer, asdexPurgeTimer, stddsAuxPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer /*, poFlushTimer, investigationFlushTimer */ };
+var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, healthTimer, nasrTimer, batchTimer, flightGroupTimer, asdexBatchTimer, asdexPurgeTimer, stddsAuxPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, flowTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer /*, poFlushTimer, investigationFlushTimer */ };
 // Re-encode finished replay hours gzip → zstd (~10x smaller) so the replay budget reaches much further back.
 ReplayCompactor.Start(replayDir, app.Lifetime.ApplicationStopping);
 // Bundled STARS feed (stars/SwimReader.Server.exe in the desktop package). No-op elsewhere.
@@ -1584,6 +1629,7 @@ app.Lifetime.ApplicationStopping.Register(() => GracefulShutdown.Run(
    // publishes adaptation rarely, so what the 60s timer hasn't written yet may not come round
    // again for hours, and pointType reads null for that center until it does.
     ("tbfm adaptation", () => tbfm.SaveAdaptationIfDirty()),
+    ("flow outcomes", () => SaveFlowPending()),   // a few hundred KB
     ("replay recorders", () => { eramRecorder.Dispose(); asdex.DisposeRecorders(); tais.DisposeRecorders(); }
 ), // 1.9s
     ("flight cache", () => FlightCacheService.Save(flights, cacheDir, cacheJsonOpts, backfill: false)),

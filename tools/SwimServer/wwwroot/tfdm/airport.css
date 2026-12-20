@@ -311,3 +311,8 @@ tbody tr:nth-child(even) td {
     text-align: center;
     color: #666;
 }
+
+/* Surface metering (TTP): flights holding a TMAT, and the program in the info bar */
+.chip.meter { background: #0d2436; color: #5fb3ff; border: 1px solid #2f6f9f; }
+td.tm { color: #5fb3ff; }
+.infobar .smp { color: #5fb3ff; margin-right: 14px; }

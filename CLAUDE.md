@@ -4475,6 +4475,30 @@ page says why earlier bins in a longer window read empty.
 Aircraft type is joined from TFMS by callsign (TFDM carries none), kept only when the TFMS record
 departs this airport. Callsigns are LADD-masked like the other TFM endpoints.
 
+### TFDM terms, metering, and the queue chart
+
+The boards use the TFDM User Guide's own terms (March 2024, Section 5.1), and two old labels were
+wrong: the column shown as **TOBT/OBT was TFDM's initial off-block time** (IOBT, the first EOBT),
+and **TSAT** is a European A-CDM term; what TFDM gives is **ETOT**, the estimated takeoff time.
+EXOT is TFDM's total estimated taxi-out, stand to takeoff. TOBT (target off-block, = TMAT minus
+ramp transit) and TMAT (target movement area entry) exist **only while a Surface Metering Program
+(SMP) is running**, so those columns appear only when some flight carries them.
+
+**The TTP element names for TOBT/TMAT/SMP are not verified.** The JMSDDs are on NSRR behind
+registration, so `TfdmTtp.Collect` keeps every time and duration under `<departure>` by
+lowercase path and `TfdmTtp.Pick` matches terms by rule (e.g. `offblocktime/target...` = TOBT,
+`movementarea` + `target` = TMAT); SMP messages are parsed loosely by name fragments
+(`TfdmSmp.Parse`). `GET /api/tfdm/debug[?cs=&filter=]` (operator-only) is the inventory of
+message roots, element paths and samples that confirms or corrects these rules after deploy;
+`?cs=` shows the raw collected times of one flight. `TfdmTtpTests` pins the rules on synthetic XML.
+
+The queue page's chart joins two halves on one time axis: the **past** is the queue length
+sampled once a minute by this server (`SampleQueues`, kept 6 h, since TFDM publishes no queue
+history), drawn against the SMP target queue and its band; the **future** is TFDM's predicted
+takeoffs per 15 min from ETOT against ADR/4. TMAT delta (movement-area entry minus TMAT) and the
+share within 5 min summarize compliance; the real compliance window is a local parameter not in
+the feed, so 5 min is ours.
+
 ## APDS runway visual range and ISMC link status
 
 Both arrive on the STDDS queue at a few messages a minute and were counted by

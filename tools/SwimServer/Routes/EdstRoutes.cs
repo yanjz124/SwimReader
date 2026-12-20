@@ -89,6 +89,7 @@ static class EdstRoutes
             // Conflict probe (see ConflictProbe): every positioned IFR track in the NAS, one per callsign.
             var (tracks, trackFlights) = ProbeTracks(ctx, now);
             var aprRows = AprRows(prd);
+            var tfm = TfmContext(ctx, prd, now);
             var rows = new List<object>();
             int probed = 0;
             foreach (var (cs, list) in byCs)
@@ -110,7 +111,7 @@ static class EdstRoutes
                     };
                 }
                 else probe = new { x = NoProbeReason(fl, now) };
-                rows.Add(Row(fl, f, secs, reason, boundary, letters, reveal, now, null, probe, Apr(ctx, fl, aprRows, now)));
+                rows.Add(Row(fl, f, secs, reason, boundary, letters, reveal, now, null, probe, Apr(ctx, fl, aprRows, now), tfm));
             }
             return Results.Json(new
             {
@@ -158,16 +159,92 @@ static class EdstRoutes
                     seen[fl.Callsign] = (fl, pt);
             }
             var aprRows = AprRows(prd);
+            var tfm = TfmContext(ctx, prd, now);
             var rows = seen.Values.Select(x =>
             {
                 var r = Row(x.F, f, new HashSet<string>(), "proposed", null, letters, reveal, now, x.P,
-                    null, Apr(ctx, x.F, aprRows, now));
+                    null, Apr(ctx, x.F, aprRows, now), tfm);
                 return new { pTime = x.P, entry = r };
             }).OrderBy(x => x.pTime).ToList();
             return Results.Json(new
             {
                 ts = now, fac = f, apts = only.OrderBy(a => a).ToArray(), count = rows.Count,
                 postMin = EdstLists.DepPostMin, flights = rows.Select(x => x.entry),
+            }, ctx.JsonOpts);
+        });
+
+        // Route fixes still ahead of a flight, with estimated times at its ground speed: the
+        // Direct-to-Fix list of the Route Menu, the Hold Data Menu's locations and the Stop Probe
+        // Menu's fixes (TI 6110.101 3.2.1.3, 3.2.2, 3.2.1.5).
+        app.MapGet("/api/edst/fixes", (string? gufi) =>
+        {
+            var now = DateTime.UtcNow;
+            if (string.IsNullOrEmpty(gufi) || !ctx.Flights.TryGetValue(gufi, out var fl))
+                return Results.Json(new { error = "unknown gufi" }, ctx.JsonOpts, statusCode: 404);
+            var nasr = ctx.GetNasr();
+            if (nasr is null || string.IsNullOrWhiteSpace(fl.Route))
+                return Results.Json(new { gufi, fixes = Array.Empty<object>() }, ctx.JsonOpts);
+            var (pts, bad) = NasrService.ResolveNamed(fl.Route, fl.Origin, fl.Destination, nasr);
+            var posOk = fl.LastPositionTime != default && (now - fl.LastPositionTime).TotalSeconds <= ProbeMaxAgeSec;
+            var ahead = EdstTrial.Ahead(pts, posOk ? fl.Latitude : null, posOk ? fl.Longitude : null,
+                posOk ? fl.GroundSpeed : null, now, fl.Origin, fl.Destination);
+            return Results.Json(new
+            {
+                gufi, positioned = posOk,
+                fixes = ahead.Select(a => new
+                {
+                    id = a.Id, lat = Math.Round(a.Lat, 4), lon = Math.Round(a.Lon, 4), nm = a.DistNm,
+                    eta = a.Eta?.ToString("HHmm", CultureInfo.InvariantCulture),
+                }),
+                unresolved = bad,
+            }, ctx.JsonOpts);
+        });
+
+        // Trial plan probe (TI 6110.101 3.2.1, Trial Plan mode): change one thing, probe it,
+        // amend nothing. alt = FL (hundreds of feet), spd = knots or Mach (M78, .78), fix = a
+        // route fix or any NASR point to fly direct to; ias=true reads a knots entry as indicated. See EdstTrial for what is modeled.
+        app.MapGet("/api/edst/trial", (HttpContext http, string? gufi, int? alt, string? spd, string? fix, bool? ias) =>
+        {
+            var reveal = LaddService.Reveal(http);
+            var now = DateTime.UtcNow;
+            if (string.IsNullOrEmpty(gufi) || !ctx.Flights.TryGetValue(gufi, out var fl))
+                return Results.Json(new { error = "unknown gufi" }, ctx.JsonOpts, statusCode: 404);
+            if (NoProbeReason(fl, now) is { } why)
+                return Results.Json(new { ok = false, reason = why }, ctx.JsonOpts);
+            var (tracks, trackFlights) = ProbeTracks(ctx, now);
+            var t = ProbeTrack(fl, now)!;
+            var baseConf = ConflictProbe.Probe(t, tracks.Values);
+            string? fixName = null; double[]? fixAt = null;
+            if (alt is int a)
+            {
+                if (a < 10 || a > 600) return Results.Json(new { ok = false, reason = "altitude out of range" }, ctx.JsonOpts);
+                t = EdstTrial.WithAltitude(t, a * 100.0);
+            }
+            if (!string.IsNullOrWhiteSpace(spd))
+            {
+                var tas = EdstTrial.ParseSpeed(spd, t.AltFt, ias == true);
+                if (tas is null) return Results.Json(new { ok = false, reason = "not a speed" }, ctx.JsonOpts);
+                t = EdstTrial.WithSpeed(t, tas.Value, fl.RequestedSpeed);
+            }
+            if (!string.IsNullOrWhiteSpace(fix))
+            {
+                var nasr = ctx.GetNasr();
+                var near = new NavPoint("", t.Lat, t.Lon, "");
+                var p = nasr is null ? null : NasrService.LookupPoint(fix.Trim().ToUpperInvariant(), near, nasr);
+                if (p is null) return Results.Json(new { ok = false, reason = "unknown fix" }, ctx.JsonOpts);
+                t = EdstTrial.DirectTo(t, p.Lat, p.Lon);
+                fixName = p.Ident; fixAt = [Math.Round(p.Lat, 4), Math.Round(p.Lon, 4)];
+            }
+            var conf = ConflictProbe.Probe(t, tracks.Values);
+            return Results.Json(new
+            {
+                ok = true, ts = now,
+                trial = new { alt, spd = string.IsNullOrWhiteSpace(spd) ? null : spd.Trim().ToUpperInvariant(), fix = fixName, fixAt },
+                gs = (int)Math.Round(Math.Sqrt(t.Vx * t.Vx + t.Vy * t.Vy)),
+                vx = Math.Round(t.Vx), vy = Math.Round(t.Vy), cleared = t.ClearedFt,
+                r = conf.Count(c => c.Red), y = conf.Count(c => !c.Red),
+                list = conf.Select(c => ConflictJson(c, trackFlights, reveal, now)),
+                current = new { r = baseConf.Count(c => c.Red), y = baseConf.Count(c => !c.Red) },
             }, ctx.JsonOpts);
         });
     }
@@ -183,7 +260,7 @@ static class EdstRoutes
 
     private static object Row(FlightState fl, string fac, IReadOnlySet<string> secs, string reason,
         DateTime? boundary, Dictionary<string, string> letters, bool reveal, DateTime now, DateTime? pTime = null,
-        object? probe = null, object? apr = null)
+        object? probe = null, object? apr = null, TfmCtx? tfm = null)
     {
         var posOk = fl.Latitude is double && fl.Longitude is double && fl.LastPositionTime != default
             && (now - fl.LastPositionTime).TotalSeconds <= ProbeMaxAgeSec;
@@ -237,6 +314,62 @@ static class EdstRoutes
             assigned = fl.AssignedAltitude is double asg ? Math.Round(asg) : (double?)null,
             probe,
             apr,
+            // Previous Route Menu (TI 6110.101 3.2.1.4): the route before the last amendment.
+            // SFDPS gives only the first route we heard, so this is the filed route once ATC has
+            // changed it, and null while the two agree.
+            prevRoute = !string.IsNullOrWhiteSpace(fl.OriginalRoute) && !string.Equals(Norm(fl.OriginalRoute), Norm(fl.Route), StringComparison.OrdinalIgnoreCase)
+                ? fl.OriginalRoute : null,
+            coordFix = string.IsNullOrEmpty(fl.CoordinationFix) ? null : fl.CoordinationFix,
+            coordTime = EdstLists.Hhmm(fl.CoordinationTime),
+            eta = EdstLists.Hhmm(fl.ETA),
+            reqAlt = fl.RequestedAltitude is double rq ? (int)Math.Round(rq / 100) : (int?)null,
+            // ICAO 2012 items for the Plans Display ICAO button (TI 6110.101 6.1).
+            icao = new
+            {
+                wake = fl.WakeCategory, com = fl.CommunicationCode, dat = fl.DataLinkCode, nav = fl.NavigationCode,
+                pbn = fl.PBNCode, sur = fl.SurveillanceCode, sel = fl.SELCAL, per = fl.AircraftPerformance,
+                typ = fl.FlightType, alt = fl.AlternateAerodrome, reg = mask ? null : fl.Registration,
+                code = mask ? null : fl.ModeSCode,
+            },
+            // TFM column (3.1.3, "T"): the flight is in the traffic of an ATCSCC reroute in force.
+            tfm = tfm?.RerouteFor(fl),
+            // Radar-detected hold (ArrivalWatch), offered as Present Position in the Hold Data Menu.
+            holding = tfm is not null && tfm.Holding.Contains((fl.Callsign ?? "").ToUpperInvariant() + "|" + Lid(fl.Destination ?? "")) ? true : (bool?)null,
+        };
+    }
+
+    private static string Norm(string? r) => string.Join(' ', (r ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>Reroutes in force and flights holding now, computed once per list request.</summary>
+    internal sealed class TfmCtx
+    {
+        public required List<FaaReroute> Reroutes { get; init; }
+        public required HashSet<string> Holding { get; init; }
+        public required Func<string, string?> CenterOf { get; init; }
+
+        public object? RerouteFor(FlightState fl)
+        {
+            foreach (var r in Reroutes)
+                if (FaaRouteParsers.InTraffic(r, fl.Origin, fl.Destination, CenterOf))
+                    return new { name = r.Name, tmi = r.TmiId };
+            return null;
+        }
+    }
+
+    private static TfmCtx TfmContext(ServerContext ctx, FaaRouteService prd, DateTime now)
+    {
+        var nasr = ctx.GetNasr();
+        return new TfmCtx
+        {
+            Reroutes = prd.Reroutes.Where(r => (r.Start is null || r.Start <= now) && (r.End is null || r.End >= now)).ToList(),
+            Holding = ctx.Arrivals?.HoldingKeys(now) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            CenterOf = apt =>
+            {
+                if (nasr is null) return null;
+                if (nasr.AirportInfoIcao.TryGetValue(apt, out var i)) return i.Artcc;
+                if (nasr.AirportInfo.TryGetValue(apt.Length == 4 && apt[0] == 'K' ? apt[1..] : apt, out i)) return i.Artcc;
+                return null;
+            },
         };
     }
 

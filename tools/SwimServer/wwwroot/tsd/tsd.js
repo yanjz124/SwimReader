@@ -1069,24 +1069,28 @@ const okApplyCancel = (w, apply) => foot(w, [['OK', () => { apply(); w.close(); 
 // ── Menus ─────────────────────────────────────────────────────────────────────
 // [label, action | submenu[], {check: () => bool, key, dis}] ; '-' is a separator.
 const MENUS = () => [
+    // Menu order and items follow TSD-C Reference Manual 9.6 ch. 4 (TSD Menu Structures).
+    // Every deviation is listed in docs/fidelity/tsd.md with its reason.
     ['Display', [
+        // A browser tab cannot minimize itself; inside the workstation this is the window's own.
+        ['Minimize', () => window.WsHost?.minimize?.(window), { dis: !window.WsHost?.minimize }],
         ['Show/Hide Times', null, { dis: true }],
         ['Adapt', [
             ['Recall', null, { dis: true }], ['Save', null, { dis: true }], ['Delete', null, { dis: true }],
             ['Initialize', () => { if (confirm('Restore default colors and fonts?')) { S.colors = { ...DEFAULT_COLORS }; S.fonts = { block: 10, label: 9 }; save(); dirty = true; } }],
             ['Change Colors and Fonts...', openAdapt],
         ]],
-        ['Profiles', [['Save', null, { dis: true }], ['Save As...', null, { dis: true }], ['Load...', null, { dis: true }]]],
         ['Filters', [['Save', () => saveFilterSet(currentSet)], ['Save As...', () => saveFilterSet(null)], ['Load...', openLoadFilters]]],
         ['Redraw', redraw, { key: 'D' }],
         ['Legend', openLegend],
+        ['RVSM', null, { dis: true }],
         '-',
         ['Quit', () => { if (window.WsHost) window.WsHost.close(window); else location.href = '/'; }],
     ]],
     ['Maps', [
         ['Move/Zoom...', openMoveZoom],
         ['Views', VIEWS.map(([n, v]) => [n, () => goView(v)])],
-        ['Show Map Item...', openMapItems],
+        ['Show Map Item...', openMapItems, { key: '#' }],
         ['Range Rings...', openRings],
         ['Overlays...', openOverlays],
         '-',
@@ -1096,7 +1100,7 @@ const MENUS = () => [
         ['Show Flights', () => { S.flights = !S.flights; save(); dirty = true; }, { check: () => S.flights, key: 'F' }],
         ['Select Flights...', openSelectFlights],
         ['Show Flight Count', openFlightCount],
-        ['Find Flight...', openFindFlight],
+        ['Find Flight...', openFindFlight, { key: '@' }],
         '-',
         ['View Departures', null, { dis: true }],
         ['Customize', [
@@ -1107,16 +1111,22 @@ const MENUS = () => [
         ['Restore Hidden Flights', () => { for (const p of perFlight.values()) p.hidden = false; dirty = true; }],
     ]],
     ['Alerts', [
-        ['Show Alerts', toggleAlerts, { check: () => S.alerts.on, key: 'L' }],
+        ['Show Alerts', toggleAlerts, { check: () => S.alerts.on, key: '%' }],
         ['Select Alerts...', openSelectAlerts], ['Examine Alerts...', openExamineAlerts],
         '-',
         ['Airport Status...', openAptStatus],
         ['Show Airport Status', () => { S.aptStatus = !S.aptStatus; save(); loadAptStatus(); dirty = true; }, { check: () => S.aptStatus }],
         '-',
+        // Alarms is crossed out (inactive) in the manual's own Alerts menu diagram.
         ['Alarms...', null, { dis: true }],
+        // No SUA schedule feed is subscribed (SWIM's SAA/SUA service is not on our queues).
+        ['Show Scheduled SUA', null, { dis: true }],
+        ['Select Scheduled SUA...', null, { dis: true }],
         ['Show NAS Monitor', [
             ['Custom', () => TsdMonitor.open({ view: 'sector' })],
             ['ARTCC', () => TsdMonitor.open({ view: 'sector' })],
+            // TFMS sector names on our feed do not say which sectors are Canadian.
+            ['Canadian', null, { dis: true }],
             ['System Summary', () => TsdMonitor.open({ view: 'summary' })],
         ]],
         ['Preferences...', null, { dis: true }],
@@ -1126,15 +1136,19 @@ const MENUS = () => [
         ['Select Weather...', openWeather],
         '-',
         ['WX Report...', openWxReport],
+        ['RVR Report...', openRvrReport],
     ]],
     // RAPT (Route Availability Planning Tool) is on the real menubar, grayed: no RAPT data here.
     ['RAPT', null, { dis: true }],
     ['Reroute', [
-        ['Show Reroutes', () => { S.rr.on = !S.rr.on; save(); rebuildRrFlights(); loadReroutes(true); dirty = true; }, { check: () => S.rr.on, key: 'R' }],
+        ['Show Reroutes', () => { S.rr.on = !S.rr.on; save(); rebuildRrFlights(); loadReroutes(true); dirty = true; }, { check: () => S.rr.on }],
         ['Select Reroutes...', openSelectReroutes],
-        ['Examine Reroutes...', openExamineReroutes],
+        ['Monitor All Reroutes...', openExamineReroutes],
         ['Create Reroute', null, { dis: true }],
+        ['Preferences...', null, { dis: true }],
         '-',
+        // Not on the real Reroute menu: in TFMS these come from the Route Management Tool
+        // (RMT). Kept here, below the separator, until an RMT window exists (docs/fidelity/tsd.md).
         ['Playbook...', openPlaybook],
         ['Coded Departure Routes...', openCdrs],
         ['Preferred Routes...', openPrefRoutes],
@@ -1155,29 +1169,28 @@ const MENUS = () => [
     // CTOP is on the real menubar. TFMS on our feed carries no CTOP trajectory options, so its
     // items are shown and grayed, as the real menus gray what a position cannot do.
     ['CTOP', [
-        ['Show CTOPs', null, { dis: true }], ['Select CTOPs...', null, { dis: true }],
-        ['Examine CTOP...', null, { dis: true }],
+        ['Show CTOPs', null, { dis: true }], ['Select CTOP...', null, { dis: true }],
+        ['Create CTOP...', null, { dis: true }],
     ]],
     ['Tools', [
         ['Snapshot', [['Capture', snapshot], ['View', null, { dis: true }], ['Print', null, { dis: true }]]],
         '-',
-        ['Replay', null, { dis: true }], ['Command Line', null, { dis: true }],
+        // The rest of the real Tools menu sends to or reads from the TFMS hub, which a
+        // read-only SWIM consumer has no access to.
+        ['Network Utilities', null, { dis: true }],
+        ['Replay', null, { dis: true }], ['Database Commands', null, { dis: true }],
+        ['EDCT Commands', null, { dis: true }], ['Command Line', null, { dis: true }],
+        ['Report Manager', null, { dis: true }], ['Script', null, { dis: true }],
+        ['Version', openAbout],
         '-',
         ['Identifier Lookup...', openLookup],
     ]],
     ['Help', [
         ['Keyboard Shortcuts', openKeys],
-        ['About...', openAbout],
-        '-',
-        ['SwimReader Home', () => go('/')],
-        ['Demand vs Capacity', () => go('/tfm/demand' + (APT ? '?apt=' + APT : ''))],
-        ['ATCSCC Advisories', () => go('/tfm/advisories' + (APT ? '?apt=' + APT : ''))],
-        ['Arrival Metering (TBFM)', () => go(APT ? '/tbfm/' + APT : '/tbfm')],
     ]],
 ];
 // Inside the TMU workstation a link opens that application in its own window (ws-embed.js);
 // on its own the TSD navigates as before.
-function go(url) { if (!(window.WsHost && window.WsHost.link(url, window))) location.href = url; }
 let openMenus = [];
 function closeMenus() { openMenus.forEach(m => m.remove()); openMenus = []; document.querySelectorAll('.menubar > button.open').forEach(b => b.classList.remove('open')); }
 function buildMenu(items, x, y, depth = 0) {
@@ -1355,26 +1368,76 @@ function redraw() {
     layers.sectors.clear(); loadSectorsInView(); dirty = true;
 }
 function toggleWx() { S.wx.on = !S.wx.on; save(); refreshWx(); dirty = true; }
+// Quick keys follow the TSD-C Reference Manual 9.6 ch. 7 ("By Quick Key Order" and the per-menu
+// tables). Keys whose function this TSD has no data or window for are not bound; docs/fidelity/tsd.md
+// lists each one with its reason. Ctrl plus an overlay key toggles that overlay's labels.
+let preZoom = null;
+function sectorKey(strata) {
+    if (S.ov.sectors.length && S.ov.strata === strata) { S.ov.prevSectors = S.ov.sectors; S.ov.sectors = []; return; }
+    S.ov.strata = strata;
+    if (!S.ov.sectors.length) {
+        let list = (S.ov.prevSectors || []).slice();
+        if (!list.length) {
+            // The ARTCCs whose label point is on screen, else the one nearest the center.
+            const pts = layers.artccLbl.map(l => ({ id: l.id, p: toScreen(l.lat, l.lon) }));
+            list = pts.filter(x => onScreen(x.p, 0)).map(x => x.id);
+            if (!list.length && pts.length) {
+                pts.sort((u, v) => Math.hypot(u.p[0] - W / 2, u.p[1] - H / 2) - Math.hypot(v.p[0] - W / 2, v.p[1] - H / 2));
+                list = [pts[0].id];
+            }
+        }
+        S.ov.sectors = list.filter(a => ARTCCS.includes(a));
+    }
+    layers.sectors.clear();
+}
+function initializeTsd() {
+    if (!confirm('Initialize the TSD to its default state?')) return;
+    for (const k2 of Object.keys(DEFAULTS)) S[k2] = structuredClone(DEFAULTS[k2]);
+    remember(); fitConus(); viewChanged();
+}
 document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { closeMenus(); hideCtx(); foundCs = null; dirty = true; return; }
-    if (e.target.closest('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey || SECTORS_PAGE) return;
-    const key = e.key.toUpperCase();
-    switch (key) {
+    if (e.target.closest('input, textarea, select') || e.metaKey || e.altKey || SECTORS_PAGE) return;
+    const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+    if (e.ctrlKey) {
+        // Labels: <Ctrl> + the overlay's key.
+        const lb = { A: 'artcc', J: 'jet', V: 'victor', Y: 'airports', L: 'sectors', H: 'sectors', S: 'sectors' }[key];
+        if (!lb) return;
+        S.lbl[lb] = !S.lbl[lb];
+    } else switch (key) {
         case 'A': S.ov.artcc = !S.ov.artcc; break;
         case 'B': { const on = S.ov.states || S.ov.countries; S.ov.states = !on; S.ov.countries = !on; break; }
         case 'D': redraw(); break;
+        case 'E': openExamineAlerts(); break;
         case 'F': S.flights = !S.flights; break;
-        case 'L': toggleAlerts(); break;
-        case 'I': remember(); fitConus(); S.ov.states = true; S.ov.countries = true; viewChanged(); break;
+        case 'H': sectorKey('HIGH'); break;
+        case 'I': initializeTsd(); break;
+        case 'J': S.ov.jet = !S.ov.jet; break;
+        case 'L': sectorKey('LOW'); break;
         case 'M': { const [la, lo] = fromScreen(mouse[0], mouse[1]); centerOn(la, lo); break; }
-        case 'U': remember(); zoomBy(1 / 1.25); break;
-        case 'R': S.rr.on = !S.rr.on; rebuildRrFlights(); loadReroutes(true); break;
+        case 'Q': if (confirm('Quit the TSD?')) { if (window.WsHost) window.WsHost.close(window); else location.href = '/'; } break;
+        case 'S': sectorKey('SUPERHIGH'); break;
+        case 'U': if (preZoom) { ({ cx, cy, k } = preZoom); preZoom = null; viewChanged(); } break;
+        case 'V': S.ov.victor = !S.ov.victor; break;
         case 'W': toggleWx(); break;
         case 'X': undoView(); break;
-        case 'Z': remember(); zoomBy(1.25); break;
+        case 'Y': S.ov.airports = !S.ov.airports; break;
+        case 'Z': { const [la, lo] = fromScreen(mouse[0], mouse[1]); preZoom = { cx, cy, k }; remember(); [cx, cy] = proj(la, lo); zoomBy(2); break; }
+        case '%': toggleAlerts(); break;
+        case '@': openFindFlight(); break;
+        case '#': openMapItems(); break;
+        case '|': S.fd.dataBlocks = !S.fd.dataBlocks; break;
+        case '+': S.fd.orgDest = !S.fd.orgDest; break;
+        case '&': S.fd.routeText = !S.fd.routeText; break;
+        case '-': S.fd.drawRoutes = !S.fd.drawRoutes; break;
+        case '_': S.fd.drawHist = !S.fd.drawHist; if (S.fd.drawHist) S.fd.collectHist = true; break;
+        case '/': S.fd.leadLines = !S.fd.leadLines; break;
+        case 'Insert': { const [la, lo] = fromScreen(mouse[0], mouse[1]); S.rings.push({ id: 'PTR', lat: la, lon: lo, int: 10, dist: 50 }); break; }
+        case 'Delete': S.rings = []; break;
+        case 'F1': openKeys(); break;
         default: return;
     }
-    e.preventDefault(); save(); dirty = true;
+    e.preventDefault(); save(); ensureOverlays(); loadSectorsInView(); dirty = true;
 });
 
 // ── Dialogs ───────────────────────────────────────────────────────────────────
@@ -1768,6 +1831,45 @@ function openWxReport() {
     });
 }
 
+// Weather > RVR Report (TSD-C RM 9.6 p. 5-142/5-143): the RVR PROMPTS dialog takes an airport,
+// then a Reply window lists each runway's touchdown / midpoint / rollout RVR in hundreds of feet
+// with its trend, and the edge (E) and centerline (C) light settings. Data is APDS from STDDS.
+function openRvrReport() {
+    win('rvrp', 'RVR PROMPTS', w => {
+        w.body.innerHTML = `<div class="row"><span class="lbl">Airport:</span><input class="id" type="text" id="rvId"></div>`;
+        const apply = () => {
+            const id = w.body.querySelector('#rvId').value.trim().toUpperCase();
+            if (/^[A-Z0-9]{3,4}$/.test(id)) rvrReply(id);
+        };
+        w.body.querySelector('#rvId').onkeydown = e => { if (e.key === 'Enter') { apply(); w.close(); } };
+        okApplyCancel(w, apply);
+    });
+}
+async function rvrReply(id) {
+    const r = await fetch('/api/rvr/' + encodeURIComponent(id)).then(x => x.ok ? x.json() : null).catch(() => null);
+    const rwys = (r?.runways || []).filter(x => !x.stale);
+    const pad = (v, n) => String(v).padEnd(n);
+    const val = (ft, trend, code) => code ? 'FFF' : ft == null ? '' : String(Math.round(ft / 100)).padStart(2, '0') + (trend === '+' || trend === '-' ? trend : '');
+    const lit = v => v == null ? '' : String(v);
+    let text;
+    if (!rwys.length) text = `${id}: Data Not Available`;
+    else {
+        const now = new Date();
+        const z = n => String(n).padStart(2, '0');
+        const key = id.length === 3 ? 'K' + id : id;
+        text = `${key}: ${z(now.getUTCHours())}:${z(now.getUTCMinutes())}:${z(now.getUTCSeconds())}  ${z(now.getUTCMonth() + 1)}/${z(now.getUTCDate())}/${now.getUTCFullYear()}\n\n`
+            + '  ' + pad('RWY', 6) + pad('TD', 6) + pad('MP', 6) + pad('RO', 6) + pad('E', 3) + 'C\n'
+            + rwys.map(x => '  ' + pad(x.runway, 6) + pad(val(x.touchdownFt, x.touchdownTrend, x.touchdownCode), 6)
+                + pad(val(x.midpointFt, x.midpointTrend, x.midpointCode), 6) + pad(val(x.rolloutFt, x.rolloutTrend, x.rolloutCode), 6)
+                + pad(lit(x.edgeLights), 3) + lit(x.centerlineLights)).join('\n');
+    }
+    win('rvr-' + id, 'Reply', w => {
+        w.body.innerHTML = `<div class="fd"><pre class="mono" style="margin:0;min-width:260px"></pre></div>`;
+        w.body.querySelector('pre').textContent = text;
+        foot(w, [['OK', () => w.close()]]);
+    });
+}
+
 function openSelectFca() {
     win('selfca', 'Select FEA/FCA', w => {
         w.body.innerHTML = `<div><label><input type="checkbox" id="sfFca" ${S.ov.fca ? 'checked' : ''}> Show FCAs (flow constrained areas)</label></div>
@@ -1856,9 +1958,13 @@ function openLegend() {
 
 function openKeys() {
     win('keys', 'Keyboard Shortcuts', w => {
-        const k2 = [['A', 'ARTCC boundaries on/off'], ['B', 'State and country boundaries on/off'], ['D', 'Redraw'], ['F', 'Flights on/off'], ['R', 'Reroutes on/off'],
-            ['I', 'Initial view (CONUS)'], ['L', 'Sector alerts on/off'], ['M', 'Center on the mouse'], ['U', 'Zoom out'], ['Z', 'Zoom in'], ['W', 'Weather on/off'],
-            ['X', 'Swap with the previous view'], ['Esc', 'Close menus, clear Find'], ['Wheel / drag', 'Zoom / pan'],
+        const k2 = [['A', 'ARTCCs (Ctrl+A labels)'], ['B', 'Boundaries'], ['D', 'Redraw'], ['E', 'Examine Alerts'], ['F', 'Flights'],
+            ['H / L / S', 'High / low / superhigh sectors (Ctrl for labels)'], ['I', 'Initialize'], ['J / V', 'Jet / Victor airways (Ctrl for labels)'],
+            ['M', 'Move center to the pointer'], ['Q', 'Quit'], ['U', 'Unzoom'], ['W', 'Weather'], ['X', 'Undo Move/Zoom'],
+            ['Y', 'All airports (Ctrl+Y labels)'], ['Z', 'Zoom on the pointer, factor 2'], ['%', 'Alerts'], ['@', 'Find flight'], ['#', 'Show Map Item'],
+            ['|', 'Data blocks'], ['+', 'Org/Dest on data blocks'], ['&', 'Route on data blocks'], ['-', 'Draw routes'], ['_', 'History'],
+            ['/', 'Lead lines'], ['Insert / Delete', 'Range rings at the pointer / remove them'], ['F1', 'This list'],
+            ['Esc', 'Close menus, clear Find'], ['Wheel / drag', 'Zoom / pan'],
             ['Left-click', 'Flight detail'], ['Right-click', 'Flight, map item or map menu']];
         w.body.innerHTML = `<table class="grid">${k2.map(([a, b]) => `<tr><td>${a}</td><td class="l">${b}</td></tr>`).join('')}</table>`;
         foot(w, [['Close', () => w.close()]]);

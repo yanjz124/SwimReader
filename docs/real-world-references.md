@@ -56,6 +56,10 @@ Page numbers are PDF pages unless a section number is given.
 | TMU workstation (`/tfm/ws`) | TSD-C Reference Manual 9.6 ch. 2-3; Thin Client Quick Start Guide | Webtop and window chrome. |
 | TDLS | No dedicated manual in the folder | PDC/DCL appear only in TFDM and CDM material. |
 
+## Feature-by-feature ledgers
+
+This page says which document each replica follows. `docs/fidelity/` goes one level down: each replica's ledger lists its features, visuals and functions with the source section behind each, or the documented reason it deviates. Keep both current.
+
 ## Rules for using the folder
 
 - Never commit anything from it: no text, figures, screenshots or file lists with internal

@@ -1,0 +1,30 @@
+# ERAM scope (`/eram`)
+
+Code: `tools/SwimServer/wwwroot/eram/` (`eram.js`, `views.js`, `stca.js`).
+
+Sources:
+
+- **100**: TI 6110.100 ERAM R-Position User Manual.
+- **CRC**: `docs/crc-eram-reference.md`; governs where 100 is silent.
+- **eATS**: `docs/eats-computer-commands.md`, command forms only, below CRC.
+
+| Feature | Source | Status | Ours / reason |
+|---|---|---|---|
+| FDB lines 0-4, field E priority | 100 ch. 4; CRC | REAL | |
+| CODE / SPEED / VRI toggles | 100 ch. 4 | REAL | VRI rate is a client Mode C slope (SFDPS publishes no rate) |
+| Non-RVSM box, non-ADS-B "A" | 100 ch. 4 | REAL | Null (never flagged) when the plan has no codes |
+| V symbol for 1200, H for holding | 100 ch. 4 | APPROX | Holding is radar-derived (ArrivalWatch), not ERAM hold data |
+| Radar filter (ALL LDBS, PR/UNP LDB, NON MODE-C) | 100 4.15, Table 4-6 | APPROX | No Beacon Code Selection List on SWIM |
+| ALL PRIM, SELECT BEACON, PERM ECHO, STROBE, WX1-3, NX strata | 100 4.15 | GRAYED | No such data |
+| Brightness LINE 4, DWELL | 100 4.16 | REAL | |
+| Font RDB | 100 4.17 | REAL | LINE 4 / LDB / TOOLBAR / OUTAGE grayed (one character grid) |
+| STA / DELAY RDB | NASA FIM study figs; ERAM slide | APPROX | TBFM by callsign; DELAY FORMAT meaning undocumented |
+| HOLD, DEPT, INBND, MRP, CA, CFR views | 100 ch. 8, 11.2, 12, 13.3-13.5 | APPROX | Stand-ins listed in CLAUDE.md (no EFC, no hold fix, no coordination fix) |
+| AUTO HO INHIB, CPDLC views, FLIGHT EVENT, GROUP SUP, SSA FILTER, UA | 100 | GRAYED | No data |
+| Conflict alert (STCA) | 100 4.3.10, 11.2; CRC | APPROX | Adaptation numbers ours (3,000 ft floor, VFR 2 NM, no LOA criteria) |
+| Mode C intruder CDBs, E-MSAW | 100 | GRAYED | No uncorrelated targets in SFDPS; no public MIA data |
+| NEXRAD colors (blue / cyan checker / cyan) | CRC | CRC | |
+| MCA commands | CRC; eATS | CRC | List in CLAUDE.md |
+| Auto VCI, auto offset | none | OURS | Owner-requested aftermarket aids, off by default, labeled as not ERAM |
+| Sector boundaries from KML | vNAS FAVs exist | OPEN | Switch to FAVs (CLAUDE.md) |
+| Toolbar layout and every button | 100 ch. 3 | OPEN | Not compared line by line |

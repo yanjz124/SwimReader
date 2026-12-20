@@ -753,6 +753,10 @@ HeatmapRoutes.Register(app, serverCtx, replayDir);   // /heatmap: per-facility t
 
 // TFMS: WebSocket flight + TMI streams + /api/tfms/* REST
 TfmsRoutes.Register(app, serverCtx);
+// TSD route data: ATCSCC reroutes, Playbook, CDRs, preferred routes (public fly.faa.gov data)
+var faaRoutes = new FaaRouteService(Path.Combine(Directory.GetCurrentDirectory(), "faa-routes"), () => nasrData);
+faaRoutes.Start();
+RerouteRoutes.Register(app, serverCtx, faaRoutes);
 TfdmRoutes.Register(app, serverCtx);
 TbfmRoutes.Register(app, serverCtx);
 

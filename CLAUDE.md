@@ -4303,6 +4303,37 @@ Rules a full sweep of every control found, each of which looked fine until check
   `resolveIdent` also downloads the NASR airport and navaid lists to name the type, which made a
   first "Go" take seconds.
 
+### Reroutes, Playbook, CDRs and restrictions on the TSD
+
+**TFMS's SWIM feed carries no reroutes.** Its message kinds were checked on the live feed
+(`/api/tfms/msgtypes`): FXA, RSTR, APTC, the TMI flight lists and flight data, nothing about
+routes. The reroutes a real TSD draws come from the ATCSCC's route advisories, which the FAA
+publishes on fly.faa.gov. `FaaRouteService` (`Services/FaaRouteService.cs`, parsers in
+`FaaRouteParsers.cs`, `FaaRouteParsersTests`) polls them every 5 min:
+
+| data | fly.faa.gov path | refresh |
+|---|---|---|
+| advisories (today + yesterday UTC) | `/adv/adv_list?...` then `/adv/adv_otherdis?adv_date=MMddyyyy&advn=N` | 5 min, only unseen ROUTE / CANCEL ones |
+| Playbook | `/playbook/playbookMenu?active=1`, `/playbook/playbook?playkey=` | daily; plays on demand, cached 24 h |
+| CDRs | `/rmt/data_file/codedswap_db.csv` | daily |
+| preferred routes | `/rmt/data_file/prefroutes_db.csv` | daily |
+
+The files are cached in `faa-routes/` and are replaced only when the new copy parses (those URLs
+answer an error page with a 200). A reroute is keyed by its TMI ID, so a MODIFIED advisory replaces
+the one before it, and a REROUTE CANCELLATION removes it by name or by "CANCELS ADVZY n".
+Flights are matched to a reroute on its INCLUDE TRAFFIC origin and destination (airport, or the
+center NASR puts the airport in) only: not route, altitude or time, so the colored set is a
+superset. Routes resolve through `NasrService.ResolveNamed`, which keeps each fix's name for the
+labels. **The cloud container cannot reach fly.faa.gov or nfdc.faa.gov**; the Pi can.
+
+APIs: `/api/tfm/reroutes`, `/api/tfm/playbook[/{key}]`, `/api/tfm/cdr`, `/api/tfm/prefroutes`,
+`/api/tfm/route-resolve`, `/api/tfm/restrictions-geo` (active TFMS restrictions placed at their
+NAS element; elements that are not points are counted as `unplaced`). On the TSD it is the
+**Reroute** menu (between Weather and FEA/FCA, as on the real menubar; key R): reroutes dashed in
+their own color with fix labels and "NAME ddhhmm" (the end of the valid time), included flights in
+the same color, Playbook / CDR / preferred-route / typed routes drawn solid, and restriction
+markers.
+
 ## Airport demand vs capacity (`/tfm/demand`)
 
 The FSM-style bar graph: one airport's arrivals and departures per quarter hour (or per whole

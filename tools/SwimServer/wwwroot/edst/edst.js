@@ -83,7 +83,7 @@
     const aclRows = new Map();
     const depRows = new Map();
     let aclLoaded = false, depLoaded = false;
-    let aclMeta = null, depMeta = null;
+    let aclMeta = null;
     let selected = null;            // { list: 'acl'|'dep', gufi }
     let letters = {};
     const readouts = [];            // FP readouts in the Plans Display, newest first
@@ -846,7 +846,6 @@
             const res = await fetch('/api/edst/dep?' + q, { cache: 'no-store' });
             const j = await res.json();
             if (!res.ok) throw new Error(j.error || res.status);
-            depMeta = j;
             merge(j.flights || [], depRows, S.dent, depLoaded, S.dep.manual);
             depLoaded = true;
             save();

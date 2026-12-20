@@ -5184,7 +5184,7 @@ and answered as not available, since there is no host to send them to.
   Measured 2026-12-20: TFMS carries no beacon code on our subscription (so it left the fallback),
   STARS/TAIS publishes a departure only from liftoff, and ASDE-X has the squawk while the aircraft
   taxis, so the order is SFDPS, PDC, then ASDE-X (`FdioStrips.SurfaceBeacon`, discrete, under 60 s).
-- Strips are crossed out 2 min after the server stops listing a flight it had listed (setting CROSS
+- Strips are crossed out when a higher revision of the same flight prints, and 2 min after the server stops listing a flight it had listed (setting CROSS
   OUT DONE STRIPS); CLEAR ALL empties tray and bays, with one UNDO.
 - A click or tap anywhere on the terminal focuses its command line (in the tap handler, so iOS
   raises the keyboard), unless text is selected; the input is 16px on touch so iOS does not zoom.

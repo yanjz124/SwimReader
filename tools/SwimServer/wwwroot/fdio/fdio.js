@@ -243,10 +243,24 @@
       Object.assign(p, withAmend(p));
     }
     if (!st.online && !opts.force) { st.queue.push(p); persist(); renderStatus(); return; }
+    supersede(p);
     st.tray.unshift(p);
     if (st.tray.length > TRAY_MAX) st.tray.length = TRAY_MAX;
     persist();
     renderTray(p.id);
+  }
+
+  // A strip that comes out with a higher revision replaces the copies already printed for that
+  // flight, which are struck through (an SR reprint at the same revision leaves them alone).
+  function supersede(p) {
+    if (!p.key || setup?.xo === false || ["blank", "test", "diag", "advzy"].includes(p.kind) || !(p.rev > 0)) return false;
+    let changed = false;
+    for (const d of copiesOf(p.key)) {
+      if (d === p || d.xo || !(d.rev < p.rev)) continue;
+      d.xo = "rev"; changed = true;
+    }
+    if (changed) renderBays();
+    return changed;
   }
 
   // Every printed copy of a flight's strip, wherever it is: tray, bays or held off line.
@@ -484,7 +498,7 @@
   // ── Printer buttons ────────────────────────────────────────────────────────────────────────
   $("btnOnline").addEventListener("click", () => {
     st.online = !st.online;
-    if (st.online) { const q = st.queue.splice(0); for (const d of q) { st.tray.unshift(d); } renderTray(); }
+    if (st.online) { const q = st.queue.splice(0); for (const d of q) { supersede(d); st.tray.unshift(d); } renderTray(); }
     persist(); renderStatus();
   });
   // CLEAR ALL empties the tray and the bays (ours; a real position pulls strips by hand). The

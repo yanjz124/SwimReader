@@ -58,20 +58,34 @@
     hline(s, 33.3, T_COL[3], T_COL[6]); hline(s, 66.6, T_COL[3], T_COL[6]);
   }
   const T_ROW = [9, 42, 75];
-  // A decorative barcode drawn from the strip's identity, as vStrips prints beside the CID.
-  function barcode(seed) {
-    let h = 2166136261;
-    for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  // vFSP's strip font (Printer.ttf, family "Flight Strip Printer") draws 0 slashed and puts its
+  // remarks circle on the euro sign. It is not in the repo; when it is missing the page falls
+  // back to Consolas and draws those two itself.
+  let stripFont = false;
+  if (document.fonts) document.fonts.load('13px "FdioStrip"').then((f) => { if (f.length) { stripFont = true; renderBays(); } }).catch(() => {});
+  const RMK = () => (stripFont ? "\u20ac" : "\u25cb");
+  // Code 39 of the CID (start and stop *), where vStrips prints its barcode. Narrow 1px, wide 2px.
+  const C39 = { 0: "nnnwwnwnn", 1: "wnnwnnnnw", 2: "nnwwnnnnw", 3: "wnwwnnnnn", 4: "nnnwwnnnw", 5: "wnnwwnnnn", 6: "nnwwwnnnn",
+    7: "nnnwnnwnw", 8: "wnnwnnwnn", 9: "nnwwnnwnn", A: "wnnnnwnnw", B: "nnwnnwnnw", C: "wnwnnwnnn", D: "nnnnwwnnw", E: "wnnnwwnnn",
+    F: "nnwnwwnnn", G: "nnnnnwwnw", H: "wnnnnwwnn", I: "nnwnnwwnn", J: "nnnnwwwnn", K: "wnnnnnnww", L: "nnwnnnnww", M: "wnwnnnnwn",
+    N: "nnnnwnnww", O: "wnnnwnnwn", P: "nnwnwnnwn", Q: "nnnnnnwww", R: "wnnnnnwwn", S: "nnwnnnwwn", T: "nnnnwnwwn", U: "wwnnnnnnw",
+    V: "nwwnnnnnw", W: "wwwnnnnnn", X: "nwnnwnnnw", Y: "wwnnwnnnn", Z: "nwwnwnnnn", "*": "nwnnwnwnn" };
+  function barcode(cid) {
+    const txt = "*" + up(cid).replace(/[^0-9A-Z]/g, "") + "*";
     const stops = []; let x = 0;
-    for (let i = 0; i < 30 && x < 70; i++) {
-      h = Math.imul(h ^ (h >>> 13), 1274126177);
-      const w = 1 + ((h >>> 7) & 1) + ((i % 3 === 0) ? (h >>> 11) & 1 : 0);
-      const c = i % 2 ? "#f4f5ef" : "#111";
-      stops.push(`${c} ${x}px ${x + w}px`); x += w;
+    for (const ch of txt) {
+      const pat = C39[ch]; if (!pat) continue;
+      [...pat].forEach((e, i) => {
+        const w = e === "w" ? 2 : 1;
+        stops.push(`${i % 2 === 0 ? "#111" : "transparent"} ${x}px ${x + w}px`);
+        x += w;
+      });
+      stops.push(`transparent ${x}px ${x + 1}px`); x += 1; // inter-character gap
     }
     const b = el("i", "bc");
     b.style.width = x + "px";
     b.style.background = `linear-gradient(90deg, ${stops.join(", ")})`;
+    b.title = "Code 39: " + up(cid);
     return b;
   }
   // Route block: the route from the departure airport with "***" before the destination,
@@ -85,7 +99,7 @@
       lines.push(cur); cur = w;
     }
     if (cur) lines.push(cur);
-    if (remarks && lines.length < 3) lines.push("\u25cb" + remarks);
+    if (remarks && lines.length < 3) lines.push(RMK() + remarks);
     return lines.slice(0, 3).map((l) => l.slice(0, width));
   }
   function routeWithDest(route, orig, dest) {
@@ -134,15 +148,14 @@
   function drawTerminal(d) {
     const s = el("div", "strip term");
     termFrame(s);
-    const z = (v) => String(v ?? "").replace(/0/g, "\u00d8");
+    const z = (v) => (stripFont ? String(v ?? "") : String(v ?? "").replace(/0/g, "\u00d8"));
     const orig = d.origIcao || d.orig || "", dest = d.destIcao || d.dest || "";
     put(s, "aid", z(d.acid), 2.8, T_ROW[0]);                                   // 1
     put(s, "rev", d.rev > 1 ? String(d.rev) : "", 2.8, 30);                   // 2 revision
     put(s, "rev", d.sr || "", 15, 30);                                         // 2A SR originator
     put(s, "", z(d.type), 2.8, T_ROW[1]);                                      // 3
     put(s, "", z(d.cid), 2.8, T_ROW[2]);                                       // 4
-    const bc = barcode((d.acid || "") + (d.cid || "") + (d.beacon || ""));
-    bc.style.left = "10.3%"; s.appendChild(bc);
+    if (setup.bc !== false && d.cid) { const bc = barcode(d.cid); bc.style.left = "10.3%"; s.appendChild(bc); }
     put(s, "", z(d.beacon), 22.4, T_ROW[0]);                                   // 5
     const width = 32;
     let lines;
@@ -565,6 +578,7 @@
     $("suFac").value = s.fac; $("suSec").value = s.sec; $("suLead").value = s.lead;
     $("suAdv").checked = s.adv !== false;
     $("suPDep").checked = s.pDep !== false; $("suPArr").checked = s.pArr !== false;
+    $("suBc").checked = s.bc !== false;
     $("setup").hidden = false;
   }
   $("btnSetup").addEventListener("click", showSetup);
@@ -582,6 +596,7 @@
       lead: num("suLead"),
       adv: $("suAdv").checked,
       pDep: $("suPDep").checked, pArr: $("suPArr").checked,
+      bc: $("suBc").checked,
     };
     if (mode === "terminal" && !s.apts.length) return;
     if (mode === "enroute" && (s.fac.length !== 3 || !s.sec)) return;

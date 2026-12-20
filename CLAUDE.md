@@ -5027,14 +5027,24 @@ and answered as not available, since there is no host to send them to.
   by 1 5/16 in (6.1:1); vStrips' strip images are 1367x188 (7.3:1), so a strip is 640x88 px. The
   terminal layout was measured off a vStrips departure strip: ID / type / CID with a barcode,
   beacon / time / altitude, `KBOS KTPA`, three route lines (`ORIG ... ***DEST`, remarks after a
-  circle on the third line when the route leaves room), and a 3x3 box grid; off-white paper, a
-  bold monospace (Consolas) with slashed zeros, lavender holders in black bays. The barcode is
-  decorative, hashed from the flight. Arrivals keep the FAA arrival content (no route). Airports
+  circle on the third line when the route leaves room), and a 3x3 box grid; off-white paper and
+  lavender holders in black bays. The barcode is Code 39 of the CID (CID BARCODE setting turns it
+  off). Arrivals keep the FAA arrival content (no route). Airports
   print as filed ICAO (`origIcao`/`destIcao` on the API). En route strips keep the ERAM layout.
 - **What prints is a setting** (POSITION dialog): departure strips, arrival strips, ATCSCC
   advisories. Advisories come from `/api/tfms/advisories` once a minute and print as a ticket as
   long as the text when their element, center or text names one of the position's airports (or
   its ARTCC). At sign-on only advisories issued in the last 15 minutes print.
+- **Fonts are vFSP's** (vfsp-alpha, the user's Zebra strip printer tool): `font-install/Printer.ttf`
+  ("Flight Strip Printer", its 0 is already slashed and its euro sign is the remarks circle) and
+  Shantell Sans for pen notes. Printer.ttf has no license statement, so it is gitignored and copied
+  by hand to `wwwroot/fdio/fonts/strip.ttf` on the server (`fonts/README.md`); without it the page
+  falls back to Consolas and draws the slashed zero and circle itself (`stripFont` in fdio.js).
+  Shantell Sans (OFL) loads from Google Fonts. vfsp-alpha's ZPL templates (203 x 1624 dots, 1 x 8
+  in at 203 dpi) are a second layout reference; they print no barcode.
+- **A departure strip can have no beacon code**: the strip takes SFDPS's assigned code, else TFMS's,
+  and neither has one until ERAM assigns it. The box stays blank rather than invented. When ERAM
+  assigns codes relative to the proposed time has not been measured on the feed.
 - A click or tap anywhere on the terminal focuses its command line (in the tap handler, so iOS
   raises the keyboard), unless text is selected; the input is 16px on touch so iOS does not zoom.
 - The CRT look and the exact response wording (`ACCEPT`, `REJECT - FLID NOT STORED`,

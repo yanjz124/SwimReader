@@ -766,6 +766,10 @@ HeatmapRoutes.Register(app, serverCtx, replayDir);   // /heatmap: per-facility t
 
 // TFMS: WebSocket flight + TMI streams + /api/tfms/* REST
 TfmsRoutes.Register(app, serverCtx);
+// TSD route data: ATCSCC reroutes, Playbook, CDRs, preferred routes (public fly.faa.gov data)
+var faaRoutes = new FaaRouteService(Path.Combine(Directory.GetCurrentDirectory(), "faa-routes"), () => nasrData);
+faaRoutes.Start();
+RerouteRoutes.Register(app, serverCtx, faaRoutes);
 TfdmRoutes.Register(app, serverCtx);
 TbfmRoutes.Register(app, serverCtx);
 
@@ -777,6 +781,7 @@ StarsRoutes.Register(app, serverCtx);
 
 // ERAM: /ws snapshot/batch WebSocket + /api/event-xml + /api/flights + /api/stats
 EramRoutes.Register(app, serverCtx);
+EdstRoutes.Register(app, serverCtx);   // /eram/edst: D-side Aircraft List and Departure List
 AirspaceRoutes.Register(app, serverCtx);
 
 // /api/track/{callsign} — aggregate one callsign across all sources (mobile track page)

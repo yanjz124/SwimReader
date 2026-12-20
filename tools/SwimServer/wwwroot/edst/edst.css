@@ -1,0 +1,153 @@
+/* ERAM D-side lists. Colors read off the TI 6110.101 figures: black views, white text, a cyan
+   title bar on the view that has the cursor and gray on the others, tan posting-area lines. */
+:root {
+  --bg: #000;
+  --fg: #d8d8d8;
+  --dim: #8a8a8a;
+  --gray: #707070;
+  --cyan: #00b0b0;
+  --cyanText: #00e0e0;
+  --title-off: #5a5a5a;
+  --tan: #d49a55;
+  --yellow: #e8e838;
+  --red: #e03030;
+  --orange: #e88a1e;
+  --coral: #f08070;
+  --brown: #a0785a;
+  --green: #40c040;
+  --btn: #9a9a9a;
+  --font: "DejaVu Sans Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+  --fs: 14px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #101010; color: var(--fg); font-family: var(--font); font-size: var(--fs); overflow: hidden; }
+button { font: inherit; }
+
+/* ── RA-position toolbar ─────────────────────────────────────────────── */
+.toolbar { position: fixed; left: 0; right: 0; top: 0; height: 34px; display: flex; align-items: stretch; gap: 3px;
+  padding: 3px 4px; background: #000; border-bottom: 1px solid #333; z-index: 50; user-select: none; }
+.toolbar.bottom { top: auto; bottom: 0; border-top: 1px solid #333; border-bottom: 0; }
+.tb { background: #000; color: #fff; border: 1px solid #fff; min-width: 52px; padding: 0 8px; cursor: pointer; white-space: nowrap; line-height: 26px; text-align: center; }
+.tb.shown { background: #555; }
+.tb.on { background: #555; }
+.tb .n { color: #fff; margin-left: 6px; }
+.tb:hover { outline: 1px solid var(--cyanText); }
+.tb.static { cursor: default; border-color: #555; }
+.tb.static:hover { outline: none; }
+.tb.clock { margin-left: auto; min-width: 92px; }
+.tb.msg { color: var(--gray); }
+.tb.arrow { min-width: 28px; padding: 0 4px; }
+
+#desk { position: absolute; left: 0; right: 0; top: 34px; bottom: 0; }
+body.tb-bottom #desk { top: 0; bottom: 34px; }
+
+/* ── Views ───────────────────────────────────────────────────────────── */
+.view { position: absolute; background: var(--bg); border: 1px solid #888; display: flex; flex-direction: column;
+  min-width: 360px; min-height: 120px; resize: both; overflow: hidden; }
+.view[hidden], .signon[hidden], .menu[hidden] { display: none; }
+.vtitle { flex: 0 0 auto; height: 22px; display: flex; align-items: center; background: var(--title-off); color: #000;
+  cursor: move; user-select: none; }
+.view.focus .vtitle { background: var(--cyan); }
+.vtitle .min, .vtitle .max, .vtitle .wm { width: 22px; height: 22px; line-height: 20px; text-align: center; cursor: pointer; color: #000; border-right: 1px solid #333; }
+.vtitle .max, .vtitle .wm { border-right: 0; border-left: 1px solid #333; }
+.vtitle .wm::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ddd; vertical-align: middle; }
+.vtitle .max::before { content: ""; display: inline-block; width: 11px; height: 11px; border: 2px solid #ddd; vertical-align: middle; }
+.vtitle .tt { flex: 1; text-align: center; white-space: pre; overflow: hidden; }
+.vmenu { flex: 0 0 auto; display: flex; gap: 6px; padding: 6px 6px 5px; border-bottom: 1px solid #444; flex-wrap: wrap; }
+.mb { background: #000; color: #fff; border: 1px solid var(--btn); padding: 1px 8px; cursor: pointer; white-space: nowrap; }
+.mb.off { color: var(--gray); border-color: #555; cursor: default; }
+.mb.gap { margin-left: 14px; }
+.mb:not(.off):hover { outline: 1px solid var(--cyanText); }
+.vaf { flex: 0 0 auto; display: flex; gap: 18px; align-items: center; padding: 4px 6px 4px 40px; border-bottom: 1px solid #444; }
+.vaf input { background: #000; color: #fff; border: 1px solid var(--btn); font: inherit; width: 11ch; padding: 0 3px; text-transform: uppercase; }
+.vaf .fac { color: var(--dim); }
+.vaf .fac b { font-weight: normal; color: #fff; margin-right: 0.6ch; }
+.vaf .note { color: var(--dim); margin-left: auto; font-size: 12px; }
+.vhead, .row { display: flex; align-items: center; white-space: pre; }
+.vhead { flex: 0 0 auto; padding: 3px 6px 3px 26px; border-bottom: 1px solid #fff; color: #fff; user-select: none; }
+.vbody { flex: 1 1 auto; overflow: auto; position: relative; padding: 0 6px 4px 26px; }
+.vbody .empty { color: var(--dim); padding: 10px 2px; }
+.row { min-height: 22px; line-height: 20px; }
+.row + .line2 { margin-top: -2px; }
+.line2 { display: flex; padding-bottom: 3px; }
+.line2 input { background: #000; color: #fff; border: 1px solid var(--btn); font: inherit; padding: 0 3px; text-transform: uppercase; }
+.line2 .ft { color: #fff; }
+.sep-special { border-top: 1px solid var(--tan); margin: 3px 0 4px; }
+.sep-manual { border-top: 1px solid var(--tan); border-bottom: 1px solid var(--tan); height: 8px; margin: 4px 0; }
+.sep-vfr { border-top: 1px solid #555; margin: 3px 0; }
+
+/* Columns, in characters, so they line up like the fixed-pitch original. */
+.c { display: inline-block; overflow: hidden; flex: 0 0 auto; }
+.c-bk { width: 3ch; text-align: center; }
+.c-al { width: 7.5ch; display: inline-flex; gap: 0.3ch; }
+.c-ad { width: 2ch; text-align: center; color: var(--coral); }
+.c-id { width: 16ch; }
+.c-po { width: 4ch; }
+.c-po.w1 { width: 7ch; } .c-po.w2 { width: 11ch; } .c-po.w3 { width: 15ch; } .c-po.w4 { width: 19ch; } .c-po.w5 { width: 23ch; }
+.c-mv { width: 2ch; text-align: center; }
+.c-hb { width: 3ch; text-align: center; }
+.c-ty { width: 12ch; }
+.c-ty.closed { width: 2ch; }
+.c-alt { width: 10ch; }
+.c-cd { width: 7ch; }
+.c-cd.closed { width: 2ch; }
+.c-hs { width: 13ch; text-align: center; }
+.c-hs.closed { width: 6ch; }
+.c-t { width: 2ch; text-align: center; }
+.c-rm { width: 2ch; text-align: center; }
+.c-rt { flex: 1 1 auto; min-width: 20ch; }
+.c-pt { width: 7ch; }
+.c-ed { width: 7ch; }
+.c-ed.none { display: none; }
+
+.bk { display: inline-block; width: 15px; height: 15px; border: 1px solid #fff; vertical-align: middle; line-height: 13px; text-align: center; font-size: 12px; cursor: pointer; }
+.bk.kept { background: #8a8a8a; border-color: #8a8a8a; }
+.bk.freq { color: var(--green); border-color: var(--green); }
+.ab { display: inline-block; width: 15px; height: 15px; border: 1px solid #fff; vertical-align: middle; line-height: 13px; text-align: center; font-size: 12px; }
+.ab.gray { border-color: #666; }
+.hb { display: inline-block; width: 13px; height: 15px; border: 1px solid #fff; vertical-align: middle; line-height: 13px; text-align: center; cursor: pointer; font-size: 12px; }
+.id { cursor: pointer; padding: 0 2px; }
+.id.sel { background: #fff; color: #000; }
+.row.hl .id { outline: 1px solid var(--cyanText); }
+.row.gray, .row.gray .ab, .row.gray .bk, .row.gray .hb { color: var(--gray); border-color: #555; }
+.row.gray .alt, .row.gray .rt { color: var(--gray); }
+.alt.nonrvsm { outline: 1px solid var(--coral); outline-offset: -1px; padding: 0 3px; }
+.alt.interim { }
+.po { cursor: pointer; margin-right: 0.6ch; }
+.po.new { color: var(--yellow); }
+.yellow { color: var(--yellow); }
+.cyan { color: var(--cyanText); }
+.coral { color: var(--coral); }
+.rmk { cursor: pointer; }
+.rmk.unread { color: var(--yellow); outline: 1px solid var(--yellow); outline-offset: -1px; }
+.rt { cursor: pointer; }
+.rt .ho { color: var(--cyanText); }
+.hs { cursor: pointer; }
+.hs .sp { color: var(--yellow); }
+.mv { cursor: pointer; }
+.why { color: var(--dim); font-size: 11px; margin-left: 1ch; }
+
+/* ── Plans display (FP readouts) ─────────────────────────────────────── */
+.plans .vbody { padding: 4px 8px; }
+.ro { border-bottom: 1px solid #444; padding: 5px 0; white-space: pre-wrap; word-break: break-all; }
+.ro .rh { display: flex; justify-content: space-between; color: #fff; }
+.ro .rh button { background: #000; color: #fff; border: 1px solid var(--btn); padding: 0 6px; cursor: pointer; }
+
+/* ── Menus ───────────────────────────────────────────────────────────── */
+.menu { position: fixed; z-index: 80; background: #000; border: 1px solid #fff; min-width: 180px; padding: 2px 0; user-select: none; }
+.menu .mt { background: var(--cyan); color: #000; padding: 2px 8px; text-align: center; }
+.menu .mi { padding: 2px 10px; cursor: pointer; white-space: pre; }
+.menu .mi:hover { background: #333; }
+.menu .mi.on { background: #555; }
+.menu .mi.off { color: var(--gray); cursor: default; background: none; }
+.menu .msep { border-top: 1px solid #555; margin: 2px 0; }
+
+/* ── Sign on ─────────────────────────────────────────────────────────── */
+.signon { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.85); z-index: 90; }
+.signon form { background: #000; border: 1px solid #888; padding: 0 0 14px; display: flex; flex-direction: column; gap: 10px; width: 420px; }
+.signon .st { background: var(--cyan); color: #000; text-align: center; padding: 3px; }
+.signon label { display: flex; justify-content: space-between; padding: 0 16px; align-items: center; }
+.signon select, .signon input { background: #000; color: #fff; border: 1px solid var(--btn); font: inherit; padding: 1px 4px; text-transform: uppercase; }
+.signon .sn { color: var(--dim); font-size: 12px; padding: 0 16px; }
+.signon button { margin: 0 16px; background: #000; color: #fff; border: 1px solid #fff; padding: 3px; cursor: pointer; }
+.signon .back { color: var(--dim); text-align: center; font-size: 12px; }

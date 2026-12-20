@@ -4346,6 +4346,37 @@ Rules a full sweep of every control found, each of which looked fine until check
   `resolveIdent` also downloads the NASR airport and navaid lists to name the type, which made a
   first "Go" take seconds.
 
+### Reroutes, Playbook, CDRs and restrictions on the TSD
+
+**TFMS's SWIM feed carries no reroutes.** Its message kinds were checked on the live feed
+(`/api/tfms/msgtypes`): FXA, RSTR, APTC, the TMI flight lists and flight data, nothing about
+routes. The reroutes a real TSD draws come from the ATCSCC's route advisories, which the FAA
+publishes on fly.faa.gov. `FaaRouteService` (`Services/FaaRouteService.cs`, parsers in
+`FaaRouteParsers.cs`, `FaaRouteParsersTests`) polls them every 5 min:
+
+| data | fly.faa.gov path | refresh |
+|---|---|---|
+| advisories (today + yesterday UTC) | `/adv/adv_list?...` then `/adv/adv_otherdis?adv_date=MMddyyyy&advn=N` | 5 min, only unseen ROUTE / CANCEL ones |
+| Playbook | `/playbook/playbookMenu?active=1`, `/playbook/playbook?playkey=` | daily; plays on demand, cached 24 h |
+| CDRs | `/rmt/data_file/codedswap_db.csv` | daily |
+| preferred routes | `/rmt/data_file/prefroutes_db.csv` | daily |
+
+The files are cached in `faa-routes/` and are replaced only when the new copy parses (those URLs
+answer an error page with a 200). A reroute is keyed by its TMI ID, so a MODIFIED advisory replaces
+the one before it, and a REROUTE CANCELLATION removes it by name or by "CANCELS ADVZY n".
+Flights are matched to a reroute on its INCLUDE TRAFFIC origin and destination (airport, or the
+center NASR puts the airport in) only: not route, altitude or time, so the colored set is a
+superset. Routes resolve through `NasrService.ResolveNamed`, which keeps each fix's name for the
+labels. **The cloud container cannot reach fly.faa.gov or nfdc.faa.gov**; the Pi can.
+
+APIs: `/api/tfm/reroutes`, `/api/tfm/playbook[/{key}]`, `/api/tfm/cdr`, `/api/tfm/prefroutes`,
+`/api/tfm/route-resolve`, `/api/tfm/restrictions-geo` (active TFMS restrictions placed at their
+NAS element; elements that are not points are counted as `unplaced`). On the TSD it is the
+**Reroute** menu (between Weather and FEA/FCA, as on the real menubar; key R): reroutes dashed in
+their own color with fix labels and "NAME ddhhmm" (the end of the valid time), included flights in
+the same color, Playbook / CDR / preferred-route / typed routes drawn solid, and restriction
+markers.
+
 ## Airport demand vs capacity (`/tfm/demand`)
 
 The FSM-style bar graph: one airport's arrivals and departures per quarter hour (or per whole
@@ -4382,6 +4413,28 @@ shows them side by side. Auto takes the first real number per side:
 A what-if AAR/ADR can be typed in (`?rate=custom&aar=`). Hourly bins drop partial hours at the
 window's edges, which would undercount. Clicking a bar lists its flights. LADD callsigns are
 masked as in every other TFMS endpoint.
+
+### FSM breakdowns and the GDP modeler (2026-12-20)
+
+The page is drawn as FSM's bar graph window: 15/30/60 buttons, the tabs **Status, Arr/Dep
+Status, Aircraft Category, User Category, Carrier, Afix, Dfix, Centers, Control Type**, a white
+rate line and a gold now line, on a gray panel. Status uses FSM's legend and colors (from real
+FSM screenshots): Arrived black, Flight Active red, EDCT Issued brown, Irregular yellow,
+Departing green, Past Dept Time dark green (`DemandChart.FsmStatus`). **EDCT comes from SFDPS**
+(`runwayTime/controlled`), joined by callsign + origin + destination: TFMS on our feed carries
+no control times. Irregular is only TFMS's diversion flag (its negative is `NO_DIVERSION`).
+"Arr/Dep Status" here is the older firmness split; what FSM's own tab of that name shows was not
+confirmed. Centers is the first (arrivals) or last (departures) center of TFMS's traversal.
+Open-ended tabs rank keys over both graphs so a key keeps one color.
+
+`GET /api/tfms/gdp/{apt}?start=HHMM&end=&rates=30/30/36&after=&plus=45&ceiling=&centers=|dist=`
+runs `GdpModel`, a simplified RBS++ (FSM v8.4 algorithm appendix): exempt airborne flights,
+flights departing before now+plus, and flights outside the scope; exempt flights take slots
+first by ETA, then the rest by **original** arrival; EDCT = slot minus en route time; a delay
+limit caps delay and leaves the slot free; past the end slots continue at `after` with later
+arrivals served first. No pop-up factor, compression, substitutions or existing EDCTs. The page
+draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
+`GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
 
 ## Sector load (`/tfm/sectors`)
 
@@ -4498,6 +4551,36 @@ Rules that render as plausible text when wrong:
   cancel, not PURGED, and not past `pgmExpTime`/valid end. Proposed programs are listed, marked.
 - Kept 36 h, persisted to `flight-cache/tmi-advisories.json` on the TFMS purge timer and at
   shutdown, because a program is advised once and runs for hours.
+
+## EDST lists (`/eram/edst`)
+
+The ERAM D-side (RA position) Aircraft List and Departure List, laid out after FAA TI 6110.101
+(ERAM RA-Position User Manual, Jan 2017): toolbar, movable views with the cyan focus title bar,
+the ACL and DL menu bars, bookkeeping/alert/hotbox columns, PO column, normal/special/manual
+posting areas, gray removal entries and Clean Up, Plans Display flight plan readouts.
+`GET /api/edst/acl?fac=&sec=&ahead=&add=` and `/api/edst/dep?fac=&apts=&add=`,
+`Routes/EdstRoutes.cs` (joins the feeds), `Services/EdstLists.cs` (the rules, pure, pinned by
+`EdstListsTests`), `TfmsEdst.cs` (TFMS sector entries), page `wwwroot/edst/`. Per-sector UI
+state (checkmarks, free text, scratchpad HDG/SPD, kept entries, view positions) lives in
+`localStorage['edst.v1.{FAC}.{SEC}']`; nothing is written back to the server.
+
+**What posts to the ACL is our rule, not ERAM's.** Real ERAM posts from its own trajectory
+model, which SWIM does not publish. Here a flight posts when SFDPS says the sector controls it,
+a handoff to it is pending (not retracted), a point out names it, or TFMS predicts entry within
+the posting horizon (default 20 min); plus anything added by hand. With live AIXM data the
+position's combined sectors count as ours. The TFMS entry time is also the BOUNDARY TIME sort.
+**Alert boxes stay empty**: conflict probe results are not on SWIM, and the page says so.
+
+**The DL** is proposed SFDPS flights (no actual departure, no position in the last 10 min)
+from airports NASR puts in that center, posted 30 min before TFMS's estimated departure and
+kept 120 min past it. The real removal interval is site adaptation and unknown here.
+
+Choices not verified against a live ERAM: the interim altitude written `110T240`; `J/` for a
+super; the Facilities field built from the centers flights are coming from rather than
+adapted neighbors; RVSM read as `W` in SFDPS's communication+navigation codes and ADS-B as
+B1/B2/U1/U2/V1/V2 in its surveillance code (both null, never flagged, when the plan has none).
+**Not run against live data when written** (no .NET in the container that wrote it): check the
+ACL for a busy ZDC sector after deploy and compare its count with the sector's traffic.
 
 ## Departure queue (`/tfdm/{apt}/queue`)
 

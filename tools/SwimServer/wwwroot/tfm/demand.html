@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Airport demand</title>
+<title>Airport demand / GDP</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>📊</text></svg>">
 <link rel="stylesheet" href="/shared/common.css">
 <link rel="stylesheet" href="/tfm/demand.css">
@@ -27,6 +27,7 @@
             <option value="6" selected>6 h</option>
             <option value="9">9 h</option>
             <option value="12">12 h</option>
+            <option value="24">24 h</option>
         </select>
     </label>
     <label for="back">BEHIND
@@ -34,12 +35,6 @@
             <option value="0">0 h</option>
             <option value="1" selected>1 h</option>
             <option value="2">2 h</option>
-        </select>
-    </label>
-    <label for="binsz">BINS
-        <select id="binsz">
-            <option value="15" selected>15 min</option>
-            <option value="60">hourly</option>
         </select>
     </label>
     <label for="src">RATE
@@ -57,18 +52,83 @@
 
 <div class="dm-strip" id="strip"></div>
 
-<div class="dm-chart">
-    <div class="dm-h">ARRIVALS <span id="arrNote"></span></div>
-    <div class="dm-svg" id="arrChart"></div>
-</div>
-<div class="dm-chart">
-    <div class="dm-h">DEPARTURES <span id="depNote"></span></div>
-    <div class="dm-svg" id="depChart"></div>
-</div>
-
-<div class="dm-legend" id="legend"></div>
+<!-- One FSM-style bar graph window: toolbar (15/30/60), breakdown tabs, then the graphs. -->
+<section class="fsm-win">
+    <div class="fsm-tb">
+        <span class="fsm-bins" id="bins">
+            <button type="button" data-min="15">15</button><button type="button" data-min="30">30</button><button type="button" data-min="60">60</button>
+        </span>
+        <span class="fsm-dirs" id="dirs">
+            <button type="button" data-dir="a">ARR</button><button type="button" data-dir="d">DEP</button><button type="button" data-dir="ad">BOTH</button>
+        </span>
+    </div>
+    <div class="fsm-tabs" id="tabs"></div>
+    <div class="fsm-graph" id="graphA">
+        <div class="fsm-title" id="titleA"></div>
+        <div class="dm-svg" id="arrChart"></div>
+        <div class="fsm-sub" id="arrNote"></div>
+    </div>
+    <div class="fsm-graph" id="graphD">
+        <div class="fsm-title" id="titleD"></div>
+        <div class="dm-svg" id="depChart"></div>
+        <div class="fsm-sub" id="depNote"></div>
+    </div>
+    <div class="dm-legend" id="legend"></div>
+</section>
 
 <div class="dm-list" id="list" hidden></div>
+
+<!-- GDP modeler: RBS over the same live arrivals. -->
+<section class="gdp" id="gdp">
+    <div class="gdp-h">GROUND DELAY PROGRAM <span>model a GDP over the arrivals above (rationing by schedule, simplified)</span></div>
+    <form class="dm-bar gdp-form" id="gdpForm">
+        <label for="gStart">START <input id="gStart" placeholder="HHMM" maxlength="5" size="5"></label>
+        <label for="gEnd">END <input id="gEnd" placeholder="HHMM" maxlength="5" size="5"></label>
+        <label for="gRates">PROGRAM RATE <input id="gRates" placeholder="30/30/36" size="14" title="One rate, or one per hour separated by / or comma. 0 is a stop."></label>
+        <label for="gAfter">AFTER <input id="gAfter" type="number" min="1" max="300" title="Arrival rate after the program ends (default: the AAR)"></label>
+        <label for="gScope">SCOPE
+            <select id="gScope">
+                <option value="all">all</option>
+                <option value="ctr">centers</option>
+                <option value="dist">distance</option>
+            </select>
+        </label>
+        <label id="gCtrL" hidden><input id="gCtr" placeholder="ZNY ZDC ZBW" size="18" spellcheck="false"></label>
+        <label id="gDistL" hidden><input id="gDist" type="number" min="50" max="3000" step="50" value="1000"> nm</label>
+        <label for="gPlus" title="Flights departing before now plus this many minutes are exempt">EXEMPT DEP &lt; NOW+ <input id="gPlus" type="number" min="0" max="240" value="45"> min</label>
+        <label for="gCeil">DELAY LIMIT <input id="gCeil" type="number" min="0" max="1440" placeholder="none"></label>
+        <button type="submit">MODEL</button>
+        <button type="button" id="gClear">CLEAR</button>
+    </form>
+    <div class="gdp-ctrs" id="gCtrs"></div>
+    <div id="gdpOut" hidden>
+        <div class="dm-strip" id="gStats"></div>
+        <section class="fsm-win">
+            <div class="fsm-graph">
+                <div class="fsm-title" id="gTitle"></div>
+                <div class="dm-svg" id="gChart"></div>
+                <div class="fsm-sub" id="gNote"></div>
+            </div>
+            <div class="dm-legend" id="gLegend"></div>
+        </section>
+        <div class="gdp-cols">
+            <div class="gdp-adv">
+                <div class="gdp-sh">ADVISORY (PROPOSED, DRAFT) <button type="button" id="gCopy">COPY</button></div>
+                <pre id="gAdv"></pre>
+            </div>
+            <div class="gdp-flts">
+                <div class="gdp-sh">FLIGHTS <span id="gFltNote"></span>
+                    <select id="gFltFilter">
+                        <option value="ctl">controlled</option>
+                        <option value="all">all in program</option>
+                        <option value="ex">exempt</option>
+                    </select>
+                </div>
+                <div class="gdp-tbl" id="gFlts"></div>
+            </div>
+        </div>
+    </div>
+</section>
 
 <div class="note dm-note" id="note"></div>
 

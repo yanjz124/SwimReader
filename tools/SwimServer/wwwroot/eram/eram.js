@@ -220,6 +220,7 @@ let crrSelectedGroup = null;
 let crrColor = '#00D000';
 let crrColorSelectorOpen = false;
 let crrRdbEnabled = false;
+let crrFixShow = false;     // ATC TOOLS > CRR FIX: draw each CRR group's fix on the scope
 let crrRdbOffset = 3;  // 0=right, 1=left, 2=above-left, 3=bottom-left (cycles with Ctrl+Shift+O)
 
 // ── TBFM metering RDBs (STA RDB / DELAY RDB / DELAY FORMAT) ──
@@ -1641,6 +1642,26 @@ function drawOverlay() {
         }
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
+    }
+
+    // ── CRR fixes (ATC TOOLS > CRR FIX) — the group's label at its fix, in the group's color.
+    // The manual does not show the symbol; a small triangle plus the label is ours.
+    if (crrFixShow && crrGroups.size > 0) {
+        const tri = Math.max(3, Math.round(fontSize * 0.35));
+        ctx.lineWidth = 1;
+        for (const [label, group] of crrGroups) {
+            if (!bounds.contains([group.lat, group.lon])) continue;
+            const pt = map.latLngToLayerPoint([group.lat, group.lon]);
+            const x = pt.x - topLeft.x, y = pt.y - topLeft.y;
+            const color = group.color || crrColor;
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(x, y - tri); ctx.lineTo(x + tri, y + tri); ctx.lineTo(x - tri, y + tri); ctx.closePath();
+            ctx.stroke();
+            ctx.fillStyle = color;
+            ctx.fillText(label, x, y + tri + LINE_H);
+        }
     }
 
     // ── .FIND highlight — blinking yellow square (full ↔ half bright) ──
@@ -10440,15 +10461,9 @@ const TB_MASTER = {
     id: 'master',
     rows: [
         [
-            toggle('DRAW', {
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            // TI 6110.100 Table 2-3: DRAW opens the Draw menu (ch. 5.2). Not built; CRC: not simulated.
+            nosim('DRAW'),
             menu('ATC\nTOOLS', 'atc-tools'),
-            toggle('AB\nSETTING', {
-                isOn: () => false,
-                onToggle: () => {},
-            }),
             incdec('RANGE', {
                 cls: 'tb-dark',
                 getValue: () => zoomToRange(map.getZoom()),
@@ -10481,10 +10496,8 @@ const TB_MASTER = {
         [
             menu('VIEWS', 'views'),
             menu('CHECK\nLISTS', 'check-lists'),
-            toggle('COMMAND\nMENUS', {
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            // Table 2-3: opens the Command Menus. Not built; CRC: not simulated.
+            nosim('COMMAND\nMENUS'),
             menu('MAP', 'geomap'),
             incdec('ALT LIM', {
                 cls: 'tb-dark',
@@ -10519,10 +10532,8 @@ const TB_MASTER = {
                 },
             }),
             menu('RADAR\nFILTER', 'radar-filter'),
-            toggle('PREFSET', {
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            // Table 2-3 PREF SET menu (ch. 5.1). Not built; CRC: not simulated.
+            nosim('PREFSET'),
             cmd('DELETE\nTEAROFF', {
                 cls: 'tb-teal',
                 onCmd: () => {
@@ -10553,16 +10564,14 @@ const TB_ATC_TOOLS = {
     id: 'atc-tools',
     rows: [
         [
+            // TI 6110.100 2.2: display or suppress the CRR fix data (CRC: "displays CRR fixes").
             toggle('CRR FIX', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => crrFixShow,
+                onToggle: (on) => { crrFixShow = on; drawOverlay(); },
             }),
-            toggle('SPEED\nADVSRY', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            // GIM-S speed advisories are not on any feed. CRC: not simulated.
+            nosim('SPEED\nADVSRY'),
             menu('WX', 'weather'),
         ],
     ],

@@ -127,6 +127,7 @@ static class ApiDocs
         ["/api/tbfm/airport/{apt}/traffic"] = "Same for an airport's inbounds, plus the field's NASR position",
         ["/api/nas/stats"] = "Fused NAS index: entity count, per-class split, per-tier match counts, CPU/allocation per pass (?payload=1 adds the wire size) Operator only (sign-in required).",
         ["/api/nas/flow"] = "Per-airport flow restrictions: TBFM arrival metering + TFDM field constraint, joined to a NASR position",
+        ["/api/tfm/airport-status"] = "fly.faa.gov-style airport status colors (TBFM holding, EDCTs to the field, ground stops) for the TSD",
         ["/api/nas/delays"] = "Per-callsign delay state for the TSD's color-by-delay: TBFM metering hold (chain maximum) and any SFDPS EDCT",
         ["/api/tfms/fca"] = "FEA/FCA outlines with floor/ceiling, schedule and flight count — ?all=1, ?type=FEA|FCA",
         ["/api/tfms/restrictions"] = "Published MIT / APREQ / ground-stop restrictions against named NAS elements",

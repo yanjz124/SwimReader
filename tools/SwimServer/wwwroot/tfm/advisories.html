@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ATCSCC advisories</title>
+<link rel="stylesheet" href="/shared/common.css">
+<link rel="stylesheet" href="/tfm/advisories.css">
+<link rel="stylesheet" href="/shared/frame.css">
+<link rel="stylesheet" href="/shared/aptnav.css">
+</head>
+<body class="av-page">
+<header>
+    <a class="nav-home" href="/">&larr; HOME</a>
+    <h1 id="title">ADVISORIES</h1>
+    <span class="header-label" id="aptname"></span>
+    <span id="status">&nbsp;</span>
+</header>
+<nav class="aptnav" id="aptnav" hidden></nav>
+
+<form class="av-bar" id="form">
+    <label for="apt">AIRPORT <input id="apt" autocomplete="off" spellcheck="false" placeholder="ALL"></label>
+    <label for="program">TYPE
+        <select id="program">
+            <option value="">all</option>
+            <option value="GDP">ground delay program</option>
+            <option value="GS">ground stop</option>
+            <option value="AFP">airspace flow program</option>
+            <option value="CTOP">CTOP</option>
+            <option value="REROUTE">reroute</option>
+            <option value="GENERAL">other issued advisories</option>
+        </select>
+    </label>
+    <label for="hours">LAST
+        <select id="hours">
+            <option value="6">6 h</option>
+            <option value="12">12 h</option>
+            <option value="24" selected>24 h</option>
+            <option value="36">36 h</option>
+        </select>
+    </label>
+    <label class="chk" for="all"><input type="checkbox" id="all"> show composed copies of issued advisories</label>
+    <button type="submit">GO</button>
+</form>
+
+<div class="av-strip" id="active"></div>
+
+<div class="av-list" id="list"></div>
+
+<div class="note av-note">
+    Two kinds of text appear here. <b>AS ISSUED</b> is the advisory text the ATCSCC sent (general
+    advisories and reroutes carry it verbatim). <b>COMPOSED</b> is built here from the program
+    parameters TFMS publishes for a ground delay program, ground stop, AFP or CTOP, laid out in the
+    ATCSCC advisory format; a line is left out when TFMS did not send its value, and the advisory
+    number is shown as ### unless an issued advisory for the same action supplies it. When both exist
+    for one action, the composed copy is hidden unless the box above is ticked.
+</div>
+
+<script src="/shared/airport-names.js"></script>
+<script src="/shared/aptnav.js"></script>
+<script src="/tfm/advisories.js"></script>
+<script src="/idle-timer.js"></script>
+<script src="/shared/frame.js"></script>
+<script src="/shared/disclaimer.js"></script>
+</body>
+</html>

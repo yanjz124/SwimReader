@@ -895,6 +895,7 @@ const MENUS = () => [
         '-',
         ['SwimReader Home', () => { location.href = '/'; }],
         ['Demand vs Capacity', () => { location.href = '/tfm/demand' + (APT ? '?apt=' + APT : ''); }],
+        ['ATCSCC Advisories', () => { location.href = '/tfm/advisories' + (APT ? '?apt=' + APT : ''); }],
         ['Arrival Metering (TBFM)', () => { location.href = APT ? '/tbfm/' + APT : '/tbfm'; }],
     ]],
 ];

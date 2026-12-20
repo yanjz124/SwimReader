@@ -52,6 +52,11 @@ partial class TfmsBridge
     public long FiCount;
     public bool Connected;
 
+    // GDP / GS / AFP / CTOP / reroute / general advisories, rendered as ATCSCC advisory text.
+    public readonly TmiAdvisories Advisories = new();
+    // Which Flow Information message kinds this queue actually delivers.
+    public readonly FiInventory Inventory = new();
+
     // Raw XML element discovery (for investigating available TFMS fields)
     private readonly ConcurrentDictionary<string, string> _elementPaths = new();
     private int _rawSampleCount = 0;
@@ -885,6 +890,11 @@ partial class TfmsBridge
     {
         var msgType = msg.Attribute("msgType")?.Value;
         var sourceTs = msg.Attribute("sourceTimeStamp")?.Value;
+
+        var fiNow = DateTime.UtcNow;
+        Inventory.Note(msg, fiNow);
+        try { Advisories.Ingest(msg, fiNow); }
+        catch (Exception ex) { Console.WriteLine($"[TFMS] advisory parse failed ({msgType}): {ex.Message}"); }
 
         // Element discovery: capture unique XML paths from first 500 fiMessages.
         // Stored under "fiMessage:<msgType>" raw samples and into _elementPaths.

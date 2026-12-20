@@ -4346,6 +4346,34 @@ Rules a full sweep of every control found, each of which looked fine until check
   `resolveIdent` also downloads the NASR airport and navaid lists to name the type, which made a
   first "Go" take seconds.
 
+### Alerts, airport status, Flight Count and views (ported from vatflow)
+
+vatflow (github.com/djbrombizzle/vatflow, by Matt) is a VATSIM TMU suite whose Command Center
+models the same TSD; its author gave permission to reuse its code, and ported code says so in
+place. From it the TSD took:
+
+- **Alerts > Show Alerts (key L), Select Alerts, Examine Alerts.** vatflow's Monitor/Alert rule
+  per 15-minute bin: RED when active (airborne) flights alone exceed the MAP, YELLOW when active
+  plus proposed do. The counts are TFMS's own predicted crossings (`/api/tfms/sector-load`, `air`
+  vs `n - air`), drawn by filling the sector's vNAS FAV footprint (every slab of that sector
+  number, so the stratum chosen in Overlays does not matter). **MAPs are local adaptation and are
+  not in SWIM**: a sector uses the red level set for it, or its center, in the NAS Monitor
+  (`TsdMonitor.levels`), else the default in Select Alerts (18). Terminal sectors (`ZDCMT1`)
+  are listed but have no polygon.
+- **Alerts > Airport Status** and its map overlay: fly.faa.gov's colors and legend
+  (`AirportStatus.cs`, `/api/tfm/airport-status`). Yellow/red from TBFM airborne holding (the
+  average over flights held a minute or more), orange from 3+ EDCTs to the field still on the
+  ground (GDP or AFP, both "delayed at the departure point") or a TFMS ground stop. The ground
+  stop match is loose (`GS`, `GROUND STOP` in type or category) because the live wording is not
+  confirmed. Taxi delays and closures are not inputs: TFDM's taxi-out is not a delay against an
+  unimpeded time, and nothing closes a whole airport.
+- **Flight Count** takes typed filters (`ARR EWR`, `DEP JFK`, `FROM BOS TO DCA`, `PHL`) that
+  become Select Flights rows, and counts Actv (airborne flights held) and Visib (on screen).
+  Centers and MIL are refused with a message: there is no airport-to-center table client-side
+  and no military flag in the feed.
+- **Maps > Views**: preset regions (CONUS, Northeast, Southeast, Midwest, West, Alaska, Hawaii,
+  Caribbean).
+
 ### Reroutes, Playbook, CDRs and restrictions on the TSD
 
 **TFMS's SWIM feed carries no reroutes.** Its message kinds were checked on the live feed

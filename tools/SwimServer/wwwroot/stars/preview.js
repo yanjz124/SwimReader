@@ -985,6 +985,27 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
     }
     return;
   }
+  // F Q Enter / F Q + Enter — disable quick look for all tracks (TI 6191.409 §6.13.15). Without +
+  // the quick looked TCPs go back to PDBs; with + the quick looked plus ones do.
+  if (sub === "Q" && enter && (k.length === 2 || (k.length === 3 && k[2] === "+"))) {
+    if (parts.length > 1) { setResponse("FORMAT"); return; }
+    const plus = k.length === 3;
+    prefSet.QuickLookedTCPs = (prefSet.QuickLookedTCPs || []).filter(q => q.endsWith("+") !== plus);
+    if (!plus) prefSet.QuickLookAll = false;
+    window.refreshSsa?.();
+    return;
+  }
+  // F Q ALL [+] Enter — quick look all other owners' tracks (§6.13.14). Not a toggle: it sets ALL
+  // or ALL+, and the readout says which.
+  if (sub === "Q" && enter && /^ALL\+?$/.test(k.slice(2).join(""))) {
+    if (parts.length > 1) { setResponse("FORMAT"); return; }
+    const v = k.slice(2).join("");
+    prefSet.QuickLookedTCPs = (prefSet.QuickLookedTCPs || []).filter(q => q !== "ALL" && q !== "ALL+");
+    prefSet.QuickLookedTCPs.push(v);
+    setResponse("QL " + v);
+    window.refreshSsa?.();
+    return;
+  }
   // F Q  quick-look (2323-2357)
   if (sub === "Q" && k.length >= 4 && k.length <= 6 && enter) {
     const qlstring = k.slice(1).join(""); // includes the Q
@@ -1029,6 +1050,24 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
   if (sub === "O" && k.length === 3 && enter) {
     if (k[2] === "I") window.starsState.AutoOffset = false;
     else if (k[2] === "E") window.starsState.AutoOffset = true;
+    return;
+  }
+  // F R A [E|I] — requested altitude in Full data blocks (TI 6191.409 §6.13.23-24): Enter for every
+  // FDB at this position, slew for one track. No E or I toggles.
+  if (sub === "R" && k[2] === "A") {
+    if (k.length > 4 || parts.length > 1 || (k.length === 4 && !/^[EI]$/.test(k[3]))) { setResponse("FORMAT"); return; }
+    const want = k.length === 4 ? k[3] === "E" : null;
+    if (clickedplane) {
+      const fp = trackToFp.get(clicked.Guid);
+      if (dataBlockMode(clicked, fp) !== "FDB") { setResponse("ILL TRK"); return; }
+      if (!(fp?.RequestedAltitude > 0)) { setResponse("ILL FNCT"); return; }
+      const cur = clicked._showReqAlt ?? (prefSet.ShowRequestedAltitude !== false);
+      clicked._showReqAlt = want ?? !cur;
+      return;
+    }
+    if (!enter) return;
+    const cur = prefSet.ShowRequestedAltitude !== false;
+    prefSet.ShowRequestedAltitude = want ?? !cur;
     return;
   }
   // F R  toggle PTL on clicked plane (2412-2418)
@@ -1083,6 +1122,15 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
     if (!fp) { setResponse("NO FLIGHT"); return; }
     PA.fpReadout = fp.Guid;
     PA.response = "";
+    return;
+  }
+  // F I * Enter — clear the Preview area (TI 6191.409 §4.9.2), the same as Esc here. The cursor
+  // home position commands (F I H S, F I N C, F I N H) have no meaning for a mouse.
+  if (sub === "I") {
+    if (!enter) return;
+    if (k.length === 3 && k[2] === "*" && parts.length === 1) { clearPreviewAndTools(); return; }
+    if (k.length === 3 && k[2] === "*") { setResponse("FORMAT"); return; }
+    setResponse("ILL FNCT");
     return;
   }
   // F T — aircraft lists (TI 6191.409 §4.9.6, §4.9.11, §4.9.15). The list letter: C Coast/Suspend,

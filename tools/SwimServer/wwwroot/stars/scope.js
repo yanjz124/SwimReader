@@ -1528,7 +1528,11 @@ function buildDataBlock(t, fp) {
   if (!fp?.AircraftType) type = `${String((dbSpeed / 10) | 0).padStart(2, "0")}${vfrchar}${catchar}`;
   else if (fp.AircraftType.trim() !== "") type = fp.AircraftType.padEnd(4);
   else type = `${String((dbSpeed / 10) | 0).padStart(2, "0")}${vfrchar}${catchar}`;
-  const reqalt = (fp?.RequestedAltitude > 0)
+  // Requested altitude takes the type field's place while shown. F R A [E|I] Enter sets it for every
+  // FDB at this position, F R A [E|I] + slew for one track (TI 6191.409 §6.13.23-24); a per-track
+  // choice wins over the position-wide one.
+  const showReqAlt = t._showReqAlt ?? (window.prefSet?.ShowRequestedAltitude !== false);
+  const reqalt = (fp?.RequestedAltitude > 0 && showReqAlt)
     ? "R" + String((fp.RequestedAltitude / 100) | 0).padStart(3, "0")
     : type;
 

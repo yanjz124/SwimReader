@@ -89,3 +89,59 @@
 .cp-reason button:active { border-style: inset; }
 .cp-reason .cp-msg { color: #c00000; }
 .cp-reason .cp-fcom { gap: 8px; }
+
+/* ── The RT-FSA web application around the report (User's Guide 9.0, Figures 1, 4, 7) ──
+   A white page, the "Real-Time FSA" title in navy over a pale sky band, a bulleted menu of
+   underlined links down the left (the current report in orange), the report beside it.
+   The ATCSCC seal and the site's picture buttons are not drawn. */
+body.cp-page { background: #fff; color: #000; font-family: 'Times New Roman', Times, 'Liberation Serif', serif; }
+.cp-page .rt-banner { height: 64px; margin: 8px 0 0 200px; max-width: 600px;
+    background: linear-gradient(90deg, #e8f0fa, #b9cde6 40%, #dfe9f5 75%, #fff);
+    display: flex; align-items: center; justify-content: center; }
+.cp-page .rt-banner span { font: bold 34px Arial, Helvetica, sans-serif; color: #1c2a7a; }
+.cp-page .rt-body { display: flex; gap: 10px; align-items: flex-start; padding: 22px 8px 20px 0; }
+.cp-page .rt-menu { flex: 0 0 170px; margin: 0; padding: 0 0 0 46px; font-size: 15px; line-height: 1.3; }
+.cp-page .rt-menu li { list-style: disc; color: #000; }
+.cp-page .rt-menu li.rt-gap { margin-top: 18px; }
+.cp-page .rt-menu a, .cp-page .rt-menu a:visited { color: #8080ff; text-decoration: underline; }
+.cp-page .rt-menu a.on { color: #ff8040; }
+.cp-page .rt-menu li.rt-adl { list-style: none; margin: 18px 0 0 -14px; font-size: 13px; color: #333; }
+.cp-page .rt-main { flex: 1 1 auto; min-width: 0; }
+.cp-page .cp-rt { padding: 0; }
+.cp-page .rt-h { font: normal 24px 'Times New Roman', Times, serif; margin: 0 0 6px; color: #000; }
+.cp-page .rt-p { margin: 0 0 8px; font-size: 15px; }
+.cp-page .rt-admin, .cp-page .rt-help { max-width: 760px; font-size: 15px; }
+.cp-page .rt-admin label { display: flex; gap: 10px; align-items: center; margin: 6px 0; color: #000; }
+.cp-page .rt-admin input, .cp-page .rt-admin select, .cp-page .rt-lookup input { font: 13px Arial, sans-serif; background: #fff; color: #000; border: 2px inset #ddd; padding: 1px 3px; }
+.cp-page .rt-admin input.id, .cp-page .rt-lookup input { width: 80px; text-transform: uppercase; }
+.cp-page .rt-admin input[type=number] { width: 48px; }
+.cp-page .rt-admin button, .cp-page .rt-lookup button { font: 13px Arial, sans-serif; color: #000; background: #ddd; border: 2px outset #eee; padding: 2px 10px; cursor: pointer; margin: 8px 6px 0 0; }
+.cp-page .rt-help-text { font-size: 15px; line-height: 1.45; }
+.cp-page .rt-home .rt-adltime { font-weight: bold; font-size: 17px; margin-bottom: 18px; }
+.cp-page .rt-home .rt-sec { font-weight: bold; font-size: 17px; }
+.cp-page .rt-elems { list-style: none; margin: 4px 0 0 38px; padding: 0; font-size: 16px; }
+.cp-page .rt-elems li { margin: 3px 0; }
+.cp-page .rt-elems a, .cp-page .rt-elems a:visited { color: #ff8040; }
+.cp-page .rt-elems .rt-sub { margin-left: 48px; }
+/* Summary view: the same tables in RT-FSA's gray-header, yellow-cell style. */
+.cp-page .dm-strip { background: #fff; border: 1px solid #aaa; margin-bottom: 8px; }
+.cp-page .dm-strip .cell { border-right: 1px solid #aaa; background: #ffffcc; }
+.cp-page .dm-strip .k { color: #000; font: bold 11px Arial, sans-serif; }
+.cp-page .dm-strip .v { color: #000; font-family: 'Times New Roman', serif; }
+.cp-page .dm-strip .v small { color: #333; }
+.cp-page .dm-strip .v.warn { color: #c00000; }
+.cp-page .dm-chart .dm-h, .cp-page .dm-lh { color: #000; background: #ccc; font: bold 13px Arial, sans-serif; letter-spacing: 0; border-color: #aaa; }
+.cp-page .dm-svg .ax, .cp-page .dm-svg .cnt { fill: #000; }
+.cp-page .dm-list { background: #fff; border: 1px solid #aaa; color: #000; }
+.cp-page .dm-list th { color: #000; background: #ccc; }
+.cp-page .dm-list td { background: #ffffcc; color: #000; border-top: 1px solid #ddd; font-family: 'Times New Roman', serif; font-size: 14px; }
+.cp-page .cp-box table td.key { color: #8080ff; }
+.cp-page .dm-list td.early, .cp-page .dm-list td.late, .cp-page .dm-list td.bad { color: #c00000; }
+.cp-page .dm-note { color: #000; font-size: 15px; padding: 0; }
+.cp-page .cp-textbox pre { background: #fff; color: #000; border: 1px solid #aaa; }
+@media (max-width: 760px) {
+    .cp-page .rt-banner { margin-left: 8px; }
+    .cp-page .rt-body { flex-direction: column; }
+    .cp-page .rt-menu { flex: none; columns: 2; }
+}
+.cp-page .dm-strip[hidden] { display: none; }

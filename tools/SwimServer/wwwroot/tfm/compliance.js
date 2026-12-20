@@ -8,6 +8,8 @@
     let data = null;
     let sortKey = null, sortDir = 1;   // null = RT-FSA's default: grouped by departure hour
     let timer = null;
+    const VIEWS = ['report', 'summary', 'main', 'admin', 'help', 'lookup'];
+    let view = VIEWS.includes(new URLSearchParams(location.search).get('view')) ? new URLSearchParams(location.search).get('view') : 'report';
 
     function el(tag, cls, text) {
         const e = document.createElement(tag);
@@ -29,28 +31,28 @@
             const v = $(f).value.trim().toUpperCase();
             if (v && v !== (DEFAULTS[f] || '')) p.set(f, v);
         }
+        if (view !== 'report') p.set('view', view);
         return p;
     }
     function apply(push) {
         const p = query();
         const qs = p.toString();
         if (push) history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
-        AptNav.render($('apt').value.trim(), 'compliance');
         load();
     }
 
     async function load() {
         clearTimeout(timer);
-        $('status').textContent = 'loading…';
         const p = query();
+        p.delete('view');
         for (const f of ['days', 'early', 'late']) p.set(f, $(f).value);
         try {
             const r = await fetch('/api/tfm/compliance?' + p.toString());
             data = await r.json();
             render();
-            $('status').textContent = 'updated ' + new Date().toISOString().slice(11, 16) + 'Z';
+            $('status').textContent = 'Updated ' + new Date().toISOString().slice(11, 16) + 'z';
         } catch (e) {
-            $('status').textContent = 'load failed';
+            $('status').textContent = 'Update failed';
         }
         timer = setTimeout(tick, 150000);   // RT-FSA reloads its reports every 2½ minutes
     }
@@ -63,13 +65,29 @@
 
     function setFilter(field, value) {
         $(field).value = value;
+        view = 'report';
         apply(true);
+    }
+
+    function setView(v) {
+        view = v;
+        const qs = query().toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+        render();
+        scrollTo(0, 0);
     }
 
     function render() {
         const strip = $('strip'), content = $('content');
         strip.replaceChildren();
         content.replaceChildren();
+        $('form').hidden = view !== 'admin';
+        $('help').hidden = view !== 'help';
+        strip.hidden = view !== 'summary';
+        $('sumHead').replaceChildren();
+        for (const a of document.querySelectorAll('#menu a[data-view]')) a.classList.toggle('on', a.dataset.view === view);
+        if (view === 'admin' || view === 'help') return;
+        if (view === 'lookup') { content.appendChild(lookupForm()); return; }
         if (!data || data.enabled === false) {
             content.appendChild(el('div', 'dm-note', 'The compliance recorder is not running on this server.'));
             return;
@@ -97,16 +115,23 @@
         if (r.ctdAfterDep) excl.push(r.ctdAfterDep + ' CTD seen only after takeoff');
         cell('LEFT OUT', excl.length ? '' : 'none', excl.join(', '), 'sm');
 
-        const range = data.days && data.days.length
-            ? data.days[data.days.length - 1] + (data.days.length > 1 ? ' to ' + data.days[0] : '') : 'no recorded days yet';
-        const apt = $('apt').value.trim().toUpperCase();
-        $('aptname').textContent = (apt ? apt + ' \u00b7 ' : '') + range;
+        if (view === 'main') { content.appendChild(mainMenu(r)); return; }
 
         if (!r.controlled && !r.overdue.length) {
             content.appendChild(el('div', 'dm-note', 'No controlled flights in this window. EDCTs exist only while a ground delay program, airspace flow program or ground stop is running.'));
             return;
         }
 
+        if (view === 'report') {
+            if (r.overdue.length) content.appendChild(flightTable('OVERDUE: STILL ON THE GROUND PAST THE WINDOW', r.overdue, true));
+            content.appendChild(flightTable('NON-COMPLIANT FLIGHTS' + (r.flightsCapped ? ' (latest ' + r.flights.length + ')' : ''), r.flights, false));
+            content.appendChild(reasonPanel());
+            return;
+        }
+        const range = data.days && data.days.length
+            ? data.days[data.days.length - 1] + (data.days.length > 1 ? ' to ' + data.days[0] : '') : 'no recorded days yet';
+        $('sumHead').appendChild(el('h2', 'rt-h', ($('apt').value.trim().toUpperCase() || 'ALL') + ' Compliance Summary'));
+        $('sumHead').appendChild(el('p', 'rt-p', 'Recorded days: ' + range + '. Click a center, origin, carrier or element to report on it.'));
         content.appendChild(hist(r));
 
         const grid = el('div', 'cp-grid');
@@ -117,10 +142,44 @@
         grid.appendChild(table('BY CONTROL TYPE', r.byCtl, null));
         grid.appendChild(table('BY DEPARTURE HOUR (UTC)', r.byHour.filter(x => x.measured), null));
         content.appendChild(grid);
+    }
 
-        if (r.overdue.length) content.appendChild(flightTable('OVERDUE: STILL ON THE GROUND PAST THE WINDOW', r.overdue, true));
-        content.appendChild(flightTable('NON-COMPLIANT FLIGHTS' + (r.flightsCapped ? ' (latest ' + r.flights.length + ')' : ''), r.flights, false));
-        content.appendChild(reasonPanel());
+    // RT-FSA's home page (Figure 1): one link per element with controlled flights.
+    function mainMenu(r) {
+        const box = el('div', 'rt-home');
+        const now = new Date(data.ts);
+        box.appendChild(el('div', 'rt-adltime', 'Current Time : ' + now.toISOString().slice(0, 19).replace('T', ' ')));
+        box.appendChild(el('div', 'rt-sec', 'Elements With Controlled Flights'));
+        const ul = el('ul', 'rt-elems');
+        const add = (key, text) => {
+            const li = el('li');
+            const a = el('a', 'cp-link', key);
+            a.href = '#';
+            a.addEventListener('click', e => { e.preventDefault(); $('apt').value = key === 'ALL' ? '' : key; view = 'report'; apply(true); });
+            li.appendChild(a);
+            if (text) li.appendChild(el('div', 'rt-sub', text));
+            ul.appendChild(li);
+        };
+        add('ALL', r.controlled + ' controlled, ' + r.measured + ' measured');
+        for (const row of (r.byElement || [])) if (row.key && row.key !== '?')
+            add(row.key, row.measured + ' measured, ' + pct(row.pct) + ' compliant');
+        box.appendChild(ul);
+        return box;
+    }
+
+    function lookupForm() {
+        const f = el('form', 'rt-lookup');
+        f.appendChild(el('h2', 'rt-h', 'Lookup Flight'));
+        const i = el('input'); i.placeholder = 'ACID'; i.spellcheck = false; i.autocomplete = 'off';
+        const b = el('button', null, 'Lookup'); b.type = 'submit';
+        f.append(i, ' ', b);
+        f.addEventListener('submit', e => {
+            e.preventDefault();
+            const cs = i.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (cs) location.href = '/track/' + encodeURIComponent(cs);
+        });
+        setTimeout(() => i.focus(), 0);
+        return f;
     }
 
     function hist(r) {
@@ -247,16 +306,6 @@
             top.append(el('div', 'cp-title', h.title), el('div', 'cp-gen', h.gen));
             head.appendChild(top);
             head.appendChild(el('div', 'cp-win', h.win + ' \u00b7 ' + rows.length + ' flights'));
-            const tools = el('div', 'cp-tools');
-            const tv = el('a', 'cp-link', 'Text Version');
-            tv.href = '#';
-            tv.addEventListener('click', e => { e.preventDefault(); textVersion(rows); });
-            const wb = el('a', 'cp-link', 'Workbook CSV');
-            wb.href = '#';
-            wb.title = 'Airline compliance workbook: flights outside the window, ground stops left out';
-            wb.addEventListener('click', e => { e.preventDefault(); workbook(rows); });
-            tools.append(tv, wb);
-            head.appendChild(tools);
             box.appendChild(head);
         }
         const t = el('table');
@@ -429,8 +478,17 @@
         } catch { hist.textContent = 'Could not load earlier reasons.'; }
     }
 
-    $('form').addEventListener('submit', e => { e.preventDefault(); apply(true); });
-    $('days').addEventListener('change', () => apply(true));
+    $('form').addEventListener('submit', e => { e.preventDefault(); view = 'report'; apply(true); });
+    $('menu').addEventListener('click', e => {
+        const a = e.target.closest('a');
+        if (!a) return;
+        e.preventDefault();
+        if (a.dataset.view) return setView(a.dataset.view);
+        if (!data || !data.report) return;
+        if (a.dataset.act === 'text') { if (view !== 'report') setView('report'); textVersion(data.report.flights); }
+        else if (a.dataset.act === 'workbook') workbook(data.report.flights);
+        else if (a.dataset.act === 'lookup') setView('lookup');
+    });
     $('clear').addEventListener('click', () => {
         for (const f of FIELDS) $(f).value = DEFAULTS[f] || '';
         apply(true);

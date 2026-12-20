@@ -9,19 +9,29 @@
 <link rel="stylesheet" href="/tfm/demand.css">
 <link rel="stylesheet" href="/tfm/compliance.css">
 <link rel="stylesheet" href="/shared/frame.css">
-<link rel="stylesheet" href="/shared/aptnav.css">
 </head>
 <body class="dm-page cp-page">
-<header>
-    <a class="nav-home" href="/">&larr; HOME</a>
-    <h1 id="title">EDCT COMPLIANCE</h1>
-    <span class="header-label" id="aptname"></span>
-    <span id="status">&nbsp;</span>
-</header>
-<nav class="aptnav" id="aptnav" hidden></nav>
-
-<form class="dm-bar" id="form">
-    <label for="days">WINDOW
+<!-- RT-FSA is a web application (RT-FSA 9.0 User's Guide, Figures 1, 4 and 7): a white page with
+     the "Real-Time FSA" banner, a bulleted report menu down the left, the report on the right.
+     No ATCSCC seal or site buttons are drawn. -->
+<div class="rt-banner"><span>Real-Time FSA</span></div>
+<div class="rt-body">
+<ul class="rt-menu" id="menu">
+    <li><a href="#" data-view="report">Compliance</a></li>
+    <li><a href="#" data-view="summary">Compliance Summary</a></li>
+    <li class="rt-gap"><a href="#" data-act="text">Text Version</a></li>
+    <li><a href="#" data-act="workbook">Workbook CSV</a></li>
+    <li><a href="#" data-act="lookup">Lookup Flight</a></li>
+    <li><a href="#" data-view="admin">Site Administration</a></li>
+    <li><a href="#" data-view="main">Back to main menu</a></li>
+    <li><a href="#" data-view="help">Help</a></li>
+    <li class="rt-adl" id="status">&nbsp;</li>
+</ul>
+<main class="rt-main">
+<form class="rt-admin" id="form" hidden>
+    <h2 class="rt-h">Site Administration</h2>
+    <p class="rt-p">Report options for this browser. RT-FSA keeps the compliance window here; the other filters are ours.</p>
+    <label for="days">Report Days
         <select id="days">
             <option value="1" selected>today (UTC)</option>
             <option value="2">2 days</option>
@@ -32,21 +42,18 @@
             <option value="90">90 days</option>
         </select>
     </label>
-    <label for="apt" title="Destination airport, or an FCA id for an AFP">ELEMENT <input id="apt" class="id" autocomplete="off" spellcheck="false" placeholder="any"></label>
-    <label for="dep">ORIGIN <input id="dep" class="id" autocomplete="off" spellcheck="false" placeholder="any"></label>
-    <label for="dctr">DCENTER <input id="dctr" class="id" autocomplete="off" spellcheck="false" placeholder="any"></label>
-    <label for="carrier">CARRIER <input id="carrier" class="id" autocomplete="off" spellcheck="false" placeholder="any"></label>
-    <label for="early" title="Minutes before the CTD a departure may be and still comply">WINDOW &minus;<input id="early" type="number" min="0" max="120" value="5"></label>
+    <label for="apt" title="Destination airport, or an FCA id for an AFP">Element <input id="apt" class="id" autocomplete="off" spellcheck="false" placeholder="any"></label>
+    <label for="dep">Origin <input id="dep" class="id" autocomplete="off" spellcheck="false" placeholder="any"></label>
+    <label for="dctr">DCenter <input id="dctr" class="id" autocomplete="off" spellcheck="false" placeholder="any"></label>
+    <label for="carrier">Carrier <input id="carrier" class="id" autocomplete="off" spellcheck="false" placeholder="any"></label>
+    <label for="early" title="Minutes before the CTD a departure may be and still comply">Compliance Window &minus;<input id="early" type="number" min="0" max="120" value="5"></label>
     <label for="late" title="Minutes after the CTD a departure may be and still comply">+<input id="late" type="number" min="0" max="120" value="5"></label>
-    <button type="submit">APPLY</button>
-    <button type="button" id="clear">CLEAR</button>
+    <button type="submit">Submit</button>
+    <button type="button" id="clear">Reset</button>
 </form>
-
-<div class="dm-strip" id="strip"></div>
-
-<div id="content"><div class="dm-note">Loading…</div></div>
-
-<div class="dm-note">
+<div class="rt-help" id="help" hidden>
+    <h2 class="rt-h">Help</h2>
+    <div class="rt-help-text">
     Follows RT-FSA 9.0's Compliance Report (its rules are unchanged from 8.4). A flight under a
     <b>GDP or AFP</b> complies if it took off within the window of the <b>CTD it held when it
     departed</b>, default (&minus;5,5) minutes, compared to the whole minute. A flight under a
@@ -66,8 +73,13 @@
     origin. History starts when this recorder was deployed; flights are recorded about 20 minutes
     after they depart, and today's departed flights show at once. Reloads every 2&frac12; minutes.
 </div>
+</div>
+<div id="sumHead"></div>
+<div class="dm-strip" id="strip"></div>
+<div id="content"><div class="dm-note">Loading…</div></div>
+</main>
+</div>
 
-<script src="/shared/aptnav.js"></script>
 <script src="/tfm/compliance.js"></script>
 <script src="/idle-timer.js?v=3"></script>
 <script src="/shared/frame.js"></script>

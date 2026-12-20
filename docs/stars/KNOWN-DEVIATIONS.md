@@ -296,4 +296,18 @@ shape.
 - **Our rule:** an entry also leaves after 30 minutes if the feed never
   deletes the flight plan.
 
-(Phase implementations will append G22+ as discovered.)
+### G22 — MULTI FUNC D flight plan readout is partial (2026-12-20)
+- **What:** F7 D + slew, or F7 D + ACID / beacon code / tab line number +
+  Enter, shows the flight plan in the readout area in the Table 5-17 layout
+  (TI 6191.409 §5.7.1), with duplicate ACIDs or beacon codes in brackets.
+  Enter on an empty preview erases it. More than 32 characters on one input
+  line answers CAPACITY (Table 2-21).
+- **Not built:** TAIS publishes no flight type, coordination or acquisition
+  time, number of aircraft or Mode S equipage, so those fields are left out,
+  and the format is chosen from which fixes the plan carries. "MORE" with
+  Enter cycling through duplicates, and the modify mode the command starts,
+  are not built. MULTI FUNC Z (track information, Table 6-19) is not built:
+  its heading is magnetic and most fields (sensor history, uncertainty,
+  eligibility) are not in the feed.
+
+(Phase implementations will append G23+ as discovered.)

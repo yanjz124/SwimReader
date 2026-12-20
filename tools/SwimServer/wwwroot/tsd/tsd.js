@@ -966,7 +966,12 @@ function win(id, title, build, opts = {}) {
     }
     return w;
 }
-function front(el) { el.style.zIndex = ++zTop; }
+// The focused window takes the active (blue) title bar, as the Motif window manager draws it.
+function front(el) {
+    el.style.zIndex = ++zTop;
+    for (const o of document.querySelectorAll('.win.active')) if (o !== el) o.classList.remove('active');
+    el.classList.add('active');
+}
 // Keep a window on screen after its content changes size.
 function fit(w) {
     if (!w?.el || w.el.classList.contains('fill')) return;

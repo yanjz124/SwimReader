@@ -380,6 +380,12 @@ function render() {
         frag.appendChild(col);
     });
     wrap.replaceChildren(frag);
+    // The window's own title and its message line, as on the TGUI ("Timelines for TMA ..."
+    // above the clock and "PHL  27R_35 / UR"): the airport, its runway configuration, the mode.
+    const cfgName = board && (board.activeConfigs || [])[0] && board.activeConfigs[0].cfg;
+    $('tg-wm').textContent = 'Timelines for TMA ' + APT;
+    $('tg-cfg').textContent = APT + '  ' + (cfgName || '') + ' / '
+        + ({ rwy: 'RWY', mfx: 'MFX', pt: 'ALL' }[state.mode] || '');
     if (!cols.length) wrap.innerHTML = '<div class="tg-empty">Pick a timeline above.</div>';
 
     const omitted = state.mode === 'rwy'

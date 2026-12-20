@@ -448,6 +448,18 @@
   function rej(why) { out("REJECT - " + why, "rj"); }
   function na(c) { out(`${c}: NOT AVAILABLE IN THIS SIMULATION (NO HOST TO SEND TO)`, "rj"); }
 
+  // A click or tap anywhere on the terminal puts the cursor on the command line. On iOS the
+  // focus has to happen inside the tap's own handler or the keyboard does not come up.
+  // Dragging out a selection of earlier output is left alone so it can still be copied.
+  document.querySelector(".crt").addEventListener("click", (e) => {
+    const line = $("crtLine");
+    if (e.target === line) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+    line.focus({ preventScroll: true });
+    const n = line.value.length; line.setSelectionRange(n, n);
+  });
+
   $("crtForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const line = up($("crtLine").value).trim();

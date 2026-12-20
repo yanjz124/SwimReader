@@ -1,0 +1,160 @@
+/* TDLS clearance delivery position. Colors were measured off the vNAS vTDLS screenshots
+   (docs.virtualnas.net/vtdls): header buttons #11ee11, DCL bar #11be11, list bars #80ee80,
+   arrows #9c9c9c, FDIO #1111ee, DATIS #c311c3, Ops Config #66d6cf, frame #cacdd2. */
+:root {
+    --frame: #cacdd2;
+    --hdrbtn: #11ee11;
+    --dclbar: #11be11;
+    --lbar: #80ee80;
+    --arrow: #9c9c9c;
+    --fdio: #1111ee;
+    --datis: #c311c3;
+    --ops: #66d6cf;
+    --mono: "Roboto Mono", "DejaVu Sans Mono", Consolas, "Courier New", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { font: 14px/1.25 var(--mono); color: #000; }
+button { font: inherit; cursor: pointer; }
+button:disabled { cursor: default; }
+
+.tdls {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    background: var(--frame); border: 3px solid var(--frame);
+}
+
+/* Header: black bar, gray facility panel on the left, white indicator panel on the right. */
+.top { display: flex; background: #000; padding: 3px; gap: 3px; height: 40px; flex: none; }
+.facs { display: flex; align-items: center; gap: 6px; padding: 3px 8px; background: #8b8b8b; flex: 1; }
+.fbtn {
+    background: var(--hdrbtn); color: #000; border: 2px solid var(--hdrbtn); padding: 2px 10px;
+    min-width: 64px; height: 26px; text-transform: lowercase;
+}
+.fbtn#cpdlcBtn, .fbtn:nth-child(3), .fbtn:nth-child(4) { text-transform: none; }
+.fbtn.on { border-color: #000; outline: 1px solid var(--hdrbtn); }
+.fbtn:disabled { color: #3c3c3c; }
+.fbtn#cpdlcBtn.off { background: #5a8f5a; border-color: #5a8f5a; }
+.inds { display: flex; align-items: center; gap: 18px; padding: 3px 14px; background: #fff; }
+.ind {
+    display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 2px solid #000;
+    padding: 1px 8px 1px 4px; height: 24px; color: #000;
+}
+.ind i { width: 14px; height: 14px; border: 1px solid #000; background: #fff; display: inline-block; }
+.ind.fdio { border-color: var(--fdio); }
+.ind.fdio i { background: var(--fdio); border-color: var(--fdio); }
+.ind.fdio.down i { background: #fff; }
+.ind.dcl.live i { background: #000; }
+.ind.datis { border-color: var(--datis); }
+.ind.datis i { background: var(--datis); border-color: var(--datis); }
+.ind.datis.none i { background: #fff; }
+.ind b { font-weight: 700; min-width: 1ch; }
+
+/* DCL bar and list */
+.dclbar, .lbar {
+    display: flex; align-items: center; justify-content: center; gap: 14px; flex: none;
+    height: 24px; background: var(--dclbar); color: #000;
+}
+.lbar { background: var(--lbar); }
+.arr { background: none; border: none; color: var(--arrow); font-size: 15px; padding: 0 6px; }
+.arr:disabled { visibility: hidden; }
+
+.list {
+    background: #fff; overflow: hidden; outline: none;
+    display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 8), 1.45em);
+    grid-auto-columns: 11ch; column-gap: 2ch; align-content: start; padding: 4px 10px;
+    font-size: 15px;
+}
+.dcllist { flex: 1 1 40%; min-height: 6em; border-bottom: 3px solid var(--frame); }
+.list .it { white-space: pre; padding: 0 2px; cursor: pointer; user-select: none; }
+.list .it.sel { background: #000; color: #fff; }
+.list .it.local { text-decoration: underline; }
+.list .it.wilco::after { content: "*"; }
+.list .it.unable { color: #c00000; }
+.list .it.sel.unable { background: #c00000; color: #fff; }
+.list:focus-visible { box-shadow: inset 0 0 0 2px #000; }
+
+.lower { display: flex; flex: 1 1 40%; min-height: 6em; gap: 3px; }
+.pane { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pane .list { flex: 1; }
+.lower.nocp #cpdlcPane { display: none; }
+
+/* Flight plan window */
+.fp {
+    flex: none; background: #fff; border-top: 3px solid var(--frame); padding: 6px 10px 8px;
+    display: flex; flex-direction: column; gap: 5px;
+}
+.fp[hidden] { display: none; }
+.fprow { display: flex; align-items: center; gap: 12px; min-height: 26px; flex-wrap: wrap; }
+.fv { display: inline-block; min-width: 6ch; padding: 1px 4px; border: 1px solid #bbb; white-space: pre; min-height: 1.4em; }
+.fv.acid { min-width: 9ch; font-weight: 700; }
+.fv.bcn { min-width: 5ch; }
+.fv.route { flex: 1; white-space: normal; overflow-wrap: anywhere; }
+.fv.rmk { flex: 1; margin-left: auto; white-space: normal; }
+.dd { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #333; }
+.dd select {
+    font: 14px var(--mono); background: #f0f0f0; border: 1px solid #888; padding: 1px 2px;
+    min-width: 9ch; max-width: 26ch;
+}
+.dd.wide select { min-width: 20ch; max-width: 34ch; }
+.dd.wide2 { flex: 1; }
+.dd.wide2 select { flex: 1; max-width: none; }
+.dd.right { margin-left: auto; }
+.dd select:disabled { color: #000; background: #e4e4e4; opacity: 1; }
+.dd.miss select { background: #ffe0a0; }
+.fptext {
+    margin: 0; padding: 4px 6px; background: #f4f4f4; border: 1px solid #bbb; max-height: 12em;
+    overflow: auto; font: 13px/1.3 var(--mono); white-space: pre-wrap;
+}
+.fpbtns { display: flex; gap: 8px; }
+.fpbtns .sp { flex: 1; }
+.fpbtns button { min-width: 9ch; padding: 3px 10px; background: #e8e8e8; border: 2px outset #f6f6f6; }
+.fpbtns button:active { border-style: inset; }
+.fpbtns button:disabled { color: #888; }
+
+/* Footer */
+.foot { display: flex; align-items: center; gap: 12px; background: #000; color: #fff; padding: 3px 6px; height: 32px; flex: none; }
+.ops { background: var(--ops); color: #000; border: none; padding: 3px 10px; }
+.foot .msg { color: #fff; }
+.foot .msg.err { color: #ffd23a; }
+.foot .sp { flex: 1; }
+.foot .flags, .foot .clock { white-space: pre; }
+
+/* Menus and dialogs (vTDLS chrome, kept plain) */
+.menu {
+    position: fixed; left: 8px; top: 46px; z-index: 20; background: #e8e8e8; border: 2px solid #000;
+    display: flex; flex-direction: column; min-width: 24ch;
+}
+.menu[hidden] { display: none; }
+.menu .mtitle { background: #000; color: #fff; padding: 2px 8px; }
+.menu button { text-align: left; background: none; border: none; padding: 4px 10px; }
+.menu button:hover, .menu button:focus { background: #000; color: #fff; outline: none; }
+.dlg {
+    position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 30; min-width: 34ch;
+    max-width: 92vw; background: #e8e8e8; border: 2px solid #000;
+}
+.dlg.wide { min-width: 60ch; }
+.dlg[hidden] { display: none; }
+.dlg .dtitle { background: #000; color: #fff; padding: 3px 8px; }
+.dlg .dbody { padding: 10px; max-height: 60vh; overflow: auto; }
+.dlg .dbody pre { margin: 0; white-space: pre-wrap; font: 13px/1.35 var(--mono); }
+.dlg .dbody p, .dlg .note { margin: 0 0 8px; font-size: 13px; }
+.dlg .note { margin-top: 8px; color: #333; }
+.dlg input, .dlg select { font: 15px var(--mono); padding: 2px 4px; width: 100%; text-transform: uppercase; }
+.dlg .dbtns { display: flex; justify-content: flex-end; gap: 8px; padding: 0 10px 10px; }
+.dlg .dbtns button { min-width: 9ch; padding: 3px 10px; background: #f4f4f4; border: 2px outset #fff; }
+.faclist { display: grid; grid-template-columns: repeat(auto-fill, minmax(8ch, 1fr)); gap: 3px; margin-top: 8px; max-height: 14em; overflow: auto; }
+.faclist button { background: #fff; border: 1px solid #999; padding: 2px; }
+.faclist button.has { font-weight: 700; }
+
+@media (max-width: 760px) {
+    .top { height: auto; flex-wrap: wrap; }
+    .facs { flex-wrap: wrap; flex: 1 1 100%; }
+    .inds { flex: 1 1 100%; justify-content: flex-end; padding: 3px 8px; }
+    .foot { height: auto; flex-wrap: wrap; gap: 4px 10px; }
+    .foot .ops, #opsBtn { white-space: nowrap; }
+    .foot .msg { order: 5; flex: 1 1 100%; }
+    .fbtn { min-width: 0; }
+    .foot .flags { display: none; }
+    .list { font-size: 14px; grid-auto-columns: 10ch; }
+    .lower { flex-direction: column; }
+}

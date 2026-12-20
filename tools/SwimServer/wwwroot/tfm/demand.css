@@ -49,41 +49,46 @@ body.dm-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
 .dm-bar label[hidden] { display: none; }
 
 /* ── FSM bar-graph window ───────────────────────────────────────────────────
-   The real FSM graph is a gray Windows panel: light plot, black axis text, bars outlined in
-   black, a white rate line and a gold "now" line. Kept that way inside the dark page so it
-   reads as the tool it imitates. */
-.fsm-win { margin: 10px 12px; background: #c8c8c8; color: #000; border: 1px solid #888;
-           font-family: Tahoma, 'Segoe UI', Arial, sans-serif; }
-.fsm-tb { display: flex; gap: 12px; padding: 4px 6px; border-bottom: 1px solid #999; background: #d8d8d8; }
-.fsm-tb button, .fsm-tabs button { font: 11px Tahoma, 'Segoe UI', Arial, sans-serif; background: #e4e4e4; color: #000;
-           border: 1px solid #888; padding: 2px 7px; cursor: pointer; }
-.fsm-tb button { font-weight: bold; min-width: 30px; }
-.fsm-tb button.on { background: #fff; box-shadow: inset 1px 1px 0 #777; }
-.fsm-tabs { display: flex; flex-wrap: wrap; gap: 0; padding: 4px 6px 0; border-bottom: 1px solid #888; }
-.fsm-tabs button { border-bottom: none; margin-right: 2px; background: #d0d0d0; }
-.fsm-tabs button.on { background: #f0f0f0; font-weight: bold; position: relative; top: 1px; }
-.fsm-graph { padding: 6px 8px 2px; background: #f0f0f0; }
+   FSM is a Java (Swing, Metal look) application. Measured off the bar graphs in the FSM 2012
+   refresher: everything is panel gray #cccccc, the plot too, inside a black frame with black grid
+   lines; inactive tabs #999999, the selected one #cccccc; toolbar buttons white with a #666666
+   edge; the window title in white on a blue (#4c89c2-#5598d7) bar; a white rate line and a gold
+   (#ffc800) now line. */
+.fsm-win { margin: 10px 12px; background: #cccccc; color: #000; border: 1px solid #000;
+           box-shadow: inset 1px 1px 0 #fff; font-family: Dialog, 'DejaVu Sans', Arial, sans-serif; }
+.fsm-wt { background: linear-gradient(#5598d7, #4c89c2); color: #fff; font: bold 13px Dialog, 'DejaVu Sans', Arial, sans-serif;
+          text-align: center; padding: 2px 6px; border-bottom: 1px solid #2e5f8e; }
+.fsm-tb { display: flex; gap: 10px; padding: 4px 6px; border-bottom: 1px solid #999; background: #cccccc; }
+.fsm-tb button, .fsm-tabs button { font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #000; cursor: pointer; }
+.fsm-tb button { background: linear-gradient(#ffffff, #dddddd); border: 1px solid #666; padding: 3px 6px; min-width: 30px; margin-right: 2px; }
+.fsm-tb button.on { background: #fff; box-shadow: inset 1px 1px 0 #999; border-color: #333; }
+.fsm-tabs { display: flex; flex-wrap: wrap; gap: 0; padding: 4px 6px 0; border-bottom: 1px solid #666; background: #cccccc; }
+.fsm-tabs button { background: #999999; border: 1px solid #666; border-bottom: none; margin-right: -1px;
+                   padding: 2px 12px; border-radius: 0 6px 0 0; }
+.fsm-tabs button.on { background: #cccccc; position: relative; top: 1px; z-index: 1; }
+.fsm-graph { padding: 6px 8px 2px; background: #cccccc; }
 .fsm-graph[hidden] { display: none; }
-.fsm-title { text-align: center; font-size: 17px; font-weight: bold; letter-spacing: 1px; padding: 2px 0 4px; }
-.fsm-title span { margin-left: 34px; font-weight: bold; }
-.fsm-sub { font-size: 11px; color: #333; padding: 0 0 6px 36px; }
+.fsm-title { text-align: center; font: 22px Dialog, 'DejaVu Sans', Arial, sans-serif; padding: 2px 0 6px; }
+.fsm-title b { font-weight: normal; }
+.fsm-title span { margin-left: 40px; }
+.fsm-sub { font-size: 11px; color: #000; padding: 0 0 6px 36px; }
 .fsm-sub.bad { color: #b00000; font-weight: bold; }
-.fsm-win .dm-svg .plot { fill: #d6d6d6; stroke: #000; stroke-width: 1; }
-.fsm-win .dm-svg .grid { stroke: #a8a8a8; stroke-width: 1; }
-.fsm-win .dm-svg .ax { fill: #000; font: bold 10px Tahoma, Arial, sans-serif; }
-.fsm-win .dm-svg .axl { fill: #000; font: bold 11px Tahoma, Arial, sans-serif; }
-.fsm-win .dm-svg .cnt { fill: #000; font: 9px Tahoma, Arial, sans-serif; }
+.fsm-win .dm-svg .plot { fill: #cccccc; stroke: #000; stroke-width: 1.5; }
+.fsm-win .dm-svg .grid { stroke: #000; stroke-width: 1; }
+.fsm-win .dm-svg .ax { fill: #000; font: bold 10px Dialog, 'DejaVu Sans', Arial, sans-serif; }
+.fsm-win .dm-svg .axl { fill: #000; font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; }
+.fsm-win .dm-svg .cnt { fill: #000; font: 9px Dialog, 'DejaVu Sans', Arial, sans-serif; }
 .fsm-win .dm-svg .seg { stroke: #000; stroke-width: 1; }
-.fsm-win .dm-svg .rate { fill: none; stroke: #fff; stroke-width: 2.5; }
-.fsm-win .dm-svg .ratel { fill: #000; font: bold 10px Tahoma, Arial, sans-serif; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
-.fsm-win .dm-svg .now { stroke: #f2a900; stroke-width: 3; }
+.fsm-win .dm-svg .rate { fill: none; stroke: #fff; stroke-width: 3; }
+.fsm-win .dm-svg .ratel { fill: #000; font: bold 10px Dialog, Arial, sans-serif; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.fsm-win .dm-svg .now { stroke: #ffc800; stroke-width: 3; }
 .fsm-win .dm-svg .fc { fill: #fff; stroke: #000; stroke-width: 1.2; }
 .fsm-win .dm-svg .bar:hover .hit { fill: rgba(0, 0, 0, .06); }
 .fsm-win .dm-svg .bar.pick .hit { fill: rgba(0, 0, 120, .1); }
-.fsm-win .dm-legend { color: #000; background: #e8e8e8; border-top: 1px solid #999; font: 11px Tahoma, Arial, sans-serif; padding: 6px 10px; }
+.fsm-win .dm-legend { color: #000; background: #cccccc; border-top: 1px solid #999; font: 11px Dialog, 'DejaVu Sans', Arial, sans-serif; padding: 6px 10px; }
 .fsm-win .dm-legend i { border: 1px solid #000; }
 .fsm-win .dm-legend i.lrate { height: 0; border: none; border-top: 3px solid #fff; outline: 1px solid #777; vertical-align: 3px; width: 18px; }
-.fsm-win .dm-legend i.lnow { height: 10px; width: 3px; background: #f2a900; border: none; }
+.fsm-win .dm-legend i.lnow { height: 10px; width: 3px; background: #ffc800; border: none; }
 .fsm-win .dm-legend i.lfc { border-radius: 50%; background: #fff; width: 7px; height: 7px; }
 
 .dm-list { max-width: 980px; }

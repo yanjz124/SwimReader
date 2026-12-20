@@ -226,8 +226,8 @@ function el(name, attrs, text) {
  */
 function drawGraph(host, opts) {
     const bs = opts.bins;
-    const W = Math.max(320, host.clientWidth), H = 250;
-    const padL = 34, padR = 34, padT = 14, padB = 40;
+    const W = Math.max(320, host.clientWidth), H = 264;
+    const padL = 34, padR = 34, padT = 14, padB = 54;   // room for the rotated times above the axis title
     const now = Date.now();
     const perBin = (b, r) => r ? r * b.min / 60 : null;
     let max = 4;
@@ -251,6 +251,9 @@ function drawGraph(host, opts) {
     bs.forEach((b, i) => {
         const x = padL + i * bw;
         const past = b.start + b.min * 60000 <= now;
+        // FSM draws a vertical grid line at every hour.
+        if (i > 0 && new Date(b.start).getUTCMinutes() === 0)
+            svg.appendChild(el('line', { x1: x, x2: x, y1: padT, y2: H - padB, class: 'grid' }));
         const g = el('g', { class: 'bar' + (opts.pickable && picked && picked.side === opts.side && picked.start === b.start ? ' pick' : ''),
                             'data-i': i, 'data-side': opts.side });
         g.appendChild(el('rect', { x, y: padT, width: bw, height: H - padT - padB, class: 'hit' }));
@@ -317,6 +320,9 @@ function render() {
     const from = Date.parse(data.from), to = Date.parse(data.to);
     const stamp = new Date(data.ts);
     const date = `${String(stamp.getUTCMonth() + 1).padStart(2, '0')}/${String(stamp.getUTCDate()).padStart(2, '0')}/${stamp.getUTCFullYear()}`;
+    // The window title as FSM writes it: "Bar Graph: EWR 2011/Dec/27 1700".
+    const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    $('fsmWt').textContent = `Bar Graph: ${data.apt} ${stamp.getUTCFullYear()}/${MON[stamp.getUTCMonth()]}/${String(stamp.getUTCDate()).padStart(2, '0')} ${hhmm(data.ts)}`;
     const allStacks = new Map();
     for (const [side, host, note, gEl, title, perHour, lab] of [
         ['a', $('arrChart'), $('arrNote'), $('graphA'), $('titleA'), rate.aar, 'AAR'],

@@ -19,8 +19,9 @@ namespace SwimServer;
 ///   <item><c>manual</c>: added by the user from the Add/Find field.</item>
 /// </list>
 ///
-/// <para>Alert boxes stay empty: conflict probe results are not on SWIM, so this never pretends
-/// to have one. Everything here is pure so the rules can be pinned by tests.</para>
+/// <para>ERAM's own conflict probe results are not on SWIM. The alert boxes are filled by our
+/// approximation (<see cref="ConflictProbe"/>), which the page labels as ours. Everything here
+/// is pure so the rules can be pinned by tests.</para>
 /// </summary>
 internal static class EdstLists
 {

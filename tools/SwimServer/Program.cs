@@ -790,7 +790,7 @@ StarsRoutes.Register(app, serverCtx);
 
 // ERAM: /ws snapshot/batch WebSocket + /api/event-xml + /api/flights + /api/stats
 EramRoutes.Register(app, serverCtx);
-EdstRoutes.Register(app, serverCtx);   // /eram/edst: D-side Aircraft List and Departure List
+EdstRoutes.Register(app, serverCtx, faaRoutes);   // /eram/edst: D-side Aircraft List and Departure List
 AirspaceRoutes.Register(app, serverCtx);
 
 // /api/track/{callsign} — aggregate one callsign across all sources (mobile track page)

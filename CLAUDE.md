@@ -4717,11 +4717,29 @@ model, which SWIM does not publish. Here a flight posts when SFDPS says the sect
 a handoff to it is pending (not retracted), a point out names it, or TFMS predicts entry within
 the posting horizon (default 20 min); plus anything added by hand. With live AIXM data the
 position's combined sectors count as ours. The TFMS entry time is also the BOUNDARY TIME sort.
-**Alert boxes stay empty**: conflict probe results are not on SWIM, and the page says so.
+Alert boxes carry our own conflict probe (below), not ERAM's.
 
 **The DL** is proposed SFDPS flights (no actual departure, no position in the last 10 min)
 from airports NASR puts in that center, posted 30 min before TFMS's estimated departure and
 kept 120 min past it. The real removal interval is site adaptation and unknown here.
+
+**Conflict probe, APR and GPD (2026-12-20).** ERAM's probe is not on SWIM, so the red and
+yellow alert boxes come from `ConflictProbe` (pure, pinned by `ConflictProbeTests`): every
+positioned IFR SFDPS track (one per callsign, radar under 60 s, Mode C and track velocity) is
+projected straight along its velocity for 20 minutes in 10 s steps, its altitude moving to the
+cleared altitude (interim, else assigned) at 2,000 fpm. Red under 5 NM, yellow 5-12 NM (TI
+6110.101 3.1.3.2), inside 1,000 ft, or 2,000 ft above FL410 or for a non-RVSM aircraft at FL290
+and up; nothing below 3,000 ft, no VFR. A flight that cannot be probed shows the brown X with the
+reason. Straight lines are fair for a few minutes and wrong past a turn, and only cleared
+altitudes are flown, so muted alerts never occur. Acknowledgement (right-click an alert box) is
+local. **APR**: the blue departure fix and the Route Menu's "Apply ATC Preferred Route"
+(Eligible / All) use `PrdCheck` over the National Preferred Routes in place of facility APRs;
+picking one draws it on the GPD as a trial plan and amends nothing. **GPD** (ch. 5): a canvas
+view with the center boundary (bold), the position's sectors from the FAVs, ERAM-style data
+blocks (line 0 alert counts, `290T242` interim, `350C` conforming, destination and speed),
+Show / Show All (route from `/api/route/{gufi}` and each conflict's start points), Clean Up,
+Recenter, Range, Suppress, and the 20 minute Future Time Bar, which projects with the probe's
+own model. Not run against live traffic when written.
 
 Choices not verified against a live ERAM: the interim altitude written `110T240`; `J/` for a
 super; the Facilities field built from the centers flights are coming from rather than

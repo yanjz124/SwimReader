@@ -155,7 +155,7 @@ static class RerouteRoutes
         });
     }
 
-    static PrdCheck.Flight PrdFlight(FlightState fl, TfmsFlight? t)
+    internal static PrdCheck.Flight PrdFlight(FlightState fl, TfmsFlight? t)
     {
         var cls = PrdCheck.EngineClass(t?.AircraftEngineClass);
         var equip = PrdCheck.Suffix(fl.EquipmentQualifier, t?.EquipmentQualifier, fl.PBNCode);

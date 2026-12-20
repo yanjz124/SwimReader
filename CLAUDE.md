@@ -1407,6 +1407,25 @@ The user wants the real manual to win over CRC. Implemented from it:
 Not done, on purpose: X correlated-primary (missing squawk is a data gap, not a primary return),
 the exceptional-vertical-rate X (its threshold is adaptation), BCAST FLID (no unpaired targets).
 
+### R-side list views (TI 6110.100 ch. 8, 11.2, 12, 13.3-13.5)
+`eram/views.js` (`window.EramViews`) draws the HOLD, DEPT, INBND, MRP, CONFLICT ALERT and CFR
+views from the VIEWS toolbar: gray header with M (view menu) and `-`, gold tear-off bar per sublist
+(click the heading to suppress it), red dot for two flights at one altitude in a sublist, coral box
+for non-RVSM. Open views and their prefs persist in `localStorage['eram-views']`. Stand-ins where
+SWIM lacks the data, all on purpose:
+- **HOLD** is `ArrivalWatch`'s radar-derived holds for flights the selected center controls; the
+  sublist is the destination (SWIM has no hold fix) and EFC is blank (no EFC on the feed).
+- **DEPT** is `/api/edst/dep` by origin; **INBND** is the ACL's TFMS-predicted entries by the
+  facility controlling them now (BOUNDARY TIME gives one time-sorted list).
+- **MRP** is `/api/tbfm/eram` records for the selected center, sublist per airport + scheduled
+  point, DCT = STA - ETA in SEC or MIN per sublist; title gets `OLD -` when TBFM is over 60 s old.
+  Opening it keeps `pollTbfm` running. SPEED and RESEQ are grayed (no TBFM speed advisories).
+- **CONFLICT ALERT** is our own probe's red pairs starting within 2 min on owned flights (ERAM's CA
+  is not on SWIM); it opens itself on a new pair, middle-click toggles the X suppression.
+- **CFR**: while it is open `QF <FLID>` posts the plan there (`QF R <FLID>` still goes to the RA).
+  FIX is the origin until departure and TIM is blank: SWIM has no coordination fix/time.
+AUTO HO INHIB, CPDLC ADV/HIST/TOC SET, FLIGHT EVENT, GROUP SUP, SSA FILTER and UA are grayed.
+
 ### Track Suppression
 Middle-clicking a non-owned track's target symbol toggles: LDB ↔ FDB. `QX <FLID>` is a one-way drop (same as timeout). Hidden tracks (via QX) are cleared on facility change or page refresh. Per CRC spec, middle-clicking a target or map location with an MCA command pending appends the FLID/location and immediately executes (equivalent to left-click + Enter). Left-clicking a target or map location with MCA content inserts a FLID/location placeholder without executing. Locations for LA/LB/LC can be entered by clicking a target (inserts FLID), clicking the map (inserts lat/lon), or typing a callsign/CID/fix/navaid/airport.
 

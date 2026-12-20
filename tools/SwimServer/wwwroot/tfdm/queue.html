@@ -36,6 +36,7 @@
         </select>
     </label>
     <label><input type="checkbox" id="empty"> EMPTY RUNWAYS</label>
+    <label title="suggest a departure order that splits fixes (ported from vatflow)"><input type="checkbox" id="seq" checked> SEQUENCER</label>
     <button type="submit">GO</button>
 </form>
 
@@ -48,6 +49,7 @@
 <div class="dq-chart" id="chart"></div>
 
 <div class="dq-h">TAXI QUEUES <span>by runway, in departure order</span></div>
+<div class="dq-clocks" id="clocks"></div>
 <div class="dq-rwys" id="rwys"></div>
 <div class="dq-idle" id="idle"></div>
 
@@ -61,6 +63,7 @@
 <div class="dq-note" id="note"></div>
 
 <script src="/shared/aptnav.js"></script>
+<script src="/tfdm/taxi-seq.js"></script>
 <script src="/tfdm/queue.js"></script>
 <script src="/idle-timer.js"></script>
 <script src="/shared/frame.js"></script>

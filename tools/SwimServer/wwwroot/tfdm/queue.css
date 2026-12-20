@@ -104,3 +104,16 @@ body.dq-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
     .dq-wrap, .dq-trend { padding-left: 8px; padding-right: 8px; }
     .dq-h { margin-left: 10px; margin-right: 10px; }
 }
+
+/* Sequencer (taxi-seq.js) */
+.dq-t .crs { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.dq-t th.sq, .dq-t td.sq { background: rgba(120, 170, 255, 0.06); }
+.dq-t td.sq.up { color: #7fd1ff; }
+.dq-t td.k-same, .dq-t td.k-unknown { color: #ff9f43; }
+.dq-t td.k-wake { color: #ff6b6b; }
+.dq-t td.k-diverge { color: #8fd18f; }
+.dq-seq { font-size: 11px; color: #9fb6d0; padding: 3px 8px 4px; border-bottom: 1px solid #2a2a2a; }
+.dq-clocks { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11px; padding: 0 12px 6px; color: #bbb; }
+.dq-clocks:empty { display: none; }
+.dq-clocks .k { color: #888; }
+.dq-clocks b { color: #ff9f43; font-weight: normal; }

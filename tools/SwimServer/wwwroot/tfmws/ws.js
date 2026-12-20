@@ -83,6 +83,9 @@
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
     const first = !S;
     S = S || { apt: '', ctr: '', wins: [] };
+    // Where a tool's dialogs open: 'win' = their own desktop windows (default), 'inline' = inside
+    // the tool's window, as the page draws them on its own.
+    const dialogsSeparate = () => S.dlg !== 'inline';
     if (qs.get('apt')) S.apt = lid(qs.get('apt'));
     let saveT = 0;
     function save() {
@@ -143,8 +146,8 @@
             ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(d => `<div class="xh ${d}" data-d="${d}"></div>`).join('');
         w.el = el;
         const body = el.querySelector('.xbody');
-        if (geo?.html) {
-            body.innerHTML = geo.html;
+        if (geo?.html || geo?.child) {
+            body.innerHTML = geo.html || '';
         } else {
             if (app.kind === 'web') {
                 body.insertAdjacentHTML('beforeend',
@@ -175,6 +178,8 @@
                 });
             }
             fr.addEventListener('load', () => {
+                // the page behind any dialogs it lifted out is gone: close them with it
+                kids(w).forEach(close);
                 let doc = null;
                 try { doc = fr.contentDocument; } catch { /* other origin */ }
                 if (doc) {
@@ -210,9 +215,10 @@
         return w;
     }
 
+    const kids = w => wins.filter(x => x.parent === w);
     function place(w) {
         const s = w.el.style;
-        w.el.hidden = w.min;
+        w.el.hidden = w.min || !!(w.parent && w.parent.min);
         w.el.classList.toggle('max', w.max);
         if (w.max) { s.left = '0px'; s.top = '0px'; s.width = '100%'; s.height = '100%'; }
         else { s.left = w.x + 'px'; s.top = w.y + 'px'; s.width = w.w + 'px'; s.height = w.h + 'px'; }
@@ -233,6 +239,8 @@
             const prev = focused;
             focused = w;
             if (w.z !== zTop) { w.z = ++zTop; w.el.style.zIndex = w.z; }
+            // a transient stays above the window it belongs to
+            for (const k of kids(w)) { k.z = ++zTop; k.el.style.zIndex = k.z; }
             if (prev) paint(prev);
             paint(w);
             save();
@@ -242,11 +250,11 @@
         return wins.filter(x => !x.min).sort((a, b) => b.z - a.z)[0] || null;
     }
     function minimize(w) {
-        w.min = true; place(w);
+        w.min = true; place(w); kids(w).forEach(place);
         if (focused === w) { focused = null; focus(topmost()); }
         paint(w); save();
     }
-    function restore(w) { w.min = false; place(w); focus(w); paint(w); save(); }
+    function restore(w) { w.min = false; place(w); kids(w).forEach(place); focus(w); paint(w); save(); }
     function toggleMax(w) { w.max = !w.max; place(w); focus(w); save(); }
     function lower(w) {
         const lo = Math.min(...wins.map(x => x.z));
@@ -258,7 +266,10 @@
         const i = wins.indexOf(w);
         if (i < 0) return;
         wins.splice(i, 1);
+        kids(w).forEach(close);
+        const cb = w.onClose; w.onClose = null;
         w.el.remove(); w.task.remove();
+        if (cb) { try { cb(); } catch (e) { console.error(e); } }
         if (focused === w) { focused = null; focus(topmost()); }
         save();
         notifyWebtop();
@@ -292,6 +303,7 @@
                 w.x = Math.min(a.w - 60, Math.max(-w.w + 80, o.x + dx));
                 w.y = Math.min(a.h - 20, Math.max(0, o.y + dy));
             } else {
+                w.userSized = true;
                 if (dir.includes('e')) w.w = Math.max(200, o.w + dx);
                 if (dir.includes('s')) w.h = Math.max(100, o.h + dy);
                 if (dir.includes('w')) { const nw = Math.max(200, o.w - dx); w.x = o.x + (o.w - nw); w.w = nw; }
@@ -368,11 +380,24 @@
         hideMenu();
         menuOwner = btn;
         const r = btn.getBoundingClientRect();
+        if (w.parent) {
+            renderMenu(pmenuEl, [
+                ['Move Into Tool Window', () => w.onInline(), { dis: !w.onInline }],
+                ['Lower', () => lower(w)],
+                '-',
+                ['Close', () => close(w), { acc: 'Alt+F4' }],
+            ], r.left, r.bottom);
+            return;
+        }
+        let page = null;
+        try { page = w.frame && !w.transient ? w.frame.contentWindow.location.href : null; } catch { page = null; }
         renderMenu(pmenuEl, [
             ['Restore', () => { if (w.min) restore(w); else if (w.max) toggleMax(w); }, { dis: !w.max && !w.min }],
             ['Minimize', () => minimize(w), { acc: 'Alt+F9' }],
             ['Maximize', () => toggleMax(w), { dis: w.max, acc: 'Alt+F10' }],
             ['Lower', () => lower(w)],
+            '-',
+            ['Open in Its Own Page', () => window.open(page, '_blank', 'noopener'), { dis: !page }],
             '-',
             ['Close', () => close(w), { acc: 'Alt+F4' }],
         ], r.left, r.bottom);
@@ -430,6 +455,11 @@
             ['Preferences', [
                 ['Default Airport...', () => askDialog('apt', 'Default airport', p => { S.apt = lid(p.apt); save(); })],
                 ['Default Center...', () => askDialog('ctr', 'Default center', p => { S.ctr = String(p.ctr).toUpperCase(); save(); })],
+                '-',
+                ['Tool Dialogs', [
+                    [(dialogsSeparate() ? '\u25CF ' : '\u2003') + 'In Their Own Windows', () => { S.dlg = 'win'; save(); }],
+                    [(dialogsSeparate() ? '\u2003' : '\u25CF ') + 'Inside the Tool Window', () => { S.dlg = 'inline'; save(); }],
+                ]],
             ]],
             ['Arrange Windows', [
                 ['Minimize All', () => wins.forEach(w => { if (!w.min) minimize(w); })],
@@ -552,6 +582,51 @@
         notifyWebtop();
         return true;
     }
+    // A tool's dialog as its own desktop window (an X transient of the tool's window). The
+    // window holds an empty same-origin frame; shared/ws-embed.js moves the dialog's element into
+    // it with the page's stylesheets, so the page keeps the element and every handler on it.
+    function child(cw, o) {
+        const pw = winOf(cw);
+        if (!pw || !dialogsSeparate()) return null;
+        const a = area();
+        const ww = Math.min(o.w || 360, a.w - 4), hh = Math.min(o.h || 200, a.h - 4);
+        const n = kids(pw).length % 8;
+        const bx = pw.max ? 0 : pw.x, by = pw.max ? 0 : pw.y;
+        const d = create('firefox', {}, {
+            transient: true, child: true, title: o.title || '', w: ww, h: hh,
+            x: Math.max(0, Math.min(a.w - ww - 4, bx + 90 + n * 24)), y: Math.max(0, Math.min(a.h - hh - 4, by + 60 + n * 24)),
+        });
+        d.el.classList.remove('browser');
+        d.el.classList.add('xchild');
+        d.el.querySelector('.bmin').remove();
+        if (!o.resizable) d.el.querySelector('.bmax').remove();
+        d.task.hidden = true;
+        d.parent = pw;
+        const fr = document.createElement('iframe');
+        fr.title = o.title || 'Dialog';
+        d.el.querySelector('.xbody').appendChild(fr);
+        d.frame = fr;
+        focus(d);
+        return {
+            doc: fr.contentDocument, win: fr.contentWindow,
+            size(cwid, chgt) {
+                if (d.max) return;
+                const dw = d.el.offsetWidth - fr.clientWidth, dh = d.el.offsetHeight - fr.clientHeight, ar = area();
+                d.w = Math.max(160, Math.min(ar.w - 4, Math.ceil(cwid + dw)));
+                d.h = Math.max(60, Math.min(ar.h - 4, Math.ceil(chgt + dh)));
+                d.x = Math.max(0, Math.min(d.x, ar.w - d.w - 2));
+                d.y = Math.max(0, Math.min(d.y, ar.h - d.h - 2));
+                place(d);
+            },
+            userSized: () => !!d.userSized || d.max,
+            title(t) { d.docTitle = t || ''; fr.title = d.docTitle; paint(d); },
+            focus() { if (wins.includes(d)) focus(d); },
+            close() { d.onClose = null; close(d); },
+            set onClose(fn) { d.onClose = fn; },
+            set onInline(fn) { d.onInline = fn ? () => { d.onClose = null; fn(); close(d); } : null; },
+        };
+    }
+
     function notifyWebtop() {
         for (const w of running('webtop')) {
             try { w.frame.contentWindow.WebtopRefresh?.(); } catch { /* not loaded yet */ }
@@ -563,6 +638,8 @@
         title(cw, t) { const w = winOf(cw); if (w) { w.docTitle = t || ''; paint(w); } },
         link(href, cw) { return openUrl(href, winOf(cw)); },
         close(cw) { const w = winOf(cw); if (w) close(w); },
+        child,
+        dialogsSeparate,
         // webtop
         apps: () => Object.fromEntries(['tsd', 'fsm'].map(k => [k, { name: APPS[k].name, running: running(k).map(w => ({ id: w.id, min: w.min })) }])),
         launch(k) { return k === 'tsd' ? !!launchTsd({}) : !!launch(k, S.apt ? { apt: S.apt } : {}); },

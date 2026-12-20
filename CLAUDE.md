@@ -4561,8 +4561,20 @@ of separate web pages with site navigation. `wwwroot/tfmws/` (`index.html`, `ws.
 - The parent's `blur` fallback (a click inside an iframe without ws-embed) must not raise the
   clicked window over one it has just opened: a webtop click that launches the FSM fires both.
   `lastCreate` guards it.
-- Not yet done: the inner tool windows (TSD dialogs, FSM Bar Graph / Flight List / GDT, TGUI
-  options) are still drawn inside their page rather than as separate desktop windows.
+- **A tool's dialogs are their own desktop windows** (X transients of the tool's window: above it,
+  minimized and closed with it, closed when its page reloads). `WsDetach` in
+  `shared/ws-embed.js` moves the dialog's element into an empty same-origin frame in a window
+  from `TfmWs.child`, copying the page's stylesheets and `<html>`/`<body>` attributes, so it
+  renders as it did and keeps every handler; a comment node marks where it goes back. `open(el)`
+  is used by the TSD's `win()`; `watch(el)` opens the window when the page clears `hidden` and
+  closes it when the page sets it, which is all the FSM needed (GDT Setup, Flight List, Open
+  Element, Rates, Help; the Bar Graph is the FSM window). A page must look ids up through
+  `WsDetach.find` as well as `document` (both pages' `$` do). Esc closes a dialog window; other
+  keys typed outside a field are re-sent to the page, so the tool's shortcuts still work. System >
+  Preferences > Tool Dialogs (`S.dlg`) switches back to dialogs inside the tool window, and a
+  dialog's window menu has Move Into Tool Window. Every tool window's menu has Open in Its Own
+  Page (a browser tab, no workstation). TGUI, PGUI and IDST still draw their Motif windows inside
+  their page.
 - **`<html data-sim>` marks a page that simulates a real system** (TGUI, PGUI, IDST, FSM, RT-FSA,
   advisories, Surface Manager, FDIO). With it `frame.js` adds no HOME/up cluster, font zoom or
   exit badge, `appnav.js` adds no tab bar, and `frame.css` hides the site header, airport tab

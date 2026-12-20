@@ -19,7 +19,8 @@
 // proposed program: demand by controlled arrival time, against the program rate.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const $ = id => document.getElementById(id);
+// A window lifted into its own desktop window (shared/ws-embed.js) is no longer in this document.
+const $ = id => document.getElementById(id) || (window.WsDetach ? WsDetach.find(id) : null);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hhmm = t => new Date(t).toISOString().slice(11, 16).replace(':', '');
@@ -408,7 +409,7 @@ for (const id of ['arrChart', 'depChart']) {
         const b = bins[+g.dataset.i];
         picked = { side: g.dataset.side, start: b.start };
         render();
-        $('list').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (!$('list')._ws) $('list').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
 }
 $('tabs').addEventListener('click', e => {
@@ -733,7 +734,7 @@ const MENUS = {
         ['Departures', clickIn('dirs', '[data-dir=d]')],
         ['Arrivals and Departures', clickIn('dirs', '[data-dir=ad]')],
         null,
-        ['GDT Setup', () => $('gdp').scrollIntoView({ behavior: 'smooth' })],
+        ['GDT Setup', openGdt],
         ['Bar Graph', () => scrollTo({ top: 0, behavior: 'smooth' })],
     ] },
     bargraph: { label: 'Bar Graph', items: [
@@ -753,6 +754,24 @@ const MENUS = {
     help: { label: 'Help', items: [['About This Data...', () => showDlg('dlgHelp')]] },
 };
 function renderStripSafe() { if (data) renderStrip(); }
+
+// Inside the TMU workstation FSM's windows are separate desktop windows, as on the real FSM:
+// the Bar Graph is this window, and GDT Setup, the Flight List and the dialogs open their own
+// (unless the user keeps dialogs inside the tool: System > Preferences > Tool Dialogs).
+// Each opens when the page shows it and closes when the page hides it.
+const WS_WINDOWS = !!(window.WsDetach && WsDetach.enabled());
+if (window.WsDetach) {
+    for (const id of ['dlgOpen', 'dlgRates', 'dlgHelp']) WsDetach.watch($(id), { bar: '.fsm-wt' });
+    WsDetach.watch($('list'), { bar: '.fsm-wt', width: 900, onClose: () => { picked = null; render(); } });
+    if (WS_WINDOWS) $('gdp').hidden = true;
+    WsDetach.watch($('gdp'), { bar: '#gdtWt', width: 1000 });
+}
+function openGdt() {
+    const g = $('gdp');
+    if (WS_WINDOWS) { g.hidden = false; g._ws?.focus(); return; }
+    g.hidden = false;
+    g.scrollIntoView({ behavior: 'smooth' });
+}
 const fsmMenu = $('fsmMenu');
 let menuOpen = null;
 function closeMenu() { fsmMenu.hidden = true; if (menuOpen) menuOpen.classList.remove('on'); menuOpen = null; }

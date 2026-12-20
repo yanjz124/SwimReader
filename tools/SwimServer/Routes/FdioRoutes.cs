@@ -1,0 +1,341 @@
+namespace SwimServer;
+
+/// <summary>
+/// The FDIO strip printer and terminal (<c>/fdio</c>): flight progress strips built from SFDPS
+/// flight plans with TFMS times, for a terminal position (departure and arrival strips for a
+/// list of airports) or an en route sector. Rules live in <see cref="FdioStrips"/>.
+/// </summary>
+static class FdioRoutes
+{
+    public static void Register(WebApplication app, ServerContext ctx)
+    {
+        app.MapGet("/fdio", async (HttpContext c) =>
+        {
+            var dir = Path.Combine(ctx.WebRootPath, "fdio");
+            var html = await File.ReadAllTextAsync(Path.Combine(dir, "index.html"));
+            long ver = 0;
+            foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
+            {
+                if (!Directory.Exists(d)) continue;
+                foreach (var f in Directory.EnumerateFiles(d).Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
+                    ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+            }
+            c.Response.Headers.CacheControl = "no-cache";
+            c.Response.ContentType = "text/html";
+            await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
+        });
+
+        // Terminal strips: departures from and arrivals to a list of airports.
+        app.MapGet("/api/fdio/terminal", (HttpContext http, string? apts, int? dep, int? arr) =>
+        {
+            var reveal = LaddService.Reveal(http);
+            var now = DateTime.UtcNow;
+            var want = Apts(apts);
+            if (want.Count == 0)
+                return Results.Json(new { error = "apts (comma-separated airports) is required" }, ctx.JsonOpts, statusCode: 400);
+            var depLead = Math.Clamp(dep ?? FdioStrips.DepLeadMin, 0, FdioStrips.MaxLeadMin);
+            var arrLead = Math.Clamp(arr ?? FdioStrips.ArrLeadMin, 0, FdioStrips.MaxLeadMin);
+            var nasr = ctx.GetNasr();
+            var strips = new Dictionary<string, (FdioStrips.Strip S, DateTime Seen)>();
+
+            foreach (var fl in ctx.Flights.Values)
+            {
+                if (string.IsNullOrEmpty(fl.Callsign)) continue;
+                if (Closed(fl)) continue;
+                FdioStrips.Strip? s = null;
+                if (want.Contains(FdioStrips.Lid(fl.Origin)))
+                    s = DepStrip(ctx, nasr, fl, reveal, now, depLead);
+                if (s is null && want.Contains(FdioStrips.Lid(fl.Destination)))
+                    s = ArrStrip(ctx, nasr, fl, reveal, now, arrLead);
+                if (s is null) continue;
+                if (!strips.TryGetValue(s.Key, out var had) || fl.LastSeen > had.Seen) strips[s.Key] = (s, fl.LastSeen);
+            }
+            return Results.Json(new
+            {
+                ts = now, mode = "terminal", apts = want.OrderBy(a => a).ToArray(), dep = depLead, arr = arrLead,
+                strips = strips.Values.Select(x => x.S).OrderBy(x => x.PrintAt),
+            }, ctx.JsonOpts);
+        });
+
+        // En route strips for one sector: flights TFMS predicts entering it, posted at the first
+        // route fix inside the sector, plus departures from the center's airports.
+        app.MapGet("/api/fdio/enroute", (HttpContext http, string? fac, string? sec, int? lead) =>
+        {
+            var reveal = LaddService.Reveal(http);
+            var now = DateTime.UtcNow;
+            var f = (fac ?? "").Trim().ToUpperInvariant();
+            var s = EdstLists.NormSector(sec);
+            if (f.Length != 3 || s.Length == 0)
+                return Results.Json(new { error = "fac (3-letter ARTCC) and sec are required" }, ctx.JsonOpts, statusCode: 400);
+            var leadMin = Math.Clamp(lead ?? FdioStrips.EnrLeadMin, 0, FdioStrips.MaxLeadMin);
+            var byCs = ByCallsign(ctx);
+            var nasr = ctx.GetNasr();
+            var outp = new Dictionary<string, FdioStrips.Strip>();
+
+            var entries = new Dictionary<string, TfmsBridge.SectorEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in ctx.Tfms.SectorEntries(f, now))
+            {
+                if (e.Sector != s) continue;
+                if (!entries.TryGetValue(e.Callsign, out var had) || e.In < had.In) entries[e.Callsign] = e;
+            }
+            foreach (var (cs, e) in entries)
+            {
+                if (!byCs.TryGetValue(cs, out var copies)) continue;
+                var match = copies.Where(c => (e.Arr is null || c.Destination is null || FdioStrips.SameAirport(e.Arr, c.Destination))
+                    && !Closed(c)).ToList();
+                if (match.Count == 0) continue;
+                var fl = EdstLists.PickCopy(match, f, x => x.ControllingFacility, x => x.ReportingFacility, x => x.LastSeen);
+                var strip = EnrStrip(ctx, nasr, fl, f, s, e.In, e.Out, reveal, now, leadMin);
+                if (strip is not null) outp[strip.Key] = strip;
+            }
+            return Results.Json(new
+            {
+                ts = now, mode = "enroute", fac = f, sec = s, lead = leadMin,
+                strips = outp.Values.OrderBy(x => x.PrintAt),
+            }, ctx.JsonOpts);
+        });
+
+        // One flight's strip on demand (SR): flid = ACID, CID or beacon code.
+        app.MapGet("/api/fdio/flight", (HttpContext http, string? flid, string? apts, string? fac, string? sec) =>
+        {
+            var reveal = LaddService.Reveal(http);
+            var now = DateTime.UtcNow;
+            var id = (flid ?? "").Trim().ToUpperInvariant();
+            if (id.Length == 0)
+                return Results.Json(new { error = "flid is required" }, ctx.JsonOpts, statusCode: 400);
+            var f = (fac ?? "").Trim().ToUpperInvariant();
+            var want = Apts(apts);
+            var nasr = ctx.GetNasr();
+            var cands = ctx.Flights.Values.Where(x => Matches(x, id, f, want, nasr) && !Closed(x)).ToList();
+            // A blocked aircraft is not found by its real identity unless revealed.
+            cands = cands.Where(x => reveal || !LaddService.ShouldMask(x.Callsign, x.Registration, false, x.ModeSCode)
+                || !string.Equals(x.Callsign, id, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (cands.Count == 0) return Results.Json(new { found = false }, ctx.JsonOpts);
+            var fl = f.Length == 3
+                ? EdstLists.PickCopy(cands, f, x => x.ControllingFacility, x => x.ReportingFacility, x => x.LastSeen)
+                : cands.OrderByDescending(x => x.LastSeen).First();
+
+            FdioStrips.Strip? strip = null;
+            if (want.Count > 0)
+            {
+                var departed = Departed(fl, now);
+                if (!departed && want.Contains(FdioStrips.Lid(fl.Origin)))
+                    strip = DepStrip(ctx, nasr, fl, reveal, now, 0, force: true);
+                strip ??= ArrStrip(ctx, nasr, fl, reveal, now, 0, force: true);
+                strip ??= DepStrip(ctx, nasr, fl, reveal, now, 0, force: true);
+            }
+            else if (f.Length == 3)
+            {
+                var s = EdstLists.NormSector(sec);
+                var e = ctx.Tfms.SectorEntries(f, now)
+                    .Where(x => string.Equals(x.Callsign, fl.Callsign, StringComparison.OrdinalIgnoreCase) && (s.Length == 0 || x.Sector == s))
+                    .OrderBy(x => x.In).FirstOrDefault();
+                strip = EnrStrip(ctx, nasr, fl, f, s, e?.In ?? now, e?.Out ?? now.AddMinutes(30), reveal, now, 0, force: true);
+            }
+            if (strip is null) return Results.Json(new { found = false }, ctx.JsonOpts);
+            return Results.Json(new { found = true, strip = strip with { Due = true, PrintAt = now } }, ctx.JsonOpts);
+        });
+    }
+
+    private static HashSet<string> Apts(string? apts) =>
+        (apts ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(FdioStrips.Lid).Where(a => a.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static bool Closed(FlightState fl)
+    {
+        var st = (fl.FlightStatus ?? "").ToUpperInvariant();
+        return st is "CANCELLED" or "COMPLETED";
+    }
+
+    private static bool Departed(FlightState fl, DateTime now) =>
+        !string.IsNullOrEmpty(fl.ActualDepartureTime)
+        || (fl.LastPositionTime != default && (now - fl.LastPositionTime).TotalMinutes < 10);
+
+    private static Dictionary<string, List<FlightState>> ByCallsign(ServerContext ctx)
+    {
+        var d = new Dictionary<string, List<FlightState>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var fl in ctx.Flights.Values)
+        {
+            if (string.IsNullOrEmpty(fl.Callsign)) continue;
+            if (!d.TryGetValue(fl.Callsign, out var l)) d[fl.Callsign] = l = [];
+            l.Add(fl);
+        }
+        return d;
+    }
+
+    // ACID, a CID at the given center (or any center), or the assigned beacon code.
+    private static bool Matches(FlightState fl, string id, string fac, HashSet<string> apts, NasrData? nasr)
+    {
+        if (string.Equals(fl.Callsign, id, StringComparison.OrdinalIgnoreCase)) return true;
+        if (id.Length == 4 && id.All(char.IsDigit) && (fl.AssignedSquawk == id || fl.Squawk == id)) return true;
+        if (id.Length == 3 && id.All(char.IsLetterOrDigit))
+        {
+            var center = fac;
+            if (center.Length != 3 && apts.Count > 0 && nasr is not null)
+                center = apts.Select(a => AirportOpsRoutes.Lookup(nasr, a)?.Artcc).FirstOrDefault(x => !string.IsNullOrEmpty(x)) ?? "";
+            if (center.Length == 3) return fl.ComputerIds.TryGetValue(center, out var c) && c == id;
+            return fl.ComputerIds.Values.Contains(id) || fl.ComputerId == id;
+        }
+        return false;
+    }
+
+    private static string? Cid(FlightState fl, string? center)
+    {
+        if (!string.IsNullOrEmpty(center) && fl.ComputerIds.TryGetValue(center, out var c)) return c;
+        if (!string.IsNullOrEmpty(center) && string.Equals(fl.ReportingFacility, center, StringComparison.OrdinalIgnoreCase)) return fl.ComputerId;
+        return string.IsNullOrEmpty(center) ? fl.ComputerId : null;
+    }
+
+    private static string? ArtccOf(NasrData? nasr, string? apt)
+    {
+        if (nasr is null || string.IsNullOrEmpty(apt)) return null;
+        var a = AirportOpsRoutes.Lookup(nasr, apt.Trim().ToUpperInvariant());
+        return string.IsNullOrEmpty(a?.Artcc) ? null : a!.Artcc;
+    }
+
+    // Fields every strip carries, from SFDPS with TFMS filling what SFDPS lacks.
+    private static FdioStrips.Strip Base(FlightState fl, TfmsFlight? tf, string kind, string? center, bool reveal,
+        bool keepOrigin)
+    {
+        var mask = LaddService.ShouldMask(fl.Callsign, fl.Registration, reveal, fl.ModeSCode);
+        var tas = fl.RequestedSpeed is double rs ? (int)Math.Round(rs) : tf?.FiledTrueAirSpeed;
+        var beacon = fl.AssignedSquawk ?? tf?.AssignedBeaconCode;
+        var req = FdioStrips.Hundreds(fl.RequestedAltitude ?? tf?.RequestedAltitude);
+        var vfr = fl.AssignedVfr || string.Equals(fl.FlightRules, "VFR", StringComparison.OrdinalIgnoreCase);
+        var alt = EdstLists.AltField(fl.AssignedAltitude, fl.AssignedVfr, fl.BlockFloor, fl.BlockCeiling, fl.InterimAltitude);
+        var type = EdstLists.TypeField(fl.AircraftType, fl.WakeCategory, fl.EquipmentQualifier);
+        var route = FdioStrips.PrintRoute(fl.Route ?? tf?.RouteOfFlight, fl.Origin, keepOrigin);
+        var remarks = mask ? null : fl.Remarks;
+        var key = FdioStrips.KeyOf(kind, fl.Callsign, fl.Origin, fl.Destination);
+        var rev = FdioStrips.Revision(key, FdioStrips.Signature(type, beacon, tas, req, alt, route, remarks), DateTime.UtcNow);
+        return new FdioStrips.Strip
+        {
+            Key = key,
+            Kind = kind,
+            Acid = mask ? LaddService.Label : fl.Callsign!,
+            Rev = rev,
+            Cid = Cid(fl, center),
+            Type = type,
+            Tas = tas,
+            Gs = fl.GroundSpeed is double g && g > 0 ? (int)Math.Round(g) : null,
+            Beacon = beacon,
+            ReqAlt = req,
+            Alt = alt,
+            Route = route,
+            Remarks = remarks,
+            Orig = FdioStrips.Lid(fl.Origin),
+            Dest = FdioStrips.Lid(fl.Destination),
+            Edct = EdstLists.Hhmm(fl.EdctTime),
+            Vfr = vfr,
+        };
+    }
+
+    private static DateTime? ProposedTime(ServerContext ctx, FlightState fl)
+    {
+        var p = ctx.Tfms.EstimatedDeparture(fl.Callsign!, fl.Origin ?? "");
+        if (p is null && FdioStrips.SameAirport(fl.CoordinationFix, fl.Origin)) p = EdstLists.ParseUtc(fl.CoordinationTime);
+        return p;
+    }
+
+    private static FdioStrips.Strip? DepStrip(ServerContext ctx, NasrData? nasr, FlightState fl, bool reveal, DateTime now,
+        int lead, bool force = false)
+    {
+        if (string.IsNullOrEmpty(fl.Origin)) return null;
+        if (!force && Departed(fl, now)) return null;
+        var p = ProposedTime(ctx, fl);
+        if (p is not DateTime pt)
+        {
+            if (!force) return null;
+            pt = now;
+        }
+        var printAt = FdioStrips.PrintAt(pt, lead);
+        if (!force && !FdioStrips.InWindow(printAt, pt, now)) return null;
+        var tf = ctx.Tfms.FindByCallsign(fl.Callsign!, fl.Origin);
+        var b = Base(fl, tf, "dep", ArtccOf(nasr, fl.Origin), reveal, keepOrigin: false);
+        return b with { PTime = "P" + FdioStrips.Hhmm(pt), PrintAt = printAt, EventAt = pt, Due = printAt <= now };
+    }
+
+    private static FdioStrips.Strip? ArrStrip(ServerContext ctx, NasrData? nasr, FlightState fl, bool reveal, DateTime now,
+        int lead, bool force = false)
+    {
+        if (string.IsNullOrEmpty(fl.Destination)) return null;
+        var tf = ctx.Tfms.FindByCallsign(fl.Callsign!, fl.Destination);
+        if (tf is not null && !FdioStrips.SameAirport(tf.ArrArpt ?? fl.Destination, fl.Destination)) tf = null;
+        if (!force && tf?.RunwayArrival is not null) return null;
+        var fixes = FdioStrips.RouteFixes(tf?.Fixes, tf?.TraversalBase ?? tf?.Etd);
+        var (prev, coord) = FdioStrips.ArrivalCoord(fixes, tf?.ArrivalFix, tf?.ArrivalFixTime, fl.Destination, tf?.Eta);
+        if (coord.At is not DateTime at)
+        {
+            if (!force) return null;
+            at = now;
+        }
+        var printAt = FdioStrips.PrintAt(at, lead);
+        if (!force && !FdioStrips.InWindow(printAt, at, now)) return null;
+        var b = Base(fl, tf, "arr", ArtccOf(nasr, fl.Destination), reveal, keepOrigin: true);
+        return b with
+        {
+            PrevFix = prev?.Name,
+            PrevTime = FdioStrips.Hhmm(prev?.At),
+            Fix = coord.Name,
+            FixTime = FdioStrips.Hhmm(coord.At),
+            PrintAt = printAt,
+            EventAt = at,
+            Due = printAt <= now,
+        };
+    }
+
+    private static FdioStrips.Strip? EnrStrip(ServerContext ctx, NasrData? nasr, FlightState fl, string fac, string sec,
+        DateTime @in, DateTime @out, bool reveal, DateTime now, int lead, bool force = false)
+    {
+        var tf = (string.IsNullOrEmpty(fl.Destination) ? null : ctx.Tfms.FindByCallsign(fl.Callsign!, fl.Destination))
+            ?? ctx.Tfms.FindByCallsign(fl.Callsign!);
+        var origArtcc = ArtccOf(nasr, fl.Origin);
+        var destArtcc = ArtccOf(nasr, fl.Destination);
+        var departing = !Departed(fl, now) && string.Equals(origArtcc, fac, StringComparison.OrdinalIgnoreCase);
+        var arrow = departing ? "↑" : string.Equals(destArtcc, fac, StringComparison.OrdinalIgnoreCase) ? "↓" : null;
+        var b = Base(fl, tf, departing ? "edep" : "enr", fac, reveal, keepOrigin: true) with { Sector = sec, Arrow = arrow };
+
+        if (departing)
+        {
+            var p = ProposedTime(ctx, fl);
+            if (p is not DateTime pt)
+            {
+                if (!force) return null;
+                pt = now;
+            }
+            var pa = FdioStrips.PrintAt(pt, lead);
+            if (!force && !FdioStrips.InWindow(pa, pt, now)) return null;
+            var first = FdioStrips.RouteFixes(tf?.Fixes, tf?.TraversalBase ?? tf?.Etd)
+                .FirstOrDefault(x => !FdioStrips.SameAirport(x.Name, fl.Origin));
+            return b with
+            {
+                Fix = FdioStrips.Lid(fl.Origin),
+                PTime = "P" + FdioStrips.Hhmm(pt),
+                FixTime = FdioStrips.Hhmm(pt),
+                NextFix = first?.Name,
+                NextTime = FdioStrips.Hhmm(first?.At),
+                PrintAt = pa,
+                EventAt = pt,
+                Due = pa <= now,
+            };
+        }
+
+        var fixes = FdioStrips.RouteFixes(tf?.Fixes, tf?.TraversalBase ?? tf?.Etd);
+        var (prev, posted, next) = FdioStrips.PostedFix(fixes, @in, @out);
+        var at = posted?.At ?? @in;
+        var printAt = FdioStrips.PrintAt(at, lead);
+        if (!force && !FdioStrips.InWindow(printAt, at, now)) return null;
+        return b with
+        {
+            PrevFix = prev?.Name,
+            PrevTime = FdioStrips.Hhmm(prev?.At),
+            Fix = posted?.Name,
+            FixTime = FdioStrips.Hhmm(at),
+            NextFix = next?.Name,
+            NextTime = FdioStrips.Hhmm(next?.At),
+            PrintAt = printAt,
+            EventAt = at,
+            Due = printAt <= now,
+        };
+    }
+}

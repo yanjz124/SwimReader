@@ -133,6 +133,9 @@ static class TfdmRoutes
             return brgCache[fix] = b;
         }
 
+        var smpState = ctx.Tfdm.SmpStateFor(airport);
+        var win = SmpCompliance.Window(smpState?.Parameters);
+
         object Row(DepartureQueue.Entry e, bool inTrail = false)
         {
             var tf = string.IsNullOrEmpty(e.Callsign) ? null : ctx.Tfms.FindByCallsign(e.Callsign);
@@ -150,7 +153,8 @@ static class TfdmRoutes
                 eobt = e.Eobt, tobt = e.Tobt, tmat = e.Tmat, tmatDelta = DepartureQueue.TmatDelta(e),
                 queueWait = e.QueueWaitMin, meteringHold = e.MeteringHoldMin,
                 state = e.State, atcState = e.AtcState, exempt = e.Exempt, exemptReason = e.ExemptReason,
-                queueEntry = e.QueueEntry,
+                queueEntry = e.QueueEntry, aobt = e.Aobt,
+                mt = SmpCompliance.Mt(e, win.Lower, win.Upper, now), mrt = SmpCompliance.Mrt(e, win.Lower, win.Upper, now),
                 sid = tf?.DpName, seqFix, brg = BearingTo(seqFix),
             };
         }
@@ -205,7 +209,9 @@ static class TfdmRoutes
             .Select(h => new { t = h.T, tfdm = h.AirportQueue, taxi = h.Taxiing, rwy = h.TaxiByRunway, tfdmRwy = h.RunwayQueues });
         var schedule = DepartureQueue.Schedule(entries, now, aheadMin)
             .Select(b => new { t = b.T, n = b.ByRunway.Values.Sum(), rwy = b.ByRunway });
-        var smpState = ctx.Tfdm.SmpStateFor(airport);
+        // Flights still at the stand count once they are metered and decided (late past the window);
+        // an unmetered one has not "appeared" in the scorecard's sense yet.
+        var scored = entries.Where(e => e.Phase != DepartureQueue.Gate || e.Tmat != null).ToList();
         var smps = ctx.Tfdm.SmpsFor(airport).Select(p => p.ToJson());
         var metered = entries.Where(e => e.Tmat != null).ToList();
         var deltas = metered.Select(DepartureQueue.TmatDelta).OfType<double>().ToList();
@@ -230,6 +236,13 @@ static class TfdmRoutes
                 within5 = deltas.Count(d => Math.Abs(d) <= 5),
                 avgHold = metered.Select(e => e.MeteringHoldMin).OfType<double>().DefaultIfEmpty().Average(),
                 maxHold = metered.Select(e => e.MeteringHoldMin).OfType<double>().DefaultIfEmpty().Max(),
+            },
+            // SWG scorecard tables I and II over every flight this server holds (see SmpCompliance).
+            compliance = new
+            {
+                lower = win.Lower, upper = win.Upper, published = win.Published,
+                mt = SmpCompliance.ToJson(SmpCompliance.Table(scored, e => SmpCompliance.Mt(e, win.Lower, win.Upper, now))),
+                mrt = SmpCompliance.ToJson(SmpCompliance.Table(scored, e => SmpCompliance.Mrt(e, win.Lower, win.Upper, now))),
             },
             staleMin = DepartureQueue.TaxiStaleMin,
             info = info == null ? null : new

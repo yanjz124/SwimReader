@@ -4622,6 +4622,15 @@ of separate web pages with site navigation. `wwwroot/tfmws/` (`index.html`, `ws.
   dialog's window menu has Move Into Tool Window. Every tool window's menu has Open in Its Own
   Page (a browser tab, no workstation). TGUI, PGUI and IDST still draw their Motif windows inside
   their page.
+- **Shared Setups** (System > Shared Setups; ours, no real TMU has it): Share This Setup sends
+  every localStorage key under `WsShareStore.Prefixes` (the workstation layout `tfmws.v1` plus the
+  tools' own settings: `tsd2.`, `tsdmon.`, `tgui.`, `pgui.`, `idst.`, `tbfm`, `edst.`, `fdio.`...)
+  to `POST /api/tfm/ws/share` and gets a code, the first 8 hex of the setup's SHA-256 (same setup,
+  same code; lengthened only on a collision). `/tfm/ws?share=CODE` (`GET /api/tfm/ws/share/{id}`)
+  writes those keys into the opener's browser after keeping theirs once under `wsShareBackup.v1`,
+  which Restore My Own Setup puts back. Stored in `ws-shares/`, oldest-used pruned past 5,000.
+  Keys outside the list (sign-in, LADD, compliance initials) are never sent or stored; the
+  client's `SHARE_PREFIXES` must match the server's (`WsShareStoreTests`).
 - **`<html data-sim>` marks a page that simulates a real system** (TGUI, PGUI, IDST, FSM, RT-FSA,
   advisories, Surface Manager, FDIO). With it `frame.js` adds no HOME/up cluster, font zoom or
   exit badge, `appnav.js` adds no tab bar, and `frame.css` hides the site header, airport tab

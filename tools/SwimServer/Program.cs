@@ -1810,6 +1810,7 @@ IncidentRoutes.Register(app, incidentArchive);
 replayServer.MapIncidentEndpoints(app, incidentsDir);
 AircraftRoutes.Register(app, aircraftDb);
 AirlineRoutes.Register(app, airlineResearch, airportDir, serverCtx.GetNasr);
+WsShareRoutes.Register(app, new WsShareStore(Path.Combine(Directory.GetCurrentDirectory(), "ws-shares")));
 
 await solaceReady.Task;
 

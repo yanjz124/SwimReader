@@ -78,6 +78,49 @@
         firefox: { name: 'Firefox Web Browser', kind: 'web', w: 980, h: 700, url: () => '/tfm/advisories' },
     };
 
+    // ── Shared setups (ours; no real TMU has this) ──────────────────────────
+    // A setup is this browser's saved state for the workstation and its tools: every localStorage
+    // key under SHARE_PREFIXES (the same list as WsShareStore.Prefixes on the server). Share
+    // Setup sends it to /api/tfm/ws/share for a short hex code; /tfm/ws?share=CODE writes it into
+    // the opener's browser. The opener's own setup is kept under BACKUP_KEY (outside the prefixes,
+    // so it is never shared) until System > Shared Setups > Restore My Own Setup.
+    const SHARE_PREFIXES = [
+        'tfmws.', 'tsd2.', 'tsd2apt.', 'tsdmon.', 'tfm.tracons.', 'tfm.sectorAlert.',
+        'tgui.', 'pgui.', 'idst.', 'tbfm-', 'tbfm.', 'tfdm.watch.', 'edst.', 'fdio.', 'drt.',
+    ];
+    const BACKUP_KEY = 'wsShareBackup.v1';
+    const shareKeys = () => {
+        const out = {};
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && SHARE_PREFIXES.some(p => k.startsWith(p))) out[k] = localStorage.getItem(k);
+            }
+        } catch { /* storage blocked */ }
+        return out;
+    };
+    const replaceKeys = keys => {
+        for (const k of Object.keys(shareKeys())) localStorage.removeItem(k);
+        for (const [k, v] of Object.entries(keys)) if (SHARE_PREFIXES.some(p => k.startsWith(p))) localStorage.setItem(k, v);
+    };
+    const shareId = (qs.get('share') || '').trim().toLowerCase();
+    if (shareId) {
+        desk.innerHTML = '<div class="wsload">Opening shared setup ' + esc(shareId) + '...</div>';
+        fetch('/api/tfm/ws/share/' + encodeURIComponent(shareId))
+            .then(r => { if (!r.ok) throw new Error(r.status === 404 ? 'No shared setup has the code ' + shareId + '.' : 'HTTP ' + r.status); return r.json(); })
+            .then(j => {
+                if (!j || !j.keys || !j.keys['tfmws.v1']) throw new Error('That shared setup is empty.');
+                if (!localStorage.getItem(BACKUP_KEY)) localStorage.setItem(BACKUP_KEY, JSON.stringify({ at: Date.now(), keys: shareKeys() }));
+                replaceKeys(j.keys);
+                location.replace(location.pathname + '?shared=' + encodeURIComponent(shareId));
+            })
+            .catch(e => {
+                desk.innerHTML = '<div class="wsload">' + esc(e.message || 'Could not open the shared setup.') +
+                    '<br><br><a href="' + location.pathname + '">Continue with your own setup</a></div>';
+            });
+        return;
+    }
+
     // ── Saved session ───────────────────────────────────────────────────────
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
@@ -87,9 +130,10 @@
     // the tool's window, as the page draws them on its own.
     const dialogsSeparate = () => S.dlg !== 'inline';
     if (qs.get('apt')) S.apt = lid(qs.get('apt'));
-    let saveT = 0;
+    let saveT = 0, leaving = false;
     function save() {
         clearTimeout(saveT);
+        if (leaving) return;
         saveT = setTimeout(() => {
             S.wins = wins.filter(w => !w.transient).map(w => ({
                 app: w.app, p: w.p, url: w.url, x: w.x, y: w.y, w: w.w, h: w.h, max: w.max, min: w.min, z: w.z,
@@ -461,6 +505,12 @@
                     [(dialogsSeparate() ? '\u2003' : '\u25CF ') + 'Inside the Tool Window', () => { S.dlg = 'inline'; save(); }],
                 ]],
             ]],
+            ['Shared Setups', [
+                ['Share This Setup...', shareSetup],
+                ['Open a Shared Setup...', openShared],
+                '-',
+                ['Restore My Own Setup', restoreOwn, { dis: !localStorage.getItem(BACKUP_KEY) }],
+            ]],
             ['Arrange Windows', [
                 ['Minimize All', () => wins.forEach(w => { if (!w.min) minimize(w); })],
                 ['Restore All', () => wins.forEach(w => { if (w.min) restore(w); })],
@@ -543,6 +593,80 @@
             <div class="gbtns"><button type="button" class="c">Cancel</button><button type="button" class="o">Log Out</button></div></div>`, 360, 140);
         d.el.querySelector('.c').onclick = () => close(d);
         d.el.querySelector('.o').onclick = () => { close(d); save(); setTimeout(() => { location.href = '/'; }, 320); };
+    }
+
+    function shareSetup() {
+        clearTimeout(saveT);
+        S.wins = wins.filter(w => !w.transient).map(w => ({
+            app: w.app, p: w.p, url: w.url, x: w.x, y: w.y, w: w.w, h: w.h, max: w.max, min: w.min, z: w.z,
+        }));
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode */ }
+        const d = dialog('Share This Setup', `<div class="gdlg"><div>Saving the open windows and each tool's settings...</div></div>`, 420, 150);
+        // The tools save their own settings a few hundred ms after a change; let those land first.
+        setTimeout(() => {
+            fetch('/api/tfm/ws/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys: shareKeys() }) })
+                .then(r => r.json().then(j => { if (!r.ok || !j.id) throw new Error(j.error || 'HTTP ' + r.status); return j.id; }))
+                .then(id => {
+                    if (!wins.includes(d)) return;
+                    const url = location.origin + location.pathname + '?share=' + id;
+                    d.el.querySelector('.xbody').innerHTML = `<div class="gdlg share"><div>Setup code:</div>
+                        <div class="code">${esc(id)}</div>
+                        <label>Link<input readonly value="${esc(url)}"></label>
+                        <div class="note">Anyone who opens the link, or enters the code under System &gt; Shared Setups, gets these windows and tool settings. Their own setup is kept and can be restored.</div>
+                        <div class="gbtns"><button type="button" class="cp">Copy Link</button><button type="button" class="o">Close</button></div></div>`;
+                    d.h = 230; place(d);
+                    const inp = d.el.querySelector('input');
+                    inp.onfocus = () => inp.select();
+                    d.el.querySelector('.cp').onclick = e => {
+                        const b = e.currentTarget;
+                        const done = () => { b.textContent = 'Copied'; };
+                        if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => { inp.select(); document.execCommand('copy'); done(); });
+                        else { inp.select(); document.execCommand('copy'); done(); }
+                    };
+                    d.el.querySelector('.o').onclick = () => close(d);
+                })
+                .catch(e => {
+                    if (!wins.includes(d)) return;
+                    d.el.querySelector('.xbody').innerHTML = `<div class="gdlg"><div>Could not share the setup: ${esc(e.message)}</div><div class="gbtns"><button type="button">OK</button></div></div>`;
+                    d.el.querySelector('.gbtns button').onclick = () => close(d);
+                });
+        }, 500);
+    }
+    function openShared() {
+        const d = dialog('Open a Shared Setup', `<form class="gdlg"><label>Setup code:<input name="v" maxlength="16" autocomplete="off" spellcheck="false"></label>
+            <div class="note">Your open windows and tool settings are replaced. Restore My Own Setup brings yours back.</div>
+            <div class="gbtns"><button type="button" class="c">Cancel</button><button type="submit">Open</button></div></form>`, 380, 160);
+        const f = d.el.querySelector('form'), inp = f.querySelector('input');
+        setTimeout(() => inp.focus(), 0);
+        f.querySelector('.c').onclick = () => close(d);
+        f.addEventListener('keydown', e => { if (e.key === 'Escape') close(d); });
+        f.onsubmit = e => {
+            e.preventDefault();
+            // A pasted link works as well as a bare code.
+            const m = inp.value.trim().toLowerCase().match(/(?:share=)?([0-9a-f]{8,16})\s*$/);
+            if (!m) { inp.select(); return; }
+            clearTimeout(saveT);
+            location.href = location.pathname + '?share=' + m[1];
+        };
+    }
+    function restoreOwn() {
+        let b = null;
+        try { b = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null'); } catch { b = null; }
+        if (!b || !b.keys) return;
+        const d = dialog('Restore My Own Setup', `<div class="gdlg"><div><b>Go back to the setup you had before opening a shared one?</b></div>
+            <div class="note">The shared windows and settings are replaced.</div>
+            <div class="gbtns"><button type="button" class="c">Cancel</button><button type="button" class="o">Restore</button></div></div>`, 400, 140);
+        d.el.querySelector('.c').onclick = () => close(d);
+        d.el.querySelector('.o').onclick = () => {
+            // Stop the layout and every tool from saving over what is being put back: a tool
+            // may still have a debounced save pending, and unloading its frame ends it.
+            leaving = true;
+            clearTimeout(saveT);
+            for (const w of wins) if (w.frame) w.frame.remove();
+            replaceKeys(b.keys);
+            localStorage.removeItem(BACKUP_KEY);
+            location.replace(location.pathname);
+        };
     }
 
     // ── Bridge for the framed pages (shared/ws-embed.js) ────────────────────
@@ -686,6 +810,7 @@
         create(g.app, g.p || {}, g);
         any = true;
     }
+    if (qs.has('shared')) history.replaceState(null, '', location.pathname);
     if (qs.get('open') && APPS[qs.get('open')]) {
         launch(qs.get('open'), S.apt ? { apt: S.apt } : {});
         history.replaceState(null, '', location.pathname);

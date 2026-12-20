@@ -410,7 +410,7 @@ static class TfmsRoutes
                 .GroupBy(s => s.S.Name)
                 .Select(g =>
                 {
-                    var (n, air, ent, peak) = SectorLoad.Bins(
+                    var (n, air, ent, peak, peakAir) = SectorLoad.Bins(
                         g.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
                     var members = comb is not null && comb.Members.TryGetValue(g.Key, out var mm) ? mm.ToArray() : null;
                     return new
@@ -421,6 +421,7 @@ static class TfmsRoutes
                         air,
                         ent,
                         peak,
+                        peakAir,
                         max = n.Max(),
                         members,
                         combined = members is { Length: > 1 },
@@ -454,11 +455,11 @@ static class TfmsRoutes
             var comb = combine == true && !centers ? CombineSpans(all, SectorLoad.ParseRules(rules), live != false) : null;
             if (comb is not null) all = comb.Spans;
             var spans = all.Where(s => s.S.Name == key).ToList();
-            var (n, air, ent, peak) = SectorLoad.Bins(spans.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
+            var (n, air, ent, peak, peakAir) = SectorLoad.Bins(spans.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
             return Results.Json(new
             {
                 ts = now, name = key, artcc = SectorLoad.Artcc(key), level = centers ? "center" : "sector",
-                bin, from, to, bins = nb, n, air, ent, peak,
+                bin, from, to, bins = nb, n, air, ent, peak, peakAir,
                 members = comb is not null && comb.Members.TryGetValue(key, out var mem) ? mem.ToArray() : null,
                 flights = spans.OrderBy(s => s.S.In).Select(s => new
                 {

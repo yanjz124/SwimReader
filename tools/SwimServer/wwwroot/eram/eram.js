@@ -261,7 +261,7 @@ setInterval(pollHolding, HOLD_POLL_MS);
 const TBFM_POLL_MS = 15000;
 
 async function pollTbfm() {
-    if (!(staRdbEnabled || delayRdbEnabled) || replayActive || INCIDENT_ID) {
+    if (!(staRdbEnabled || delayRdbEnabled || window.EramViews?.wantsTbfm?.()) || replayActive || INCIDENT_ID) {
         if (tbfmByCallsign.size) {
             tbfmByCallsign = new Map();
             invalidateAllMarkers();
@@ -7244,10 +7244,17 @@ function processCommand(cmd) {
     }
 
     // QF <callsign> — Query Flight plan → show in RA
+    // With the CFR view open the flight plan goes there instead (TI 6110.100 ch. 8);
+    // QF R <FLID> still forces it to the Response Area.
     if (verb === 'QF' && parts.length >= 2) {
-        const cs = parts.slice(1).join('').toUpperCase();
+        const toRa = parts.length >= 3 && parts[1].toUpperCase() === 'R';
+        const cs = (toRa ? parts.slice(2) : parts.slice(1)).join('').toUpperCase();
         const f = findFlight(cs);
         if (f) {
+            if (!toRa && window.EramViews?.isOpen('cfr')) {
+                window.EramViews.cfrAdd(f);
+                return { feedback: [{ type: 'ok', text: 'ACCEPT' }] };
+            }
             showFlightInRA(f);
             return { feedback: [{ type: 'ok', text: 'ACCEPT' }] };
         }
@@ -10526,15 +10533,11 @@ const TB_VIEWS = {
                     }
                 },
             }),
-            toggle('AUTO HO\nINHIB', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            nosim('AUTO HO\nINHIB'),
             toggle('CFR', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => !!window.EramViews?.isOpen('cfr'),
+                onToggle: () => window.EramViews?.toggle('cfr'),
             }),
             toggle('CODE', {
                 cls: 'tb-toggle-gray',
@@ -10549,24 +10552,12 @@ const TB_VIEWS = {
             }),
             toggle('CONFLCT\nALERT', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => !!window.EramViews?.isOpen('ca'),
+                onToggle: () => window.EramViews?.toggle('ca'),
             }),
-            toggle('CPDLC\nADV', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
-            toggle('CPDLC\nHIST', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
-            toggle('CPDLC\nTOC SET', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            nosim('CPDLC\nADV'),
+            nosim('CPDLC\nHIST'),
+            nosim('CPDLC\nTOC SET'),
             toggle('CRR', {
                 cls: 'tb-toggle-gray',
                 isOn: () => crrMenuOpen,
@@ -10582,44 +10573,28 @@ const TB_VIEWS = {
         [
             toggle('DEPT\nLIST', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => !!window.EramViews?.isOpen('dept'),
+                onToggle: () => window.EramViews?.toggle('dept'),
             }),
-            toggle('FLIGHT\nEVENT', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
-            toggle('GROUP\nSUP', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            nosim('FLIGHT\nEVENT'),
+            nosim('GROUP\nSUP'),
             toggle('HOLD\nLIST', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => !!window.EramViews?.isOpen('hold'),
+                onToggle: () => window.EramViews?.toggle('hold'),
             }),
             toggle('INBND\nLIST', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => !!window.EramViews?.isOpen('inbnd'),
+                onToggle: () => window.EramViews?.toggle('inbnd'),
             }),
             toggle('MRP\nLIST', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => !!window.EramViews?.isOpen('mrp'),
+                onToggle: () => window.EramViews?.toggle('mrp'),
             }),
-            toggle('SSA\nFILTER', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
-            toggle('UA', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            nosim('SSA\nFILTER'),
+            nosim('UA'),
             toggle('WX\nREPORT', {
                 cls: 'tb-toggle-gray',
                 isOn: () => weatherMenuOpen,

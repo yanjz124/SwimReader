@@ -37,10 +37,9 @@ static class TdlsHistoryService
             long offset;
             lock (_lock)
             {
-                // The index stores byte offsets, so capture where this line starts.
-                var fi = new FileInfo(filePath);
-                offset = fi.Exists ? fi.Length : 0;
-                File.AppendAllText(filePath, json + "\n");
+                // The index stores byte offsets, so take where this line actually starts: after
+                // the newline that closes a line a crash cut short, when there is one.
+                offset = JsonlFile.Append(filePath, json + "\n");
             }
             // Keep the callsign index current — otherwise an all-days search would miss
             // today's messages until the next rebuild.

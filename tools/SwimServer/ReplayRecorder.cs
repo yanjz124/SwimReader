@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -88,12 +89,45 @@ public sealed class ReplayRecorder : IDisposable
         return files!;
     }
 
-    public void Dispose()
+    /// <summary>Flush interval for the open hour file. A crash loses at most this much of it.
+    /// Applied on a clock, not only when a record arrives: a quiet facility used to sit with
+    /// minutes of recording in the gzip buffer, because the old check only ran on the next record.</summary>
+    internal static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(30);
+
+    public void Dispose() => Dispose(TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// Stop taking records, write what is already queued, close the file, and give up after
+    /// <paramref name="budget"/>. The old order cancelled the writer first, which threw away
+    /// everything still in the channel (up to 4,000 records) on every restart.
+    /// </summary>
+    public void Dispose(TimeSpan budget)
     {
-        _cts.Cancel();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _channel.Writer.TryComplete();
-        _writerTask.Wait(TimeSpan.FromSeconds(5));
+        if (!_writerTask.Wait(budget))
+        {
+            _cts.Cancel();   // past the budget: abandon the queue, the finally block still closes the file
+            _writerTask.Wait(TimeSpan.FromSeconds(1));
+        }
         _cts.Dispose();
+    }
+
+    private int _disposed;
+
+    /// <summary>
+    /// Dispose many recorders at once, sharing one budget. Shutdown has ~180 of them (one per
+    /// ASDE-X airport and STARS facility); disposing them one after another is what made the
+    /// "replay recorders" shutdown step cost 2-3 s.
+    /// </summary>
+    public static void DisposeAll(IEnumerable<ReplayRecorder> recorders, TimeSpan budget)
+    {
+        var list = recorders.ToList();
+        if (list.Count == 0) return;
+        Parallel.ForEach(list, new ParallelOptions { MaxDegreeOfParallelism = 4 }, r =>
+        {
+            try { r.Dispose(budget); } catch { }
+        });
     }
 
     // ── Background writer ──────────────────────────────────────────────────
@@ -103,11 +137,10 @@ public sealed class ReplayRecorder : IDisposable
         string? currentFilePath = null;
         FileStream? fs = null;
         GZipStream? gz = null;
-        StreamWriter? sw = null;
         DateTime currentHour = default;
         int recordCount = 0;
-        DateTime lastFlush = DateTime.UtcNow;
-        DateTime lastCleanup = DateTime.UtcNow;
+        bool dirty = false;
+        var lastFlush = DateTime.UtcNow;
 
         // Drop null properties from every recorded object. Live broadcast uses a SEPARATE
         // options instance (Program.cs), so this only slims the on-disk replay/incident files.
@@ -119,61 +152,89 @@ public sealed class ReplayRecorder : IDisposable
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         };
+        // Records are serialized straight to UTF-8 in one reused buffer, not to a string that a
+        // StreamWriter then transcodes: one copy less per record, and no per-record string garbage.
+        var buffer = new ArrayBufferWriter<byte>(64 * 1024);
+        using var json = new Utf8JsonWriter(buffer);
+        var reader = _channel.Reader;
+        Task<bool>? waiting = null;
+        Task? flushDue = null;
 
         try
         {
-            await foreach (var entry in _channel.Reader.ReadAllAsync(_cts.Token))
+            while (true)
             {
-                var hour = new DateTime(entry.Timestamp.Year, entry.Timestamp.Month, entry.Timestamp.Day,
-                    entry.Timestamp.Hour, 0, 0, DateTimeKind.Utc);
-
-                // Rotate file on hour boundary
-                if (hour != currentHour || sw == null)
+                waiting ??= reader.WaitToReadAsync(_cts.Token).AsTask();
+                // One timer per flush period, reused across wakes, rather than one per wake.
+                if (flushDue != null && await Task.WhenAny(waiting, flushDue) != waiting)
                 {
-                    if (sw != null)
+                    flushDue = null;
+                    if (dirty)
                     {
-                        await sw.FlushAsync();
                         await gz!.FlushAsync();
-                        await fs!.FlushAsync();
-                        sw.Dispose(); gz!.Dispose(); fs!.Dispose();
-                        Console.WriteLine($"[REPLAY] Closed {Path.GetFileName(currentFilePath)} ({recordCount} records)");
+                        dirty = false;
+                        lastFlush = DateTime.UtcNow;
+                    }
+                    continue;
+                }
+                if (!await waiting) break;   // completed and drained
+                waiting = null;
+
+                while (reader.TryRead(out var entry))
+                {
+                    var hour = new DateTime(entry.Timestamp.Year, entry.Timestamp.Month, entry.Timestamp.Day,
+                        entry.Timestamp.Hour, 0, 0, DateTimeKind.Utc);
+
+                    // Rotate file on hour boundary
+                    if (hour != currentHour || gz == null)
+                    {
+                        if (gz != null)
+                        {
+                            await gz.FlushAsync();
+                            await fs!.FlushAsync();
+                            gz.Dispose(); fs!.Dispose();
+                            Console.WriteLine($"[REPLAY] Closed {Path.GetFileName(currentFilePath)} ({recordCount} records)");
+                        }
+
+                        currentHour = hour;
+                        recordCount = 0;
+                        var baseName = hour.ToString("yyyy-MM-dd'T'HH");
+                        var fileName = baseName + ".jsonl.gz";
+                        currentFilePath = Path.Combine(_baseDir, fileName);
+                        // If file already exists (restart within same hour), use a suffix
+                        if (ReplayFiles.Find(_baseDir, baseName) != null)   // either encoding (compacted .zst too)
+                        {
+                            for (int i = 1; ; i++)
+                            {
+                                var altName = $"{baseName}-{i}.jsonl.gz";
+                                var altPath = Path.Combine(_baseDir, altName);
+                                if (ReplayFiles.Find(_baseDir, $"{baseName}-{i}") == null) { currentFilePath = altPath; fileName = altName; break; }
+                            }
+                        }
+                        fs = new FileStream(currentFilePath, FileMode.Create, FileAccess.Write, FileShare.Read);
+                        gz = new GZipStream(fs, CompressionLevel.Fastest, leaveOpen: true);
+                        Console.WriteLine($"[REPLAY] Writing to {fileName}");
                     }
 
-                    currentHour = hour;
-                    recordCount = 0;
-                    var baseName = hour.ToString("yyyy-MM-dd'T'HH");
-                    var fileName = baseName + ".jsonl.gz";
-                    currentFilePath = Path.Combine(_baseDir, fileName);
-                    // If file already exists (restart within same hour), use a suffix
-                    if (ReplayFiles.Find(_baseDir, baseName) != null)   // either encoding (compacted .zst too)
-                    {
-                        for (int i = 1; ; i++)
-                        {
-                            var altName = $"{baseName}-{i}.jsonl.gz";
-                            var altPath = Path.Combine(_baseDir, altName);
-                            if (ReplayFiles.Find(_baseDir, $"{baseName}-{i}") == null) { currentFilePath = altPath; fileName = altName; break; }
-                        }
-                    }
-                    fs = new FileStream(currentFilePath, FileMode.Create, FileAccess.Write, FileShare.Read);
-                    gz = new GZipStream(fs, CompressionLevel.Fastest, leaveOpen: true);
-                    sw = new StreamWriter(gz, leaveOpen: true);
-                    Console.WriteLine($"[REPLAY] Writing to {fileName}");
+                    // Write JSONL record: {"t":millis,"k":"B","d":[...]}
+                    var millis = new DateTimeOffset(entry.Timestamp).ToUnixTimeMilliseconds();
+                    WriteRecord(json, buffer, millis, entry.Kind, entry.Data, jsonOpts);
+                    gz.Write(buffer.WrittenSpan);
+                    recordCount++;
+                    dirty = true;
                 }
 
-                // Write JSONL record: {"t":millis,"k":"B","d":[...]}
-                var millis = new DateTimeOffset(entry.Timestamp).ToUnixTimeMilliseconds();
-                var line = JsonSerializer.Serialize(new { t = millis, k = entry.Kind.ToString(), d = entry.Data }, jsonOpts);
-                await sw.WriteLineAsync(line);
-                recordCount++;
-
-                // Flush every 30 seconds for crash recovery (was 10): fewer flush/commit bursts
-                // to the SD card. Worst-case loss on a crash is the last ~30s of recording.
-                var now = DateTime.UtcNow;
-                if ((now - lastFlush).TotalSeconds >= 30)
+                if (dirty && DateTime.UtcNow - lastFlush >= FlushInterval)
                 {
-                    await sw.FlushAsync();
                     await gz!.FlushAsync();
-                    lastFlush = now;
+                    dirty = false;
+                    lastFlush = DateTime.UtcNow;
+                    flushDue = null;
+                }
+                else if (dirty && flushDue == null)
+                {
+                    var remaining = FlushInterval - (DateTime.UtcNow - lastFlush);
+                    flushDue = Task.Delay(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, _cts.Token);
                 }
 
                 // Disk budget enforcement is centralized in PersistenceBudget — no per-recorder cleanup.
@@ -186,16 +247,31 @@ public sealed class ReplayRecorder : IDisposable
         }
         finally
         {
-            // Flush in order: writer → gzip → file. Each layer must be flushed
-            // before its underlying stream is disposed, or the compressed buffer
-            // is lost and the file becomes unreadable from that point.
-            if (sw != null) { try { await sw.FlushAsync(); } catch { } }
+            // Flush in order: gzip → file. Each layer must be flushed before its underlying
+            // stream is disposed, or the compressed buffer is lost and the file becomes
+            // unreadable from that point.
             if (gz != null) { try { await gz.FlushAsync(); } catch { } }
             if (fs != null) { try { await fs.FlushAsync(); } catch { } }
-            if (sw != null) { try { sw.Dispose(); } catch { } }
             if (gz != null) { try { gz.Dispose(); } catch { } }
             if (fs != null) { try { fs.Dispose(); } catch { } }
         }
+    }
+
+    /// <summary>One JSONL record, <c>{"t":millis,"k":"B","d":...}</c> plus a newline, into
+    /// <paramref name="buffer"/> (cleared first). Byte-identical to the old string path.</summary>
+    internal static void WriteRecord(Utf8JsonWriter json, ArrayBufferWriter<byte> buffer,
+        long millis, char kind, object data, JsonSerializerOptions opts)
+    {
+        buffer.Clear();
+        json.Reset(buffer);
+        json.WriteStartObject();
+        json.WriteNumber("t", millis);
+        json.WriteString("k", kind.ToString());
+        json.WritePropertyName("d");
+        JsonSerializer.Serialize(json, data, data.GetType(), opts);
+        json.WriteEndObject();
+        json.Flush();
+        buffer.Write("\n"u8);
     }
 
     private void CleanupOldFiles()

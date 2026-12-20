@@ -446,10 +446,11 @@ public class ReplayServer
 
         var startMillis = new DateTimeOffset(startFrom).ToUnixTimeMilliseconds();
 
-        // Phase 1: Find nearest snapshot before startFrom, fast-forward
+        // Phase 1: Find nearest snapshot before startFrom, fast-forward. Batches between that
+        // snapshot and startFrom are skipped, not sent (it would flood the client), so they are
+        // not kept either: they used to be collected into a list that nothing read, which on an
+        // ERAM hour held up to five minutes of batches in memory per seek.
         string? lastSnapshotLine = null;
-        long lastSnapshotMillis = 0;
-        var postSnapshotLines = new List<(long millis, string line)>();
 
         string? line;
         while ((line = await sr.ReadLineAsync(ct)) != null)
@@ -465,13 +466,7 @@ public class ReplayServer
                 if (kind == "S")
                 {
                     lastSnapshotLine = line;
-                    lastSnapshotMillis = millis;
-                    postSnapshotLines.Clear();
                     foundSnapshot = true;
-                }
-                else if (foundSnapshot)
-                {
-                    postSnapshotLines.Add((millis, line));
                 }
             }
             else
@@ -490,13 +485,15 @@ public class ReplayServer
             }
         }
 
-        // All records in this file were before startTime, but we have a snapshot → send it as catchup.
-        // The outer loop will then move to the next hour file.
+        // All records in this file were before startTime, but we have a snapshot → send it as catchup,
+        // and carry on from startFrom, NOT from the snapshot's time. When a restart split the hour,
+        // the next file is the "-1" one, and handing it the (earlier) snapshot time made it play
+        // from its first record instead of seeking: a seek 40 minutes past a restart started
+        // 40 minutes early, at 1x. From startFrom it finds its own snapshot and seeks properly.
         if (lastSentTime == DateTimeOffset.MinValue && foundSnapshot)
         {
             await SendReplayRecord(ws, lastSnapshotLine!, state, vp, ct);
-            lastSentTime = DateTimeOffset.FromUnixTimeMilliseconds(lastSnapshotMillis);
-            return lastSentTime.UtcDateTime;
+            return startFrom;
         }
 
         // No snapshot AND no records after startTime → nothing to play in this file.
@@ -704,15 +701,28 @@ public class ReplayServer
         // Parse the record and re-emit as the standard WS message format
         try
         {
+            var bounds = vp.Bounds;
+
+            // No viewport supplied → original passthrough, no state maintenance. The recorded
+            // "d" is copied into the outgoing message byte for byte instead of being parsed into
+            // a document and serialized again, which for an ERAM snapshot (thousands of flights,
+            // megabytes) was most of the CPU a replay session cost on the Pi.
+            if (bounds == null)
+            {
+                var raw = RawEnvelope(Encoding.UTF8.GetBytes(jsonLine));
+                if (raw != null)
+                {
+                    await ws.SendAsync(raw, WebSocketMessageType.Text, true, ct);
+                    return;
+                }
+            }
+
             using var doc = JsonDocument.Parse(jsonLine);
             var root = doc.RootElement;
             var kind = root.GetProperty("k").GetString();
             var millis = root.GetProperty("t").GetInt64();
             var data = root.GetProperty("d");
 
-            var bounds = vp.Bounds;
-
-            // No viewport supplied → original passthrough, no state maintenance.
             if (bounds == null)
             {
                 await SendMsg(ws, KindToType(kind), data, millis, ct);
@@ -760,6 +770,55 @@ public class ReplayServer
         }
     }
 
+    /// <summary>
+    /// The live-format message for one recorded line, {"type":..,"data":<d>,"replayTime":..},
+    /// with <c>d</c> spliced in as the recorded bytes. The line is still checked in full by a
+    /// forward-only reader (no document is built), so a torn or malformed line returns null and
+    /// the caller falls back to the parsing path, which skips it. Null too when the line lacks
+    /// t, k or d, so anything this does not understand goes the old way.
+    /// </summary>
+    internal static byte[]? RawEnvelope(ReadOnlySpan<byte> line)
+    {
+        long millis = 0;
+        string? kind = null;
+        int dStart = -1, dEnd = -1;
+        try
+        {
+            var r = new Utf8JsonReader(line, isFinalBlock: true, default);
+            if (!r.Read() || r.TokenType != JsonTokenType.StartObject) return null;
+            while (r.Read() && r.TokenType == JsonTokenType.PropertyName)
+            {
+                var isT = r.ValueTextEquals("t"u8);
+                var isK = r.ValueTextEquals("k"u8);
+                var isD = r.ValueTextEquals("d"u8);
+                if (!r.Read()) return null;
+                if (isT && r.TokenType == JsonTokenType.Number) millis = r.GetInt64();
+                else if (isK && r.TokenType == JsonTokenType.String) kind = r.GetString();
+                else if (isD)
+                {
+                    dStart = (int)r.TokenStartIndex;
+                    r.Skip();
+                    dEnd = (int)r.BytesConsumed;
+                }
+                else r.Skip();
+            }
+            if (r.TokenType != JsonTokenType.EndObject) return null;
+            while (r.Read()) { }   // trailing content must be valid (whitespace only) too
+        }
+        catch (JsonException) { return null; }
+        if (millis == 0 || kind == null || dStart < 0) return null;
+
+        var time = DateTimeOffset.FromUnixTimeMilliseconds(millis).ToString("o");
+        var head = Encoding.UTF8.GetBytes("{\"type\":\"" + KindToType(kind) + "\",\"data\":");
+        var tail = Encoding.UTF8.GetBytes(",\"replayTime\":\"" + time + "\"}");
+        var data = line[dStart..dEnd];
+        var outp = new byte[head.Length + data.Length + tail.Length];
+        head.CopyTo(outp, 0);
+        data.CopyTo(outp.AsSpan(head.Length));
+        tail.CopyTo(outp, head.Length + data.Length);
+        return outp;
+    }
+
     private async Task SendJson(WebSocket ws, object msg, CancellationToken ct)
     {
         if (ws.State != WebSocketState.Open) return;
@@ -767,13 +826,32 @@ public class ReplayServer
         await ws.SendAsync(bytes, WebSocketMessageType.Text, true, ct);
     }
 
-    private static (long millis, string kind) ParseRecordHeader(string line)
+    /// <summary>The recorder writes "t" and "k" first, so they are inside the first few dozen
+    /// characters of a line whose "d" can run to megabytes (an ERAM snapshot).</summary>
+    private const int HeaderPrefixChars = 96;
+
+    internal static (long millis, string kind) ParseRecordHeader(string line)
+    {
+        // Only the start of the line is encoded and read. This runs on every line a seek skips
+        // over, and it used to UTF-8 encode the WHOLE line to find two fields at its front: a
+        // multi-MB allocation per ERAM snapshot, dozens of them per seek.
+        if (line.Length > HeaderPrefixChars)
+        {
+            var h = ParseRecordHeader(line.AsSpan(0, HeaderPrefixChars), isFinal: false);
+            if (h.millis != 0 && h.kind.Length > 0) return h;
+        }
+        return ParseRecordHeader(line.AsSpan(), isFinal: true);
+    }
+
+    private static (long millis, string kind) ParseRecordHeader(ReadOnlySpan<char> text, bool isFinal)
     {
         // Parse {"t":123456,"k":"B",...} using Utf8JsonReader — tolerates whitespace
         // and property ordering changes, and skips malformed lines without throwing.
         try
         {
-            var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(line));
+            var bytes = new byte[Encoding.UTF8.GetByteCount(text)];
+            Encoding.UTF8.GetBytes(text, bytes);
+            var reader = new Utf8JsonReader(bytes, isFinal, default);
             long millis = 0;
             string kind = "";
             while (reader.Read())
@@ -787,8 +865,9 @@ public class ReplayServer
                     kind = reader.GetString() ?? "";
                 if (millis != 0 && kind.Length > 0) break;
                 // Skip nested structures to avoid wasted work
+                // (TrySkip, not Skip: Skip throws on a partial buffer, which the prefix pass is.)
                 if (reader.TokenType == JsonTokenType.StartObject || reader.TokenType == JsonTokenType.StartArray)
-                    reader.Skip();
+                    if (!reader.TrySkip()) break;
             }
             return (millis, kind);
         }
@@ -798,32 +877,11 @@ public class ReplayServer
         }
     }
 
-    /// <summary>Get all replay files for a given hour (base + restart suffixes), in order.</summary>
-    private static List<string> GetFilesForTime(string dir, DateTime utcTime)
-    {
-        if (!Directory.Exists(dir)) return new();
-        var baseName = utcTime.ToString("yyyy-MM-dd'T'HH");
-        var files = new List<string>();
-
-        var primary = ReplayFiles.Find(dir, baseName);
-        if (primary != null) files.Add(primary);
-
-        // Check for restart suffixes (-1, -2, etc.)
-        for (int i = 1; i <= 10; i++)
-        {
-            var alt = ReplayFiles.Find(dir, $"{baseName}-{i}");
-            if (alt != null) files.Add(alt);
-            else break;
-        }
-
-        return files;
-    }
-
-    private static string? GetFileForTime(string dir, DateTime utcTime)
-    {
-        var files = GetFilesForTime(dir, utcTime);
-        return files.Count > 0 ? files[0] : null;
-    }
+    /// <summary>Get all replay files for a given hour (base + restart suffixes), in order. It used
+    /// to probe "-1" to "-10" and stop at the first missing number, so an hour with more than ten
+    /// restarts, or with one of its files trimmed by the budget, lost everything after the gap.</summary>
+    private static List<string> GetFilesForTime(string dir, DateTime utcTime) =>
+        ReplayFiles.ForHour(dir, new DateTime(utcTime.Year, utcTime.Month, utcTime.Day, utcTime.Hour, 0, 0, DateTimeKind.Utc));
 
     /// <summary>Read an incident's archived window from meta.json, for clamping reported ranges.</summary>
     private static (DateTime? lo, DateTime? hi) ReadIncidentWindow(string metaPath)

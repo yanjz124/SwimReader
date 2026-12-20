@@ -39,6 +39,40 @@ static class ReplayFiles
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var h) ? h : null;
     }
 
+    /// <summary>Restart number of a file: 0 for "2026-09-28T14", N for "2026-09-28T14-N" (the
+    /// recorder starts a "-N" file beside the first when the process restarts mid-hour).</summary>
+    public static int Suffix(string pathOrName)
+    {
+        var s = Stem(pathOrName);
+        if (s.Length <= 14 || s[13] != '-') return 0;
+        return int.TryParse(s.AsSpan(14), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+    }
+
+    /// <summary>Files in recorded order: by hour, then restart number.
+    ///
+    /// <para>An ordinal sort is NOT that order: '-' sorts before '.', so "T14-1.jsonl.gz" came
+    /// ahead of "T14.jsonl.gz", and "-10" ahead of "-2". Every reader that sorted by name played
+    /// the part after a restart before the part before it, so an incident sliced across a
+    /// restart had its records out of time order and the heatmap joined trails backwards.</para></summary>
+    public static List<string> Chronological(IEnumerable<string> files) =>
+        files.OrderBy(f => Hour(f) ?? DateTime.MaxValue).ThenBy(Suffix)
+             .ThenBy(f => Path.GetFileName(f), StringComparer.Ordinal).ToList();
+
+    /// <summary>Every file for one hour, base file first and then each restart's in order. Built
+    /// from the listing, so it is not capped and does not stop at a missing number (a busy deploy
+    /// day restarts more than ten times an hour often enough to matter, and the budget can trim
+    /// one file of an hour before another).</summary>
+    public static List<string> ForHour(string dir, DateTime hourUtc)
+    {
+        var baseName = hourUtc.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture);
+        if (!Directory.Exists(dir)) return new();
+        return Chronological(List(dir).Where(f =>
+        {
+            var st = Stem(f);
+            return st == baseName || (st.Length > baseName.Length + 1 && st.StartsWith(baseName + "-", StringComparison.Ordinal));
+        }));
+    }
+
     /// <summary>Replay files in a directory, one per stem. While the compactor is mid-swap both encodings
     /// of an hour can exist for a moment; the .zst wins so no hour is read twice.</summary>
     public static List<string> List(string dir, SearchOption opt = SearchOption.TopDirectoryOnly)
@@ -64,17 +98,90 @@ static class ReplayFiles
         return File.Exists(g) ? g : null;
     }
 
-    /// <summary>Open a replay file for reading as decompressed JSONL.</summary>
+    /// <summary>Open a replay file for reading as decompressed JSONL. A file that ends mid-stream
+    /// reads as ending there (see <see cref="TruncationTolerantStream"/>).</summary>
     public static Stream OpenRead(string path)
     {
         var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
         try
         {
-            return path.EndsWith(Zst, StringComparison.Ordinal)
+            Stream z = path.EndsWith(Zst, StringComparison.Ordinal)
                 ? new ZstdSharp.DecompressionStream(fs, leaveOpen: false)
                 : new GZipStream(fs, CompressionMode.Decompress, leaveOpen: false);
+            return new TruncationTolerantStream(z);
         }
         catch { fs.Dispose(); throw; }
+    }
+}
+
+/// <summary>
+/// A read-only wrapper that turns a decompressor's "the data stops here" error into end of
+/// stream.
+///
+/// <para>Two kinds of replay file legitimately end in the middle of a compressed block: the hour
+/// still being recorded (flushed every 30 s, the rest still in the writer's buffer), and any hour
+/// the process did not get to close, because of a crash, a SIGKILL past the stop timeout, or a
+/// watchdog or power reset. The decompressor throws at that point. Callers that caught it (the
+/// compactor, the heatmap) kept everything before it; the replay player did not, so playing into
+/// or across such an hour threw out of the session and the socket closed. Everything before the
+/// tear is intact, so the right reading is "the file ends here".</para>
+/// </summary>
+sealed class TruncationTolerantStream : Stream
+{
+    private readonly Stream _inner;
+    private bool _ended;
+
+    public TruncationTolerantStream(Stream inner) => _inner = inner;
+
+    /// <summary>True once the underlying data ended with an error rather than cleanly.</summary>
+    public bool Truncated { get; private set; }
+
+    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+    public override int Read(Span<byte> buffer)
+    {
+        if (_ended) return 0;
+        try { return _inner.Read(buffer); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException || IsZstdError(ex))
+        {
+            _ended = true;
+            Truncated = true;
+            return 0;
+        }
+    }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+    {
+        if (_ended) return 0;
+        try { return await _inner.ReadAsync(buffer, ct).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException || IsZstdError(ex))
+        {
+            _ended = true;
+            Truncated = true;
+            return 0;
+        }
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
+        ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
+
+    // ZstdSharp reports a damaged or cut-off frame with its own exception type.
+    private static bool IsZstdError(Exception ex) => ex.GetType().Namespace?.StartsWith("ZstdSharp", StringComparison.Ordinal) == true;
+
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _inner.Dispose();
+        base.Dispose(disposing);
     }
 }
 
@@ -112,6 +219,7 @@ static class ReplayCompactor
     {
         // Let startup (cache load, NASR, Solace) settle first.
         if (ct.WaitHandle.WaitOne(TimeSpan.FromMinutes(2))) return;
+        RemoveStalePartials(replayDir);
         while (!ct.IsCancellationRequested)
         {
             int done = 0;
@@ -217,4 +325,32 @@ static class ReplayCompactor
     }
 
     private static void TryDelete(string p) { try { if (File.Exists(p)) File.Delete(p); } catch { } }
+
+    /// <summary>A reboot in the middle of <see cref="Compact"/> leaves its "{hour}.partial" temp
+    /// behind, and nothing else ever deletes it: up to a full hour's compressed size each, outside
+    /// every budget (the budget only counts .jsonl.*). The .gz it came from is still there and is
+    /// compacted again, so the temp is pure waste. Only ones untouched for an hour go, so a
+    /// compaction in progress is never pulled out from under itself.</summary>
+    internal static int RemoveStalePartials(string replayDir)
+    {
+        int n = 0;
+        try
+        {
+            if (!Directory.Exists(replayDir)) return 0;
+            var cut = DateTime.UtcNow.AddHours(-1);
+            foreach (var f in Directory.GetFiles(replayDir, "*.partial", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    if (File.GetLastWriteTimeUtc(f) >= cut) continue;
+                    File.Delete(f);
+                    n++;
+                }
+                catch { }
+            }
+            if (n > 0) Console.WriteLine($"[COMPACT] removed {n} leftover .partial file(s) from an interrupted compaction");
+        }
+        catch { }
+        return n;
+    }
 }

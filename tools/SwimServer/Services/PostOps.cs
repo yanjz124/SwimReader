@@ -143,7 +143,7 @@ sealed class PostOpsRecorder
         {
             var sb = new StringBuilder();
             foreach (var o in g) sb.Append(JsonSerializer.Serialize(o, Json)).Append('\n');
-            File.AppendAllText(Path.Combine(_dir, g.Key + ".jsonl"), sb.ToString());
+            SwimServer.JsonlFile.Append(Path.Combine(_dir, g.Key + ".jsonl"), sb.ToString());
         }
         Interlocked.Add(ref _written, done.Count);
     }
@@ -161,7 +161,13 @@ sealed class PostOpsRecorder
             .Take(Math.Max(1, days)).ToList();
     }
 
-    public IEnumerable<PostOpsFlight> Read(IEnumerable<string> days)
+    /// <summary>Every recorded PostOpsFlight in the given day files, one per flight: a crash after an
+    /// append but before the pending save closes the same flight twice (see
+    /// <see cref="SwimServer.JsonlFile.DistinctBy"/>).</summary>
+    public IEnumerable<PostOpsFlight> Read(IEnumerable<string> days) =>
+        SwimServer.JsonlFile.DistinctBy(ReadAll(days), o => o.Aid + "|" + o.Dep + "|" + o.Arr + "|" + o.First.Ticks);
+
+    private IEnumerable<PostOpsFlight> ReadAll(IEnumerable<string> days)
     {
         foreach (var d in days)
         {

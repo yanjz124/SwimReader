@@ -77,7 +77,7 @@ sealed class ComplianceReasons
     {
         lock (_lock)
         {
-            File.AppendAllText(_path, JsonSerializer.Serialize(e, CtlOutcomeRecorder.Json) + "\n");
+            JsonlFile.Append(_path, JsonSerializer.Serialize(e, CtlOutcomeRecorder.Json) + "\n");
             Add(e);
         }
     }

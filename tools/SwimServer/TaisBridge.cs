@@ -99,10 +99,13 @@ class TaisBridge
         catch { /* best-effort hint */ }
     }
 
+    /// <summary>The open replay recorders, so shutdown can close every feed's at once.</summary>
+    public IEnumerable<SwimServer.ReplayRecorder> Recorders => _recorders.Values;
+
     /// <summary>Dispose all per-facility replay recorders.</summary>
     public void DisposeRecorders()
     {
-        foreach (var (_, r) in _recorders) r.Dispose();
+        SwimServer.ReplayRecorder.DisposeAll(_recorders.Values, TimeSpan.FromSeconds(2));
     }
 
     // ── Message processing ─────────────────────────────────────────────────────

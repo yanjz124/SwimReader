@@ -120,7 +120,7 @@ sealed class SplitHistory
             list.Add(change);
             Trim(list, change.At);
             if (_path is null) return;
-            try { File.AppendAllText(_path, JsonSerializer.Serialize(change) + "\n"); }
+            try { JsonlFile.Append(_path, JsonSerializer.Serialize(change) + "\n"); }
             catch (Exception ex) { Console.Error.WriteLine($"[AIRSPACE] split log append failed: {ex.Message}"); }
         }
     }

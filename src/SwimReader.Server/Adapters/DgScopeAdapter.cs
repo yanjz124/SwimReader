@@ -433,7 +433,8 @@ public sealed class DgScopeAdapter : BackgroundService
             ModeSCode = positionOnly ? null : track.ModeSCode,
             Ident = track.Ident,
             IsOnGround = positionOnly ? null : track.IsOnGround,
-            Source = positionOnly ? null : 0
+            Source = positionOnly ? null : 0,
+            Adsb = positionOnly ? null : track.IsAdsb
         };
 
         if (update.Location is not null)

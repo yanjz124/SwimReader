@@ -41,7 +41,8 @@ public sealed class TrackPositionEvent : ISwimEvent
     public bool IsFrozen { get; init; }
     public bool IsPseudo { get; init; }
 
-    // Data source indicator (TAIS adsb flag: true=transponder, false=primary-only)
+    // TAIS <adsb> flag (1/0). Read here as "ADS-B contributes to this track"; the TAIS spec is
+    // not in the repo, so that meaning is unverified. Drives the STARS ADS-B indicators.
     public bool? IsAdsb { get; init; }
 
     // Source facility

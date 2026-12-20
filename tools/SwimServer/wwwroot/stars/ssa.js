@@ -222,7 +222,7 @@ function refreshSsa() {
   // Selected beacon codes
   if (SSA.selectedBeaconCodes.length) lines.push(SSA.selectedBeaconCodes.join(" "));
 
-  // Active SPC codes — TI 6191.409 Fig. 2-21 field I, "HJ RF EM LL MI", in red (primary: HJ RF
+  // Active SPC codes — TI 6191.409 Rev 30 Fig. 2-24 field I, "HJ RF EM LL MI", in red (primary: HJ RF
   // EM LL) or yellow (secondary: MI and other adapted codes). CRC shows the same line in red
   // ("The red RF EM line"). One entry per code in effect anywhere on the scope.
   const spcs = activeSpcCodes();
@@ -258,6 +258,12 @@ function refreshSsa() {
       if (t25.length) lines.push(`INTRAIL 2.5 ON: ${t25.map(v => v.VolumeId).join(" ")}`);
     }
   }
+
+  // TCW/TDW OFF indicators — field R, "TW OFF: ADS" (TI 6191.409 Rev 30 Table 2-19). Only the
+  // ADS-B indicators (F A D S *) can be turned off per display here.
+  const twOff = [];
+  if (prefSet.AdsbIndicatorsInhibited) twOff.push("ADS");
+  if (twOff.length) lines.push("TW OFF: " + twOff.join(" "));
 
   // METAR altimeters — DGScope packs 3 stations per line (RadarWindow.cs:3019-3028).
   const sorted = [...SSA.metars.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -315,7 +321,7 @@ function activeSpcCodes() {
   return [...seen].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
-// LA/CA/MCI list — TI 6191.409 §2.15.3, Figure 2-28 (DGScope's RenderLACAMCIList put the
+// LA/CA/MCI list — TI 6191.409 Rev 30 §2.15.3, Figure 2-31 (DGScope's RenderLACAMCIList put the
 // abbreviation first; the manual puts it last). One line per alert:
 //   UAL1234     018            LA      ACID, Mode C altitude in hundreds (CST when coasting)
 //   UAL6789*TWA278             CA      both ACIDs joined by "*"
@@ -373,7 +379,8 @@ function renderLaCaMciList(ssaEl) {
       "white-space:pre;line-height:1.3;padding:4px 8px;z-index:17;pointer-events:none;";
     document.body.appendChild(el);
   }
-  const rows = prefSet.ShowLACAMCIList !== false ? lacamciEntries() : [];
+  // The list holds at most 50 entries (TI 6191.409 Rev 30 §2.15.3); newest first, so the oldest drop off.
+  const rows = prefSet.ShowLACAMCIList !== false ? lacamciEntries().slice(0, 50) : [];
   if (!rows.length) { el.style.display = "none"; return null; }
   el.style.display = "";
   const title = window.starsState?.MSAWActive !== false ? "LA/CA/MCI" : "CA/MCI";
@@ -423,7 +430,7 @@ const TabLines = (function () {
 })();
 window.TabLines = TabLines;
 
-// ── Coast/Suspend list — TI 6191.409 §2.15.2, Figures 2-26 and 2-27, Table 2-23 ─────────────
+// ── Coast/Suspend list — TI 6191.409 Rev 30 §2.15.2, Figures 2-29 and 2-30, Table 2-23 ─────────────
 // Coast phase 1 (symbol "#", "CST" for altitude) is drawn by scope.js. Phase 2: once a track has
 // coasted for the total coast VSP (30 s, LOST_TARGET_MS) it leaves the display and, if this
 // position owns it, its ACID and flight data go here. The entry goes away when the flight plan

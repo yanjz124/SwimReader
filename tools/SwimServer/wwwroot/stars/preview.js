@@ -161,7 +161,7 @@ function refreshPreview() {
   //   2. else → GeneratePreviewString(Preview)                    (cs:2957)
   //   Color = AdjustedColor(DataBlockColor, FullDataBlocks)       (cs:2959)
   //   Font  = standard scope font                                  (cs:2956)
-  // Readout area (up to 3 lines) over the preview display area, TI 6191.409 Figure 2-22. A flight
+  // Readout area (up to 3 lines) over the preview display area, TI 6191.409 Rev 30 Figure 2-25. A flight
   // plan shown by MULTI FUNC D stays up, updated as the plan changes, until Enter / CLR erases it.
   if (PA.fpReadout) {
     const fp = window.flightPlans?.get(PA.fpReadout);
@@ -917,6 +917,16 @@ function formatFlightPlanReadout(fp) {
 function processMultifunction(k, parts, clicked, clickedplane, enter) {
   if (k.length < 2 && parts.length < 2) return;
   const sub = k[1] || parts[1]?.[0];
+  // F A D S * [E|I] — enable / inhibit the ADS-B indicators at this display (TI 6191.409 Rev 30
+  // §4.14.10). No E or I toggles. "ADS" shows in the SSA's TW OFF line while inhibited.
+  if (sub === "A" && k.join("").startsWith("FADS*")) {
+    if (!enter) return;
+    const rest = k.slice(5).join("");
+    if (parts.length > 1 || !/^[EI]?$/.test(rest)) { setResponse("FORMAT"); return; }
+    prefSet.AdsbIndicatorsInhibited = rest ? rest === "I" : !prefSet.AdsbIndicatorsInhibited;
+    window.SSA?.render?.();
+    return;
+  }
   // F B (2092-2125)
   if (sub === "B") {
     if (k.length === 2 && enter) {
@@ -1506,6 +1516,18 @@ window.previewSetClickedPlane = (plane) => {
       refreshPreview();
       return;
     }
+    // Slewing a track showing "ADB" removes it (Rev 30 §5.7.7); slewing an owned track showing
+    // "DA" removes that (§5.7.8). Local to this scope: nothing is sent back to the feed.
+    if (plane && window.starsAdsb?.adb(plane)) {
+      plane._adbUntil = 0;
+      refreshPreview();
+      return;
+    }
+    if (plane && plane._owned && window.starsDaShown?.(plane)) {
+      plane._daRemoved = true;
+      refreshPreview();
+      return;
+    }
     // Empty buffer + click = the implied-command priority chain (accept handoff,
     // clear pointout, beacon readout, toggle FDB) — RadarWindow.cs:2708-2768.
     processImplied(plane);
@@ -1519,6 +1541,26 @@ window.previewSetClickedPlane = (plane) => {
   }
   PA.clickedPlane = null;
   refreshPreview();
+};
+// Right-button slew (TI 6191.409 Rev 30 §6.13.29-30). FLT DATA (F9) + right slew toggles the
+// track's Secondary data block (ILL TRK unless it has a Full data block); a right slew with
+// nothing pending removes the SDB it shows (ILL TRK if it shows none). Only one SDB at a time.
+window.previewRightClick = (plane) => {
+  const st = window.starsState;
+  if (!st || !plane) return;
+  const line = PA.buffer.trim();
+  if (line === "FD" && !PA.f7Initiated) {
+    PA.buffer = "";
+    const fp = trackToFp.get(plane.Guid);
+    if (dataBlockMode(plane, fp) !== "FDB") { setResponse("ILL TRK"); return; }
+    st.sdbGuid = st.sdbGuid === plane.Guid ? null : plane.Guid;
+    if (st.sdbGuid) window.starsPollTbfmForSdb?.();
+    refreshPreview();
+    return;
+  }
+  if (line) return;
+  if (st.sdbGuid === plane.Guid) { st.sdbGuid = null; refreshPreview(); return; }
+  setResponse("ILL TRK");
 };
 // Slew of an empty map location with something in the preview area (*T from a
 // point, F P / F S / F D * placement, …). With an empty preview a map click is

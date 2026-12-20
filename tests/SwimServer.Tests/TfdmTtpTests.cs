@@ -321,4 +321,60 @@ public class TfdmTtpTests
         Assert.Equal(1, h.Taxiing);
         Assert.Equal(1, h.TaxiByRunway["26L"]);
     }
+    // Shapes below follow the DOUG field names (meteredPredictedQueueLengthList,
+    // proposedPredictedQueueLengthList, udbPercentageList, the TMR fields); the exact nesting of
+    // the queue lists and UDB entries is assumed, not seen live.
+    [Fact]
+    public void Smp_carries_its_metered_and_proposed_queue_and_runway_UDB_shares()
+    {
+        var x = XElement.Parse("""
+            <surfaceMeteringProgram><smpDataMessage><smp><smpData>
+              <smpIdentifier><identification>202612200043</identification><aerodrome>KCLT</aerodrome></smpIdentifier>
+              <smpStatus>Recommended</smpStatus><smpConstraint>36R</smpConstraint><smpConstraintType>Runway</smpConstraintType>
+              <meteredPredictedQueueLengthList><predictedQueueLength>
+                <startTime>2026-12-20T15:00:00Z</startTime><endTime>2026-12-20T15:15:00Z</endTime>
+                <departureRunwayQueueLength><runwayDesignator>36R</runwayDesignator><departureRunwayQueueLength>14</departureRunwayQueueLength></departureRunwayQueueLength>
+              </predictedQueueLength></meteredPredictedQueueLengthList>
+              <proposedPredictedQueueLengthList><predictedQueueLength>
+                <startTime>2026-12-20T15:00:00Z</startTime><endTime>2026-12-20T15:15:00Z</endTime>
+                <departureRunwayQueueLength><runwayDesignator>36R</runwayDesignator><departureRunwayQueueLength>8</departureRunwayQueueLength></departureRunwayQueueLength>
+              </predictedQueueLength></proposedPredictedQueueLengthList>
+            </smpData></smp>
+            <parameters><udbPercentageList>
+              <udbPercentage><runway runwayDesignator="36R"/><percentage>60</percentage></udbPercentage>
+              <udbPercentage><runway>36C</runway><percentage>40</percentage></udbPercentage>
+            </udbPercentageList></parameters>
+            </smpDataMessage></surfaceMeteringProgram>
+            """);
+        var m = TfdmSmp.Parse(x, DateTime.UtcNow);
+        var p = Assert.Single(m.Programs);
+        Assert.Equal(14, Assert.Single(p.Metered).Runways["36R"]);
+        Assert.Equal(8, Assert.Single(p.Proposed).Runways["36R"]);
+        Assert.Equal("60", m.UdbPercent["36R"]);
+        Assert.Equal("40", m.UdbPercent["36C"]);
+        Assert.False(m.Parameters!.ContainsKey("udbPercentageList"));
+    }
+
+    [Fact]
+    public void Tmi_keeps_the_DOUG_fields_the_TMI_dialog_shows()
+    {
+        var b = new TfdmBridge("", "", "", "", "", new JsonSerializerOptions());
+        b.Process("""
+            <trafficManagementRestrictions><aerodrome>KLAS</aerodrome><tmi>
+              <tfdmTmiId><identification>77</identification></tfdmTmiId>
+              <tmiName>BARMY4/KILNS4 10 MIT</tmiName><tmiType>MIT</tmiType><tmiStatus>ACTIVE</tmiStatus>
+              <controlledElement>ATL</controlledElement><nasElement>BARMY4/KILNS4</nasElement>
+              <milesInTrailSpacing>10</milesInTrailSpacing><engineType>ALL</engineType>
+              <startTime>2026-12-20T15:00:00Z</startTime><endTime>2026-12-20T18:00:00Z</endTime>
+              <asOne>true</asOne><requestingFacility>ZTL</requestingFacility><lastProducer>TFMS</lastProducer>
+            </tmi></trafficManagementRestrictions>
+            """);
+        var j = JsonSerializer.Serialize(Assert.Single(b.TmisFor("LAS")));
+        Assert.Contains("\"nasElement\":\"BARMY4/KILNS4\"", j);
+        Assert.Contains("\"endTime\":\"2026-12-20T18:00:00Z\"", j);
+        Assert.Contains("\"engineType\":\"ALL\"", j);
+        Assert.Contains("\"asOne\":true", j);
+        Assert.Contains("\"requestingFacility\":\"ZTL\"", j);
+        Assert.Contains("\"producer\":\"TFMS\"", j);
+    }
 }

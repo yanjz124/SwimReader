@@ -164,6 +164,9 @@ class TfdmSmp
     public string? AvgHoldWith, AvgHoldWithout, MaxHoldWith, MaxHoldWithout, AvgQueueWith, AvgQueueWithout;
     public string? GateConflictsWith, GateConflictsWithout;
     public List<TfdmSmpFlight> Flights = new();
+    /// <summary>DOUG: meteredPredictedQueueLengthList is the queue without this SMP,
+    /// proposedPredictedQueueLengthList the queue with it (maximum per interval).</summary>
+    public List<TfdmPredictedQueue> Metered = new(), Proposed = new();
     public DateTime LastSeen;
     public bool IsAdjustment => AdjustmentType != null || AdjustmentStatus != null;
     /// <summary>The key a program is stored under: an adjustment shares its program's id.</summary>
@@ -191,6 +194,9 @@ class TfdmSmp
         gateConflicts = GateConflictsWith, gateConflictsWithout = GateConflictsWithout,
         extensionProbability = TfdmTtp.Enum(ExtensionProbability),
         flightListTime = FlightListTime, flightCount = Flights.Count,
+        flights = Flights.Take(200).Select(f => new { cs = f.Callsign, dep = f.Origin, dest = f.Dest, tmat = f.Tmat }),
+        metered = Metered.Select(q => new { start = q.Start, end = q.End, airport = q.Airport, runways = q.Runways }),
+        proposed = Proposed.Select(q => new { start = q.Start, end = q.End, airport = q.Airport, runways = q.Runways }),
         ageSec = (int)(DateTime.UtcNow - LastSeen).TotalSeconds,
     };
 
@@ -256,6 +262,8 @@ class TfdmSmp
         };
         p.Flights = FlightList(C(entry, "flightList"), out var lt);
         p.FlightListTime = lt;
+        p.Metered = TfdmBridge.PredictedList(D(entry, "meteredPredictedQueueLengthList"));
+        p.Proposed = TfdmBridge.PredictedList(D(entry, "proposedPredictedQueueLengthList"));
         return p;
     }
 
@@ -303,7 +311,20 @@ class TfdmSmp
                     foreach (var fx in e.Descendants().Where(x => x.Elements().Any(c => Is(c, "fix"))))
                         if (F(fx, "fix") is { } fix) m.FixPercent[fix] = F(fx, "departureFixQueuePercentage") ?? "";
                 }
-                else if (Is(e, "udbPercentageList")) continue;
+                else if (Is(e, "udbPercentageList"))
+                {
+                    // Per runway share of the UDB (the RwyUDB % column). Read by shape: an entry
+                    // with a runway child and a percentage child.
+                    foreach (var u in e.Descendants().Where(x => x.HasElements))
+                    {
+                        var rw = u.Elements().FirstOrDefault(c => c.Name.LocalName.Contains("runway", StringComparison.OrdinalIgnoreCase));
+                        var pc = u.Elements().FirstOrDefault(c => c.Name.LocalName.Contains("ercent", StringComparison.OrdinalIgnoreCase));
+                        var rwy = rw == null ? null
+                            : rw.Attributes().FirstOrDefault(a => a.Name.LocalName == "runwayDesignator")?.Value
+                              ?? (rw.HasElements ? V(D(rw, "runwayDesignator")) : V(rw));
+                        if (rwy != null && V(pc) is { } pv) m.UdbPercent[rwy] = pv;
+                    }
+                }
                 else if (V(e) is { } v) m.Parameters[e.Name.LocalName] = v;
             }
         }
@@ -332,6 +353,7 @@ class TfdmSmpMessage
     public List<TfdmSmpConfig> Scheduled = new();
     public Dictionary<string, string>? Parameters;
     public Dictionary<string, string> FixPercent = new(StringComparer.Ordinal);
+    public Dictionary<string, string> UdbPercent = new(StringComparer.Ordinal);
     public List<(string Kind, string? Text)> Notifications = new();
 }
 

@@ -307,19 +307,8 @@ class TfdmBridge
             if (aq is not null) info.AirportQueue = aq;
             info.QueueTime = Val(El(act, "queueLengthTime")) ?? info.QueueTime;
         }
-        var pl = El(root, "predictedQueueLengthList");
-        if (pl is not null)
-        {
-            var pred = new List<TfdmPredictedQueue>();
-            foreach (var p in pl.Elements().Where(e => e.Name.LocalName == "predictedQueueLength"))
-            {
-                var (aq, rq) = QueueLengths(p);
-                var st = DepartureQueue.Time(Val(Child(p, "startTime")));
-                if (st is null) continue;
-                pred.Add(new TfdmPredictedQueue(st.Value, DepartureQueue.Time(Val(Child(p, "endTime"))), aq, rq));
-            }
-            if (pred.Count > 0) info.PredictedQueues = pred.OrderBy(p => p.Start).ToList();
-        }
+        var pred = PredictedList(El(root, "predictedQueueLengthList"));
+        if (pred.Count > 0) info.PredictedQueues = pred;
         info.Gridlock = Val(El(El(root, "airportPredictedGridlock"), "gridlockState")) ?? info.Gridlock;
         info.GridlockThreshold = Val(El(El(root, "airportPredictedGridlock"), "aircraftCountThreshold")) ?? info.GridlockThreshold;
         info.AmaGridlock = Val(El(El(root, "amaPredictedGridlock"), "gridlockState")) ?? info.AmaGridlock;
@@ -382,7 +371,24 @@ class TfdmBridge
     /// <summary>An airport queue count and per-runway counts directly inside one queue-length
     /// block (the runway entries are <c>departureRunwayQueueLength</c> elements, each with a
     /// <c>runwayDesignator</c> and a nested count of the same name).</summary>
-    private static (int? Airport, Dictionary<string, int> Runways) QueueLengths(XElement block)
+    /// <summary>A predicted queue list (airport predictedQueueLengthList, or an SMP's
+    /// metered/proposed list): one entry per interval with a startTime, holding the maximum
+    /// predicted length for the airport and per runway.</summary>
+    internal static List<TfdmPredictedQueue> PredictedList(XElement? list)
+    {
+        var pred = new List<TfdmPredictedQueue>();
+        if (list is null) return pred;
+        foreach (var p in list.Elements().Where(e => Child(e, "startTime") is not null))
+        {
+            var (aq, rq) = QueueLengths(p);
+            var st = SwimServer.DepartureQueue.Time(Val(Child(p, "startTime")));
+            if (st is null) continue;
+            pred.Add(new TfdmPredictedQueue(st.Value, SwimServer.DepartureQueue.Time(Val(Child(p, "endTime"))), aq, rq));
+        }
+        return pred.OrderBy(p => p.Start).ToList();
+    }
+
+    internal static (int? Airport, Dictionary<string, int> Runways) QueueLengths(XElement block)
     {
         int? aq = int.TryParse(Val(Child(block, "departureAirportQueueLength")), out var n0) ? n0 : null;
         var rq = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -411,7 +417,10 @@ class TfdmBridge
             Val(El(Child(cfg, "airportArrivalRate"), "aircraftPerHour")),
             Val(El(Child(cfg, "airportDepartureRate"), "aircraftPerHour")),
             Rates(Child(cfg, "runwayArrivalRates")), Rates(Child(cfg, "runwayDepartureRates")),
-            Val(Child(cfg, "producer")));
+            Val(Child(cfg, "producer")),
+            // Op Cond (VMC/IMC...) is a column of the real table; the element name is not
+            // confirmed on the feed, so any child named like operatingCondition is taken.
+            Val(cfg.Elements().FirstOrDefault(e => e.Name.LocalName.Contains("operatingCondition", StringComparison.OrdinalIgnoreCase))));
     }
 
     private void ProcessTmr(XElement root)
@@ -443,7 +452,17 @@ class TfdmBridge
                 MinutesInTrail = Val(El(t, "minutesInTrailSpacing")),
                 MilesInTrail = Val(El(t, "milesInTrailSpacing")),
                 StartTime = Val(El(t, "startTime")),
+                EndTime = Val(El(t, "endTime")),
                 Ufn = Val(El(t, "untilFurtherNotice")) == "true",
+                NasElement = Val(El(t, "nasElement")),
+                EngineType = Val(El(t, "engineType")),
+                ApreqMode = Val(El(t, "apReqMode")),
+                AsOne = Val(El(t, "asOne")) == "true",
+                ExpectedUpdate = Val(El(t, "expectedUpdate")) == "true",
+                Passback = Val(El(t, "passback")),
+                RequestingFacility = Val(El(t, "requestingFacility")),
+                TbfmApreqProgramId = Val(El(t, "tbfmApreqProgramId")),
+                Producer = Val(El(t, "lastProducer")) ?? Val(El(t, "originalProducer")),
                 LastSeen = DateTime.UtcNow
             };
         }
@@ -475,6 +494,7 @@ class TfdmBridge
             if (m.Scheduled.Count > 0) st.Scheduled = m.Scheduled;
             if (m.Parameters is { Count: > 0 }) st.Parameters = m.Parameters;
             if (m.FixPercent.Count > 0) st.FixPercent = m.FixPercent;
+            if (m.UdbPercent.Count > 0) st.UdbPercent = m.UdbPercent;
             foreach (var (kind, text) in m.Notifications)
             {
                 st.Notifications.Add((now, kind, text));
@@ -843,11 +863,11 @@ record TfdmPredictedQueue(DateTime Start, DateTime? End, int? Airport, Dictionar
 /// and the per-runway arrival and departure rates (the RAR/RDR columns of the Airport
 /// Configuration table).</summary>
 record TfdmConfig(string? Name, string? Id, string? Action, string? Start, string? End, string? Aar, string? Adr,
-    List<(string Rwy, string Rate)> RunwayArr, List<(string Rwy, string Rate)> RunwayDep, string? Producer)
+    List<(string Rwy, string Rate)> RunwayArr, List<(string Rwy, string Rate)> RunwayDep, string? Producer, string? OpCond = null)
 {
     public object ToJson() => new
     {
-        name = Name, id = Id, action = Action, start = Start, end = End, aar = Aar, adr = Adr, producer = Producer,
+        name = Name, id = Id, action = Action, start = Start, end = End, aar = Aar, adr = Adr, producer = Producer, opCond = OpCond,
         runways = RunwayArr.Select(r => r.Rwy).Concat(RunwayDep.Select(r => r.Rwy)).Distinct().OrderBy(r => r, StringComparer.Ordinal)
             .Select(r => new
             {
@@ -900,6 +920,7 @@ class TfdmSmpState
     public List<TfdmSmpConfig> Scheduled = new();
     public Dictionary<string, string>? Parameters;
     public Dictionary<string, string> FixPercent = new(StringComparer.Ordinal);
+    public Dictionary<string, string> UdbPercent = new(StringComparer.Ordinal);
     public readonly List<(DateTime At, string Kind, string? Text)> Notifications = new();
     public DateTime LastSeen;
 
@@ -916,7 +937,7 @@ class TfdmSmpState
                 airport = Airport,
                 programs = Programs.Values.OrderBy(p => p.StartTime, StringComparer.Ordinal).Select(p => p.ToJson()).ToList(),
                 config = Config?.ToJson(), scheduled = Scheduled.Select(c => c.ToJson()).ToList(),
-                parameters = Parameters, fixPercent = FixPercent,
+                parameters = Parameters, fixPercent = FixPercent, udbPercent = UdbPercent,
                 notifications = Notifications.AsEnumerable().Reverse().Select(n => new { at = n.At, kind = n.Kind, text = n.Text }).ToList(),
                 ageSec = (int)(DateTime.UtcNow - LastSeen).TotalSeconds,
             };
@@ -927,12 +948,16 @@ class TfdmTmi
 {
     public string Id = "";
     public string? Name, Type, Status, ControlledElement, Restriction, ProvidingFacility, Reason, MinutesInTrail, MilesInTrail, StartTime;
-    public bool Ufn;
+    public string? EndTime, NasElement, EngineType, ApreqMode, Passback, RequestingFacility, TbfmApreqProgramId, Producer;
+    public bool Ufn, AsOne, ExpectedUpdate;
     public DateTime LastSeen;
     public object ToJson() => new
     {
         id = Id, name = Name, type = Type, status = Status, controlledElement = ControlledElement,
         restriction = Restriction, providingFacility = ProvidingFacility, reason = Reason,
-        minutesInTrail = MinutesInTrail, milesInTrail = MilesInTrail, startTime = StartTime, ufn = Ufn
+        minutesInTrail = MinutesInTrail, milesInTrail = MilesInTrail, startTime = StartTime, ufn = Ufn,
+        endTime = EndTime, nasElement = NasElement, engineType = EngineType, apreqMode = ApreqMode, asOne = AsOne,
+        expectedUpdate = ExpectedUpdate, passback = Passback, requestingFacility = RequestingFacility,
+        tbfmApreqProgramId = TbfmApreqProgramId, producer = Producer
     };
 }

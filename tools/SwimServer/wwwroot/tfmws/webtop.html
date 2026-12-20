@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Secure Global Desktop</title>
+<!-- The Secure Global Desktop webtop that starts the TFMS applications, laid out as in the TSD-C
+     Reference Manual 9.6 ch. 2 (Figures 7-10): a menu bar with HELP, INFO and LOGOUT, the
+     Applications area (a triangle and a session toolbar on each running application), the
+     Printing area, and the Information area. Vendor logos are left out on purpose. -->
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 11px Verdana, 'DejaVu Sans', Arial, sans-serif; color: #000; background: #fff; display: flex; flex-direction: column; user-select: none; }
+.hdr { display: flex; align-items: center; height: 62px; padding: 0 22px; border-bottom: 1px solid #d6d6d6;
+       background: linear-gradient(#fff, #f3f3f3); }
+.brand { font: 22px 'DejaVu Sans', Verdana, Arial, sans-serif; color: #333; letter-spacing: .2px; }
+.links { margin-left: auto; display: flex; gap: 18px; }
+.links a { display: flex; align-items: center; gap: 5px; color: #2a5aa7; text-decoration: none; font-size: 10px; letter-spacing: .5px; cursor: pointer; }
+.links a i { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 3px; background: #2a5aa7; color: #fff; font: bold 9px Verdana, sans-serif; font-style: normal; }
+.main { flex: 1; display: flex; min-height: 0; }
+.side { width: 200px; flex: none; display: flex; flex-direction: column; border-right: 1px solid #d6d6d6; background: #fafafa; }
+.sec { padding: 6px 8px 10px; }
+.sec.grow { flex: 1; }
+.sh { display: flex; align-items: center; justify-content: space-between; font-weight: bold; font-size: 10px; color: #333; letter-spacing: .3px;
+      border-bottom: 1px solid #ccc; padding: 2px 0 3px; margin-bottom: 8px; }
+.pill { font-size: 8px; font-weight: normal; color: #fff; background: linear-gradient(#9a9a9a, #6e6e6e); border-radius: 8px; padding: 1px 9px; }
+.ctl { color: #2a5aa7; font-size: 10px; margin-bottom: 12px; }
+.ctl a { color: #2a5aa7; cursor: pointer; text-decoration: none; }
+.ctl a:hover, .app .nm:hover { text-decoration: underline; }
+.app { margin: 0 0 10px; }
+.app .row { display: flex; align-items: center; gap: 6px; }
+.app .tri { width: 8px; color: #2a5aa7; font-size: 9px; visibility: hidden; }
+.app.on .tri { visibility: visible; }
+.app .ico { width: 16px; height: 16px; border: 1px solid #8a8a8a; background: linear-gradient(#000 0 70%, #444 70%); position: relative; flex: none; }
+.app .ico::after { content: ''; position: absolute; left: 3px; top: 3px; width: 8px; height: 5px; border: 1px solid #5f5; border-radius: 50%; }
+.app.fsm .ico { background: #fff; }
+.app.fsm .ico::after { border: 0; border-radius: 0; left: 2px; top: 4px; width: 10px; height: 8px; background: linear-gradient(90deg, #36c 0 3px, transparent 3px 4px, #c33 4px 7px, transparent 7px 8px, #3a3 8px); }
+.app .nm { cursor: pointer; color: #000; }
+.app .bar { display: none; margin: 4px 0 0 30px; gap: 4px; }
+.app.on .bar { display: flex; }
+.app .bar button { width: 18px; height: 16px; padding: 0; border: 1px solid #9a9a9a; border-radius: 2px; background: linear-gradient(#fff, #ddd); font: 9px Verdana, sans-serif; cursor: pointer; }
+.app .bar button:hover { border-color: #2a5aa7; }
+.app .cnt { color: #666; font-size: 10px; }
+.pr { font-size: 10px; color: #444; display: flex; align-items: center; gap: 8px; }
+.pr i { width: 18px; height: 14px; border: 1px solid #777; border-radius: 2px; background: linear-gradient(#eee, #bbb); }
+.body { flex: 1; padding: 6px 20px; overflow: auto; }
+.who { color: #333; font-size: 10px; display: flex; gap: 6px; align-items: center; }
+.who i { width: 8px; height: 9px; border: 1px solid #b08a00; border-radius: 2px 2px 1px 1px; background: #f2c200; }
+h2 { font-size: 14px; margin: 22px 0 8px; }
+.info { margin-top: 26px; border-top: 1px solid #ddd; padding-top: 8px; color: #333; }
+.info .msg { padding: 2px 0; }
+.foot { padding: 4px 20px; color: #888; font-size: 9px; border-top: 1px solid #eee; }
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div class="brand">Secure Global Desktop</div>
+  <div class="links"><a id="help"><i>?</i>HELP</a><a id="infoL"><i>i</i>INFO</a><a id="logout"><i>&times;</i>LOGOUT</a></div>
+</div>
+<div class="main">
+  <div class="side">
+    <div class="sec grow">
+      <div class="sh">APPLICATIONS <span class="pill">EDIT</span></div>
+      <div class="ctl"><a data-all="suspend">Suspend All</a> | <a data-all="resume">Resume All</a> | <a data-all="end">Cancel All</a></div>
+      <div id="apps"></div>
+    </div>
+    <div class="sec">
+      <div class="sh">PRINTING <span class="pill">LIST ALL JOBS</span></div>
+      <div class="ctl"><a>Pause</a> | <a>Resume</a> | <a>Cancel All</a></div>
+      <div class="pr"><i></i>No Documents Queued</div>
+    </div>
+  </div>
+  <div class="body">
+    <div class="who"><span><span id="user">TSD-C</span>'s Webtop</span> <i></i></div>
+    <h2>Welcome to your Webtop</h2>
+    <div>Hello, <b id="user2">TSD-C</b>. You are currently using a <b>secure</b> connection.</div>
+    <div class="info" id="info"></div>
+  </div>
+</div>
+<div class="foot">You may run up to 3 Traffic Situation Displays and 1 Flight Schedule Monitor in the same session.</div>
+<script>
+(function () {
+    const ws = window.parent !== window && window.parent.TfmWs;
+    const apps = document.getElementById('apps'), info = document.getElementById('info');
+    function msg(t) {
+        const d = document.createElement('div'); d.className = 'msg';
+        const z = new Date().toISOString().slice(11, 19) + 'Z';
+        d.textContent = z + '  ' + t;
+        info.prepend(d);
+        while (info.children.length > 8) info.lastChild.remove();
+    }
+    function render() {
+        if (!ws) { apps.textContent = 'The webtop runs inside the TMU workstation.'; return; }
+        const list = ws.apps();
+        apps.replaceChildren();
+        for (const [k, a] of Object.entries(list)) {
+            const on = a.running.length > 0;
+            const d = document.createElement('div');
+            d.className = 'app ' + k + (on ? ' on' : '');
+            d.innerHTML = `<div class="row"><span class="tri">&#9654;</span><span class="ico"></span><span class="nm"></span>
+                <span class="cnt"></span></div>
+                <div class="bar"><button data-a="suspend" title="Suspend">&#10074;&#10074;</button><button data-a="resume" title="Resume">&#9654;</button><button data-a="end" title="End">&#10005;</button></div>`;
+            d.querySelector('.nm').textContent = a.name;
+            if (a.running.length > 1) d.querySelector('.cnt').textContent = '(' + a.running.length + ')';
+            d.querySelector('.nm').onclick = () => {
+                if (ws.launch(k)) msg('Starting ' + a.name + '...');
+                render();
+            };
+            d.querySelectorAll('.bar button').forEach(b => b.onclick = () => {
+                ws[b.dataset.a](k);
+                msg({ suspend: 'Suspended ', resume: 'Resumed ', end: 'Ended ' }[b.dataset.a] + a.name);
+                render();
+            });
+            apps.appendChild(d);
+        }
+        document.getElementById('user').textContent = document.getElementById('user2').textContent = ws.user();
+    }
+    window.WebtopRefresh = render;
+    document.querySelectorAll('[data-all]').forEach(a => a.onclick = () => {
+        if (!ws) return;
+        for (const k of Object.keys(ws.apps())) ws[a.dataset.all](k);
+        msg({ suspend: 'Suspended all applications', resume: 'Resumed all applications', end: 'Ended all applications' }[a.dataset.all]);
+        render();
+    });
+    document.getElementById('logout').onclick = () => ws && ws.logout();
+    document.getElementById('help').onclick = () => msg('Start an application by clicking its name. A triangle marks a running application; its session toolbar suspends, resumes or ends it.');
+    document.getElementById('infoL').onclick = () => msg('Session on ' + location.host + '. Other systems (TBFM, TFDM, ERAM, web pages) start from the Applications menu.');
+    render();
+    msg('Connected.');
+})();
+</script>
+</body>
+</html>

@@ -196,6 +196,9 @@ static class NasRoutes
         app.MapGet("/tfm/tsd", (HttpContext c) => StampDir(c, "tsd"));
         app.MapGet("/tfm/tsd/{apt:regex(^[A-Za-z0-9]+$)}", (HttpContext c) => StampDir(c, "tsd"));
         app.MapGet("/tfm/sectors", (HttpContext c) => StampDir(c, "tsd"));
+        // The TMU workstation: a desktop whose windows are the TFM tools (TSD, FSM, TGUI, TFDM...),
+        // started from the thin client webtop or the Applications menu. See tfmws/ws.js.
+        app.MapGet("/tfm/ws", (HttpContext c) => StampDir(c, "tfmws"));
 
         // Viewport-bounded delta stream. Registered before any /nas/{...} parameter route would
         // be, so the literal segment wins (the same ordering trap as /asdex/ws/{airport}).

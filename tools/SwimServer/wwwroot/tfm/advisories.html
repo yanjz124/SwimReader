@@ -7,20 +7,20 @@
 <link rel="stylesheet" href="/shared/common.css">
 <link rel="stylesheet" href="/tfm/advisories.css">
 <link rel="stylesheet" href="/shared/frame.css">
-<link rel="stylesheet" href="/shared/aptnav.css">
 </head>
 <body class="av-page">
-<header>
-    <a class="nav-home" href="/">&larr; HOME</a>
+<!-- Advisories as an advisory database page: a plain white page with a search form, the programs
+     in effect, then each advisory's text exactly as it would be read. No site frame and no
+     agency branding. -->
+<div class="av-top">
     <h1 id="title">ADVISORIES</h1>
-    <span class="header-label" id="aptname"></span>
-    <span id="status">&nbsp;</span>
-</header>
-<nav class="aptnav" id="aptnav" hidden></nav>
-
+    <span class="av-apt" id="aptname"></span>
+    <span class="av-status" id="status">&nbsp;</span>
+    <a href="#" class="av-helpl" id="helpLink">Help</a>
+</div>
 <form class="av-bar" id="form">
-    <label for="apt">AIRPORT <input id="apt" autocomplete="off" spellcheck="false" placeholder="ALL"></label>
-    <label for="program">TYPE
+    <label for="apt">Facility/Element <input id="apt" autocomplete="off" spellcheck="false" placeholder="ALL"></label>
+    <label for="program">Advisory Type
         <select id="program">
             <option value="">all</option>
             <option value="GDP">ground delay program</option>
@@ -31,7 +31,7 @@
             <option value="GENERAL">other issued advisories</option>
         </select>
     </label>
-    <label for="hours">LAST
+    <label for="hours">Issued in last
         <select id="hours">
             <option value="6">6 h</option>
             <option value="12">12 h</option>
@@ -39,25 +39,24 @@
             <option value="36">36 h</option>
         </select>
     </label>
-    <label class="chk" for="all"><input type="checkbox" id="all"> show composed copies of issued advisories</label>
-    <button type="submit">GO</button>
+    <label class="chk" for="all"><input type="checkbox" id="all"> Show composed copies</label>
+    <button type="submit">Search</button>
 </form>
 
-<div class="av-strip" id="active"></div>
-
-<div class="av-list" id="list"></div>
-
-<div class="note av-note">
+<div class="av-help" id="help" hidden>
     Two kinds of text appear here. <b>AS ISSUED</b> is the advisory text the ATCSCC sent (general
     advisories and reroutes carry it verbatim). <b>COMPOSED</b> is built here from the program
     parameters TFMS publishes for a ground delay program, ground stop, AFP or CTOP, laid out in the
     ATCSCC advisory format; a line is left out when TFMS did not send its value, and the advisory
     number is shown as ### unless an issued advisory for the same action supplies it. When both exist
-    for one action, the composed copy is hidden unless the box above is ticked.
+    for one action, the composed copy is hidden unless "Show composed copies" is ticked.
 </div>
 
+<div class="av-strip" id="active"></div>
+
+<div class="av-list" id="list"></div>
+
 <script src="/shared/airport-names.js"></script>
-<script src="/shared/aptnav.js"></script>
 <script src="/tfm/advisories.js"></script>
 <script src="/idle-timer.js"></script>
 <script src="/shared/frame.js"></script>

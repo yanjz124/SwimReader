@@ -1,75 +1,119 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-sim>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TBFM timeline</title>
+<title>Timelines</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>⏱</text></svg>">
 <link rel="stylesheet" href="/shared/common.css">
 <link rel="stylesheet" href="/tbfm/tbfm.css">
 <link rel="stylesheet" href="/tbfm/tgui.css">
 <link rel="stylesheet" href="/shared/frame.css">
-<link rel="stylesheet" href="/shared/aptnav.css">
 </head>
-<body class="has-up tgui-page">
-<header>
-    <a class="nav-home" href="/">&larr; HOME</a>
-    <h1 id="title">TGUI</h1>
-    <span class="header-label" id="aptname"></span>
-    <span id="status">connecting…</span>
-</header>
-<nav class="aptnav" id="aptnav" hidden></nav>
-
-<div class="mo-dlg tg-opts">
-<div class="mo-title">Timeline Options</div>
-<div class="tg-bar">
-    <label for="tg-mode">TIMELINES
-        <select id="tg-mode">
-            <option value="rwy">runways</option>
-            <option value="mfx">meter fixes</option>
-            <option value="pt">every scheduled point</option>
-        </select>
-    </label>
-    <label for="tg-win">RANGE
-        <select id="tg-win">
-            <option value="15">15 min</option>
-            <option value="30">30 min</option>
-            <option value="45">45 min</option>
-            <option value="60" selected>60 min</option>
-            <option value="90">90 min</option>
-            <option value="120">120 min</option>
-            <option value="180">180 min</option>
-        </select>
-    </label>
-    <label for="tg-left">LEFT
-        <select id="tg-left">
-            <option value="eta" selected>ETA</option>
-            <option value="sta">STA</option>
-        </select>
-    </label>
-    <label for="tg-q">FIND
-        <input type="text" id="tg-q" placeholder="callsign, type, origin" autocomplete="off">
-    </label>
-    <span class="tg-count" id="tg-count"></span>
-</div>
-<div class="tg-chips" id="tg-chips"></div>
-</div>
-
-<div class="tg-x11">
+<body class="tgui-page">
+<!-- The TGUI as it is on the floor: one X window of timelines filling the screen, and the Motif
+     windows it opens (TI 6480.10 ch. 2): Status and Schedule (F1) with its Control and Display
+     menus, Timeline Setup (F9), Timeline Controls (the number under a timeline), Find Aircraft (@),
+     Aircraft Data (a tag, Ctrl+A) and Help (F12). -->
+<div class="tg-x11" id="tg-main">
     <div class="tg-wm" id="tg-wm">Timelines</div>
     <div class="tg-msg">
-        <span class="tg-clock" id="tg-clock" title="UTC, the feed's clock">----:--</span>
+        <button type="button" class="tg-ssbtn" id="tg-ssbtn" title="Status and Schedule (F1)"></button>
+        <span class="tg-clock" id="tg-clock">----:--</span>
         <span class="tg-cfg" id="tg-cfg"></span>
+        <span class="tg-x" id="tg-xbox" hidden></span>
     </div>
     <div class="tg-wrap" id="tg-wrap"></div>
 </div>
 
-<div class="tg-pop mo-dlg" id="tg-pop" hidden></div>
+<!-- Status and Schedule (F1) -->
+<div class="mo-win" id="w-ss" hidden>
+    <div class="mo-title">Status and Schedule</div>
+    <div class="mo-menubar">
+        <div class="mo-mb" data-menu="control"><u>C</u>ontrol</div>
+        <div class="mo-mb" data-menu="display"><u>D</u>isplay</div>
+    </div>
+    <div class="mo-body" id="ss-body"></div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-help>Help</button><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
 
-<div class="note tg-note" id="tg-note"></div>
+<!-- Timeline Setup (F9) -->
+<div class="mo-win" id="w-setup" hidden>
+    <div class="mo-title">Timeline Setup</div>
+    <div class="mo-body">
+        <fieldset class="mo-grp"><legend>Global Controls</legend>
+            <label>Timeline Type
+                <select id="tg-mode">
+                    <option value="rwy">Runway (THD)</option>
+                    <option value="mfx">Meter Fix (MFX)</option>
+                    <option value="pt">All Scheduled Points</option>
+                </select>
+            </label>
+            <label>Time Range (min)
+                <select id="tg-win">
+                    <option value="15">15</option>
+                    <option value="30">30</option>
+                    <option value="45">45</option>
+                    <option value="60" selected>60</option>
+                    <option value="90">90</option>
+                    <option value="120">120</option>
+                    <option value="180">180</option>
+                </select>
+            </label>
+            <label>Left Side
+                <select id="tg-left">
+                    <option value="eta" selected>ETA</option>
+                    <option value="sta">STA</option>
+                </select>
+            </label>
+        </fieldset>
+        <fieldset class="mo-grp"><legend>Timelines Displayed</legend>
+            <div class="tg-chips" id="tg-chips"></div>
+        </fieldset>
+        <div class="mo-foot" id="tg-count"></div>
+    </div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
 
-<script src="/shared/airport-names.js"></script>
-<script src="/shared/aptnav.js"></script>
+<!-- Timeline Controls (the number at the base of a timeline) -->
+<div class="mo-win" id="w-ctl" hidden>
+    <div class="mo-title" id="ctl-title">Timeline Controls</div>
+    <div class="mo-body">
+        <label>Timeline <select id="ctl-tl"></select></label>
+        <div class="mo-foot" id="ctl-info"></div>
+    </div>
+    <div class="mo-btns">
+        <button type="button" class="mo-btn" id="ctl-apply">Apply</button>
+        <button type="button" class="mo-btn" id="ctl-remove">Remove</button>
+        <button type="button" class="mo-btn" data-close>Close</button>
+    </div>
+</div>
+
+<!-- Find Aircraft (@) -->
+<div class="mo-win" id="w-find" hidden>
+    <div class="mo-title">Find Aircraft</div>
+    <div class="mo-body">
+        <label>ACID <input type="text" id="tg-q" autocomplete="off" spellcheck="false" maxlength="10"></label>
+        <div class="mo-foot" id="find-msg"></div>
+    </div>
+    <div class="mo-btns">
+        <button type="button" class="mo-btn" id="find-go">Find</button>
+        <button type="button" class="mo-btn" data-close>Close</button>
+    </div>
+</div>
+
+<!-- Aircraft Data (click a tag, Ctrl+A) -->
+<div class="mo-win" id="tg-pop" hidden></div>
+
+<!-- Help (F12) -->
+<div class="mo-win mo-help" id="w-help" hidden>
+    <div class="mo-title">TGUI Help</div>
+    <div class="mo-body" id="tg-note"></div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+
+<div class="mo-menu" id="mo-menu" hidden></div>
+
 <script src="/tbfm/tgui-model.js"></script>
 <script src="/tbfm/tgui.js"></script>
 <script src="/idle-timer.js"></script>

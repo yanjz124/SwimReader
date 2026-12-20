@@ -17,27 +17,6 @@
 .tg-clock { font-family: 'Courier New', 'DejaVu Sans Mono', monospace; font-size: 22px; color: #fff; letter-spacing: 1px; }
 
 
-.tg-bar {
-    display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center;
-    padding: 8px 18px; border-bottom: 1px solid #222; background: #060606;
-    font-size: 11px; color: #888;
-}
-.tg-bar label { display: flex; gap: 6px; align-items: center; letter-spacing: 1px; }
-.tg-bar select, .tg-bar input {
-    background: #111; color: #ddd; border: 1px solid #333; font: inherit; padding: 2px 4px;
-}
-.tg-bar input { width: 140px; }
-.tg-count { margin-left: auto; color: #777; }
-
-.tg-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 18px; border-bottom: 1px solid #1a1a1a; }
-.tg-chip {
-    background: #0c0c0c; color: #999; border: 1px solid #333; font: 11px inherit;
-    font-family: inherit; padding: 2px 7px; cursor: pointer;
-}
-.tg-chip b { color: #cccc44; font-weight: normal; margin-left: 3px; }
-.tg-chip.on { background: #2a2a10; color: #eee; border-color: #888835; }
-.tg-chip.idle { opacity: .5; }
-
 .tg-wrap { display: flex; gap: 0; padding: 6px 8px; overflow-x: auto; min-height: 360px; background: #000; }
 .tg-col { flex: none; background: #000; border: 1px solid #1c1c1c; display: flex; flex-direction: column; }
 .tg-col + .tg-col { border-left: none; }
@@ -85,28 +64,11 @@
 .k-orange { color: var(--tg-orange); }
 .k-fh { color: var(--tg-eta); }
 
-.tg-pop {
-    position: fixed; right: 12px; bottom: 12px; z-index: 50; width: 360px; max-width: calc(100vw - 24px);
-    max-height: 60vh; overflow: auto;
-    background: #0a0a0a; border: 1px solid #888835; padding: 8px 10px; font-size: 11px; color: #ccc;
-    box-shadow: 0 4px 20px #000;
-}
-.tg-pophead { font-size: 13px; color: #cccc44; display: flex; gap: 8px; align-items: baseline; }
-.tg-pophead .dim { color: #888; font-size: 11px; }
-.tg-x { margin-left: auto; background: none; border: none; color: #999; font-size: 18px; cursor: pointer; }
-.tg-popline { color: #999; margin-top: 3px; }
 .tg-chain { border-collapse: collapse; margin: 6px 0; width: 100%; }
-.tg-chain th { color: #666; font-weight: normal; text-align: left; font-size: 10px; }
-.tg-chain td, .tg-chain th { padding: 1px 6px 1px 0; }
+.tg-chain th { text-align: left; }
+.tg-chain td, .tg-chain th { padding: 1px 6px 1px 2px; }
 .tg-chain td.num { text-align: right; }
-.tg-route { color: #777; word-break: break-all; margin-bottom: 6px; }
-.tg-pop a { color: #cccc44; }
-
-@media (max-width: 760px) {
-    .tg-bar { padding: 6px 10px; }
-    .tg-count { margin-left: 0; width: 100%; }
-    .tg-chips { padding: 6px 10px; }
-}
+.tg-route { word-break: break-all; margin: 4px 0; font-weight: normal; }
 
 /* ── The real screen (2026-12-20) ────────────────────────────────────────────
  * Measured off TBFM screenshots in the user's reference folder (TBFM briefing timeline crop,
@@ -121,7 +83,7 @@
     --tg-orange: #ffa500;
     --tg-line: #ffffff;
 }
-.tg-x11 { margin: 6px 8px; border: 1px solid #6b5537; background: #000; }
+.tg-x11 { position: fixed; inset: 0; display: flex; flex-direction: column; background: #000; }
 .tg-wm {
     height: 17px; line-height: 17px; text-align: center; font: 11px Helvetica, Arial, sans-serif;
     color: #3b2208; background: linear-gradient(#c9a57b, #b18c62 55%, #9c7750);
@@ -143,32 +105,87 @@
 /* ── Motif dialogs (TI 6480.10 ch. 5, the TGUI setup windows) ─────────────
    Gray #c4c4c4 panels, a pure-blue title bar with white bold text, black bold labels in a
    Helvetica face, wheat-colored entry fields and raised gray push buttons. */
-.mo-dlg { background: #c4c4c4; color: #000; border: 2px outset #e0e0e0; font: bold 11px Helvetica, Arial, sans-serif; }
 .mo-title {
     background: #0000fc; color: #fff; text-align: center; padding: 3px 8px;
     font: bold 12px Helvetica, Arial, sans-serif; border-bottom: 1px solid #000;
 }
-.tg-opts { margin: 6px 8px; }
-.tg-opts .tg-bar { background: none; color: #000; border-bottom: 1px solid #8c8c8c; font: inherit; }
-.tg-opts .tg-bar label { letter-spacing: 0; }
-.tg-opts .tg-bar select, .tg-opts .tg-bar input {
-    background: #ebdaae; color: #000; border: 2px inset #e0e0e0; font: bold 11px Helvetica, Arial, sans-serif;
+
+/* A Motif window over the timelines: positioned, dragged by its title bar (tgui.js). */
+html, body.tgui-page { margin: 0; height: 100%; overflow: hidden; background: #000; }
+.mo-win {
+    position: fixed; z-index: 20; min-width: 240px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
+    display: flex; flex-direction: column;
+    background: #c4c4c4; color: #000; border: 2px outset #e0e0e0; box-shadow: 2px 2px 0 #000;
+    font: bold 11px Helvetica, Arial, sans-serif;
 }
-.tg-opts .tg-count { color: #000; font-weight: normal; }
-.tg-opts .tg-chips { border-bottom: none; }
-.tg-opts .tg-chip, .mo-btn {
-    background: #c4c4c4; color: #000; border: 2px outset #eee; padding: 2px 9px; cursor: pointer;
+.mo-win[hidden] { display: none; }
+.mo-win .mo-title { cursor: move; user-select: none; touch-action: none; }
+.mo-win .mo-body { padding: 8px 10px; overflow: auto; }
+.mo-btns { display: flex; justify-content: flex-end; gap: 10px; padding: 6px 10px 8px; border-top: 1px solid #8c8c8c; }
+.mo-btn {
+    background: #c4c4c4; color: #000; border: 2px outset #eee; padding: 2px 12px; cursor: pointer;
     font: bold 11px Helvetica, Arial, sans-serif; text-decoration: none; display: inline-block;
 }
-.tg-opts .tg-chip b { color: #00008b; }
-.tg-opts .tg-chip.on { border-style: inset; background: #a9a9a9; color: #000; }
-.tg-opts .tg-chip.idle { opacity: 1; color: #6b6b6b; }
 .mo-btn:active { border-style: inset; }
-.tg-pop.mo-dlg { padding: 0; box-shadow: 2px 2px 0 #000; }
-.tg-pop .mo-body { padding: 8px 10px; }
-.tg-pop .tg-pophead { color: #000; }
-.tg-pop .tg-pophead .dim, .tg-pop .tg-popline, .tg-pop .tg-route { color: #222; font-weight: normal; }
-.tg-pop .tg-chain { background: #fff; border: 2px inset #e0e0e0; font-weight: normal; }
-.tg-pop .tg-chain th { color: #000; font-weight: bold; }
-.mo-btns { display: flex; justify-content: flex-end; gap: 10px; padding: 6px 10px 8px; border-top: 1px solid #8c8c8c; }
-.tg-pop a.mo-btn { color: #000; }
+.mo-win select, .mo-win input {
+    background: #ebdaae; color: #000; border: 2px inset #e0e0e0; font: bold 11px Helvetica, Arial, sans-serif;
+    padding: 1px 3px;
+}
+.mo-win label { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 4px 0; }
+.mo-grp { border: 2px groove #e8e8e8; margin: 0 0 8px; padding: 4px 8px 6px; }
+.mo-grp legend { padding: 0 4px; }
+.mo-foot { font-weight: normal; margin-top: 4px; min-height: 13px; }
+.mo-warn { color: #a00000; }
+.mo-kv { border-collapse: collapse; }
+.mo-kv th { text-align: left; padding: 1px 10px 1px 0; vertical-align: top; white-space: nowrap; }
+.mo-kv td { font-weight: normal; padding: 1px 12px 1px 0; }
+.mo-win .tg-chain { background: #fff; border: 2px inset #e0e0e0; font-weight: normal; }
+#tg-pop { width: 380px; }
+#w-ss { width: 330px; }
+#w-setup { width: 340px; }
+.mo-help { width: 460px; }
+.mo-help .mo-body { font-weight: normal; line-height: 1.35; max-height: 60vh; background: #000; color: #ddd; }
+.mo-help p { margin: 0 0 8px; }
+
+/* Menu bar and the pull-down / pop-up menus. */
+.mo-menubar { display: flex; gap: 2px; padding: 2px 4px; border-bottom: 1px solid #8c8c8c; }
+.mo-mb { padding: 2px 8px; cursor: default; border: 2px solid transparent; }
+.mo-mb.on, .mo-mb:hover { border: 2px outset #eee; }
+.mo-menu {
+    position: fixed; z-index: 200; min-width: 200px; background: #c4c4c4; color: #000;
+    border: 2px outset #e8e8e8; box-shadow: 2px 2px 0 #000; padding: 2px 0;
+    font: bold 11px Helvetica, Arial, sans-serif;
+}
+.mo-menu[hidden] { display: none; }
+.mo-mtitle { padding: 3px 12px; border-bottom: 1px solid #8c8c8c; margin-bottom: 2px; }
+.mo-mi { display: flex; justify-content: space-between; gap: 20px; padding: 3px 12px; cursor: default; }
+.mo-mi:not(.off):hover { background: #0000fc; color: #fff; }
+.mo-mi.off { color: #7e7e7e; }
+.mo-acc { font-weight: normal; }
+
+/* Timeline Setup's timeline buttons. */
+.tg-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.tg-chip {
+    background: #c4c4c4; color: #000; border: 2px outset #eee; padding: 2px 7px; cursor: pointer;
+    font: bold 11px Helvetica, Arial, sans-serif;
+}
+.tg-chip b { color: #00008b; margin-left: 3px; }
+.tg-chip.on { border-style: inset; background: #a9a9a9; }
+.tg-chip.idle { color: #6b6b6b; }
+
+/* The message line: the Status and Schedule button, the clock, the configuration, the X. */
+.tg-msg { flex: none; align-items: center; }
+.tg-ssbtn {
+    width: 16px; height: 16px; padding: 0; margin-right: -40px; cursor: pointer; align-self: center;
+    background: #00c000; border: 2px outset #7cff7c;
+}
+.tg-ssbtn:active { border-style: inset; }
+.tg-x { font: bold 24px Helvetica, Arial, sans-serif; line-height: 1; }
+.tg-x.yellow { color: #ffff00; }
+.tg-x.red { color: #ff0000; }
+.tg-x11 .tg-wrap { flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; }
+.tg-num { cursor: pointer; }
+.tg-num:hover .tg-numbox { fill: #333; }
+.tg-empty { color: #888; }
+/* Inside the workstation the desktop window already carries the X title bar. */
+html.ws-embed .tg-wm { display: none; }

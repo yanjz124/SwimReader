@@ -42,7 +42,7 @@ const state = {
     win: +params.get('win') || 60,
     left: params.get('left') === 'sta' ? 'sta' : 'eta',
     sel: { rwy: null, mfx: null, pt: null },   // null = not chosen yet, pick defaults
-    q: '',
+    found: null,              // Find Aircraft's matches, shown in reverse video for a while
     hover: null,
     pick: null,
 };
@@ -169,11 +169,6 @@ function delayOf(it) {
     return (isNaN(it.sta) || isNaN(it.eta)) ? null : (it.sta - it.eta) / 60000;
 }
 
-function matches(f) {
-    if (!state.q) return true;
-    const q = state.q;
-    return [f.aid, f.type, f.dep].some(v => v && String(v).toUpperCase().includes(q));
-}
 
 // TBFM has radar on a flight only once its track status says TRACKED; anything else
 // (PROPOSED, ACTIVE, LOST) is flight-plan-only as far as this timeline goes, which the
@@ -225,11 +220,12 @@ function drawTag(g, p, key, side, geo, staOnRight) {
     const xText = xS + side * 13;
     const anchor = side < 0 ? 'end' : 'start';
     const wText = cs.length * CHAR_W;
-    if (state.pick === f.aid) {   // reverse video, the TGUI's highlight for a picked flight
+    const rev = state.pick === f.aid || !!(state.found && state.found.has(f.aid));
+    if (rev) {   // reverse video: the TGUI's highlight for a picked or found flight
         g.appendChild(el('rect', { x: side < 0 ? xText - wText - 1 : xText - 1, y: pp - 7,
             width: wText + 2, height: 14, fill: color, class: 'tg-rev' }));
     }
-    g.appendChild(el('text', { x: xText, y: pp + 4, 'text-anchor': anchor, fill: state.pick === f.aid ? '#000' : color,
+    g.appendChild(el('text', { x: xText, y: pp + 4, 'text-anchor': anchor, fill: rev ? '#000' : color,
         class: 'cs' }, cs));
 
     // Delay notation: its own column at the outside edge of the STA side.
@@ -308,7 +304,6 @@ function drawColumn(t, idx, W, H, t0, t1) {
             if (p.py < top - 2) continue;            // pushed off the top: past the range
             const f = p.it.f;
             const cls = ['tg-tag', key,
-                matches(f) ? '' : 'dim',
                 state.hover === f.aid ? 'hov' : ''].join(' ');
             const g = el('g', { class: cls, 'data-aid': f.aid });
             drawTag(g, p, key, side, geo, staOnRight);
@@ -332,8 +327,12 @@ function drawColumn(t, idx, W, H, t0, t1) {
     const y1 = bot + 16, y2 = bot + 32;
     svg.appendChild(el('text', { x: lx, y: y1, class: 'tg-lbl', 'text-anchor': 'end' }, feed));
     svg.appendChild(el('text', { x: rx, y: y1, class: 'tg-lbl', 'text-anchor': 'start' }, feed));
-    svg.appendChild(el('rect', { x: ax - 9, y: y1 - 12, width: 18, height: 15, class: 'tg-numbox' }));
-    svg.appendChild(el('text', { x: ax, y: y1, class: 'tg-lbl', 'text-anchor': 'middle' }, String(idx)));
+    // The number at the base opens that timeline's Timeline Controls (TI 6480.10 3.2).
+    const num = el('g', { class: 'tg-num', 'data-tl': t.key });
+    num.appendChild(el('rect', { x: ax - 9, y: y1 - 12, width: 18, height: 15, class: 'tg-numbox' }));
+    num.appendChild(el('text', { x: ax, y: y1, class: 'tg-lbl', 'text-anchor': 'middle' }, String(idx)));
+    num.appendChild(el('title', {}, 'Timeline Controls'));
+    svg.appendChild(num);
     svg.appendChild(el('text', { x: lx, y: y2, class: 'tg-lbl', 'text-anchor': 'end' }, sub));
     svg.appendChild(el('text', { x: rx, y: y2, class: 'tg-lbl', 'text-anchor': 'start' }, sub));
     svg.appendChild(el('text', { x: ax, y: y2, class: 'tg-reftype', 'text-anchor': 'middle' }, t.ref));
@@ -352,7 +351,7 @@ function render() {
         .sort((a, b) => a.key.localeCompare(b.key));
 
     const wrap = $('tg-wrap');
-    const H = Math.max(360, window.innerHeight - wrap.getBoundingClientRect().top - 12);
+    const H = Math.max(300, window.innerHeight - wrap.getBoundingClientRect().top - 6);
     const avail = wrap.clientWidth - 4;
     // TGUI columns are narrow, six to a screen. Below ~280 px an eight-character callsign plus
     // NF and its delay no longer fit; narrow screens get one column at a time and scroll sideways.
@@ -363,18 +362,16 @@ function render() {
     const frag = document.createDocumentFragment();
     let shown = 0;
     cols.forEach((t, i) => {
-        const n15 = inWindow(t, now(), now() + 15 * 60000), n60 = inWindow(t, now(), now() + 60 * 60000);
-        let dly = 0;
         for (const it of t.items) {
             const v = isNaN(it.sta) ? it.eta : it.sta;
-            if (v >= t0 && v <= t1) { shown++; const d = delayOf(it); if (d > 0) dly += d; }
+            if (v >= t0 && v <= t1) shown++;
         }
         const col = document.createElement('div');
         col.className = 'tg-col';
         col.style.width = W + 'px';
         const side = k => `<span class="tg-sidek">${k.toUpperCase()}</span>`;
         col.innerHTML = `<div class="tg-head">${side(state.left)}
-            <span class="tg-stats" title="${esc(t.sub)}">15m <b>${n15}</b> · 60m <b>${n60}</b> · dly <b>${Math.round(dly)}</b>m</span>
+            <span class="tg-stats"></span>
             ${side(state.left === 'eta' ? 'sta' : 'eta')}</div>`;
         col.appendChild(drawColumn(t, i + 1, W, H - 22, t0, t1));
         frag.appendChild(col);
@@ -386,7 +383,8 @@ function render() {
     $('tg-wm').textContent = 'Timelines for TMA ' + APT;
     $('tg-cfg').textContent = APT + '  ' + (cfgName || '') + ' / '
         + ({ rwy: 'RWY', mfx: 'MFX', pt: 'ALL' }[state.mode] || '');
-    if (!cols.length) wrap.innerHTML = '<div class="tg-empty">Pick a timeline above.</div>';
+    if (!cols.length) wrap.innerHTML = '<div class="tg-empty">No timelines displayed. Display &gt; Timeline Setup (F9).</div>';
+    renderSS();
 
     const omitted = state.mode === 'rwy'
         ? (board.flights || []).filter(f => !f.staRwy && !f.etaRwy).length : 0;
@@ -395,33 +393,284 @@ function render() {
     renderPop();
 }
 
-// ── details popup ───────────────────────────────────────────────────────────
+// ── Motif windows ───────────────────────────────────────────────────────────
+// Every TGUI window is its own movable Motif window over the timelines (TI 6480.10 ch. 2).
+// Positions persist per window; Esc or Alt+F4 closes the one in front.
+
+const WIN_KEY = 'tgui.win.v1';
+let winPos = {};
+try { winPos = JSON.parse(localStorage.getItem(WIN_KEY) || '{}') || {}; } catch (e) { winPos = {}; }
+let zTop = 20;
+const DEFAULT_POS = {
+    'w-ss': [40, 70], 'w-setup': [90, 110], 'w-ctl': [140, 150], 'w-find': [120, 90],
+    'tg-pop': [null, 80], 'w-help': [60, 60],
+};
+
+function saveWinPos() { try { localStorage.setItem(WIN_KEY, JSON.stringify(winPos)); } catch (e) {} }
+
+function place(w) {
+    const p = winPos[w.id] || DEFAULT_POS[w.id] || [80, 80];
+    let [x, y] = p;
+    if (x == null) x = window.innerWidth - w.offsetWidth - 30;
+    x = Math.max(0, Math.min(x, window.innerWidth - 60));
+    y = Math.max(0, Math.min(y, window.innerHeight - 30));
+    w.style.left = x + 'px';
+    w.style.top = y + 'px';
+}
+
+function raise(w) { w.style.zIndex = ++zTop; }
+
+function openWin(id) {
+    const w = $(id);
+    const was = !w.hidden;
+    w.hidden = false;
+    if (!was) place(w);
+    raise(w);
+    if (id === 'w-ss') { try { localStorage.setItem('tgui.ss', '1'); } catch (e) {} }
+    return w;
+}
+
+function closeWin(w) {
+    if (typeof w === 'string') w = $(w);
+    if (!w || w.hidden) return;
+    w.hidden = true;
+    if (w.id === 'tg-pop') { state.pick = null; render(); }
+    if (w.id === 'w-ss') { try { localStorage.setItem('tgui.ss', '0'); } catch (e) {} }
+}
+
+function topWin() {
+    let best = null;
+    document.querySelectorAll('.mo-win').forEach(w => {
+        if (!w.hidden && (!best || (+w.style.zIndex || 0) > (+best.style.zIndex || 0))) best = w;
+    });
+    return best;
+}
+
+document.addEventListener('pointerdown', e => {
+    const w = e.target.closest('.mo-win');
+    if (w) raise(w);
+    if (!e.target.closest('.mo-menu') && !e.target.closest('.mo-mb')) hideMenu();
+    const t = e.target.closest('.mo-title');
+    if (!t || !w || e.button !== 0) return;
+    e.preventDefault();
+    const r = w.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    const move = ev => {
+        w.style.left = Math.max(0, Math.min(ev.clientX - dx, window.innerWidth - 60)) + 'px';
+        w.style.top = Math.max(0, Math.min(ev.clientY - dy, window.innerHeight - 24)) + 'px';
+    };
+    const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        winPos[w.id] = [parseInt(w.style.left, 10), parseInt(w.style.top, 10)];
+        saveWinPos();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+});
+
+document.addEventListener('click', e => {
+    if (e.target.closest('[data-close]')) closeWin(e.target.closest('.mo-win'));
+    else if (e.target.closest('[data-help]')) openHelp();
+});
+
+// ── pull-down and pop-up menus ──────────────────────────────────────────────
+// The Status and Schedule window's two menus, with the real items in the manual's order.
+// Items this read-only display can carry out are live; the rest are grayed, as a TGUI grays
+// what a position may not use. Accelerators are the manual's.
+
+const MENUS = {
+    control: [
+        ['QuickSet'], ['Find Aircraft', '@', () => openFind()],
+        ['Airport Configuration Summary', '', () => openWin('w-ss')],
+        ['Freeze Horizons'], ['Special Use Airspace'], ['Delay Reporting'],
+        ['Print/View Delay Report'], ['System Settings Recording'], ['Print/View System Settings'],
+    ],
+    display: [
+        ['Graphs', 'F2'], ['Internal Departures'], ['Traffic Count', 'F5'],
+        ['Aircraft Data', 'Ctrl+A', () => openPop()], ['Browse Aircraft'], ['Local Display'],
+        ['Remote Display'], ['Timeline Setup', 'F9', () => openWin('w-setup')], ['Graph Setup'],
+    ],
+};
+
+// Right-click on a tag: the Scheduling pop-up menu (TI 6480.10 4.3). Every item changes the
+// schedule, and nothing here writes back to TBFM, so all of them are grayed.
+const SCHED_MENU = [
+    ['Reschedule'], ['Broadcast'], ['Suspend'], ['Freeze'], ['Priority'], ['Reset'], ['Runway'],
+    ['Allocate Runway'], ['Propose MFX'], ['Find First Slot'], ['AutoSwap'], ['Departure Runway'],
+    ['Swap'], ['ETD Hovering'], ['Schedule a Departure'],
+];
+
+let menuItems = [];
+function showMenu(items, x, y, title) {
+    const m = $('mo-menu');
+    menuItems = items;
+    m.innerHTML = (title ? `<div class="mo-mtitle">${esc(title)}</div>` : '') +
+        items.map((it, i) => `<div class="mo-mi${it[2] ? '' : ' off'}" data-i="${i}"><span>${esc(it[0])}</span>` +
+            `<span class="mo-acc">${esc(it[1] || '')}</span></div>`).join('');
+    m.hidden = false;
+    m.style.zIndex = ++zTop + 100;
+    m.style.left = Math.min(x, window.innerWidth - m.offsetWidth - 4) + 'px';
+    m.style.top = Math.min(y, window.innerHeight - m.offsetHeight - 4) + 'px';
+}
+function hideMenu() { $('mo-menu').hidden = true; document.querySelectorAll('.mo-mb.on').forEach(b => b.classList.remove('on')); }
+
+$('mo-menu').addEventListener('click', e => {
+    const mi = e.target.closest('.mo-mi');
+    if (!mi || mi.classList.contains('off')) return;
+    const it = menuItems[+mi.dataset.i];
+    hideMenu();
+    if (it && it[2]) it[2]();
+});
+
+document.querySelectorAll('.mo-mb').forEach(b => b.addEventListener('click', e => {
+    const open = b.classList.contains('on');
+    hideMenu();
+    if (open) return;
+    b.classList.add('on');
+    const r = b.getBoundingClientRect();
+    showMenu(MENUS[b.dataset.menu], r.left, r.bottom);
+}));
+
+// ── Status and Schedule (F1) ────────────────────────────────────────────────
+
+function renderSS() {
+    if (!board || $('w-ss').hidden) return;
+    const cfg = (board.activeConfigs || [])[0];
+    const aar = (board.rates || []).filter(r => r.kind === 'aar' || r.kind === 'tar');
+    const rate = r => r.rate == null ? '--' : r.restricted ? String(r.rate) : 'NONE';
+    const age = lastOk ? Math.round((Date.now() - lastOk) / 1000) : null;
+    const row = (k, v) => `<tr><th>${esc(k)}</th><td>${v}</td></tr>`;
+    $('ss-body').innerHTML = `<table class="mo-kv">
+        ${row('TMA', esc(APT) + (board.tracon ? ' / ' + esc(board.tracon) : ''))}
+        ${row('Configuration', cfg ? esc(cfg.cfg) : '--')}
+        ${row('Acceptance', aar.length ? aar.map(r => `${esc(r.kind.toUpperCase())} ${esc(r.id)} ${esc(rate(r))}`).join('<br>') : '--')}
+        ${row('Scheduled', `${board.metered} (${board.arriving} to runway)`)}
+        ${row('Delayed', `${board.delayed} · ${board.delayMin} min total · max ${board.maxDelayMin}`)}
+        ${row('Frozen / Suspended', `${board.frozen} / ${board.suspended}`)}
+        ${row('Centers', esc((board.centers || []).join(' ')) || '--')}
+        ${row('Data', age == null ? '--' : age < 30 ? 'current' : `<span class="mo-warn">delayed ${age} s</span>`)}
+    </table>`;
+}
+
+// ── Aircraft Data (click a tag, Ctrl+A) ─────────────────────────────────────
+
+function openPop(aid) {
+    if (aid) state.pick = aid;
+    if (!state.pick) { openFind('Aircraft Data'); return; }
+    openWin('tg-pop');
+    renderPop();
+    render();
+}
 
 function renderPop() {
     const pop = $('tg-pop');
+    if (pop.hidden) return;
     const f = state.pick && board && (board.flights || []).find(x => x.aid === state.pick);
-    if (!f) { pop.hidden = true; return; }
     const dly = d => d == null ? '' : (d > 0 ? '+' : '') + d.toFixed(1);
-    pop.hidden = false;
-    pop.innerHTML = `<div class="mo-title">Status and Schedule: ${esc(f.aid)}</div>
-        <div class="mo-body"><div class="tg-pophead"><b>${esc(f.aid)}</b> ${esc(f.type || '')}
-        <span class="dim">${esc(f.dep || '?')} &rarr; ${esc(f.apt)}</span></div>
-        <div class="tg-popline">${esc(f.status || '')}${f.trackedBy ? ' · tracked by ' + esc(f.trackedBy) : ''}${f.rwy ? ' · RWY ' + esc(f.rwy) : ''}${f.frozen ? ' · frozen' : ''}${f.suspended ? ' · suspended' : ''}</div>
-        ${f.staRwy ? `<div class="tg-popline">runway STA ${hhmmss(ms(f.staRwy))} · ETA ${f.etaRwy ? hhmmss(ms(f.etaRwy)) : '--'} · ${dly(f.rwyDelayMin)}</div>` : ''}
+    if (!f) {
+        pop.innerHTML = `<div class="mo-title">Aircraft Data</div><div class="mo-body">` +
+            `${esc(state.pick || '')} is no longer scheduled.</div>` +
+            `<div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>`;
+        return;
+    }
+    pop.innerHTML = `<div class="mo-title">Aircraft Data: ${esc(f.aid)}</div>
+        <div class="mo-body"><table class="mo-kv">
+        <tr><th>ACID</th><td>${esc(f.aid)}</td><th>Type</th><td>${esc(f.type || '')}</td></tr>
+        <tr><th>Origin</th><td>${esc(f.dep || '?')}</td><th>Dest</th><td>${esc(f.apt)}</td></tr>
+        <tr><th>Status</th><td>${esc(f.status || '')}</td><th>Runway</th><td>${esc(f.rwy || '')}</td></tr>
+        ${f.staRwy ? `<tr><th>STA RWY</th><td>${hhmmss(ms(f.staRwy))}</td><th>ETA RWY</th><td>${f.etaRwy ? hhmmss(ms(f.etaRwy)) : '--'}</td></tr>` : ''}
+        <tr><th>Sched</th><td colspan="3">${[f.frozen && 'FROZEN', f.suspended && 'SUSPENDED', f.manual && 'MANUAL'].filter(Boolean).join(' ') || 'UNFROZEN'}${f.trackedBy ? ' · tracked by ' + esc(f.trackedBy) : ''}</td></tr>
+        </table>
         <table class="tg-chain"><tr><th>CTR</th><th>POINT</th><th>STA</th><th>ETA</th><th>DLY</th></tr>
         ${(f.chain || []).map(l => `<tr><td>${esc(l.ctr)}</td><td>${esc(l.point || '')}</td>
             <td>${l.sta ? hhmm(ms(l.sta)) : ''}</td><td>${l.eta ? hhmm(ms(l.eta)) : ''}</td>
             <td class="num">${dly(l.delayMin)}${l.frozen ? ' F' : ''}</td></tr>`).join('')}</table>
         ${f.route ? `<div class="tg-route">${esc(f.route)}</div>` : ''}
-        </div><div class="mo-btns"><a class="mo-btn" href="/track/${encodeURIComponent(f.aid)}">Track Flight</a>
-        <button type="button" class="mo-btn" id="tg-x">Close</button></div>`;
-    $('tg-x').onclick = () => { state.pick = null; render(); };
+        </div><div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>`;
 }
 
-$('tg-wrap').addEventListener('click', e => {
-    const g = e.target.closest('.tg-tag');
-    state.pick = g ? g.dataset.aid : null;
+// ── Timeline Controls (the number under a timeline) ─────────────────────────
+
+let ctlKey = null;
+function openCtl(key) {
+    ctlKey = key;
+    const all = timelines();
+    const sel = state.sel[state.mode] || new Set();
+    const opts = [...all.values()].sort((a, b) => a.key.localeCompare(b.key));
+    $('ctl-tl').innerHTML = opts.map(t => `<option value="${esc(t.key)}"${t.key === key ? ' selected' : ''}>` +
+        `${esc(state.mode === 'rwy' ? 'RWY ' + t.label : t.key)}${sel.has(t.key) && t.key !== key ? ' (shown)' : ''}</option>`).join('');
+    const cols = [...all.values()].filter(t => sel.has(t.key)).sort((a, b) => a.key.localeCompare(b.key));
+    const idx = cols.findIndex(t => t.key === key) + 1;
+    $('ctl-title').textContent = `Timeline Controls: ${idx || ''}`;
+    const t = all.get(key);
+    const t0 = now(), n15 = t ? inWindow(t, t0, t0 + 15 * 60000) : 0, n60 = t ? inWindow(t, t0, t0 + 60 * 60000) : 0;
+    $('ctl-info').textContent = t ? `${t.items.length} scheduled · next 15 min ${n15} · next 60 min ${n60} · ` +
+        `reference ${t.ref}${t.sub ? ' · ' + t.sub : ''}` : '';
+    openWin('w-ctl');
+}
+$('ctl-apply').onclick = () => {
+    const v = $('ctl-tl').value;
+    const sel = state.sel[state.mode] || new Set();
+    if (v && v !== ctlKey) { if (ctlKey) sel.delete(ctlKey); sel.add(v); }
+    state.sel[state.mode] = sel;
+    saveUrl(); render(); openCtl(v);
+};
+$('ctl-remove').onclick = () => {
+    const sel = state.sel[state.mode];
+    if (sel && ctlKey) sel.delete(ctlKey);
+    saveUrl(); closeWin('w-ctl'); render();
+};
+
+// ── Find Aircraft (@) ───────────────────────────────────────────────────────
+// Highlights the flight's tags on every timeline for a while, as the TGUI does.
+
+let findThen = null, foundTimer = 0;
+function openFind(then) {
+    findThen = then || null;
+    $('find-msg').textContent = '';
+    openWin('w-find');
+    $('tg-q').focus();
+    $('tg-q').select();
+}
+function doFind() {
+    const q = $('tg-q').value.trim().toUpperCase();
+    if (!q || !board) return;
+    const hits = (board.flights || []).filter(f => f.aid && f.aid.toUpperCase().includes(q));
+    if (!hits.length) { $('find-msg').textContent = `${q} NOT FOUND`; return; }
+    const exact = hits.find(f => f.aid.toUpperCase() === q);
+    if (findThen === 'Aircraft Data') {
+        closeWin('w-find');
+        openPop((exact || hits[0]).aid);
+        return;
+    }
+    state.found = new Set((exact ? [exact] : hits).map(f => f.aid));
+    $('find-msg').textContent = exact ? '' : `${hits.length} found`;
+    clearTimeout(foundTimer);
+    foundTimer = setTimeout(() => { state.found = null; render(); }, 15000);
+    closeWin('w-find');
     render();
+}
+$('find-go').onclick = doFind;
+$('tg-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doFind(); } });
+
+// ── Help (F12) ──────────────────────────────────────────────────────────────
+
+function openHelp() { openWin('w-help'); }
+
+// ── timelines: pointer ──────────────────────────────────────────────────────
+
+$('tg-wrap').addEventListener('click', e => {
+    const n = e.target.closest('.tg-num');
+    if (n) { openCtl(n.dataset.tl); return; }
+    const g = e.target.closest('.tg-tag');
+    if (g) openPop(g.dataset.aid);
+});
+$('tg-wrap').addEventListener('contextmenu', e => {
+    const g = e.target.closest('.tg-tag');
+    e.preventDefault();
+    if (g) showMenu(SCHED_MENU, e.clientX, e.clientY, g.dataset.aid);
+    else if (e.target.closest('.tg-svg')) showMenu([['Create Slot']], e.clientX, e.clientY);
 });
 $('tg-wrap').addEventListener('mouseover', e => {
     const g = e.target.closest('.tg-tag');
@@ -431,6 +680,25 @@ $('tg-wrap').addEventListener('mouseover', e => {
     // Highlight the same flight wherever it appears, without a full redraw.
     document.querySelectorAll('.tg-tag.hov').forEach(n => n.classList.remove('hov'));
     if (aid) document.querySelectorAll(`.tg-tag[data-aid="${CSS.escape(aid)}"]`).forEach(n => n.classList.add('hov'));
+});
+$('tg-ssbtn').onclick = () => { $('w-ss').hidden ? (openWin('w-ss'), renderSS()) : closeWin('w-ss'); };
+
+// ── keys (TI 6480.10: F1 Status and Schedule, F9 Timeline Setup, @ Find, Ctrl+A Aircraft
+//    Data, F12 Help, Alt+F4 close) ─────────────────────────────────────────────
+
+document.addEventListener('keydown', e => {
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+    if (e.key === 'Escape' || (e.altKey && e.key === 'F4')) {
+        if (!$('mo-menu').hidden) { hideMenu(); e.preventDefault(); return; }
+        const w = topWin();
+        if (w) { closeWin(w); e.preventDefault(); }
+        return;
+    }
+    if (e.key === 'F1') { e.preventDefault(); openWin('w-ss'); renderSS(); }
+    else if (e.key === 'F9') { e.preventDefault(); openWin('w-setup'); }
+    else if (e.key === 'F12') { e.preventDefault(); openHelp(); }
+    else if (e.ctrlKey && !e.altKey && (e.key === 'a' || e.key === 'A') && !typing) { e.preventDefault(); openPop(); }
+    else if (e.key === '@' && !typing) { e.preventDefault(); openFind(); }
 });
 
 // ── controls ────────────────────────────────────────────────────────────────
@@ -452,15 +720,13 @@ $('tg-left').value = state.left;
 $('tg-mode').onchange = e => { state.mode = e.target.value; saveUrl(); render(); };
 $('tg-win').onchange = e => { state.win = +e.target.value; saveUrl(); render(); };
 $('tg-left').onchange = e => { state.left = e.target.value; saveUrl(); render(); };
-$('tg-q').oninput = e => { state.q = e.target.value.trim().toUpperCase(); render(); };
 window.addEventListener('resize', () => render());
 
-$('title').textContent = `${APT} TIMELINE`;
-document.title = `${APT} TBFM timeline`;
-window.AptNav.render(APT, 'tgui');
+document.title = `Timelines for TMA ${APT}`;
+$('tg-wm').textContent = 'Timelines for TMA ' + APT;
 
 $('tg-note').innerHTML =
-    `Each column is one TBFM timeline, time running up from now (the reference line). Numbers are ` +
+    `<p>Each column is one TBFM timeline, time running up from now (the reference line). Numbers are ` +
     `minutes after the hour, not minutes to go. <span class="k-eta">Green</span> tags are ETAs, ` +
     `<span class="k-unfrz">yellow</span> STAs can still be rescheduled, <span class="k-frz">blue</span> ` +
     `STAs are frozen. The symbol by the callsign is the wake class: filled bar small, &gt; large, ` +
@@ -469,11 +735,26 @@ $('tg-note').innerHTML =
     `minutes: <span class="d-green">green</span> up to 5, <span class="d-yellow">yellow</span> 6-10, ` +
     `<span class="d-orange">orange</span> 11-14, <span class="d-red">red</span> 15 or more, ` +
     `<span class="d-gray">gray</span> ahead of schedule (x is 10 or more ahead, ++ over 99). ` +
-    `m is a manual schedule, [ ] suspended, ? a lost track, NF no meter fix in the flight plan. ` +
-    `<span class="k-fh">Short marks</span> beside the STA side are the jet and prop freeze horizons, ` +
+    `m is a manual schedule, [ ] suspended, ? a lost track, NF no meter fix in the flight plan.</p>` +
+    `<p><span class="k-fh">Short marks</span> beside the STA side are the jet and prop freeze horizons, ` +
     `<b>estimated</b> from which STAs are frozen: the real setting is site adaptation and is not in ` +
-    `the feed, and so are the exact colors, priority (PR) and broadcast (!) state. ` +
-    `Data is TBFM MIS, refreshed every 10 s; click a tag for the flight's whole metering chain.`;
+    `the feed, and so are the exact colors, priority (PR) and broadcast (!) state.</p>` +
+    `<p>The green button at top left (F1) opens Status and Schedule, whose Control and Display menus ` +
+    `hold Find Aircraft (@), Aircraft Data (Ctrl+A) and Timeline Setup (F9). Click a timeline's number ` +
+    `for its Timeline Controls, click a tag for Aircraft Data, right-click a tag for the Scheduling ` +
+    `menu. Esc or Alt+F4 closes the window in front. This display is read only: scheduling actions ` +
+    `are grayed. A yellow X on the message line means the data is delayed, a red X that it failed.</p>` +
+    `<p>Data is TBFM MIS, refreshed every 10 s.</p>`;
+
+// The message line's X (TI 6480.10 Figs 3-1 and 3-2): yellow for delayed data, red for an
+// update failure.
+function setX(kind, why) {
+    const x = $('tg-xbox');
+    x.hidden = !kind;
+    x.className = 'tg-x' + (kind ? ' ' + kind : '');
+    x.textContent = kind ? 'X' : '';
+    x.title = why || '';
+}
 
 async function load() {
     try {
@@ -483,20 +764,21 @@ async function load() {
         if (d.ts) clockOffset = Date.parse(d.ts) - Date.now();
         board = d;
         lastOk = Date.now();
-        $('status').textContent = 'live';
-        $('status').classList.add('ok');
-        if (window.AirportNames && !$('aptname').textContent) {
-            AirportNames.lookup([APT]).then(() => {
-                $('aptname').textContent = AirportNames.get(APT, null) || '';
-            }).catch(() => {});
-        }
+        setX(null);
         render();
+        renderPop();
     } catch (e) {
-        $('status').textContent = lastOk ? 'stale' : 'no data';
-        $('status').classList.remove('ok');
+        if (lastOk) setX(Date.now() - lastOk > 60000 ? 'red' : 'yellow',
+            `No update for ${Math.round((Date.now() - lastOk) / 1000)} s`);
+        else setX('red', 'Update failure');
         if (!board) $('tg-wrap').innerHTML = `<div class="tg-empty">No TBFM data for ${esc(APT)}.</div>`;
     }
 }
+
+// Status and Schedule opens on a first visit so the menus are found; closing it is remembered.
+let ssPref = null;
+try { ssPref = localStorage.getItem('tgui.ss'); } catch (e) {}
+if (ssPref !== '0') openWin('w-ss');
 
 load();
 setInterval(load, 10000);

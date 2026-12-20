@@ -51,6 +51,9 @@ internal static class FdioStrips
         public string? Remarks { get; init; }
         public string? Orig { get; init; }
         public string? Dest { get; init; }
+        /// <summary>The airports as filed (ICAO, <c>KBOS</c>), which vStrips-style strips print.</summary>
+        public string? OrigIcao { get; init; }
+        public string? DestIcao { get; init; }
         public string? PTime { get; init; }
         public string? PrevFix { get; init; }
         public string? PrevTime { get; init; }

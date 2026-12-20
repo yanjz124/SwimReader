@@ -5023,9 +5023,18 @@ and answered as not available, since there is no host to send them to.
   route and remarks, and only when a strip is requested, so an amendment between two polls
   counts once. A restart starts them at 1 again.
 - Overflight strips (TBL 2-3-5) and blocks 29/30 (transfer of control) are not built.
-- **Strip size follows vNAS vStrips, not the paper.** A real strip is 8 in by 1 5/16 in (6.1:1);
-  the user asked for vStrips' thinner look, whose strip images are 1367x188 (7.3:1), so a strip is
-  800x110 px. Block positions are percentages, so only the font sizes had to shrink with it.
+- **Terminal strips look like vNAS vStrips, not the paper** (user's choice). A real strip is 8 in
+  by 1 5/16 in (6.1:1); vStrips' strip images are 1367x188 (7.3:1), so a strip is 640x88 px. The
+  terminal layout was measured off a vStrips departure strip: ID / type / CID with a barcode,
+  beacon / time / altitude, `KBOS KTPA`, three route lines (`ORIG ... ***DEST`, remarks after a
+  circle on the third line when the route leaves room), and a 3x3 box grid; off-white paper, a
+  bold monospace (Consolas) with slashed zeros, lavender holders in black bays. The barcode is
+  decorative, hashed from the flight. Arrivals keep the FAA arrival content (no route). Airports
+  print as filed ICAO (`origIcao`/`destIcao` on the API). En route strips keep the ERAM layout.
+- **What prints is a setting** (POSITION dialog): departure strips, arrival strips, ATCSCC
+  advisories. Advisories come from `/api/tfms/advisories` once a minute and print as a ticket as
+  long as the text when their element, center or text names one of the position's airports (or
+  its ARTCC). At sign-on only advisories issued in the last 15 minutes print.
 - A click or tap anywhere on the terminal focuses its command line (in the tap handler, so iOS
   raises the keyboard), unless text is selected; the input is 16px on touch so iOS does not zoom.
 - The CRT look and the exact response wording (`ACCEPT`, `REJECT - FLID NOT STORED`,

@@ -41,20 +41,61 @@
 
   // Block areas a pen note can go in, per form: [block, x, y].
   const ENR_NOTE = { b13: [19, 40], b14: [19, 56], b14a: [19, 84], b17: [29, 70], b18: [38.5, 70], b20a: [60, 84], b22: [60.5, 52], b23: [65, 66], b26: [70, 84], b28: [90.5, 40], b29: [90.5, 84] };
-  const TERM_NOTE = { b8A: [38.5, 37], b8B: [38.5, 70], b9A: [53, 74], b9B: [70, 4], b9C: [70, 74] };
-  for (let i = 0; i < 9; i++) TERM_NOTE["b" + (10 + i)] = [81.5 + (i % 3) * 6.2, 4 + Math.floor(i / 3) * 33];
+  const TERM_NOTE = { b8A: [31, 40], b8B: [31, 72], b9A: [62, 72], b9B: [70, 6], b9C: [70, 72] };
+  for (let i = 0; i < 9; i++) TERM_NOTE["b" + (10 + i)] = [82.6 + (i % 3) * 5.6, 4 + Math.floor(i / 3) * 33];
 
   function enrFrame(s) {
-    hline(s, 0); hline(s, 99.4); vline(s, 0); vline(s, 99.8);
+    hline(s, 0); hline(s, 98.9); vline(s, 0); vline(s, 99.8);
     for (const x of [18.5, 28.0, 47.7, 59.6, 69.2, 89.7]) vline(s, x);
     hline(s, 67, 28, 47.7); hline(s, 83, 28, 47.7); vline(s, 37.4, 67, 83);
   }
+  // Terminal strips are laid out after vNAS vStrips (measured off its departure strip):
+  // ID / type / CID, beacon / time / altitude, airports, three route lines, a 3x3 box grid.
+  const T_COL = [21.7, 30.1, 44.1, 81.5, 87.1, 92.7, 98.2];
   function termFrame(s) {
-    hline(s, 0); hline(s, 99.4); vline(s, 0); vline(s, 99.8);
-    for (const x of [24.6, 37.7, 52.3, 81.2]) vline(s, x);
-    hline(s, 33, 24.6, 37.7); hline(s, 66, 24.6, 37.7);
-    for (const x of [87.4, 93.6]) vline(s, x, 0, 100);
-    hline(s, 33, 81.2, 100); hline(s, 66, 81.2, 100);
+    for (const x of T_COL) vline(s, x);
+    hline(s, 33.3, T_COL[0], T_COL[1]); hline(s, 66.6, T_COL[0], T_COL[1]);
+    hline(s, 33.3, T_COL[3], T_COL[6]); hline(s, 66.6, T_COL[3], T_COL[6]);
+  }
+  const T_ROW = [9, 42, 75];
+  // A decorative barcode drawn from the strip's identity, as vStrips prints beside the CID.
+  function barcode(seed) {
+    let h = 2166136261;
+    for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    const stops = []; let x = 0;
+    for (let i = 0; i < 30 && x < 70; i++) {
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      const w = 1 + ((h >>> 7) & 1) + ((i % 3 === 0) ? (h >>> 11) & 1 : 0);
+      const c = i % 2 ? "#f4f5ef" : "#111";
+      stops.push(`${c} ${x}px ${x + w}px`); x += w;
+    }
+    const b = el("i", "bc");
+    b.style.width = x + "px";
+    b.style.background = `linear-gradient(90deg, ${stops.join(", ")})`;
+    return b;
+  }
+  // Route block: the route from the departure airport with "***" before the destination,
+  // wrapped on words; remarks take the third line when the route leaves it free (vStrips).
+  function termLines(route, remarks, width) {
+    const words = route.split(" ").filter(Boolean), lines = [];
+    let cur = "";
+    for (const w of words) {
+      const join = cur && !w.startsWith("***") ? cur + " " + w : cur + w;
+      if (join.length <= width || !cur) { cur = join; continue; }
+      lines.push(cur); cur = w;
+    }
+    if (cur) lines.push(cur);
+    if (remarks && lines.length < 3) lines.push("\u25cb" + remarks);
+    return lines.slice(0, 3).map((l) => l.slice(0, width));
+  }
+  function routeWithDest(route, orig, dest) {
+    let toks = route.split(" ").filter(Boolean);
+    if (orig && toks[0] !== orig) toks.unshift(orig);
+    const same = (a, b) => a && b && (a === b || a.replace(/^K/, "") === b.replace(/^K/, ""));
+    if (dest && toks.length > 1 && same(toks[toks.length - 1], dest)) toks.pop();
+    let out = toks.join(" ");
+    if (dest) out += "***" + dest;
+    return out;
   }
 
   function drawEnroute(d) {
@@ -93,26 +134,33 @@
   function drawTerminal(d) {
     const s = el("div", "strip term");
     termFrame(s);
-    put(s, "aid", d.acid, 1, 4);                                               // 1
-    put(s, "", d.rev > 1 ? String(d.rev) : "", 1, 31);                         // 2 revision
-    put(s, "", d.sr || "", 12, 31);                                            // 2A SR originator
-    put(s, "", d.type, 1, 54);                                                 // 3
-    put(s, "", d.cid, 1, 78);                                                  // 4
-    put(s, "", d.beacon, 27.5, 8);                                             // 5
+    const z = (v) => String(v ?? "").replace(/0/g, "\u00d8");
+    const orig = d.origIcao || d.orig || "", dest = d.destIcao || d.dest || "";
+    put(s, "aid", z(d.acid), 2.8, T_ROW[0]);                                   // 1
+    put(s, "rev", d.rev > 1 ? String(d.rev) : "", 2.8, 30);                   // 2 revision
+    put(s, "rev", d.sr || "", 15, 30);                                         // 2A SR originator
+    put(s, "", z(d.type), 2.8, T_ROW[1]);                                      // 3
+    put(s, "", z(d.cid), 2.8, T_ROW[2]);                                       // 4
+    const bc = barcode((d.acid || "") + (d.cid || "") + (d.beacon || ""));
+    bc.style.left = "10.3%"; s.appendChild(bc);
+    put(s, "", z(d.beacon), 22.4, T_ROW[0]);                                   // 5
+    const width = 32;
+    let lines;
     if (d.kind === "dep") {
-      put(s, "", d.pTime, 27.5, 41);                                           // 6 proposed time
-      put(s, "", d.vfr ? "VFR" + (d.reqAlt ? "/" + d.reqAlt : "") : d.reqAlt, 27.5, 74); // 7 requested altitude
-      put(s, "", d.orig, 38.5, 4);                                             // 8 departure airport
-      const nine = [d.route, d.remarks].filter(Boolean).join(" ");
-      put(s, "route", nine, 53, 4, 27.6);                                      // 9 route, destination, remarks
+      put(s, "", z(d.pTime), 22.4, T_ROW[1]);                                  // 6 proposed time
+      const ra = d.vfr ? "VFR" + (d.reqAlt ? "/" + d.reqAlt : "") : d.reqAlt;
+      put(s, ra && ra.length > 5 ? "sm" : "", z(ra), 22.4, T_ROW[2]);          // 7 requested altitude
+      put(s, "", [orig, dest].filter(Boolean).join(" "), 31, T_ROW[0]);        // 8 departure airport (and destination)
+      lines = termLines(routeWithDest(d.route || "", orig, dest), d.remarks, width); // 9 route, destination, remarks
     } else {
-      put(s, "", d.prevFix, 27.5, 41);                                         // 6 previous fix
-      put(s, "", d.fix, 27.5, 74);                                             // 7 coordination fix
-      put(s, "", d.fixTime, 38.5, 4);                                          // 8 ETA at fix
-      const nine = [d.vfr ? "VFR" : d.alt, d.remarks].filter(Boolean).join(" ");
-      put(s, "route", nine, 53, 4, 27.6);                                      // 9 altitude, remarks
-      put(s, "", d.dest, 53, 74);                                              // 9A destination
+      put(s, "", z(d.fixTime), 22.4, T_ROW[1]);                                // 8 ETA at the coordination fix
+      put(s, "", z(d.vfr ? "VFR" : d.alt), 22.4, T_ROW[2]);                    // 9 altitude
+      put(s, "", [orig, dest].filter(Boolean).join(" "), 31, T_ROW[0]);        // airports, 9A destination
+      put(s, "", d.fix, 31, T_ROW[1]);                                         // 7 coordination fix
+      put(s, "", d.prevFix, 31, T_ROW[2]);                                     // 6 previous fix
+      lines = termLines("", d.remarks, width);                                  // arrivals print no route (TBL 2-3-3)
     }
+    lines.forEach((l, i) => put(s, "", z(l), 44.8, T_ROW[i]));
     return s;
   }
 
@@ -129,6 +177,10 @@
       put(s, "", "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 1234567890-@*./ COURAGE", 2, 54);
       const b = put(s, "rtxt", "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 1234567890 COURAGE ", 2, 76);
       if (b) b.append(el("span", "red", "NO." + String(d.no).padStart(2, "0")));
+    } else if (d.kind === "advzy") {
+      // ATCSCC advisory: printed on plain paper as a ticket as long as its text.
+      s = el("div", "strip adv");
+      s.append(el("div", "advh", `ATCSCC ADVISORY RCVD ${d.at || ""}Z${d.asIssued ? "" : " (COMPOSED FROM TFMS PROGRAM DATA)"}`), el("pre", "advt", d.text || ""));
     } else if (d.kind === "diag") {
       s = el("div", "strip diag");
       put(s, "", "*** DIAGNOSTIC TICKET ***", 30, 8);
@@ -161,7 +213,7 @@
   function print(d, opts = {}) {
     const p = { ...d, id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: utc() };
     st.seq = (st.seq % 99) + 1; p.no = st.seq;
-    if (!["blank", "test", "diag"].includes(p.kind)) {
+    if (!["blank", "test", "diag", "advzy"].includes(p.kind)) {
       if (opts.sr) p.sr = setup.mode === "enroute" ? setup.sec : setup.pos || "";
       Object.assign(p, withAmend(p));
     }
@@ -176,6 +228,7 @@
     last = strips;
     for (const s of strips) {
       if (!s.due) continue;
+      if ((s.kind === "dep" && setup.pDep === false) || (s.kind === "arr" && setup.pArr === false)) continue;
       const rev = s.rev + (st.amend[s.key]?.n || 0);
       if (st.printed[s.key] === rev) continue;
       st.printed[s.key] = rev;
@@ -183,7 +236,7 @@
     }
     // Keep the printed record to strips the server still knows, plus a day of the rest.
     const keys = new Set(strips.map((s) => s.key));
-    for (const k of Object.keys(st.printed)) if (!keys.has(k) && Object.keys(st.printed).length > 3000) delete st.printed[k];
+    for (const k of Object.keys(st.printed)) if (!keys.has(k) && !k.startsWith("adv:") && Object.keys(st.printed).length > 3000) delete st.printed[k];
     persist();
     renderStatus();
   }
@@ -203,6 +256,37 @@
     }
   }
 
+  // ── ATCSCC advisories (TFMS) print as tickets when they concern this position ─────────────
+  const ADV_FRESH_MIN = 15;
+  const lidOf = (a) => String(a || "").toUpperCase().replace(/^K(?=[A-Z0-9]{3}$)/, "");
+  function advRelevant(a) {
+    const words = new Set(String(a.text || "").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean));
+    if (setup.mode === "enroute") {
+      return a.center === setup.fac || lidOf(a.element) === setup.fac || words.has(setup.fac);
+    }
+    return setup.apts.some((x) => { const l = lidOf(x); return lidOf(a.element) === l || words.has(l) || words.has("K" + l); });
+  }
+  async function pollAdvisories() {
+    if (!setup || setup.adv === false) return;
+    try {
+      const r = await fetch("/api/tfms/advisories?hours=6", { cache: "no-store" });
+      if (!r.ok) return;
+      const j = await r.json();
+      const now = Date.now(), first = !st.advInit;
+      const list = (j.advisories || []).slice().sort((a, b) => Date.parse(a.issued) - Date.parse(b.issued));
+      for (const a of list) {
+        const k = "adv:" + a.key;
+        if (st.printed[k]) continue;
+        st.printed[k] = 1;
+        if (!advRelevant(a)) continue;
+        // At sign-on only what was issued in the last few minutes prints; older ones are marked seen.
+        if (first && now - Date.parse(a.issued) > ADV_FRESH_MIN * 60000) continue;
+        print({ kind: "advzy", key: k, text: a.text, asIssued: a.asIssued });
+      }
+      st.advInit = true; persist();
+    } catch { /* advisories are optional; strips keep printing */ }
+  }
+
   // ── Rendering: tray, bays, status ──────────────────────────────────────────────────────────
   function renderStatus() {
     const pend = last.filter((s) => !s.due).length;
@@ -218,7 +302,7 @@
     t.replaceChildren(...st.tray.map((d) => {
       const s = drawStrip(d);
       if (d.id === freshId) s.classList.add("fresh");
-      s.title = d.kind === "blank" || d.kind === "test" || d.kind === "diag" ? "Click to post, right-click to discard" : `Printed ${d.at}Z. Click to post in the bay.`;
+      s.title = ["blank", "test", "diag", "advzy"].includes(d.kind) ? "Click to post, right-click to discard" : `Printed ${d.at}Z. Click to post in the bay.`;
       return s;
     }));
   }
@@ -479,6 +563,8 @@
     $("suApts").value = s.apts.join(" "); $("suPos").value = s.pos;
     $("suDep").value = s.dep; $("suArr").value = s.arr;
     $("suFac").value = s.fac; $("suSec").value = s.sec; $("suLead").value = s.lead;
+    $("suAdv").checked = s.adv !== false;
+    $("suPDep").checked = s.pDep !== false; $("suPArr").checked = s.pArr !== false;
     $("setup").hidden = false;
   }
   $("btnSetup").addEventListener("click", showSetup);
@@ -494,6 +580,8 @@
       dep: num("suDep"), arr: num("suArr"),
       fac: up($("suFac").value).trim(), sec: up($("suSec").value).trim().replace(/^0+(?=\d)/, ""),
       lead: num("suLead"),
+      adv: $("suAdv").checked,
+      pDep: $("suPDep").checked, pArr: $("suPArr").checked,
     };
     if (mode === "terminal" && !s.apts.length) return;
     if (mode === "enroute" && (s.fac.length !== 3 || !s.sec)) return;
@@ -510,13 +598,14 @@
     out("FDIO READY " + utc() + "Z");
     out("SR <FLID> STRIP REQUEST · FP AID TYP [BCN] SPD FIX TIM RAL RTE [RMK ...] · AM <FLID> <FIELD> <DATA> · DM <FLID> [TIME] · TD TEST", "rj");
     renderTray(); renderBays(); renderStatus();
-    poll();
+    poll(); pollAdvisories();
   }
 
   // ── Start ──────────────────────────────────────────────────────────────────────────────────
   setInterval(() => { $("clock").textContent = utc() + "Z"; }, 1000);
   $("clock").textContent = utc() + "Z";
   setInterval(poll, POLL_MS);
+  setInterval(pollAdvisories, 60000);
 
   const q = new URLSearchParams(location.search);
   const saved = load("fdio.setup", null);

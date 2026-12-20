@@ -225,6 +225,8 @@ static class FdioRoutes
             Remarks = remarks,
             Orig = FdioStrips.Lid(fl.Origin),
             Dest = FdioStrips.Lid(fl.Destination),
+            OrigIcao = fl.Origin?.Trim().ToUpperInvariant(),
+            DestIcao = fl.Destination?.Trim().ToUpperInvariant(),
             Edct = EdstLists.Hhmm(fl.EdctTime),
             Vfr = vfr,
         };

@@ -12,7 +12,7 @@ button:hover { background: #5a5d60; }
 .bar .pending { color: #9aa; font-size: 12px; }
 .bar .home { color: #aaa; text-decoration: none; font-size: 12px; }
 
-.desk { display: grid; grid-template-columns: 860px 1fr; grid-template-rows: 1fr 210px; gap: 10px; padding: 10px; height: calc(100% - 38px); }
+.desk { display: grid; grid-template-columns: 690px 1fr; grid-template-rows: 1fr 210px; gap: 10px; padding: 10px; height: calc(100% - 38px); }
 .printer { grid-row: 1 / span 2; display: flex; flex-direction: column; background: #d6d3cb; border-radius: 6px; padding: 8px 12px; color: #222; min-height: 0; }
 .phead { display: flex; justify-content: space-between; align-items: center; }
 .plabel { font-weight: 700; letter-spacing: 1px; font-size: 12px; }
@@ -24,48 +24,54 @@ button:hover { background: #5a5d60; }
 .tray { flex: 1; overflow-y: auto; min-height: 0; padding: 2px 4px; }
 .phint, .bhint { font-size: 11px; color: #666; padding-top: 4px; }
 .bhint { color: #999; }
-.tray .strip { cursor: pointer; margin-bottom: 4px; }
+.tray .strip { cursor: pointer; margin: 3px 3px 9px; }
 .tray .strip.fresh { animation: feed 0.9s ease-out; }
 @keyframes feed { from { transform: translateY(-24px); opacity: 0.2; } to { transform: none; opacity: 1; } }
 
 .bays { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .bayrow { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-x: auto; }
-.bay { flex: 1 1 0; min-width: 830px; display: flex; flex-direction: column; background: #3a3c3e; border: 1px solid #555; border-radius: 4px; min-height: 0; }
-.bay .bh { background: #1e1f20; color: #e6e6e6; font: 700 12px "Courier New", monospace; letter-spacing: 1px; padding: 4px 8px; text-align: center; }
+.bay { flex: 1 1 0; min-width: 670px; display: flex; flex-direction: column; background: #000; border: 1px solid #333; border-radius: 4px; min-height: 0; }
+.bay .bh { background: #808080; color: #fff; font: 14px "Segoe UI", Arial, sans-serif; padding: 5px 8px; text-align: center; border-bottom: 1px solid #222; }
 .bay .bl { flex: 1; overflow-y: auto; padding: 6px; min-height: 0; }
-.bay .holder { background: #6b6e70; padding: 3px 3px 3px 10px; border-radius: 2px; margin-bottom: 3px; box-shadow: 0 1px 2px #000; }
+.bay .holder { background: #b9bdcf; padding: 3px; margin-bottom: 2px; width: fit-content; }
 .bay .holder.sel { outline: 2px solid #ffd54a; }
 .bay .holder.over { border-top: 3px solid #ffd54a; }
 .bay .empty { color: #888; font-size: 12px; text-align: center; padding: 20px; }
 
 /* ── Strips: vNAS vStrips proportions, 7.3 to 1 (its strip images are 1367x188) ─────────────────────────────────────────────── */
-.strip { position: relative; width: 800px; height: 110px; overflow: hidden; color: #111; user-select: none; }
+.strip { position: relative; width: 640px; height: 88px; overflow: hidden; color: #111; user-select: none; }
 .strip .b { position: absolute; white-space: pre; line-height: 1; }
 .strip .ln { position: absolute; background: currentColor; }
-.strip .n { position: absolute; font: 10px "Comic Sans MS", "Segoe Print", cursive; color: #1b3fa0; white-space: nowrap; }
+.strip .n { position: absolute; font: 9px "Comic Sans MS", "Segoe Print", cursive; color: #1b3fa0; white-space: nowrap; }
 
 /* En route: ERAM flight strip printer, thermal paper, the printer draws its own lines (TI 6110.100 Fig 1-20). */
-.strip.enr { background: #f5f4ee; font: 700 13px "Courier New", Courier, monospace; color: #151515; }
+.strip.enr { background: #f5f4ee; font: 700 11px Consolas, Menlo, "DejaVu Sans Mono", "Courier New", monospace; color: #151515; }
 .strip.enr .ln { color: #222; }
-.strip.enr .aid { font-size: 15px; background: #151515; color: #f5f4ee; padding: 1px 3px; }
+.strip.enr .aid { font-size: 12px; background: #151515; color: #f5f4ee; padding: 1px 3px; }
 .strip.enr .route { white-space: normal; line-height: 1.12; word-spacing: 1px; }
-.strip.enr .min { font-size: 13px; }
-.strip.enr .hr { font-size: 13px; }
-.strip.enr .arrow { font-size: 15px; }
+.strip.enr .arrow { font-size: 12px; }
 
-/* Terminal: FDIO printer on pre-printed green strip stock (the boxes are on the paper). */
-.strip.term { background: #dfeedd; font: 13px "OCR B", "OCR-B", "OCRB", "Lucida Console", "Courier New", monospace; color: #1a1a1a; }
-.strip.term .ln { color: #4d7a55; }
-.strip.term .aid { font-size: 15px; }
-.strip.term .route { white-space: normal; line-height: 1.15; }
-.strip.term .vfr { font-size: 10px; }
+/* Terminal: laid out and styled after vNAS vStrips: off-white strip, thin dark rules, a bold
+   condensed monospace with slashed zeros, a handwritten pen. */
+.strip.term { background: #f4f5ef; font: 700 13px Consolas, Menlo, "DejaVu Sans Mono", "Courier New", monospace; color: #111; }
+.strip.term .ln { color: #555; }
+.strip.term .rev { font-size: 8px; }
+.strip.term .sm { font-size: 10px; margin-top: 2px; }
+.strip.term .bc { position: absolute; top: 69%; height: 23%; }
+.strip.term .n, .strip.blank.term .n { font: italic 13px "Ink Free", "Segoe Print", "Bradley Hand", cursive; color: #333; }
+.tray .strip.term, .tray .strip.adv { box-shadow: 0 0 0 3px #b9bdcf; }
 
 .strip.blank.term .ln, .strip.blank.plain .ln { display: none; }
 .strip.blank.plain { background: #f5f4ee; }
-.strip.test { background: #dfeedd; font: 12px "OCR B", "Lucida Console", "Courier New", monospace; }
+.strip.test { background: #dfeedd; font: 10px "OCR B", "Lucida Console", "Courier New", monospace; }
 .strip.test .red { background: #b3261e; color: #fff; padding: 0 2px; }
 .strip.test .rtxt { color: #b3261e; }
-.strip.diag { background: #f5f4ee; font: 700 11px "Courier New", monospace; }
+.strip.diag { background: #f5f4ee; font: 700 10px Consolas, "Courier New", monospace; }
+
+/* ATCSCC advisory ticket: plain paper, as long as the message. */
+.strip.adv { height: auto; background: #f4f5ef; padding: 6px 10px 8px; font: 700 12px Consolas, Menlo, "DejaVu Sans Mono", "Courier New", monospace; }
+.strip.adv .advh { border-bottom: 1px dashed #777; padding-bottom: 3px; margin-bottom: 4px; }
+.strip.adv .advt { margin: 0; font: inherit; white-space: pre-wrap; }
 
 /* ── CRT (look approximated: green phosphor) ─────────────────────────────────────────────── */
 .crt { cursor: text; display: flex; flex-direction: column; background: #050805; border: 10px solid #2e2f2b; border-radius: 10px; box-shadow: inset 0 0 30px #000; min-height: 0; }

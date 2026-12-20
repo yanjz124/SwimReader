@@ -67,6 +67,12 @@
       <label>SECTOR <input id="suSec" size="4" maxlength="3" placeholder="07"></label>
       <label>STRIP LEAD <input id="suLead" type="number" min="0" max="120" size="4"> MIN</label>
     </div>
+    <div class="st">PRINT</div>
+    <div class="grp">
+      <label><input type="checkbox" id="suPDep" checked> DEPARTURE STRIPS</label>
+      <label><input type="checkbox" id="suPArr" checked> ARRIVAL STRIPS</label>
+      <label title="ATCSCC advisories that name these airports or this center"><input type="checkbox" id="suAdv" checked> ATCSCC ADVISORIES</label>
+    </div>
     <div class="sn">How long before the proposed time, coordination fix or posted fix a strip prints
       is site adaptation that the FAA does not publish; 30 minutes is a guess you can change. En route
       strips post at the first TFMS route fix inside the sector, since SWIM carries no fix posting

@@ -40,12 +40,12 @@ Dialog contents are not yet checked line by line (rows marked OPEN).
 | Adapt > Recall / Save / Delete | RM | GRAYED | Adaptation files are host side; our settings save automatically in the browser |
 | Adapt > Initialize | RM | REAL | Resets colors and fonts |
 | Adapt > Change Colors and Fonts | RM | REAL | |
-| Filters (Save / Save As / Load) | none | OPEN | Not on the real Display menu. Real TSD saves through each dialog's File menu. Decide: move into Select Flights' File menu, or keep with a reason |
+| Filters (Save / Save As / Load) | vTSD Display menu | OURS | Not in the RM (the real TSD saves through each dialog's File menu). vTSD has it on its Display menu; owner chose to keep it 2026-12-20. Saves Select Flights, flight display, altitude filter, overlays and the view in the browser |
 | Redraw (D) | RM | REAL | |
 | Legend | RM | REAL | |
 | RVSM | RM | GRAYED | Function not described in the RM |
 | Quit | RM | REAL | Closes the workstation window; in a bare tab returns to `/` |
-| Profiles submenu | none | REMOVED | Removed 2026-12-20: not in the RM and every item was disabled |
+| Profiles (Save / Save As / Load) | vTSD Display menu | OURS | Not in the RM. vTSD has it beside Filters; restored 2026-12-20 at the owner's choice. A profile is every TSD setting, kept in the browser |
 
 ## Maps menu (RM p. 64-65)
 
@@ -71,7 +71,7 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 | View Departures | RM | GRAYED | Not built |
 | Customize > Flight Display | RM ch. 5 | REAL | Data blocks, Org/Dest, route text, draw route, lead lines, history |
 | Customize > Altitude Filter | RM | REAL | |
-| Customize > Color by TMI Delay | none | OPEN | Ours; no RM item found. Decide |
+| Customize > Color by TMI Delay | none | REMOVED | Not in the RM or vTSD; removed 2026-12-20 at the owner's choice |
 | Restore Hidden Flights | RM (Delete Flight Icon `\` has an undo) | OPEN | Check the RM wording |
 
 ## Alerts menu (RM p. 67-68)
@@ -118,8 +118,8 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 | Select Reroutes | RM | APPROX | Reroutes come from ATCSCC advisories on fly.faa.gov, not TFMS |
 | Monitor All Reroutes | RM | APPROX | Renamed from "Examine Reroutes" 2026-12-20. Flight list form not yet compared (OPEN) |
 | Create Reroute, Preferences | RM | GRAYED | Read only |
-| Playbook, CDRs, Preferred Routes, Draw Route | RMT 1-50 User Guide | OPEN | Real system: Route Management Tool, not the TSD menu. Kept below a separator until an RMT window exists |
-| Show Restrictions / Restrictions | none in RM | OPEN | TFMS RSTR data; no TSD menu item found |
+| Playbook, CDRs, Preferred Routes, Draw Route | RMT 1.50 User's Guide | REMOVED | Not TSD menu items. Moved 2026-12-20 to the Route Management Tool window (`/tfm/rmt`, ledger [rmt.md](rmt.md)); its RMT Map is this scope in a flight-less mode |
+| Show Restrictions / Restrictions | none | REMOVED | Not in the RM or vTSD; removed 2026-12-20 at the owner's choice. The data stays at `/api/tfm/restrictions-geo` |
 | Show / Select / Examine FEA/FCA | RM | REAL | Examine timeline, counts |
 | Create FEA/FCA, Recall File, Preferences | RM | GRAYED | Read only |
 | CTOP: Show, Select, Create | RM | GRAYED | No CTOP trajectory data on our feed. Create is crossed out in the RM too |
@@ -132,7 +132,7 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 | Snapshot > View / Print | RM | GRAYED | |
 | Network Utilities, Replay, Database Commands, EDCT Commands, Command Line, Report Manager, Script | RM | GRAYED | Need the TFMS hub; a SWIM consumer has none |
 | Version | RM | REAL | Opens About |
-| Identifier Lookup | none in RM Tools | OPEN | Ours; decide |
+| Identifier Lookup | vTSD Tools menu | OURS | Not in the RM's Tools menu. vTSD lists it (grayed there); ours works, from NASR. Kept at the owner's choice 2026-12-20 |
 | Help > Keyboard Shortcuts | RM F1 = Help | APPROX | Real Help opens help files; ours lists the quick keys |
 | Site links in Help (Home, Demand, Advisories, Metering) | none | REMOVED | Removed 2026-12-20 (site frame on a replica) |
 

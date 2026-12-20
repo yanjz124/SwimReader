@@ -24,12 +24,10 @@ static class RerouteRoutes
         });
 
         app.MapGet("/api/tfm/cdr", (HttpContext c) =>
-            Results.Json(svc.SearchCdrs(c.Request.Query["orig"], c.Request.Query["dest"],
-                c.Request.Query["q"], Limit(c, 200)), ctx.JsonOpts));
+            Results.Json(svc.SearchCdrs(k => c.Request.Query[k].ToString(), Limit(c, 2000)), ctx.JsonOpts));
 
         app.MapGet("/api/tfm/prefroutes", (HttpContext c) =>
-            Results.Json(svc.SearchPrefRoutes(c.Request.Query["orig"], c.Request.Query["dest"],
-                Limit(c, 200)), ctx.JsonOpts));
+            Results.Json(svc.SearchPrefRoutes(k => c.Request.Query[k].ToString(), Limit(c, 2000)), ctx.JsonOpts));
 
         app.MapGet("/api/tfm/route-resolve", (HttpContext c) =>
         {

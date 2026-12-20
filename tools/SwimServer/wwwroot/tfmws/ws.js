@@ -73,6 +73,9 @@
             title: p => `TDLS ${lid(p.apt)}`,
             match: /^\/tdls\/([a-z0-9]+\/)?position/i,
         },
+        // RMT 1.50 User's Guide: the RMT and its map are separate windows (TabFrame mode).
+        rmt: { name: 'Route Management Tool', kind: 'x', single: true, w: 1100, h: 720, url: () => '/tfm/rmt', title: () => `RMT 1.50 (on ${HOST})`, match: /^\/tfm\/rmt\/?(\?|$)/ },
+        rmtmap: { name: 'RMT Map', kind: 'x', single: true, w: 1000, h: 700, url: () => '/tfm/rmt/map', title: () => `RMT Map (on ${HOST})`, match: /^\/tfm\/rmt\/map/ },
         edst: { name: 'ERAM D-Side (EDST)', kind: 'x', w: 1200, h: 780, url: () => '/eram/edst', title: () => 'ERAM D-Side', match: /^\/eram\/edst/ },
         fdio: { name: 'FDIO', kind: 'x', w: 1000, h: 720, url: () => '/fdio', title: () => 'FDIO', match: /^\/fdio/ },
         advzy: { name: 'ATCSCC Advisories', kind: 'web', w: 900, h: 680, url: () => '/tfm/advisories', match: /^\/tfm\/advisories/ },
@@ -477,6 +480,7 @@
                 '-',
                 ['Traffic Situation Display', () => launch('tsd')],
                 ['Flight Schedule Monitor', () => launch('fsm')],
+                ['Route Management Tool', () => launch('rmt')],
             ]],
             ['TBFM', [
                 ['Timeline GUI (TGUI)...', () => launch('tgui')],

@@ -196,6 +196,10 @@ static class NasRoutes
         app.MapGet("/tfm/tsd", (HttpContext c) => StampDir(c, "tsd"));
         app.MapGet("/tfm/tsd/{apt:regex(^[A-Za-z0-9]+$)}", (HttpContext c) => StampDir(c, "tsd"));
         app.MapGet("/tfm/sectors", (HttpContext c) => StampDir(c, "tsd"));
+        // The Route Management Tool (rmt/): CDR, NFDC and Playbook query tools. Its map window is
+        // the TSD scope with no flights (tsd.js RMT_MAP), as RMT's map is a separate window.
+        app.MapGet("/tfm/rmt", (HttpContext c) => StampDir(c, "rmt"));
+        app.MapGet("/tfm/rmt/map", (HttpContext c) => StampDir(c, "tsd"));
         // The TMU workstation: a desktop whose windows are the TFM tools (TSD, FSM, TGUI, TFDM...),
         // started from the thin client webtop or the Applications menu. See tfmws/ws.js.
         app.MapGet("/tfm/ws", (HttpContext c) => StampDir(c, "tfmws"));

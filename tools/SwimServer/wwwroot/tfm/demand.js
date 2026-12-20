@@ -651,25 +651,33 @@ $('gClear').addEventListener('click', () => { gdp = null; $('gdpOut').hidden = t
 
 // ── load ────────────────────────────────────────────────────────────────────
 
+const p2 = n => String(n).padStart(2, '0');
+function setStatus(text, bad) {
+    $('status').textContent = text || '\u00a0';
+    $('status').classList.toggle('bad', !!bad);
+}
+
 async function load() {
     const apt = $('apt').value.trim().toUpperCase();
     if (!apt) {
-        $('status').textContent = '';
-        $('note').textContent = 'Type an airport (ATL or KATL) and press GO.';
+        setStatus('No element open. File > Open Element.');
+        $('fsmWt').textContent = 'Bar Graph';
+        $('note').textContent = 'Open an airport (ATL or KATL) with File > Open Element.';
+        showDlg('dlgOpen');
         return;
     }
-    window.AptNav.render(apt, 'demand');
     try {
         const r = await fetch(`/api/tfms/demand/${encodeURIComponent(apt)}?hours=${$('hours').value}&back=${$('back').value}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(r.status);
         data = await r.json();
-        $('status').textContent = 'live';
-        $('status').classList.add('ok');
-        $('title').textContent = `${data.apt} DEMAND`;
-        document.title = `${data.apt} demand`;
-        if (window.AirportNames) AirportNames.lookup([data.apt]).then(() => {
-            $('aptname').textContent = AirportNames.get(data.apt, null) || '';
-        }).catch(() => {});
+        const now = new Date(data.ts || Date.now());
+        if (!gdp) $('gdtWt').textContent = `GDT Setup: ${data.apt}`;
+        document.title = `Bar Graph: ${data.apt}`;
+        const rate = pickRate();
+        const edcts = data.flights.filter(f => f.edct).length;
+        setStatus(`AAR ${rate.aar || '--'}${rate.srcA ? ' (' + rate.srcA.toUpperCase() + ')' : ''}   ` +
+                  `ADR ${rate.adr || '--'}${rate.srcD ? ' (' + rate.srcD.toUpperCase() + ')' : ''}   ` +
+                  `EDCTs ${edcts}   Flights ${data.flights.length}   Updated ${p2(now.getUTCHours())}${p2(now.getUTCMinutes())}Z`);
         const n = data.flights.length;
         $('note').innerHTML =
             `${n} TFMS flights in the window. Bars are TFMS ETA (arrivals) and ETD (departures); ` +
@@ -682,15 +690,110 @@ async function load() {
             `default are not shown as rates. Click a bar for its flights.`;
         gdpDefaults();
         render();
-    } catch {
-        $('status').textContent = data ? 'stale' : 'no data';
-        $('status').classList.remove('ok');
+    } catch (err) {
+        console.error(err);
+        setStatus(data ? 'Data is stale: the last update failed.' : `No demand data for ${apt}.`, true);
     }
 }
 
-$('form').addEventListener('submit', e => { e.preventDefault(); picked = null; gdp = null; $('gdpOut').hidden = true; saveUrl(); load(); });
-for (const id of ['hours', 'back']) $(id).addEventListener('change', () => { saveUrl(); load(); });
-$('src').addEventListener('change', () => { $('whatif').hidden = $('src').value !== 'custom'; saveUrl(); render(); });
+// ── FSM menus and dialogs ───────────────────────────────────────────────────
+
+function showDlg(id) {
+    const d = $(id);
+    d.hidden = false;
+    if (!d.dataset.placed) {
+        d.style.left = Math.max(10, (innerWidth - d.offsetWidth) / 2) + 'px';
+        d.style.top = Math.max(10, (innerHeight - d.offsetHeight) / 3) + 'px';
+        d.dataset.placed = '1';
+    }
+    const f = d.querySelector('input, select');
+    if (f) f.focus();
+}
+document.querySelectorAll('.fsm-dlg').forEach(d => {
+    d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.hidden = true; });
+    const t = d.querySelector('.fsm-wt');
+    t.addEventListener('pointerdown', e => {
+        const r = d.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+        t.setPointerCapture(e.pointerId);
+        const mv = ev => { d.style.left = (ev.clientX - dx) + 'px'; d.style.top = Math.max(0, ev.clientY - dy) + 'px'; };
+        const up = () => { t.removeEventListener('pointermove', mv); t.removeEventListener('pointerup', up); };
+        t.addEventListener('pointermove', mv); t.addEventListener('pointerup', up);
+    });
+});
+const clickIn = (id, sel) => () => { const b = $(id).querySelector(sel); if (b) b.click(); };
+const MENUS = {
+    file: { label: 'File', items: [
+        ['Open Element...', () => showDlg('dlgOpen')],
+        ['Refresh', () => load()],
+        null,
+        ['Print...', () => window.print()],
+    ] },
+    view: { label: 'View', items: [
+        ['Arrivals', clickIn('dirs', '[data-dir=a]')],
+        ['Departures', clickIn('dirs', '[data-dir=d]')],
+        ['Arrivals and Departures', clickIn('dirs', '[data-dir=ad]')],
+        null,
+        ['GDT Setup', () => $('gdp').scrollIntoView({ behavior: 'smooth' })],
+        ['Bar Graph', () => scrollTo({ top: 0, behavior: 'smooth' })],
+    ] },
+    bargraph: { label: 'Bar Graph', items: [
+        ['Rates...', () => { renderStripSafe(); showDlg('dlgRates'); }],
+        null,
+        ...TABS.map(t => [t.label, clickIn('tabs', `[data-tab="${t.k}"]`)]),
+    ] },
+    display: { label: 'Display', items: [
+        ['15 Minute Bins', clickIn('bins', '[data-min="15"]')],
+        ['30 Minute Bins', clickIn('bins', '[data-min="30"]')],
+        ['60 Minute Bins', clickIn('bins', '[data-min="60"]')],
+    ] },
+    gdtfile: { label: 'File', items: [
+        ['Model', () => runGdp()],
+        ['Clear Model', () => $('gClear').click()],
+    ] },
+    help: { label: 'Help', items: [['About This Data...', () => showDlg('dlgHelp')]] },
+};
+function renderStripSafe() { if (data) renderStrip(); }
+const fsmMenu = $('fsmMenu');
+let menuOpen = null;
+function closeMenu() { fsmMenu.hidden = true; if (menuOpen) menuOpen.classList.remove('on'); menuOpen = null; }
+function openMenu(btn) {
+    closeMenu();
+    const m = MENUS[btn.dataset.m];
+    fsmMenu.innerHTML = '';
+    for (const it of m.items) {
+        if (!it) { fsmMenu.appendChild(document.createElement('hr')); continue; }
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = it[0];
+        b.addEventListener('click', () => { closeMenu(); it[1](); });
+        fsmMenu.appendChild(b);
+    }
+    const r = btn.getBoundingClientRect();
+    fsmMenu.style.left = (r.left + scrollX) + 'px';
+    fsmMenu.style.top = (r.bottom + scrollY) + 'px';
+    fsmMenu.hidden = false;
+    btn.classList.add('on');
+    menuOpen = btn;
+}
+document.querySelectorAll('.fsm-mb').forEach(mb => {
+    for (const k of mb.dataset.menus.split(' ')) {
+        const key = (k === 'file' && mb.closest('.gdt-win')) ? 'gdtfile' : k;
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'fsm-mi'; b.dataset.m = key; b.textContent = MENUS[key].label;
+        b.addEventListener('click', e => { e.stopPropagation(); menuOpen === b ? closeMenu() : openMenu(b); });
+        b.addEventListener('mouseenter', () => { if (menuOpen && menuOpen !== b) openMenu(b); });
+        mb.appendChild(b);
+    }
+});
+document.addEventListener('click', e => { if (menuOpen && !fsmMenu.contains(e.target)) closeMenu(); });
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (menuOpen) return closeMenu();
+    const open = [...document.querySelectorAll('.fsm-dlg')].filter(d => !d.hidden).pop();
+    if (open) open.hidden = true;
+});
+
+$('form').addEventListener('submit', e => { e.preventDefault(); $('dlgOpen').hidden = true; picked = null; gdp = null; $('gdpOut').hidden = true; saveUrl(); load(); });
+$('src').addEventListener('change', () => { $('whatif').hidden = $('src').value !== 'custom'; saveUrl(); render(); load(); });
 for (const id of ['cAar', 'cAdr']) $(id).addEventListener('input', () => { saveUrl(); render(); });
 let rz = null;
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { render(); renderGdp(); }, 120); });

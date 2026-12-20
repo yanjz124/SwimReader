@@ -107,3 +107,6 @@ memory/
 # never committed — that would be redistributing FAA data (see the LADD/TOS note in CLAUDE.md).
 tools/SfdpsERAM/
 faa-routes/
+
+## FDIO strip font (vFSP Printer.ttf, no license statement; copied to the server by hand)
+tools/SwimServer/wwwroot/fdio/fonts/*.ttf

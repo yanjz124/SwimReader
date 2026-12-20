@@ -168,3 +168,4 @@ body.dm-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
 .gdt-win .gdp-ctrs button small { color: #444; }
 .gdp-flts .gdp-tbl { background: #fff; border: 1px solid #666; }
 .gdp-adv pre { background: #fff; color: #000; border: 1px solid #666; font: 12px 'Courier New', monospace; padding: 6px 8px; }
+.pre-ours { font-style: italic; color: #555; }

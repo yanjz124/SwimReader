@@ -4765,6 +4765,13 @@ EDCTs. The page
 draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
 `GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
 
+**ETD/ETA prefixes** in the Flight List (ADL spec v14.1 items 7 and 10): `DemandChart.EtdPrefix`
+/ `EtaPrefix`. TFMS's etd/eta elements may carry a type attribute (`TfmsFlight.EtdType`/`EtaType`,
+raw); its vocabulary is unverified, so `GET /api/tfms/time-types` counts every value seen and only
+ACTUAL / PROPOSED / SCHEDULED are mapped. Otherwise the prefix is worked out (A runway departure,
+E airborne, P filed route, S schedule only; ETA A / E / C for an EDCT) and drawn in italics. L, T,
+N, R and M need CDM, early intent, reroute or TBFM state on TFMS's side and are never produced.
+
 **Ground stop modeler** (Program Type GS in the same GDT window): `GET /api/tfms/gs/{apt}?start=&end=|stmts=1400-1500,1400-1530&facilities=&plus=`,
 `Services/GsModel.cs`, pinned by `GsModelTests`, after FSM v8.4 C.5.7. A stop holds
 **departures**: a flight is covered when its ETD is in [t0, t1]; it is exempt when its departure

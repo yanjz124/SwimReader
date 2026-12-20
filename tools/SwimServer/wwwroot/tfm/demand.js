@@ -354,6 +354,14 @@ function fsmStamp(ts) {
     const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     return `${d.getUTCFullYear()}/${MON[d.getUTCMonth()]}/${String(d.getUTCDate()).padStart(2, '0')} ${hhmm(ts)}`;
 }
+// FSM writes ETD and ETA with a one-letter prefix (ADL items 7 and 10: S N R P L T E A M / E L C A).
+// A prefix worked out here rather than sent by TFMS is drawn in italics (em, since td i is a swatch here) with a tooltip.
+function preTime(pre, fed, t) {
+    if (!pre) return ddhm(t);
+    const p = fed ? esc(pre) : `<em class="pre-ours" title="Prefix worked out from the feeds, not sent by TFMS">${esc(pre)}</em>`;
+    return p + ddhm(t);
+}
+
 const ddhm = t => `${new Date(t).toISOString().slice(8, 10)}/${hhmm(t)}`;
 
 /** An FSM Flight List table: a numbered gray row header, then the columns (2012 FSM refresher). */
@@ -385,7 +393,7 @@ function renderList() {
             <div><b>Filter(s):</b> ${arr ? 'ETA' : 'ETD'} between ${ddhm(b.start)} and ${ddhm(t1)}</div>
         </fieldset>
         <div class="fl-scroll">${fsmTable(cols, rows.map(f => `<td>${f.cs ? `<a href="/track/${encodeURIComponent(f.cs)}">${esc(f.cs)}</a>` : ''}</td>
-            <td>${esc(f.other || '')}</td><td>${esc(f.type || '')}</td><td>${f.etd ? ddhm(f.etd) : '-'}</td><td>${f.eta ? ddhm(f.eta) : '-'}</td>
+            <td>${esc(f.other || '')}</td><td>${esc(f.type || '')}</td><td>${f.etd ? preTime(f.etdPre, f.etdFed, f.etd) : '-'}</td><td>${f.eta ? preTime(f.etaPre, f.etaFed, f.eta) : '-'}</td>
             <td>${f.edct ? ddhm(f.edct) : '-'}</td><td>${esc((arr ? f.afix : f.dfix) || '-')}</td><td>${esc(f.ctr || '')}</td><td>${esc(f.car || '')}</td>
             <td><i style="background:${st(f.st).col}"></i>${esc(st(f.st).arr)}</td>`))}</div>
         <div class="fl-foot">Total Flights: ${rows.length}</div>`;

@@ -471,6 +471,7 @@ partial class TfmsBridge
         // ETD/ETA
         DateTime? routeEtd = null;
         var etd = routeData.Elements().FirstOrDefault(e => e.Name.LocalName == "etd");
+        NoteTimeType(flight, etd, true);
         if (etd is not null)
         {
             var tv = etd.Attribute("timeValue")?.Value;
@@ -482,6 +483,7 @@ partial class TfmsBridge
         }
 
         var eta = routeData.Elements().FirstOrDefault(e => e.Name.LocalName == "eta");
+        NoteTimeType(flight, eta, false);
         if (eta is not null)
         {
             var tv = eta.Attribute("timeValue")?.Value;
@@ -686,9 +688,30 @@ partial class TfmsBridge
             setter(flight, t);
     }
 
+    /// <summary>
+    /// Every value seen in a type attribute on an etd/eta element ("etd:ACTUAL", "eta:(none)"),
+    /// so the vocabulary can be read off the live feed before anything maps it to FSM's ETD/ETA
+    /// prefixes (ADL spec v14.1 items 7 and 10). Served at /api/tfms/time-types.
+    /// </summary>
+    public static readonly ConcurrentDictionary<string, long> TimeTypeValues = new(StringComparer.Ordinal);
+
+    internal static void NoteTimeType(TfmsFlight flight, XElement? el, bool etd)
+    {
+        if (el is null) return;
+        var a = el.Attributes().FirstOrDefault(x => x.Name.LocalName != "timeValue"
+                                                    && x.Name.LocalName.EndsWith("Type", StringComparison.OrdinalIgnoreCase));
+        var v = a?.Value.Trim();
+        var key = (etd ? "etd" : "eta") + ":" + (a is null ? "(none)" : a.Name.LocalName + "=" + v);
+        if (TimeTypeValues.Count < 200 || TimeTypeValues.ContainsKey(key))
+            TimeTypeValues.AddOrUpdate(key, 1, (_, n) => n + 1);
+        if (string.IsNullOrEmpty(v)) return;
+        if (etd) flight.EtdType = v; else flight.EtaType = v;
+    }
+
     private static void SetTimeAttr(XElement parent, string elemName, string attrName, ref TfmsFlight flight, Action<TfmsFlight, DateTime> setter)
     {
         var el = parent.Elements().FirstOrDefault(e => e.Name.LocalName == elemName);
+        if (elemName is "etd" or "eta") NoteTimeType(flight, el, elemName == "etd");
         var val = el?.Attribute(attrName)?.Value ?? el?.Value;
         if (val is not null && DateTime.TryParse(val, null, DateTimeStyles.AdjustToUniversal, out var t))
             setter(flight, t);
@@ -1629,6 +1652,10 @@ class TfmsFlight
 
     // Status & aircraft
     public string? FlightStatus { get; set; }
+    /// <summary>Type attribute TFMS sent on the last etd / eta element (e.g. etdType), raw.
+    /// Its vocabulary has not been checked live; see TfmsBridge.TimeTypeValues.</summary>
+    public string? EtdType { get; set; }
+    public string? EtaType { get; set; }
     public string? AircraftModel { get; set; }
     public string? SpecialAircraftQualifier { get; set; }
     public string? AircraftEngineClass { get; set; }

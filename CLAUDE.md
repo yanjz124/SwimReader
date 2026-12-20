@@ -2270,6 +2270,33 @@ healthy, and the scope was correct to show nothing: it was told nothing. The dia
 settled it in one step was dumping `/dstars/{fac}/updates` and counting **track** records carrying a
 callsign — not flight-plan records, which looked fine.
 
+#### Fourth half: every candidate was compared where it USED to be (2026-12-18)
+
+Reported as "not working too well". `/diag` over five minutes: position tier **17% hit rate**
+(1,756 matched, 7,464 no candidate, 848 ambiguous), `pending` **4,781 -> 9,373**. Three causes:
+
+- **No time alignment.** The ADS-B sweep is fetched once and held for the whole refresh
+  interval, SFDPS lags its radar fix, a neighbouring facility's track is kept two minutes; all of
+  them were compared raw against a 1.5 NM gate. At 150 kt, 36 s is 1.5 NM. That both missed real
+  matches and named a non-ADS-B target after whichever aircraft had been on that spot a minute
+  earlier, which the ambiguity rule cannot catch (the real aircraft is no longer in the gate).
+  `EnrichmentGate` now dead-reckons each candidate (`PositionTime`, ground speed, track,
+  vertical rate) to the TRACON track's fix time and refuses one it cannot place (unknown age,
+  over 75 s, or no velocity and over 10 s): `positionCandidatesUnplaceable`. ADS-B times are the
+  response's `now` minus `seen_pos`; `/api/enrich/aircraft` gained `fixAge`, `vx`, `vy`, `gs`,
+  because its `age` was record age (`LastSeen` moves on plan amendments with no position). The
+  altitude-supplement event also stopped moving the target to the candidate's stale lat/lon.
+- **Two of three ADS-B APIs were dead, silently.** airplanes.live answers 403 "Missing or invalid
+  API key"; adsb.lol allows **500 requests per day** (`x-ratelimit-limit: 500;w=86400`), spent in
+  minutes. Both logged at Debug. A 401/403 now takes the source out of rotation for an hour, a 429
+  until `Retry-After` / `x-ratelimit-reset`, with a Warn, and `/diag` -> `adsbSources` shows each
+  one's state. In practice adsb.fi carries everything.
+- **The region refresh blocked matching.** It was awaited in the matching loop and took 44-164 s
+  through one source; it has its own loop now, and per-hex lookups are capped at 15 a pass.
+  The SwimServer fetch timeout went 5 -> 15 s: at load 13 the SFDPS candidates aged to 67 s.
+
+`EnrichmentGateTests` pins the projection, the refusal rules and the backoff parsing.
+
 ### Nothing in the STARS scope could be cleared, and slew commands did nothing
 
 Reported as "it works but I can't clear anything or get out of it". Four separate bugs, all in

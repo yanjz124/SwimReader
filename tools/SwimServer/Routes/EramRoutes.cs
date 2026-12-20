@@ -166,6 +166,12 @@ static class EramRoutes
         // LADD-blocked aircraft are omitted ENTIRELY rather than masked — a masked row would
         // still let the far side put a position and a beacon code together, and the point of the
         // list is to turn exactly that pair into an identity.
+        static int? PositionAgeSec(FlightState f, DateTime now)
+        {
+            var t = f.PositionFixTime != default ? f.PositionFixTime : f.LastPositionTime;
+            return t == default ? null : (int)Math.Max(0, (now - t).TotalSeconds);
+        }
+
         app.MapGet("/api/enrich/aircraft", (HttpContext http) =>
         {
             if (!LaddService.OperatorView(http)) return LaddService.OperatorOnly();
@@ -190,6 +196,17 @@ static class EramRoutes
                     lon = f.Longitude,
                     alt = f.ReportedAltitude,
                     age = (int)(now - f.LastSeen).TotalSeconds,
+                    // Age of the POSITION, not of the record. LastSeen moves on every message,
+                    // including flight-plan amendments that carry no position, so `age` alone
+                    // let a minutes-old fix pass the caller's freshness filter as current. The
+                    // radar fix time is the true one (it also absorbs SFDPS's own delivery lag);
+                    // receipt time is the fallback for a record that never carried it.
+                    fixAge = PositionAgeSec(f, now),
+                    // Ground velocity, so the caller can move this position forward to the
+                    // TRACON track's time before putting a 1.5 NM gate on it.
+                    vx = f.TrackVelocityX,
+                    vy = f.TrackVelocityY,
+                    gs = f.GroundSpeed,
                 });
             }
             return Results.Json(new { ts = now.ToString("o"), count = rows.Count, aircraft = rows },

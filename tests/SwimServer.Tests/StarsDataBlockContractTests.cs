@@ -82,6 +82,32 @@ public class StarsDataBlockContractTests
     }
 
     [Fact]
+    public void PrimaryReturnsAlwaysDrawAndNeverGetADataBlock()
+    {
+        // DGScope: a PrimaryOnly target always draws its return and diamond, and gets a
+        // data block only if FDB or Associated (RadarWindow.cs:6657), F1 or not.
+        var src = ScopeJs();
+        var start = src.IndexOf("function isNoBeaconTarget(", StringComparison.Ordinal);
+        var body = src.Substring(start, src.IndexOf('}', start) - start);
+        Assert.Contains("if (isPrimaryOnly(t)) return false;", body);
+        Assert.Contains("&& (isFdb || (!!fp && Object.keys(fp).length > 0) || !isPrimaryOnly(t));", src);
+    }
+
+    [Fact]
+    public void HoldingF1DoesNotRevealHiddenNoBeaconTargets()
+    {
+        // F1 sets ShowCallsignWithNoSquawk on every track. If that exempted a target from
+        // the no-beacon filter, holding F1 brought back every hidden blip as an empty
+        // readout ("000" and nothing else). Only a callsign to reveal keeps one.
+        var src = ScopeJs();
+        var start = src.IndexOf("function isNoBeaconTarget(", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        var body = src.Substring(start, src.IndexOf('}', start) - start);
+        Assert.Contains("t.ShowCallsignWithNoSquawk && t.Callsign", body);
+        Assert.DoesNotContain("|| t.ShowCallsignWithNoSquawk", body);
+    }
+
+    [Fact]
     public void LdbWithNoBeaconCodeHasNoEmptyFirstLine()
     {
         Assert.Contains("if (t.Squawk) lines.push(t.Ident ? `${t.Squawk} ID` : t.Squawk);", ScopeJs());

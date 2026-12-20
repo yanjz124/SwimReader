@@ -4414,6 +4414,24 @@ the airport strip.
 
 Not checked against live departures when written (no .NET in the container).
 
+### Departure release board (`/tbfm/{apt}/idst`), IDST style
+
+`TbfmDepartures` (`Services/TbfmDepartures.cs`, pinned by `TbfmDeparturesTests`) and
+`GET /api/tbfm/airport/{apt}/departures?ahead=&back=&early=&late=`, laid out after the IDST's
+Flights to Work pane (TI 6480.10G 4.6; not in the repo): Scheduled Flights (status, ACID,
+destination, type, scheduled departure time, CSP and its STA), Unscheduled Flights (TBFM
+schedules them but there is no release time yet, by ETD), and recent departures checked against
+their release time. RELEASE tab on the airport strip.
+- Release time is TBFM's `flt/std`; the CSP is the scheduled point (`sfx`, else `mfx`) of the
+  record carrying it, else the earliest STA among the flight's records. **The `std`/`etd` formats
+  have not been checked against live messages**; if the board is empty while flights are
+  departing, compare `/api/tbfm/flight/{cs}` with `ParseTime`.
+- Only SCHD is shown: SENT, ACK and SWAP, and the approval mode (Automatic / Semi Automatic /
+  Call For Release), live between IDST and TGUI and are not in TBFM MIS.
+- Actual departure is TFMS's runway departure time when its departure airport matches. The
+  window defaults to 2 min early / 1 min late (the TMA Departure Window in the FAA de-icing CDM
+  brief), compared in whole minutes, inclusive.
+
 ### EDCT compliance (`/tfm/compliance`), RT-FSA 9.0 style
 
 `CtlOutcomeRecorder` (`Services/EdctCompliance.cs`) records every flight SFDPS gives an EDCT

@@ -19,7 +19,7 @@ const PA = {
   responseColor: null,
   clickedPlane: null,  // the aircraft last left-clicked (for "+ click" commands)
   f7Initiated: false,  // true if current F prefix came from F7 key (not typed)
-  caInitiated: false,  // true if the current "CA" came from the CA key (F11), not typed letters
+  caInitiated: false,  // true if the current "CA" came from the CA key (Ctrl+F11), not typed letters
 };
 
 // STARS F-key prefixes — real STARS keyboards have dedicated function keys for
@@ -38,10 +38,10 @@ const PA = {
 //   F6  — VFR PLAN   → "VP"  (VP=15=F6)
 //   F7  — MULTI FUNC → "F"   (MultiFunc=16=F7)
 //   F9  — FLT DATA   → "FD"  (FltData=18=F9)
-//   F11 — CA         → "CA" (the TCW keyboard has CA where F11 sits: F9 F10 CA F12; §7.9-7.17, §8.1-8.2)
+//   Ctrl+F11 — CA    → "CA" (§7.9-7.17, §8.1-8.2; the TCW has CA in the F11 slot, but F11 keeps the CRC layout)
 //   F12 — AR         → "AR" (TI 6191.409 Table D-1: restriction areas, workstation notes)
 //   Insert — SIGN ON → "SIGN ON" (Table D-2; DGScope put SIGN ON on F12)
-// F2 (plain) is NOT a STARS preview prefix (no GeneratePreviewString case).
+// F2 and F11 (plain) are NOT STARS preview prefixes (no GeneratePreviewString case).
 //
 // NOTE: previous ERAM-style mappings (QF, QP, QX, QZ, QU, QL, QQ, QB, QS) were
 // wrong - those are ERAM commands, NOT STARS. Removed entirely.
@@ -52,7 +52,6 @@ const FKEY_PREFIX = {
   F6:  "VP",   // was "FD" — corrected (VP=15=F6)
   F7:  "F",
   F9:  "FD",   // was "VP" — corrected (FltData=18=F9)
-  F11: "CA",   // conflict alert key (StarsCaInhibit, cainhib.js)
   F12: "AR",        // TI 6191.409 Table D-1: F12 is AR (restriction areas, workstation notes)
   Insert: "SIGN ON", // Table D-2: SIGN ON is the Insert key; TCP typed on the next line
 };
@@ -189,15 +188,24 @@ function onKeyDown(e) {
   // Ignore typing inside text inputs (none currently, but defensive).
   if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
 
-  // F11 is the CA key (the TCW keyboard's CA sits in the F11 slot), so it no longer reaches the
-  // browser's fullscreen toggle; Shift+F11 still does.
-  if (e.key === "F11" && e.shiftKey) return;
+  // F11 stays the browser's fullscreen toggle: the user kept CRC's F1-F11 layout
+  // (KNOWN-DEVIATIONS G25), which leaves F11 alone. The CA key is Ctrl+F11 instead (below).
+  if (e.key === "F11" && !e.ctrlKey) return;
 
   // STARS F-key handling per CRC docs / RadarWindow.cs Window_KeyDown.
   if (e.key && /^(F\d+|Insert)$/.test(e.key)) {
     e.preventDefault();
     const k = e.key === "Insert" ? "Insert" : e.key.toUpperCase();
     // Ctrl+F-keys are scope-control shortcuts, not preview prefixes.
+    if (e.ctrlKey && k === "F11") {
+      // CA key (TI 6191.409 §7.9-7.17, §8.1-8.2). The TCW keyboard has CA in the F11 slot, but
+      // the CRC layout kept here leaves F11 to the browser, so it is Ctrl+F11.
+      window.StarsRestrict?.cancel();
+      PA.fpReadout = null;
+      PA.buffer = "CA"; PA.f7Initiated = false; PA.caInitiated = true;
+      refreshPreview();
+      return;
+    }
     if (e.ctrlKey) {
       // Ctrl+Shift+F1 → RECENTER prompt (cs:3591); Ctrl+F9 → range-ring entry (cs:3604-3606).
       if (k === "F1" && e.shiftKey) { PA.buffer = "RECENTER "; refreshPreview(); return; }
@@ -238,10 +246,9 @@ function onKeyDown(e) {
       // its own line and the typed value goes on the next (e.g. "SIGN ON" then
       // "1N"). EXCEPT F7 multifunction, whose subcommand concatenates into one
       // token ("F" + "2ATPAE" → "F2ATPAE"); whitespace there would break parsing.
-      // CA concatenates too: "CA" + "K" is the command CAK.
-      PA.buffer = (prefix === "F" || prefix === "CA") ? prefix : prefix + "\n";
+      PA.buffer = (prefix === "F") ? prefix : prefix + "\n";
       PA.f7Initiated = prefix === "F";
-      PA.caInitiated = prefix === "CA";
+      PA.caInitiated = false;
       refreshPreview();
     }
     return;

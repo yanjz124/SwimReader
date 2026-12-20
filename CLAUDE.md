@@ -2085,7 +2085,8 @@ downstream. `/api/stars/facility/...` also returns `hasStars` so no caller has t
 the query string, so innerHTML would be a reflected-XSS hole on a page anyone can link to.
 
 ### CA inhibit commands (TI 6191.409 §7.9-7.19, §8.1-8.2)
-The CA key is **F11** (the TCW keyboard's CA sits in that slot; Shift+F11 is still fullscreen).
+The CA key is **Ctrl+F11**. The TCW keyboard has CA in the F11 slot, but F1-F11 keep the CRC
+layout the user chose (KNOWN-DEVIATIONS G25), so plain F11 stays the browser's fullscreen.
 `stars/cainhib.js` (`window.StarsCaInhibit`, pure, loads in node) holds the per-track, pair-wise,
 position and MCI suppressions and decides which of the server engine's pairs are shown:
 `scope.js applyCaPairs` keeps all pairs in `window.caPairsRaw` (the commands act on current

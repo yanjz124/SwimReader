@@ -61,11 +61,22 @@ static class AsdexRoutes
             }
         });
 
-        // Airport scope page
+        // Airport scope page. Stamped with the newest asset mtime (AssetVersion), not hand-kept
+        // ?v= numbers, so a returning browser picks up a changed scope.js / targets.js.
         app.MapGet("/asdex/{airport:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string airport) =>
         {
+            var dir = Path.Combine(ctx.WebRootPath, "asdex");
+            var html = await File.ReadAllTextAsync(Path.Combine(dir, "scope.html"));
+            long ver = 0;
+            foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
+            {
+                if (!Directory.Exists(d)) continue;
+                foreach (var f in Directory.EnumerateFiles(d).Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
+                    ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+            }
+            c.Response.Headers.CacheControl = "no-cache";
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "asdex", "scope.html"));
+            await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
         });
 
         // ASDEX directory — list of airports with track counts and centroids

@@ -5106,6 +5106,20 @@ B1/B2/U1/U2/V1/V2 in its surveillance code (both null, never flagged, when the p
 **Not run against live data when written** (no .NET in the container that wrote it): check the
 ACL for a busy ZDC sector after deploy and compare its count with the sector's traffic.
 
+**Plan Options, trial plans, hold data (TI 6110.101 ch. 3, 6).** Plan Options (ACL and DEP sets)
+opens the Altitude, Speed, Route, Previous Route, Stop Probe and Hold Data menus in a movable `pm`
+view; Tools > Options holds IAFDOF Manual and Non-RVSM Indicator. Everything that would amend ERAM
+is grayed (Amend, INT, Procedure, Apply Previous Route, Send AM...): nothing is written back.
+A trial (`ACID.T<n>`, listed under Trial Plans in the Plans Display) runs
+`GET /api/edst/trial?gufi=&alt=&spd=&fix=&ias=` (`Services/EdstTrial.cs`, `EdstTrialTests`): the
+conflict probe re-run with that flight's altitude, speed (wind kept, IAS to TAS by +2% per
+1,000 ft) or a direct-to applied, plus the current plan's counts. Direct-to-Fix lists the route
+fixes still ahead (`GET /api/edst/fixes?gufi=`, NASR-resolved, with ETAs). Stop Probe, hold data,
+Delete, IAFDOF are local to the browser. Rows also carry `prevRoute` (SFDPS first route),
+coordination fix/time, ICAO fields for the readout, `tfm` (an ATCSCC ROUTE advisory in force whose
+traffic includes the flight: the T column and the TMI id in remarks) and `holding` (ArrivalWatch).
+Not built: the coordination column, Trial Restrictions/Departure, SIG and WIND views.
+
 **Toolbar and the WX / ALTIM SET views (TI 6110.101 2.1, ch. 11-12).** The toolbar is the
 manual's two rows in its order: arrow, MORE, ACL, DEP, GPD, PLANS (gray text when empty), WX
 REPORT, SIG, NOT, GI, UA, KEEP ALL, then STATUS, OUTAGE, the clock, NON-ADSB and MSG WAIT; MORE

@@ -66,7 +66,7 @@
     // ── Persistent state (per sector) ──────────────────────────────────────
     const KEY = `edst.v1.${FAC}.${SEC}`;
     const DEF = {
-        acl: { sort: 'boundary', sectorFirst: false, manual: false, adds: [], po: 'A', hs: true, type: true, code: true },
+        acl: { sort: 'boundary', sectorFirst: false, manual: false, adds: [], po: 'A', hs: true, type: true, code: true, iafdof: false, nrvsm: true },
         dep: { sort: 'ptime', manual: false, adds: [], type: true, code: true },
         ent: {}, dent: {},
         views: {
@@ -74,7 +74,8 @@
             dep: { x: 8, y: 490, w: 1000, h: 300, hidden: false },
             plans: { x: 1020, y: 490, w: 560, h: 300, hidden: true },
             gpd: { x: 260, y: 40, w: 820, h: 620, hidden: true },
-            route: { x: 320, y: 120, w: 680, h: 400, hidden: true },
+            route: { x: 320, y: 120, w: 680, h: 460, hidden: true },
+            pm: { x: 380, y: 90, w: 520, h: 440, hidden: true },
             wx: { x: 1200, y: 8, w: 0, h: 0, hidden: true },
             as: { x: 1200, y: 260, w: 0, h: 0, hidden: true },
         },
@@ -102,6 +103,9 @@
     let selected = null;            // { list: 'acl'|'dep', gufi }
     let letters = {};
     const readouts = [];            // FP readouts in the Plans Display, newest first
+    const trials = [];              // trial plans, newest first; ACID.T<n> per flight (3.2.1, 6.1)
+    const trialN = {};
+    const zNow = () => { const d = new Date(); return String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0'); };
 
     // ── Toolbar (TI 6110.101 2.1, Figures 2-1/2-2) ────────────────────────
     // Row 1 and the MORE row follow the manual's button order. Buttons whose view needs data SWIM
@@ -117,8 +121,8 @@
         ra: 'No Response Area on this page', fel: 'Flight events are not on our SWIM feeds',
     };
     function renderToolbar() {
-        const aclN = [...aclRows.keys()].filter((g) => !(S.ent[g] || {}).gone).length;
-        const depN = [...depRows.keys()].filter((g) => !(S.dent[g] || {}).gone).length;
+        const aclN = [...aclRows.keys()].filter((g) => !(S.ent[g] || {}).gone && !(S.ent[g] || {}).del).length;
+        const depN = [...depRows.keys()].filter((g) => !(S.dent[g] || {}).gone && !(S.dent[g] || {}).del).length;
         const btn = (id, label, cls, title) =>
             `<div class="tb ${cls || ''}" data-tb="${id}"${title ? ` title="${esc(title)}"` : ''}>${label}</div>`;
         const na = (id, label, cls) => btn(id, label, 'na ' + (cls || ''), NA[id]);
@@ -129,7 +133,7 @@
             btn('acl', `ACL<span class="n">${aclN}</span>`, shown('acl')) +
             btn('dep', `DEP<span class="n">${depN}</span>`, shown('dep')) +
             btn('gpd', 'GPD', shown('gpd'), 'Graphic Plan Display') +
-            btn('plans', 'PLANS', shown('plans') + (readouts.length ? '' : ' empty'), 'Plans Display') +
+            btn('plans', 'PLANS', shown('plans') + (readouts.length || trials.length ? '' : ' empty'), 'Plans Display') +
             btn('wx', 'WX<br>REPORT', 'two ' + shown('wx'), 'Weather Station Report (METARs)') +
             na('sig', 'SIG') + na('not', 'NOT') + na('gi', 'GI') + na('ua', 'UA') +
             btn('keepall', 'KEEP<br>ALL', 'two ' + (S.keepAll ? 'on' : '')) +
@@ -388,11 +392,11 @@
         const sel = selected && selected.list === 'acl';
         m.innerHTML =
             `<span class="mb ${sel ? '' : 'off'}" data-a="plan">Plan Options...</span>` +
-            `<span class="mb off">Hold...</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="hold" title="Hold Data Menu (kept in this browser)">Hold...</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="show" title="Flight plan readout, and its route on the GPD">Show</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="showall" title="Route and every alert on the GPD">Show All</span>` +
             `<span class="mb" data-a="sort">Sort...</span>` +
-            `<span class="mb off">Tools...</span>` +
+            `<span class="mb" data-a="tools">Tools...</span>` +
             `<span class="mb" data-a="post">Posting Mode</span>` +
             `<span class="mb off">Template...</span>` +
             `<span class="mb gap" data-a="clean">Clean Up</span>`;
@@ -426,7 +430,23 @@
         } else if (a === 'showall' && selected) {
             openGpd(); gpdShow(selected.gufi, 'all');
         } else if (a === 'plan' && selected) {
-            planOptions(b, aclRows.get(selected.gufi));
+            planOptions(b, aclRows.get(selected.gufi), 'acl');
+        } else if (a === 'hold' && selected) {
+            openPm('hold', aclRows.get(selected.gufi), 'acl');
+        } else if (a === 'tools') {
+            // Tools Menu (3.5). Airspace status, stream filters and restrictions need adapted
+            // data SWIM does not carry.
+            openMenu(b, 'Tools Menu', [
+                { label: 'Airspace Status...', off: true },
+                { label: 'Airport Stream Filter Status...', off: true },
+                { label: 'Options...', act: () => openMenu(b, 'Options Menu', [
+                    { label: 'Display Coordination Column', off: true },
+                    { label: 'Track Delete Option', off: true },
+                    { label: 'IAFDOF Manual', on: S.acl.iafdof, act: () => { S.acl.iafdof = !S.acl.iafdof; save(); renderAcl(); } },
+                    { label: 'Non-RVSM Indicator', on: S.acl.nrvsm, act: () => { S.acl.nrvsm = !S.acl.nrvsm; save(); renderAcl(); } },
+                ]) },
+                { label: 'Restrictions...', off: true },
+            ]);
         }
     });
     function aclAddFind() {
@@ -454,7 +474,29 @@
             `<span class="c c-alt">Alt</span>` +
             `<span class="c c-cd ${S.acl.code ? '' : 'closed'}" data-h="code">${S.acl.code ? 'Code' : 'C'}</span>` +
             `<span class="c c-hs ${S.acl.hs ? '' : 'closed'}" data-h="hs">${hsLbl}</span>` +
+            (aclHoldCol() ? `<span class="c c-hd">H</span>` : '') +
+            (aclTfmCol() ? `<span class="c c-t">T</span>` : '') +
             `<span class="c c-rm"></span><span class="c c-rt">Route</span>`;
+    }
+    // The Hold Data and TFM columns open only while some entry has data for them (3.1.3).
+    const liveRows = (rows, ents) => [...rows.values()].filter((r) => !(ents[r.gufi] || {}).del);
+    function aclHoldCol() { return liveRows(aclRows, S.ent).some((r) => (S.ent[r.gufi] || {}).hold); }
+    function aclTfmCol() { return liveRows(aclRows, S.ent).some((r) => r.tfm); }
+    function holdCell(e) {
+        if (!e.hold) return '';
+        const h = e.hold;
+        let near = false;
+        if (/^\d{4}$/.test(h.efc || '')) {
+            const d = new Date(), now = d.getUTCHours() * 60 + d.getUTCMinutes();
+            const efc = +h.efc.slice(0, 2) * 60 + +h.efc.slice(2);
+            const left = (efc - now + 1440) % 1440;
+            near = left <= 5;
+        }
+        return `<span class="hd ${near ? 'yellow' : 'brown'}" data-k="hd" title="${esc(holdText(h))}">H</span>`;
+    }
+    function holdText(h) {
+        return [h.fix === 'PP' ? 'PP' : h.fix, h.dir, h.dir ? h.turns : null, h.leg ? (/^\d+$/.test(h.leg) ? h.leg + 'NM' : h.leg) : null,
+            h.efc ? 'EFC ' + h.efc : null].filter(Boolean).join(' ');
     }
     acl.querySelector('.vhead').addEventListener('mousedown', (e) => {
         const h = e.target.closest('[data-h]');
@@ -500,7 +542,9 @@
     }
 
     function routeCell(r, e) {
-        if (e.rmk && r.remarks) return `<span class="rt">&#9675;${esc(r.remarks)}</span>`;
+        if (e.rtHold && e.hold) return `<span class="rt brown">${esc(holdText(e.hold))}</span>`;
+        // Remarks (3.1.3): the clear-sky symbol, then the TMI id, then the interfacility remarks.
+        if (e.rmk && r.remarks) return `<span class="rt">&#9675;${r.tmi ? esc(r.tmi) + ' ' : ''}${esc(r.remarks)}</span>`;
         let route = r.route || '';
         // Leading origin and trailing destination stay: the ACL shows the whole field-10 route.
         if (!route && r.dest) route = r.dest;
@@ -519,6 +563,8 @@
     function alertCells(r, e) {
         const p = r.probe;
         if (!p) return '<span class="ab"></span><span class="ab"></span><span class="ab"></span>';
+        if (e.stop) return `<span class="ab brown" data-k="al" title="Probe stopped at ${esc(e.stop.toLowerCase())}">S</span><span class="ab"></span><span class="ab"></span>`;
+        if (e.hold && (e.hold.fix === 'PP' || r.holding)) return `<span class="ab brown" data-k="al" title="Not probed: flight is in hold">H</span>`.repeat(3);
         if (p.x) return `<span class="ab brown" data-k="al" title="Not probed: ${esc(p.x)}">X</span>`.repeat(3);
         const ack = e.ack || {};
         const list = p.list || [];
@@ -550,9 +596,11 @@
             `<span class="c c-mv">${e.area === 'special' ? '<span class="mv" data-k="mv" title="Left: up, middle: down">^</span>' : ''}</span>` +
             `<span class="c c-hb"><span class="hb" data-k="hb">${ft ? '*' : ''}</span></span>` +
             `<span class="c c-ty ${S.acl.type ? '' : 'closed'}" data-k="ty">${S.acl.type ? esc(r.type || '') : ''}</span>` +
-            `<span class="c c-alt"><span class="alt ${r.nonRvsm ? 'nonrvsm' : ''}" title="${r.nonRvsm ? 'Not RVSM approved (no W in item 10a)' : ''}">${esc(r.alt || '')}</span></span>` +
+            `<span class="c c-alt"><span class="alt ${r.nonRvsm && S.acl.nrvsm ? 'nonrvsm' : ''} ${S.acl.iafdof && e.iaf ? 'iaf' + e.iaf : ''}" data-k="alt" title="${r.nonRvsm ? 'Not RVSM approved (no W in item 10a)' : ''}">${esc(r.alt || '')}</span></span>` +
             `<span class="c c-cd ${S.acl.code ? '' : 'closed'}">${S.acl.code ? esc(r.code || '') : ''}</span>` +
             `<span class="c c-hs ${S.acl.hs ? '' : 'closed'}">${hsCell(r, e)}</span>` +
+            (aclHoldCol() ? `<span class="c c-hd">${holdCell(e)}</span>` : '') +
+            (aclTfmCol() ? `<span class="c c-t">${r.tfm ? `<span class="tfm" title="${esc('In the traffic of ATCSCC reroute ' + (r.tfm.name || '') + (r.tfm.tmi ? ' (' + r.tfm.tmi + ')' : ''))}">T</span>` : ''}</span>` : '') +
             `<span class="c c-rm">${r.remarks ? `<span class="rmk ${e.rmkRead ? '' : 'unread'}" data-k="rmk">*</span>` : ''}</span>` +
             `<span class="c c-rt" data-k="rt">${routeCell(r, e)}</span></div>`;
         if (e.ftOpen || ft || e.hsEdit) {
@@ -571,7 +619,7 @@
         aclTitle(); aclMenu(); aclHeader();
         const body = acl.querySelector('.vbody');
         if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
-        const rows = [...aclRows.values()];
+        const rows = liveRows(aclRows, S.ent);
         if (!rows.length) {
             body.innerHTML = `<div class="empty">${aclLoaded ? 'No flights for this sector.' : 'Loading...'}</div>`;
         } else {
@@ -611,7 +659,7 @@
     }
     function depMenu() {
         dep.querySelector('.vmenu').innerHTML =
-            `<span class="mb off">Plan Options...</span>` +
+            `<span class="mb ${selected && selected.list === 'dep' ? '' : 'off'}" data-a="plan">Plan Options...</span>` +
             `<span class="mb" data-a="sort">Sort...</span>` +
             `<span class="mb" data-a="post">Posting Mode</span>` +
             `<span class="mb off">Template...</span>` +
@@ -635,6 +683,8 @@
             save(); renderDep();
         } else if (a === 'clean') {
             cleanUp(depRows, S.dent); renderDep(); renderToolbar();
+        } else if (a === 'plan' && selected && selected.list === 'dep') {
+            planOptions(b, depRows.get(selected.gufi), 'dep');
         }
     });
     function depAddFind() {
@@ -698,7 +748,7 @@
         depTitle(); depMenu(); depHeader();
         const body = dep.querySelector('.vbody');
         if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
-        const rows = [...depRows.values()];
+        const rows = liveRows(depRows, S.dent);
         if (!rows.length) {
             body.innerHTML = `<div class="empty">${depLoaded ? 'No proposed departures in the next 30 minutes.' : 'Loading...'}</div>`;
         } else {
@@ -778,6 +828,21 @@
             } else if (k === 'apr') {
                 if (btn === 0 && r) { selected = { list, gufi: g }; openRouteMenu(r); }
                 else if (btn === 1 && r) readout(r);
+            } else if (k === 'hd') {
+                if (btn === 0) e.rtHold = !e.rtHold;
+                else if (btn === 1 && r) { openPm('hold', r, list); return; }
+                else if (btn === 2) {
+                    openMenu(kEl, 'Cancel Hold Confirmation', [
+                        { label: 'Cancel Hold', act: () => { delete e.hold; delete e.rtHold; save(); rerender(); } },
+                        { label: 'Exit' },
+                    ]);
+                    return;
+                }
+            } else if (k === 'alt') {
+                // IAFDOF manual coding (3.5.3): right-click cycles white, yellow, mustard.
+                if (btn === 2 && list === 'acl' && S.acl.iafdof) e.iaf = ((e.iaf || 0) + 1) % 3;
+                else if (btn === 0) selected = { list, gufi: g };
+                else return;
             } else if (k === 'rmk') {
                 if (btn === 0) { e.rmk = !e.rmk; e.rmkRead = true; }
             } else if (ev.target.closest('[data-hs]')) {
@@ -853,46 +918,108 @@
         (list === 'acl' ? pollAcl : pollDep)();
     }
 
-    // ── Plans Display: flight plan readouts ────────────────────────────────
+    // ── Plans Display (TI 6110.101 ch. 6) ──────────────────────────────────
+    // Current plans (FP readouts and messages) first, then trial plans. Menu per Figure 6-1;
+    // Send AM, Show INT, Tools and Template would send to or read from ERAM and are grayed.
     const plans = makeView('plans', 'Plans Display', 'plans');
-    plans.querySelector('.vmenu').innerHTML = `<span class="mb" data-a="clear">Delete All</span>`;
     plans.querySelector('.vaf').remove();
     plans.querySelector('.vhead').remove();
+    let plansSel = null;            // the readout or trial picked in the Plans Display
+    function plansMenu() {
+        const on = plansSel ? '' : 'off';
+        plans.querySelector('.vmenu').innerHTML =
+            `<span class="mb ${on}" data-a="plan">Plan Options...</span>` +
+            `<span class="mb ${on}" data-a="show">Show</span>` +
+            `<span class="mb ${on}" data-a="showall">Show All</span>` +
+            `<span class="mb off" title="SWIM is read only">Send AM</span>` +
+            `<span class="mb off" title="SWIM is read only">Show INT</span>` +
+            `<span class="mb off">Tools...</span>` +
+            `<span class="mb off">Template...</span>` +
+            `<span class="mb ${plansSel && plansSel.r ? '' : 'off'}" data-a="icao" title="Append the ICAO flight plan items">ICAO</span>` +
+            `<span class="mb gap" data-a="clean">Clean Up</span>`;
+    }
     plans.querySelector('.vmenu').addEventListener('click', (e) => {
-        if (e.target.closest('[data-a="clear"]')) { readouts.length = 0; renderPlans(); }
+        const b = e.target.closest('[data-a]');
+        if (!b || b.classList.contains('off')) return;
+        const a = b.dataset.a;
+        const r = plansSel && (aclRows.get(plansSel.gufi) || depRows.get(plansSel.gufi) || plansSel.r);
+        if (a === 'clean') { readouts.length = 0; trials.length = 0; plansSel = null; gpd.trial = null; drawGpd(); renderPlans(); }
+        else if (a === 'icao' && plansSel) { plansSel.icao = true; renderPlans(); }
+        else if (a === 'plan' && r) planOptions(b, r, depRows.has(r.gufi) && !aclRows.has(r.gufi) ? 'dep' : 'acl');
+        else if (a === 'show' && r) { openGpd(); gpdShow(r.gufi, 'show'); }
+        else if (a === 'showall' && r) { openGpd(); gpdShow(r.gufi, 'all'); }
     });
-    // Same shape as the scope's QF readout in the Response Area (eram.js showFlightInRA).
+    // Readout lines after Figure 6-1: CID ACID(sector) TYPE CODE SPD FIX TIME ALT, then the route.
     function readout(r) {
         if (!r) return;
-        const now = new Date();
-        const z = String(now.getUTCHours()).padStart(2, '0') + String(now.getUTCMinutes()).padStart(2, '0');
-        const sec = r.ctl ? (r.ctl.startsWith(FAC + '/') ? r.ctl.slice(4) : (letters[r.ctl.split('/')[0]] || r.ctl.split('/')[0]) + (r.ctl.split('/')[1] || '')) : '??';
+        readouts.unshift({ t: zNow(), gufi: r.gufi, acid: r.acid, r: Object.assign({}, r), icao: false });
+        if (readouts.length > 30) readouts.pop();
+        showPlans(); renderPlans(); renderToolbar();
+    }
+    function readoutText(ro) {
+        const r = ro.r;
+        const sec = r.ctl ? (r.ctl.startsWith(FAC + '/') ? r.ctl.slice(4) : (letters[r.ctl.split('/')[0]] || r.ctl.split('/')[0]) + (r.ctl.split('/')[1] || '')) : '';
         const spd = r.reqSpd != null ? String(r.reqSpd) : r.gs != null ? String(r.gs) : '';
+        const fix = r.coordFix || r.orig || '';
+        const tim = r.pTime ? 'P' + hhmm(r.pTime) : r.coordTime ? 'E' + r.coordTime : '';
         let route = r.route || '';
         if (r.dest && !route.toUpperCase().includes(String(r.dest).toUpperCase())) route += (route ? '.' : '') + r.dest;
         const lines = [
-            `${pad3(r.cid)} ${r.acid || ''}(${sec}) ${r.type || ''}`,
-            `${r.code || '????'} ${spd.padStart(4, ' ')} ${r.alt || '???'} ${r.orig || '????'}..`,
+            [`${pad3(r.cid)} ${r.acid || ''}${sec ? '(' + sec + ')' : ''}`, r.type || '', r.code || '', spd, fix, tim, r.alt || ''].filter(Boolean).join(' '),
             route,
         ];
-        if (r.remarks) lines.push(r.remarks);
-        readouts.unshift({ t: z, acid: r.acid, text: lines.join('\n') });
-        if (readouts.length > 20) readouts.pop();
-        S.views.plans.hidden = false;
-        plans.hidden = false;
-        plans.style.zIndex = ++zTop;
-        renderPlans(); renderToolbar(); save();
+        if (r.remarks) lines.push(r.tmi ? `${r.tmi} ${r.remarks}` : r.remarks);
+        if (ro.icao && r.icao) lines.push(...icaoLines(r));
+        return lines.join('\n');
+    }
+    // ICAO 2012 items 7, 9, 10 and 18 from what SFDPS publishes.
+    function icaoLines(r) {
+        const i = r.icao || {};
+        const m = /\b([A-Z][A-Z0-9]{1,3})\b/.exec(String(r.type || '').replace(/^[A-Z]\//, ''));
+        const it18 = [
+            i.pbn && 'PBN/' + i.pbn, i.nav && 'NAV/' + i.nav, i.dat && 'DAT/' + i.dat, i.sel && 'SEL/' + i.sel,
+            i.code && 'CODE/' + i.code, i.reg && 'REG/' + i.reg, i.per && 'PER/' + i.per, i.alt && 'ALTN/' + i.alt,
+        ].filter(Boolean).join(' ');
+        return [`-${r.acid || ''}-${r.rules === 'VFR' ? 'V' : 'I'}${i.typ ? String(i.typ)[0] : ''}`,
+            `-${m ? m[1] : ''}/${i.wake || ''}-${i.com || ''}/${i.sur || ''}`,
+            it18 ? '-' + it18 : ''].filter(Boolean);
+    }
+    function trialText(tr) {
+        const lines = [tr.desc];
+        const res = tr.res;
+        if (tr.note) lines.push(tr.note);
+        else if (!res) lines.push('probing...');
+        else if (!res.ok) lines.push(`Aircraft not probed: ${res.reason}`);
+        else {
+            const list = res.list || [];
+            if (!list.length) lines.push('No conflicts');
+            for (const c of list) lines.push(`${c.kind === 'R' ? 'R' : 'Y'} ${(c.acid || '').padEnd(8)} ${hhmm(c.start)}Z (${Math.round(c.startSec / 60)}) ${c.minNm} NM ${c.vertFt} ft`);
+            lines.push(`Current plan: ${res.current.r} red, ${res.current.y} yellow`);
+        }
+        return lines.join('\n');
     }
     function renderPlans() {
+        plansMenu();
         const b = plans.querySelector('.vbody');
-        b.innerHTML = readouts.length ? readouts.map((ro, i) =>
-            `<div class="ro"><div class="rh"><span>FP READOUT ${esc(ro.t)}</span><button data-del="${i}">Delete</button></div>${esc(ro.text)}</div>`).join('')
-            : '<div class="empty">Middle-click a Flight ID or Route, or select an entry and press Show.</div>';
+        const cur = readouts.map((ro, i) => ro.msg
+            ? `<div class="ro ${plansSel === ro ? 'sel' : ''}" data-ro="${i}"><div class="rh"><span>${esc(ro.acid || '')}  ${esc(ro.t)}</span></div><span class="${esc(ro.cls || '')}">${esc(ro.msg)}</span></div>`
+            : `<div class="ro ${plansSel === ro ? 'sel' : ''}" data-ro="${i}"><div class="rh"><span>FP READOUT ${esc(ro.t)}</span></div>${esc(readoutText(ro))}</div>`).join('');
+        const tri = trials.map((tr, i) => {
+            const res = tr.res;
+            const cls = res && res.ok ? (res.r ? 'red' : res.y ? 'yel' : '') : res ? 'brown' : '';
+            return `<div class="ro trial ${cls} ${plansSel === tr ? 'sel' : ''}" data-tr="${i}"><div class="rh"><span>${esc(pad3(tr.cid))} ${esc(tr.id)}  ${esc(tr.t)}</span></div>${esc(trialText(tr))}</div>`;
+        }).join('');
+        b.innerHTML = (cur || tri) ? cur + (tri ? '<div class="pdh">Trial Plans</div>' + tri : '')
+            : '<div class="empty">Middle-click a Flight ID or Route, or select an entry and press Show. Trial plans from Plan Options post here.</div>';
         renderToolbar();
     }
     plans.querySelector('.vbody').addEventListener('click', (e) => {
-        const d = e.target.closest('[data-del]');
-        if (d) { readouts.splice(+d.dataset.del, 1); renderPlans(); }
+        const ro = e.target.closest('[data-ro]'), tr = e.target.closest('[data-tr]');
+        const it = ro ? readouts[+ro.dataset.ro] : tr ? trials[+tr.dataset.tr] : null;
+        if (!it) return;
+        plansSel = plansSel === it ? null : it;
+        if (plansSel && !plansSel.r) plansSel.r = aclRows.get(it.gufi) || depRows.get(it.gufi) || null;
+        renderPlans();
     });
 
     // ── Conflict acknowledge and Plan Options menus ────────────────────────
@@ -910,20 +1037,37 @@
         ]);
     }
 
-    // Plan Options (TI 6110.101 3.2.1). Only the Route Menu does anything here: nothing can be
-    // amended from SWIM, which is read only.
-    function planOptions(anchor, r) {
+    // Plan Options (TI 6110.101 3.2.1; DEP 3.4.1). Delete works only with no red or yellow alert.
+    function planOptions(anchor, r, list) {
         if (!r) return;
-        openMenu(anchor, `Plan Options  ${pad3(r.cid)} ${r.acid || ''}`, [
-            { label: 'Altitude...', off: true },
-            { label: 'Speed...', off: true },
+        list = list || 'acl';
+        const e = entOf(list, r.gufi);
+        const p = r.probe || {};
+        const rerender = () => { save(); (list === 'acl' ? renderAcl : renderDep)(); renderToolbar(); };
+        const del = () => { e.del = true; if (selected && selected.gufi === r.gufi) selected = null; rerender(); };
+        const keep = { label: 'Keep', on: !!e.kept, act: () => { e.kept = !e.kept; rerender(); } };
+        const items = list === 'dep' ? [
+            { label: 'Altitude...', act: () => openPm('alt', r, list) },
             { label: 'Route...', act: () => openRouteMenu(r) },
-            { label: 'Previous Route...', off: true },
-            { label: 'Stop Probe...', off: true },
+            { label: 'Previous Route...', off: !r.prevRoute, act: () => openPm('prev', r, list) },
+            { label: 'Trial Departure...', off: true },
+            keep,
+            { label: 'Delete', act: del },
+            { label: 'Exit' },
+        ] : [
+            { label: 'Altitude...', act: () => openPm('alt', r, list) },
+            { label: 'Speed...', act: () => openPm('spd', r, list) },
+            { label: 'Route...', act: () => openRouteMenu(r) },
+            { label: 'Previous Route...', off: !r.prevRoute, act: () => openPm('prev', r, list) },
+            e.stop ? { label: 'Resume Probe...', act: () => { delete e.stop; note(r, 'Probe resumed'); rerender(); } }
+                : { label: 'Stop Probe...', off: !!p.x, act: () => openPm('stop', r, list) },
             { label: 'Trial Restrictions...', off: true },
             { label: 'Plans', act: () => readout(r) },
-            { label: 'Show on GPD', act: () => { openGpd(); gpdShow(r.gufi, 'all'); } },
-        ]);
+            keep,
+            { label: 'Delete', off: !!(p.r || p.y) && !e.stop, act: del },
+            { label: 'Exit' },
+        ];
+        openMenu(anchor, `${pad3(r.cid)} ${r.acid || ''}`, items);
     }
 
     // ── Route Menu: Apply ATC Preferred Route (TI 6110.101 3.2.1.2) ─────────
@@ -931,26 +1075,32 @@
     routeV.querySelector('.vaf').remove();
     routeV.querySelector('.vhead').remove();
     routeV.hidden = true; S.views.route.hidden = true;
-    let routeFor = null, routeTab = 'elig', routeData = null;
-    routeV.querySelector('.vmenu').innerHTML =
-        `<span class="mb" data-a="fd">Flight Data</span>` +
-        `<span class="mb off">Previous Route</span>` +
-        `<span class="mb off" title="No pending TFM reroute on SWIM">TFM Reroute Menu</span>` +
-        `<span class="mb gap" data-a="exit">Exit</span>`;
+    let routeFor = null, routeTab = 'elig', routeData = null, routeFix = null;
+    function routeMenuBar() {
+        const r = routeFor;
+        routeV.querySelector('.vmenu').innerHTML =
+            `<span class="mb" data-a="fd">Flight Data</span>` +
+            `<span class="mb ${r && r.prevRoute ? '' : 'off'}" data-a="prev">Previous Route</span>` +
+            `<span class="mb off" title="${esc(r && r.tfm ? 'Reroute ' + (r.tfm.name || '') + ' is an ATCSCC advisory; its pending amendment is not on SWIM' : 'No pending TFM reroute')}">TFM Reroute Menu</span>` +
+            `<span class="mb gap" data-a="exit">Exit</span>`;
+    }
+    routeMenuBar();
     routeV.querySelector('.vmenu').addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-a]');
-        if (!b) return;
+        if (!b || b.classList.contains('off')) return;
         if (b.dataset.a === 'exit') { routeV.hidden = true; S.views.route.hidden = true; save(); }
         else if (b.dataset.a === 'fd' && routeFor) readout(routeFor);
+        else if (b.dataset.a === 'prev' && routeFor) openPm('prev', routeFor, depRows.has(routeFor.gufi) && !aclRows.has(routeFor.gufi) ? 'dep' : 'acl');
     });
     function equipSuffix(type) {
         const m = /\/([A-Z])$/.exec(String(type || '').toUpperCase());
         return m ? m[1] : '';
     }
     async function openRouteMenu(r) {
-        routeFor = r; routeData = null; routeTab = 'elig';
+        routeFor = r; routeData = null; routeTab = 'elig'; routeFix = null;
         routeV.hidden = false; S.views.route.hidden = false; routeV.style.zIndex = ++zTop; save();
-        renderRouteMenu();
+        routeMenuBar(); renderRouteMenu();
+        routeFixes(r).then((f) => { if (routeFor === r) { routeFix = f; renderRouteMenu(); } });
         if (!r.orig || !r.dest) return;
         const q = new URLSearchParams({ dep: r.orig, arr: r.dest, route: r.route || '' });
         if (r.assigned) q.set('alt', String(Math.round(r.assigned / 100)));
@@ -981,16 +1131,41 @@
                 `</div>`).join('')
                 : `<div class="empty">${(routeData.prefs || []).length ? 'No eligible preferred route. See All.' : `No National Preferred Route for ${esc(r.orig)}-${esc(r.dest)}.`}</div>`;
         }
+        const dep = depRows.has(r.gufi) && !aclRows.has(r.gufi);
+        // Direct-to-Fix: route fixes ahead, ten to a column (3.2.1.3).
+        let dct;
+        if (dep) dct = '<div class="empty">Departure List plans are not probed.</div>';
+        else if (routeFix == null) dct = '<div class="empty">Loading route...</div>';
+        else if (!routeFix.length) dct = '<div class="empty">No route fixes ahead.</div>';
+        else {
+            const cols = [];
+            for (let i = 0; i < routeFix.length; i += 10) cols.push(routeFix.slice(i, i + 10));
+            dct = `<div class="dct">` + cols.map((c) => `<div class="dcol">` + c.map((f) =>
+                `<div class="dfx" data-dct="${esc(f.id)}" title="${esc(f.nm + ' NM' + (f.eta ? ', ' + f.eta + 'Z' : ''))}">${esc(f.id)}</div>`).join('') + `</div>`).join('') + `</div>`;
+        }
         b.innerHTML =
-            `<div class="rmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}   ${esc(r.orig || '')} &rarr; ${esc(r.dest || '')}   ${esc(r.type || '')}  ${esc(r.alt || '')}</div>` +
+            `<div class="rmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}   ${esc(r.type || '')}   ${esc(r.orig || '')} &rarr; ${esc(r.dest || '')}  ${esc(r.alt || '')}</div>` +
+            `<div class="pmrow"><span class="pb ${dep ? 'off' : 'on'}">Trial Plan</span><span class="pb ${dep ? 'on ' : ''}off" title="${esc(RO)}">Amend</span>` +
+            `<span class="pb off" title="${esc(RO)}">Include PAR</span><span class="pb off" title="${esc(RO)}">Append *</span><span class="pb off" title="${esc(RO)}">Append &#8853;</span></div>` +
+            `<input class="rmin" maxlength="60" spellcheck="false" placeholder="direct-to fix, then Enter"${dep ? ' disabled' : ''}>` +
+            `<div class="rmh">ATC Intended Route</div>` +
             `<div class="rmbox">${esc(r.route || '')}</div>` +
+            `<div class="rmh">Direct-to-Fix</div>${dct}` +
             `<div class="rmh">Apply ATC Preferred Route</div>` +
             `<div class="rmtabs"><span data-tab="elig" class="${routeTab === 'elig' ? 'on' : ''}">Eligible</span>` +
             `<span data-tab="all" class="${routeTab === 'all' ? 'on' : ''}">All</span></div>` +
             `<div class="rml">${list}</div>` +
             `<div class="rmn">National Preferred Routes stand in for facility APRs. Selecting one draws it on the GPD as a trial plan; nothing is amended (SWIM is read only).</div>`;
     }
+    routeV.querySelector('.vbody').addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter' || !ev.target.classList.contains('rmin') || !routeFor) return;
+        const v = ev.target.value.trim().toUpperCase();
+        if (!/^[A-Z0-9]{2,12}$/.test(v)) { ev.target.select(); return; }
+        runTrial(routeFor, { fix: v }, `Direct ${v}`);
+    });
     routeV.querySelector('.vbody').addEventListener('click', async (ev) => {
+        const d = ev.target.closest('[data-dct]');
+        if (d && routeFor) { runTrial(routeFor, { fix: d.dataset.dct }, `Direct ${d.dataset.dct}`); return; }
         const t = ev.target.closest('[data-tab]');
         if (t) { routeTab = t.dataset.tab; renderRouteMenu(); return; }
         const a = ev.target.closest('[data-apr]');
@@ -1001,18 +1176,246 @@
         for (const el of routeV.querySelectorAll('.apr.sel')) el.classList.remove('sel');
         a.classList.add('sel');
         const r = routeFor;
+        // A route trial is drawn on the GPD; the probe flies straight lines, so it is not probed.
+        const tr = await runTrial(r, null, `Route ${r.orig}..${p.route}..${r.dest}`,
+            { note: 'Drawn on the GPD; route trials are not probed (the probe follows the track, not a route)' });
         const q = new URLSearchParams({ route: p.route, orig: r.orig || '', dest: r.dest || '' });
         try {
             const res = await fetch('/api/tfm/route-resolve?' + q);
             const j = await res.json();
-            gpd.trial = { gufi: r.gufi, id: `${r.acid}.T1`, route: p.route, pts: (j.pts || []).map((x) => [x[0], x[1], x[2]]) };
-        } catch (err) { gpd.trial = { gufi: r.gufi, id: `${r.acid}.T1`, route: p.route, pts: [] }; }
-        const now = new Date();
-        readouts.unshift({ t: String(now.getUTCHours()).padStart(2, '0') + String(now.getUTCMinutes()).padStart(2, '0'),
-            acid: r.acid, text: `TRIAL PLAN ${r.acid}.T1 (not sent)\n${r.orig}..${p.route}..${r.dest}` });
+            gpd.trial = { gufi: r.gufi, id: tr.id, route: p.route, pts: (j.pts || []).map((x) => [x[0], x[1], x[2]]) };
+        } catch (err) { gpd.trial = { gufi: r.gufi, id: tr.id, route: p.route, pts: [] }; }
         renderPlans();
         openGpd(); gpdShow(r.gufi, 'show');
     });
+
+    // ── Plan Options menus (TI 6110.101 3.2.1-3.2.2) ───────────────────────
+    // Altitude, Speed, Previous Route, Stop Probe and Hold Data Menus share one movable view.
+    // Trial Plan is the only working mode: a trial changes one thing and is probed by
+    // /api/edst/trial (our straight-line probe), posted to the Plans Display as ACID.T<n>.
+    // Amend, INT and Procedure are grayed: SWIM is read only, nothing can be sent to the host.
+    // Stop Probe and hold data are kept in this browser only (a real D-side sends them to ERAM).
+    const pmV = makeView('pm', '', 'pmenu');
+    pmV.querySelector('.vaf').remove();
+    pmV.querySelector('.vhead').remove();
+    pmV.querySelector('.vmenu').remove();
+    pmV.hidden = true; S.views.pm.hidden = true;
+    const PM_TITLE = { alt: 'Altitude Menu', spd: 'Speed Menu', prev: 'Previous Route Menu', stop: 'Stop Probe Menu', hold: 'Hold Data Menu' };
+    let pm = null;                  // { kind, r, list, fixes, hd, mach }
+    const fixCache = new Map();     // gufi -> { at, fixes }
+    async function routeFixes(r) {
+        const c = fixCache.get(r.gufi);
+        if (c && Date.now() - c.at < 60e3) return c.fixes;
+        try {
+            const res = await fetch('/api/edst/fixes?gufi=' + encodeURIComponent(r.gufi), { cache: 'no-store' });
+            const j = await res.json();
+            const fixes = res.ok ? (j.fixes || []) : [];
+            fixCache.set(r.gufi, { at: Date.now(), fixes });
+            return fixes;
+        } catch (err) { return []; }
+    }
+    const entOf = (list, g) => { const m = list === 'dep' ? S.dent : S.ent; return m[g] || (m[g] = {}); };
+    function closePm() { pmV.hidden = true; S.views.pm.hidden = true; pm = null; save(); }
+    async function openPm(kind, r, list) {
+        if (!r) return;
+        pm = { kind, r, list: list || 'acl', fixes: null };
+        if (kind === 'hold') {
+            const h = entOf(pm.list, r.gufi).hold;
+            pm.hd = h ? Object.assign({}, h) : { fix: r.holding ? 'PP' : null, eta: null, dir: null, turns: 'RT', leg: null, efc: null };
+        }
+        if (kind === 'spd') {
+            const s = String(r.spd || '').toUpperCase();
+            pm.mach = /^M|^\./.test(s) || (!/^\d{3}/.test(s) && (r.rAlt || r.cleared || 0) >= 24000);
+        }
+        pmV.querySelector('.tt').textContent = PM_TITLE[kind];
+        pmV.hidden = false; S.views.pm.hidden = false; pmV.style.zIndex = ++zTop; save();
+        renderPm();
+        if (kind === 'stop' || kind === 'hold') {
+            const f = await routeFixes(r);
+            if (pm && pm.r === r) { pm.fixes = f; renderPm(); }
+        }
+    }
+    const curFl = (r) => Math.round(((r.cleared != null ? r.cleared : r.assigned) || r.rAlt || 10000) / 100);
+    // 1,000 ft steps below FL410, 2,000 ft above (3.2.1.1); same rule as EdstTrial.AltitudeChoices.
+    function altChoices(cur, each) {
+        const up = (f) => (f >= 410 ? f + 20 : f + 10), dn = (f) => (f > 410 ? f - 20 : f - 10);
+        const start = cur > 410 ? 410 + Math.round((cur - 410) / 20) * 20 : Math.round(cur / 10) * 10;
+        const out = new Set([start]);
+        let u = start, d = start;
+        for (let i = 0; i < each; i++) { u = up(u); if (u <= 600) out.add(u); d = dn(d); if (d >= 10) out.add(d); }
+        return [...out].sort((a, b) => b - a);
+    }
+    const pmBtn = (label, a, cls, tip) =>
+        `<span class="pb ${cls || ''}" ${a ? `data-pa="${a}"` : ''}${tip ? ` title="${esc(tip)}"` : ''}>${esc(label)}</span>`;
+    const RO = 'SWIM is read only: nothing can be sent to ERAM';
+    function renderPm() {
+        const b = pmV.querySelector('.vbody');
+        if (!pm) { b.innerHTML = ''; return; }
+        const r = pm.r, dep = pm.list === 'dep';
+        const head = `<div class="pmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}</div>`;
+        let html = '';
+        if (pm.kind === 'alt') {
+            const cur = curFl(r);
+            html = head + `<div class="pmrow">` +
+                pmBtn('Trial Plan', null, dep ? 'off' : 'on', dep ? 'Departure List plans are not probed (3.4)' : '') +
+                pmBtn('Amend', null, (dep ? 'on ' : '') + 'off', RO) + pmBtn('INT', null, 'off', dep ? 'Not on the Departure List' : RO) +
+                pmBtn('Procedure', null, 'off', RO) + `</div>` +
+                `<input class="pmin" data-pin="alt" maxlength="3" value="${esc(r.assigned ? Math.round(r.assigned / 100) : '')}" spellcheck="false"${dep ? ' disabled' : ''}>` +
+                `<div class="pmlist">` + altChoices(cur, 8).map((fl) => {
+                    const bad = r.nonRvsm && fl >= 290 && fl <= 410;
+                    return `<div class="pmi ${fl === cur ? 'cur' : ''} ${bad || dep ? 'off' : ''}" data-alt="${fl}"` +
+                        `${bad ? ' title="Not RVSM approved"' : ''}>${String(fl).padStart(3, '0')}</div>`;
+                }).join('') + `</div>` +
+                `<div class="pmrow">${pmBtn(r.interim ? 'Delete Interim Alt.' : 'Delete Procedure Alt.', null, 'off', RO)}</div>`;
+        } else if (pm.kind === 'spd') {
+            const m = pm.mach;
+            const s = String(r.spd || '').toUpperCase();
+            let base;
+            if (m) { const v = /(\d{2})/.exec(s.replace(/^M?\.?/, '')); base = v ? +v[1] : 78; }
+            else { const v = /(\d{3})/.exec(s); base = v ? +v[1] : ((r.rAlt || 0) >= 10000 ? 280 : 250); base = Math.round(base / 10) * 10; }
+            const step = m ? 1 : 10;
+            const vals = []; for (let i = 6; i >= -6; i--) vals.push(base + i * step);
+            const fmt = (v) => (m ? 'M' + String(v).padStart(2, '0') : String(v));
+            html = head + `<div class="pmrow">` + pmBtn('Trial Plan', null, 'on') + pmBtn('Amend', null, 'off', RO) + `</div>` +
+                `<div class="pmrow">${pmBtn('IAS', 'ias', m ? '' : 'on')}${pmBtn('MACH', 'mach', m ? 'on' : '')}</div>` +
+                `<input class="pmin" data-pin="spd" maxlength="4" value="${esc(s)}" spellcheck="false">` +
+                `<div class="pmcols"><div class="pmlist"><div class="pmh">${m ? 'MACH Value' : 'IAS Value'}</div>` +
+                vals.map((v) => `<div class="pmi ${v === base ? 'cur' : ''}" data-spd="${fmt(v)}">${m ? '.' + String(v).padStart(2, '0') : v}</div>`).join('') +
+                `</div><div class="pmlist"><div class="pmh">${m ? 'MACH' : 'IAS'} Increment</div>` +
+                [5, 4, 3, 2, 1, -1, -2, -3, -4, -5].map((k) => {
+                    const v = base + k * (m ? 1 : 10);
+                    const lbl = m ? (k > 0 ? '+.0' : '-.0') + Math.abs(k) : (k > 0 ? '+' : '-') + Math.abs(k * 10);
+                    return `<div class="pmi" data-spd="${fmt(v)}" title="${fmt(v)}">${lbl}</div>`;
+                }).join('') + `</div></div>`;
+        } else if (pm.kind === 'prev') {
+            html = head + `<div class="pmrow"><span class="dim">Coordination</span>&nbsp;${esc(r.coordFix || '')} ${esc(r.coordTime || '')}</div>` +
+                `<div class="pmbox">${esc(r.prevRoute || '(no previous route)')}</div>` +
+                `<div class="pmn">The route SFDPS first published for this flight, before ATC changed it.</div>` +
+                `<div class="pmrow">${pmBtn('Apply Previous Route', null, 'off', RO)}${pmBtn('Exit', 'exit', 'gap')}</div>`;
+        } else if (pm.kind === 'stop') {
+            const fx = pm.fixes;
+            html = head + `<div class="pmlist">` +
+                `<div class="pmi" data-stop="PRESENT POSITION">PRESENT POSITION</div>` +
+                (fx == null ? '<div class="empty">Loading route...</div>'
+                    : fx.filter((f) => f.id !== r.dest).slice(0, 5).map((f, i) =>
+                        `<div class="pmi" data-stop="${esc(f.id)}">FIX ${i + 1}  ${esc(f.id)}</div>`).join('')) +
+                `</div><div class="pmn">Kept in this browser: probing of this flight stops on this list.</div>` +
+                `<div class="pmrow">${pmBtn('Exit', 'exit', 'gap')}</div>`;
+        } else if (pm.kind === 'hold') {
+            const h = pm.hd, fx = pm.fixes;
+            const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+            const legs = ['STD', '5', '10', '15', '20', '25', 'MIN'];
+            const partial = (!!h.dir) !== (!!h.leg);
+            const ok = !!h.fix && !partial;
+            html = head + `<div class="pmh">Location</div><div class="pmlist hold">` +
+                `<div class="pmi ${h.fix === 'PP' ? 'cur' : ''}" data-hfix="PP" data-eta="">PRESENT POSITION${r.holding ? ' <span class="dim">(holding on radar)</span>' : ''}</div>` +
+                (fx == null ? '<div class="empty">Loading route...</div>' : fx.map((f) =>
+                    `<div class="pmi ${h.fix === f.id ? 'cur' : ''}" data-hfix="${esc(f.id)}" data-eta="${esc(f.eta || '')}">${esc(f.id.padEnd(8))} ${f.eta ? esc(f.eta) : '(----)'}</div>`).join('')) +
+                `</div><div class="pmh">Direction</div><div class="pmrow">` +
+                dirs.map((d) => pmBtn(d, 'dir:' + d, h.dir === d ? 'on' : '')).join('') + `</div>` +
+                `<div class="pmh">Turns</div><div class="pmrow">${pmBtn('LT', 'turns:LT', h.turns === 'LT' ? 'on' : '')}${pmBtn('RT', 'turns:RT', h.turns === 'RT' ? 'on' : '')}</div>` +
+                `<div class="pmh">Leg Lengths</div><div class="pmrow">` +
+                legs.map((l) => pmBtn(l === 'STD' || l === 'MIN' ? l : l + ' NM', 'leg:' + l, h.leg === l ? 'on' : '')).join('') + `</div>` +
+                `<div class="pmh">EFC</div><div class="pmrow">${pmBtn('-', 'efc:-1')}<span class="efc">${esc(h.efc || '----')}</span>${pmBtn('+', 'efc:1')}</div>` +
+                `<div class="pmrow">` + pmBtn('Hold/SPA', 'hold:spa', ok ? '' : 'off') + pmBtn('Hold', 'hold:hold', ok ? '' : 'off') +
+                pmBtn('Delete EFC', 'hold:efc', h.efc ? '' : 'off') + pmBtn('Delete Hold Instructions', 'hold:instr', h.dir || h.leg ? '' : 'off') +
+                pmBtn('Cancel Hold', 'hold:cancel', entOf(pm.list, r.gufi).hold ? '' : 'off') + pmBtn('Exit', 'exit', 'gap') + `</div>` +
+                `<div class="pmn">Hold data are kept in this browser; ERAM's hold data are not on SWIM.</div>`;
+        }
+        b.innerHTML = html;
+        const inp = b.querySelector('.pmin');
+        if (inp && !inp.disabled) inp.focus();
+    }
+    const addMin = (hm, d) => {
+        if (!/^\d{4}$/.test(hm || '')) return null;
+        const t = (+hm.slice(0, 2) * 60 + +hm.slice(2) + d + 1440) % 1440;
+        return String(Math.floor(t / 60)).padStart(2, '0') + String(t % 60).padStart(2, '0');
+    };
+    pmV.querySelector('.vbody').addEventListener('click', (ev) => {
+        if (!pm) return;
+        const r = pm.r;
+        const el = ev.target.closest('[data-pa],[data-alt],[data-spd],[data-stop],[data-hfix]');
+        if (!el || el.classList.contains('off')) return;
+        if (el.dataset.alt) { runTrial(r, { alt: el.dataset.alt }, `Altitude ${el.dataset.alt}`); return; }
+        if (el.dataset.spd) {
+            const q = { spd: el.dataset.spd };
+            if (!pm.mach) q.ias = 'true';
+            runTrial(r, q, `Speed ${el.dataset.spd}${pm.mach ? '' : ' KIAS'}`);
+            return;
+        }
+        if (el.dataset.stop) {
+            entOf(pm.list, r.gufi).stop = el.dataset.stop;
+            note(r, `Stop Probe at ${el.dataset.stop.toLowerCase()}`, 'brown');
+            closePm(); renderAcl(); return;
+        }
+        if (el.dataset.hfix) {
+            pm.hd.fix = el.dataset.hfix;
+            pm.hd.eta = el.dataset.eta || null;
+            pm.hd.efc = addMin(el.dataset.eta || (el.dataset.hfix === 'PP' ? zNow() : ''), 30);
+            renderPm(); return;
+        }
+        const [a, v] = el.dataset.pa.split(':');
+        if (a === 'exit') { closePm(); return; }
+        if (a === 'ias' || a === 'mach') { pm.mach = a === 'mach'; renderPm(); return; }
+        if (a === 'dir') pm.hd.dir = pm.hd.dir === v ? null : v;
+        else if (a === 'turns') pm.hd.turns = v;
+        else if (a === 'leg') pm.hd.leg = pm.hd.leg === v ? null : v;
+        else if (a === 'efc') pm.hd.efc = addMin(pm.hd.efc || zNow(), +v);
+        else if (a === 'hold') {
+            const e = entOf(pm.list, r.gufi);
+            if (v === 'efc') { pm.hd.efc = null; renderPm(); return; }
+            if (v === 'instr') { pm.hd.dir = null; pm.hd.leg = null; renderPm(); return; }
+            if (v === 'cancel') { delete e.hold; delete e.rtHold; }
+            else {
+                e.hold = Object.assign({}, pm.hd);
+                if (v === 'spa') { e.area = 'special'; e.order = Date.now(); }
+            }
+            save(); closePm(); renderAcl(); return;
+        }
+        renderPm();
+    });
+    pmV.querySelector('.vbody').addEventListener('keydown', (ev) => {
+        const t = ev.target;
+        if (!pm || !t.dataset.pin || ev.key !== 'Enter') return;
+        const v = t.value.trim().toUpperCase();
+        if (!v) return;
+        if (t.dataset.pin === 'alt') {
+            if (!/^\d{1,3}$/.test(v)) { t.select(); return; }
+            runTrial(pm.r, { alt: String(+v) }, `Altitude ${v.padStart(3, '0')}`);
+        } else {
+            const q = { spd: v };
+            if (!pm.mach && /^\d{3}$/.test(v)) q.ias = 'true';
+            runTrial(pm.r, q, `Speed ${v}`);
+        }
+    });
+
+    function showPlans() {
+        S.views.plans.hidden = false; plans.hidden = false; plans.style.zIndex = ++zTop; save();
+    }
+    function note(r, text, cls) {
+        readouts.unshift({ t: zNow(), gufi: r.gufi, acid: r.acid, msg: text, cls });
+        if (readouts.length > 30) readouts.pop();
+        showPlans(); renderPlans();
+    }
+    async function runTrial(r, params, desc, extra) {
+        const n = (trialN[r.acid] = (trialN[r.acid] || 0) + 1);
+        const tr = Object.assign({ id: `${r.acid}.T${n}`, cid: r.cid, gufi: r.gufi, desc, t: zNow(), res: null }, extra || {});
+        trials.unshift(tr);
+        if (trials.length > 20) trials.pop();
+        showPlans(); renderPlans();
+        if (!params) return tr;
+        try {
+            const res = await fetch('/api/edst/trial?' + new URLSearchParams(Object.assign({ gufi: r.gufi }, params)), { cache: 'no-store' });
+            const j = await res.json();
+            tr.res = res.ok ? j : { ok: false, reason: j.error || String(res.status) };
+        } catch (err) { tr.res = { ok: false, reason: err.message }; }
+        if (tr.res.ok && tr.res.trial && tr.res.trial.fixAt && r.lat != null) {
+            gpd.trial = { gufi: r.gufi, id: tr.id, route: desc, pts: [[r.lat, r.lon, ''], [tr.res.trial.fixAt[0], tr.res.trial.fixAt[1], tr.res.trial.fix]] };
+            drawGpd();
+        }
+        renderPlans();
+        return tr;
+    }
 
     // ── Graphic Plan Display (TI 6110.101 ch. 5) ───────────────────────────
     const gpdV = makeView('gpd', 'Graphic Plan Display - Current Time', 'gpd');

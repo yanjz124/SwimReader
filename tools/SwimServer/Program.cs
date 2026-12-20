@@ -1503,6 +1503,8 @@ var tfmsFlushTimer = new Timer(_ => tfms.FlushDirty(), null, TimeSpan.FromSecond
 var tfmsPurgeTimer = new Timer(_ => { tfms.PurgeStale(); tfms.PurgeFlow(); }, null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
 var tfdmFlushTimer = new Timer(_ => tfdm.FlushDirty(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
 var tfdmPurgeTimer = new Timer(_ => tfdm.PurgeStale(), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
+// One queue-length sample a minute per TFDM airport (the departure queue chart's actual line).
+var tfdmQueueSampleTimer = new Timer(_ => { try { tfdm.SampleQueues(); } catch (Exception ex) { Console.Error.WriteLine("[TFDM] queue sample: " + ex.Message); } }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60));
 // Fused NAS index. 2 s cadence, but the pass itself no-ops unless something asked for a
 // snapshot in the last minute - CPU is the scarce resource on the Pi, and an index nobody is
 // looking at should not be built. NAS_FUSION_MS tunes it; 0 disables the timer entirely (a

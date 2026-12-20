@@ -60,6 +60,40 @@ body.dq-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
 .dq-bin .t { font-size: 9px; color: #666; margin-top: 2px; }
 .dq-bin.now .t { color: #cccc44; }
 
+/* Surface metering program panel (TTP SMP service) */
+.dq-smp { margin: 10px 18px 0; border: 1px solid #333; background: #050505; padding: 6px 10px; font-size: 11px; color: #888; }
+.dq-smp.on { border-color: #2f6f9f; background: #04101a; }
+.dq-smp .smp-h { font-size: 11px; letter-spacing: 2px; color: #5fb3ff; margin-right: 10px; }
+.dq-smp .smp-off { color: #666; }
+.dq-smp .smp-row { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; padding: 2px 0; }
+.dq-smp .smp-row .k { font-size: 9px; letter-spacing: 1px; color: #777; margin-right: 4px; }
+.dq-smp .smp-row .v { color: #ddd; }
+.dq-smp .st-AFFIRMED, .dq-smp .st-ACTIVE { color: #5fd35f; }
+.dq-smp .st-RECOMMENDED, .dq-smp .st-PROPOSED { color: #ff9f43; }
+.dq-smp .st-ended { color: #666; }
+
+/* Queue chart: two panels on one time axis (TFDM User Guide fig. 5 layout) */
+.dq-h select { background: #111; color: #ccc; border: 1px solid #333; font: inherit; font-size: 10px; margin-left: 10px; padding: 1px 3px; letter-spacing: 0; }
+.dq-chart { padding: 0 18px; }
+.dq-chart svg { display: block; width: 100%; height: auto; font-family: inherit; }
+.dq-chart .ax { stroke: #333; stroke-width: 1; }
+.dq-chart .grid { stroke: #161616; stroke-width: 1; }
+.dq-chart .lbl { fill: #666; font-size: 10px; }
+.dq-chart .ttl { fill: #888; font-size: 10px; letter-spacing: 1px; }
+.dq-chart .now { stroke: #cccc44; stroke-width: 1; stroke-dasharray: 3 3; }
+.dq-chart .band { fill: #1c2c38; }
+.dq-chart .target { stroke: #3fa34d; stroke-width: 1.5; }
+.dq-chart .l-taxi { fill: none; stroke: #5fb3ff; stroke-width: 2; }
+.dq-chart .l-tfdm { fill: none; stroke: #1f5f8f; stroke-width: 1.5; stroke-dasharray: 4 2; }
+.dq-chart .bar { fill: #3a3a1c; stroke: #cccc44; stroke-width: 1; }
+.dq-chart .bar.past { fill: #1e1e12; stroke: #666633; }
+.dq-chart .adr { stroke: #ff9f43; stroke-width: 1.5; stroke-dasharray: 5 3; }
+.dq-chart .leg { font-size: 10px; }
+.dq-chart-empty { color: #555; font-size: 11px; padding: 6px 0; }
+
+.dq-t td.tm { color: #5fb3ff; }
+.dq-t .hold { color: #ff9f43; }
+
 .dq-note { padding: 14px 18px; font-size: 10px; color: #666; line-height: 1.6; max-width: 1000px; }
 
 @media (max-width: 760px) {

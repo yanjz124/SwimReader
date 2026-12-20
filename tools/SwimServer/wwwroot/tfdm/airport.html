@@ -71,24 +71,37 @@ function wildMatch(pattern, val){
   const rx = new RegExp('^' + pattern.split('*').map(s=>s.replace(/[.+?^${}()|[\]\\]/g,'\\$&')).join('.*') + '$');
   return rx.test(val);
 }
+// Phase from TFDM's own timestamps (as the departure queue does): runway entry = departed,
+// movement-area entry = taxiing, an actual off-block = pushed back, else at the gate. A flight
+// with a TMAT is in a surface metering program and is held to that time.
 function state(f){
-  if(f.runwayEntry) return {c:'active',t:'DEP'};        // entered the runway → departed
-  if(f.elapsedTaxi || f.rwyActual) return {c:'active',t:'OUT'};
-  if(f.offBlock && new Date(f.offBlock) > new Date()) return {c:'sched',t:'SCHED'};
-  return {c:'pend',t:'READY'};
+  if(f.runwayEntry || f.atot) return {c:'active',t:'DEPARTED'};
+  if(f.moveAreaEntry) return {c:'active',t:'TAXI'};
+  if(f.aobt) return {c:'sched',t:'PUSHED'};
+  if(f.tmat) return {c:'meter',t:'METERED'};
+  return {c:'pend',t:'AT GATE'};
 }
 function esc2(s){ return (s==null?'':String(s)).replace(/"/g,'&quot;'); }
 const esc = s => (s==null?'·':String(s));
-// Each column: header, sort accessor (+type), and the <td> cell renderer.
-const COLS_DEP = [
+// Each column: header, sort accessor (+type), and the <td> cell renderer. Headers use the TFDM
+// User Guide terms. TOBT/TMAT/EOBT/HOLD are optional: they exist only for some flights (TMAT
+// only in a surface metering program) and are added when any flight carries them.
+const OPT_DEP = {
+  eobt: {h:'EOBT', title:'earliest off-block time (operator)', t:'n', k:f=>tms(f.eobt), td:f=>`<td class="t">${fmtT(f.eobt)}</td>`},
+  tobt: {h:'TOBT', title:'target off-block time = TMAT minus ramp transit time', t:'n', k:f=>tms(f.tobt), td:f=>`<td class="t tm">${fmtT(f.tobt)}</td>`},
+  tmat: {h:'TMAT', title:'target movement area entry time (surface metering)', t:'n', k:f=>tms(f.tmat), td:f=>`<td class="t tm">${fmtT(f.tmat)}</td>`},
+  meteringHold: {h:'HOLD', title:'metering hold', t:'n', k:f=>durNum(f.meteringHold), td:f=>`<td class="muted">${fmtDur(f.meteringHold)}</td>`},
+};
+const COLS_DEP_BASE = [
   {h:'SEQ',      t:'n', k:f=>numOr(f.depSeq,1e12),        td:f=>`<td class="seq">${esc(f.depSeq)}</td>`},
   {h:'CALLSIGN', t:'s', k:f=>f.callsign||'',              td:f=>`<td class="cs">${esc(f.callsign)}</td>`},
   {h:'→ DEST',   t:'s', k:f=>f.dest||'',                  td:f=>`<td class="rwy">${esc(f.dest)}</td>`},
   {h:'SPOT',     t:'s', k:f=>f.spot||'',                  td:f=>`<td class="spot">${esc(f.spot)}</td>`},
   {h:'RWY',      t:'s', k:f=>rwy(f),                       td:f=>`<td class="rwy">${rwy(f)||'·'}</td>`},
-  {h:'OBT Z',    t:'n', k:f=>tms(f.offBlock),              td:f=>`<td class="t">${fmtT(f.offBlock)}</td>`},
-  {h:'TSAT Z',   t:'n', k:f=>tms(f.estDeparture),          td:f=>`<td class="tsat">${fmtT(f.estDeparture)}</td>`},
-  {h:'TAXI',     t:'n', k:f=>durNum(f.taxiOutEst),         td:f=>`<td class="muted">${fmtDur(f.taxiOutEst)}</td>`},
+  {h:'IOBT',     title:'initial off-block time: the first EOBT the operator gave', t:'n', k:f=>tms(f.offBlock), td:f=>`<td class="t">${fmtT(f.offBlock)}</td>`},
+  {opt:true},
+  {h:'ETOT',     title:'estimated takeoff time (TFDM runway schedule)', t:'n', k:f=>tms(f.estDeparture), td:f=>`<td class="tsat">${fmtT(f.estDeparture)}</td>`},
+  {h:'EXOT',     title:'total estimated taxi-out, stand to takeoff', t:'n', k:f=>durNum(f.taxiOutEst), td:f=>`<td class="muted">${fmtDur(f.taxiOutEst)}</td>`},
   {h:'DELAY',    t:'n', k:f=>{const d=delayMin(f.reportableDelay)??delayMin(f.delay);return d==null?-1:d;}, td:f=>{
       const rd=delayMin(f.reportableDelay), d=rd!=null?rd:delayMin(f.delay);
       const title=f.delayReason?` title="${esc2(f.delayReason)}${f.delayChargeTo?' · charge '+f.delayChargeTo:''}"`:'';
@@ -103,8 +116,17 @@ const COLS_ARR = [
   {h:'SPOT',     t:'s', k:f=>f.spot||'',      td:f=>`<td class="spot">${esc(f.spot)}</td>`},
   {h:'STATE',    t:'s', k:f=>state(f).t,      td:f=>{const s=state(f);return `<td><span class="chip ${s.c}">${s.t}</span></td>`;}},
 ];
-// sort state per mode; defaults: DEP→TSAT asc (idx6), ARR→ETA asc (idx3)
-const SORT = { dep:{i:6,dir:1}, arr:{i:3,dir:1} };
+// The departure columns for this data: the base set with whichever optional ones some flight has.
+function colsDep(list){
+  const out=[];
+  for(const c of COLS_DEP_BASE){
+    if(!c.opt){ out.push(c); continue; }
+    for(const k of Object.keys(OPT_DEP)) if(list.some(f=>f[k])) out.push(OPT_DEP[k]);
+  }
+  return out;
+}
+// sort state per mode, by header so it survives optional columns appearing; default ETOT / ETA.
+const SORT = { dep:{h:'ETOT',dir:1}, arr:{h:'ETA Z',dir:1} };
 
 function render(){
   const info = DATA.info;
@@ -121,6 +143,12 @@ function render(){
     if(info.demand&&info.demand[0]) parts.push(`<span class="k">Demand ${(info.demand[0].start||'').slice(11,16)}</span> <span class="v">${info.demand[0].dep||0} dep / ${info.demand[0].arr||0} arr</span>`);
     ib.innerHTML = parts.join('');
   }
+  const live=(DATA.smps||[]).filter(p=>!/TERMINAT|REJECT|CANCEL|EXPIRE|COMPLETE/i.test(p.status||''));
+  if(live.length){
+    const h=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    ib.innerHTML += live.map(p=>`<span class="k">SMP</span> <span class="smp">${h([p.status,p.constraintType,p.constraint].filter(Boolean).join(' '))}`+
+      `${p.start?' '+fmtT(p.start):''}${p.end?'–'+fmtT(p.end):''}${p.targetQueue!=null?' · target Q '+h(p.targetQueue):''}${p.flightsAffected?' · '+h(p.flightsAffected)+' flts':''}</span>`).join('');
+  }
   const td = document.getElementById('tmis');
   if(DATA.tmis&&DATA.tmis.length){ td.style.display='block';
     td.innerHTML='<span class="k" style="color:#888">TMIs:</span> '+DATA.tmis.map(t=>
@@ -134,14 +162,15 @@ function render(){
     if(q && !(wildMatch(q, f.callsign) || wildMatch(q, f.dest) || wildMatch(q, f.origin))) return false;
     return true;
   });
-  const cols = mode==='arr' ? COLS_ARR : COLS_DEP;
+  const cols = mode==='arr' ? COLS_ARR : colsDep(list);
   const st = SORT[mode];
+  if(!cols.some(c=>c.h===st.h)) st.h = mode==='arr' ? 'ETA Z' : 'ETOT';
   // clickable headers with a ▲/▼ indicator on the active column
   document.getElementById('head').innerHTML = cols.map((c,i)=>
-    `<th data-i="${i}" style="cursor:pointer;user-select:none">${c.h}${i===st.i?(st.dir>0?' ▲':' ▼'):''}</th>`).join('');
+    `<th data-i="${i}" ${c.title?`title="${esc2(c.title)}"`:''} style="cursor:pointer;user-select:none">${c.h}${c.h===st.h?(st.dir>0?' ▲':' ▼'):''}</th>`).join('');
   document.querySelectorAll('#head th').forEach(th=>th.onclick=()=>{
-    const i=+th.dataset.i;
-    if(st.i===i) st.dir=-st.dir; else { st.i=i; st.dir=1; }
+    const h=cols[+th.dataset.i].h;
+    if(st.h===h) st.dir=-st.dir; else { st.h=h; st.dir=1; }
     render();
   });
 
@@ -150,7 +179,7 @@ function render(){
   if(!list.length){ rows.innerHTML=''; document.getElementById('empty').style.display=''; return; }
   document.getElementById('empty').style.display='none';
 
-  const col = cols[st.i];
+  const col = cols.find(c=>c.h===st.h) || cols[0];
   list.sort((a,b)=>{
     const ka=col.k(a), kb=col.k(b);
     const cmp = col.t==='n' ? (ka-kb) : String(ka).localeCompare(String(kb));

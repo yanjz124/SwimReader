@@ -4978,6 +4978,37 @@ band from the SMP configuration. The runway schedule panel is TFDM's predicted t
 min from ETOT against ADR/4. TMAT delta (movement-area entry minus TMAT) and the share within 5
 min summarize compliance; `tmatComplianceWindow` is shown when TFDM publishes it.
 
+### The Surface Manager overhaul: what is the real system and what is ours
+
+The queue page is laid out as the real TFDM Surface Manager. Only **five real screens** are
+published, all CLT, all in the FAA Surface CDM tech talks (SMP Part 1 and 2; not in the repo):
+the Airport Configuration grid with its Edit Airport Configuration dialog, Edit SMP Parameters,
+Schedule New Airport Configuration, and Add/Edit TMI for an APREQ and for an MIT. Those are
+followed closely: the menu bar (System / Workspace / Settings / Tools / Reporting), the Legend and
+Search toolbar, the bottom tabs in their real order (Traffic Management Initiatives, SMP Manager,
+Airport Configuration, Watch List Viewer), the grid's 19 columns (per-runway cells green
+`#004426`, airport-level gray `#808080`, start times DDHHMM, `--` for no value), each dialog's
+group boxes and labels, and the palette measured off the screenshots (workspace `#534E48`,
+dialog `#524D47`, text `#DFD7CC`, orange panel tabs `#C8702F`). The queue graph uses the User
+Guide's Fig 5 colors and legend order; an SMP's own proposed queue is drawn dashed and the title
+reads "With SMP" / "Before SMP".
+
+**Ours, because nothing draws them:** the SMP Manager, TMI and Watch List table layouts (their
+columns are DOUG fields), the Legend contents, the three reports (shaped after the SWG guide's
+Appendix B: SMP table, Runway Departures in its colors, Outbound Taxi/Hold Time with only the
+two parts the feed gives), and the Departure Queues and Flight Lists workspaces, which are marked
+as ours in italics on the tab bar. **Everything is read only**: Affirm/Reject, Activate, Add and
+Remove are drawn disabled, because nothing is written back to TFDM. **EFS (electronic flight
+strips) is not built**: the documents name the bays but never draw a strip.
+
+**Unconfirmed on the live feed** (names from the DOUG, shapes assumed): the operating-condition
+element on a configuration, `udbPercentageList`, the SMP's `meteredPredictedQueueLengthList` /
+`proposedPredictedQueueLengthList`, the TMI fields the dialog shows (`nasElement`, `engineType`,
+`apReqMode`, `asOne`, `passback`, `requestingFacility`, `tbfmApreqProgramId`, end time,
+producer), and the SMP parameter keys (`smpLeadTime`, `deferralTimeout`, the deicing exemption,
+the TMAT compliance window). Each reads as blank when absent. Check `/api/tfdm/debug` on the
+first SMP day and tighten the readers to what arrives.
+
 ## D-ATIS (`DatisStore`, `/api/datis`)
 
 TDES `DATISData` used to be dropped in `TdlsBridge.Apply`. It now goes to `DatisStore`

@@ -83,6 +83,47 @@ static class TbfmRoutes
                             // NASR is where a position comes from.
                             field: FieldPoint(ctx, apt)));
 
+        // ── Departure release (IDST-style; TbfmDepartures) ───────────────────────
+        // TBFM's scheduled departure times for flights leaving one field. The actual departure
+        // comes from TFMS (runway departure time) when TBFM has not said DEPARTED with a time.
+        app.MapGet("/api/tbfm/airport/{apt}/departures", (HttpContext c, string apt) =>
+        {
+            var q = c.Request.Query;
+            static double D(string? s, double d) => double.TryParse(s, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var v) && v >= 0 && v <= 60 ? v : d;
+            static int I(string? s, int d, int max) => int.TryParse(s, out var v) && v > 0 && v <= max ? v : d;
+            int ahead = I(q["ahead"], 90, 360), back = I(q["back"], 60, 360);
+            double early = D(q["early"], TbfmDepartures.DefaultEarlyMin), late = D(q["late"], TbfmDepartures.DefaultLateMin);
+            DateTime? Atd(string acid, string field)
+            {
+                if (ctx.Tfms.FindByCallsign(acid, field) is not { } t || t.DepArpt is null) return null;
+                var d = t.DepArpt.ToUpperInvariant();
+                if (d.Length == 4 && d[0] == 'K') d = d[1..];
+                return d == field ? t.RunwayDeparture : null;
+            }
+            var now = DateTime.UtcNow;
+            var board = TbfmDepartures.Build(ctx.Tbfm.DeparturesFrom(apt, Atd), now, ahead, back, early, late);
+            static object F(TbfmDepartures.Flight f) => new
+            {
+                acid = f.Acid, dest = f.Dest, type = f.Type, etd = f.Etd, sdt = f.Sdt,
+                csp = f.Csp, cspSta = f.CspSta, center = f.Center, fps = f.Fps, atd = f.Atd,
+            };
+            return Results.Json(new
+            {
+                airport = apt.ToUpperInvariant(), ts = now, ahead, back, early, late,
+                unscheduled = board.Unscheduled.Select(F),
+                scheduled = board.Scheduled.Select(f => new { flight = F(f), status = "SCHD" }),
+                departed = board.Departed.Select(d => new { flight = F(d.F), offMin = d.OffMin, conformance = d.Conformance }),
+                conformance = new
+                {
+                    @in = board.Departed.Count(d => d.Conformance == "in"),
+                    early = board.Departed.Count(d => d.Conformance == "early"),
+                    late = board.Departed.Count(d => d.Conformance == "late"),
+                    none = board.Departed.Count(d => d.Conformance == "none"),
+                },
+            }, ctx.JsonOpts);
+        });
+
         // ── Metering report (recorded outcomes, see FlowOutcomeRecorder) ─────────
         // Reads finished day files, so the answer for a window barely moves; cached 5 min, which
         // keeps a 30-day request (~90 MB of JSON lines) from being re-parsed on every refresh.
@@ -131,6 +172,8 @@ static class TbfmRoutes
         // TGUI-style timeline ("the ladder") for one airport, over the same /api/tbfm/airport data.
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/report", async (HttpContext c, string apt) =>
             await Page(c, ctx, "report.html"));
+        app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/idst", async (HttpContext c, string apt) =>
+            await Page(c, ctx, "idst.html"));
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/tgui", async (HttpContext c, string apt) =>
             await Page(c, ctx, "tgui.html"));
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string apt) =>

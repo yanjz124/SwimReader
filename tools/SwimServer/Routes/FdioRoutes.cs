@@ -194,12 +194,14 @@ static class FdioRoutes
     }
 
     // Fields every strip carries, from SFDPS with TFMS filling what SFDPS lacks.
-    private static FdioStrips.Strip Base(FlightState fl, TfmsFlight? tf, string kind, string? center, bool reveal,
+    private static FdioStrips.Strip Base(ServerContext ctx, FlightState fl, TfmsFlight? tf, string kind, string? center, bool reveal,
         bool keepOrigin)
     {
         var mask = LaddService.ShouldMask(fl.Callsign, fl.Registration, reveal, fl.ModeSCode);
         var tas = fl.RequestedSpeed is double rs ? (int)Math.Round(rs) : tf?.FiledTrueAirSpeed;
-        var beacon = fl.AssignedSquawk ?? tf?.AssignedBeaconCode;
+        // SFDPS publishes a departure's code only once it is airborne; before that the PDC has it.
+        var beacon = fl.AssignedSquawk ?? tf?.AssignedBeaconCode
+            ?? FdioStrips.PdcBeacon(ctx.Tdls.MessagesFor(fl.Origin, fl.Callsign), fl.Callsign!, fl.Destination, DateTime.UtcNow);
         var req = FdioStrips.Hundreds(fl.RequestedAltitude ?? tf?.RequestedAltitude);
         var vfr = fl.AssignedVfr || string.Equals(fl.FlightRules, "VFR", StringComparison.OrdinalIgnoreCase);
         var alt = EdstLists.AltField(fl.AssignedAltitude, fl.AssignedVfr, fl.BlockFloor, fl.BlockCeiling, fl.InterimAltitude);
@@ -253,7 +255,7 @@ static class FdioRoutes
         var printAt = FdioStrips.PrintAt(pt, lead);
         if (!force && !FdioStrips.InWindow(printAt, pt, now)) return null;
         var tf = ctx.Tfms.FindByCallsign(fl.Callsign!, fl.Origin);
-        var b = Base(fl, tf, "dep", ArtccOf(nasr, fl.Origin), reveal, keepOrigin: false);
+        var b = Base(ctx, fl, tf, "dep", ArtccOf(nasr, fl.Origin), reveal, keepOrigin: false);
         return b with { PTime = "P" + FdioStrips.Hhmm(pt), PrintAt = printAt, EventAt = pt, Due = printAt <= now };
     }
 
@@ -273,7 +275,7 @@ static class FdioRoutes
         }
         var printAt = FdioStrips.PrintAt(at, lead);
         if (!force && !FdioStrips.InWindow(printAt, at, now)) return null;
-        var b = Base(fl, tf, "arr", ArtccOf(nasr, fl.Destination), reveal, keepOrigin: true);
+        var b = Base(ctx, fl, tf, "arr", ArtccOf(nasr, fl.Destination), reveal, keepOrigin: true);
         return b with
         {
             PrevFix = prev?.Name,
@@ -295,7 +297,7 @@ static class FdioRoutes
         var destArtcc = ArtccOf(nasr, fl.Destination);
         var departing = !Departed(fl, now) && string.Equals(origArtcc, fac, StringComparison.OrdinalIgnoreCase);
         var arrow = departing ? "↑" : string.Equals(destArtcc, fac, StringComparison.OrdinalIgnoreCase) ? "↓" : null;
-        var b = Base(fl, tf, departing ? "edep" : "enr", fac, reveal, keepOrigin: true) with { Sector = sec, Arrow = arrow };
+        var b = Base(ctx, fl, tf, departing ? "edep" : "enr", fac, reveal, keepOrigin: true) with { Sector = sec, Arrow = arrow };
 
         if (departing)
         {

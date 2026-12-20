@@ -387,6 +387,23 @@ class TdlsBridge
         return best is null ? null : (best.Gate, best.TakeoffRunway, best.TakeoffTime ?? best.TaxiTime ?? best.Time);
     }
 
+    /// <summary>This callsign's TDLS messages at this airport (ICAO or FAA id), copied, for the
+    /// FDIO strip's PDC beacon code (<see cref="FdioStrips.PdcBeacon"/>).</summary>
+    public List<FdioStrips.TdlsMsg> MessagesFor(string? airport, string? callsign)
+    {
+        var outp = new List<FdioStrips.TdlsMsg>();
+        if (string.IsNullOrEmpty(airport) || string.IsNullOrEmpty(callsign)) return outp;
+        var apt = airport.Trim().ToUpperInvariant();
+        ConcurrentDictionary<string, TdlsAircraft>? aircraft = null;
+        foreach (var k in new[] { apt, "K" + apt, apt.Length == 4 ? apt[1..] : apt })
+            if (_state.TryGetValue(k, out aircraft)) break;
+        if (aircraft is null || !aircraft.TryGetValue(callsign, out var ac)) return outp;
+        lock (ac.Messages)
+            foreach (var m in ac.Messages)
+                outp.Add(new FdioStrips.TdlsMsg(m.Type, m.Time, m.BeaconCode, m.DataBody, m.Destination, m.TakeoffTime));
+        return outp;
+    }
+
     // ── REST helpers ───────────────────────────────────────────────────────────
 
     /// <summary>Airport directory: [{airport, aircraftCount, messageCount}]</summary>

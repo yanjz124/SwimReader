@@ -131,6 +131,35 @@ static class TfmsRoutes
         });
         app.MapGet("/api/tfms/msgtypes", () => Results.Json(ctx.Tfms.GetMessageTypes(), ctx.JsonOpts));
 
+        // TMI advisories: GDP / GS / AFP / CTOP / reroute / general, as ATCSCC advisory text.
+        // Issued text (general advisories, reroutes) is shown verbatim; programs are composed from
+        // TFMS program parameters in the ATCSCC format. See TmiAdvisories.
+        app.MapGet("/api/tfms/advisories", (string? program, string? apt, int? hours, bool? all) =>
+        {
+            var now = DateTime.UtcNow;
+            var list = ctx.Tfms.Advisories.List(now, string.IsNullOrWhiteSpace(program) ? null : program,
+                string.IsNullOrWhiteSpace(apt) ? null : apt, hours ?? 24, all ?? false);
+            return Results.Json(new
+            {
+                ts = now,
+                total = ctx.Tfms.Advisories.Count,
+                fiMessages = ctx.Tfms.FiCount,
+                advisories = list.Select(AdvisoryJson),
+                active = ctx.Tfms.Advisories.Active(now).Select(AdvisoryJson),
+            }, ctx.JsonOpts);
+        });
+        app.MapGet("/api/tfms/programs", () =>
+            Results.Json(ctx.Tfms.Advisories.Active(DateTime.UtcNow).Select(AdvisoryJson), ctx.JsonOpts));
+        // Which Flow Information message kinds this queue delivers, with counts. Samples carry
+        // flight lists, so they are operator-only.
+        app.MapGet("/api/tfms/fi-inventory", (HttpContext http, bool? samples) =>
+            Results.Json(new
+            {
+                ts = DateTime.UtcNow,
+                fiMessages = ctx.Tfms.FiCount,
+                kinds = ctx.Tfms.Inventory.Snapshot(samples == true && LaddService.OperatorView(http)),
+            }, ctx.JsonOpts));
+
         // Demand vs capacity for one airport (the FSM-style bar chart at /tfm/demand).
         // Demand is TFMS ETA/ETD in quarter-hour bins split by firmness; capacity comes from
         // whichever source has a real rate, and all three are returned so the page can show
@@ -332,6 +361,7 @@ static class TfmsRoutes
 
         // The pages. Stamped like /nas so a returning browser never keeps an old build.
         app.MapGet("/tfm/demand", (HttpContext c) => StampedPage(c, "demand.html"));
+        app.MapGet("/tfm/advisories", (HttpContext c) => StampedPage(c, "advisories.html"));
 
         // Roll each ERAM sector up into the position working it, per the AIXM position data, and
         // join each flight's spans inside one combined row so it counts once.
@@ -388,4 +418,13 @@ static class TfmsRoutes
             await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
         }
     }
+
+    static object AdvisoryJson(TmiAdvisories.Advisory a) => new
+    {
+        key = a.Key, program = a.Program, kind = a.Kind, action = a.Action, status = a.Status,
+        element = a.Element, center = a.Center, number = a.Number, issued = a.Issued,
+        validStart = a.ValidStart, validEnd = a.ValidEnd, programEnd = a.ProgramEnd,
+        title = a.Title, text = a.Text, asIssued = a.AsIssued, issuedKey = a.IssuedKey,
+        lastSeen = a.LastSeen, seen = a.Seen,
+    };
 }

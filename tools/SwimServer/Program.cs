@@ -962,6 +962,7 @@ airspaceBridge.Load(cacheDir);
 tbfm.SetCacheDir(cacheDir);
 tbfm.LoadAdaptation(cacheDir);   // TBFM publishes adaptation rarely; keep what we've seen
 flowRecorder.LoadPending(cacheDir);   // metered flights still in the air when we stopped
+tfms.Advisories.Load(cacheDir, DateTime.UtcNow);   // TMI advisories: a program is advised once and lasts hours
 
 // ── Flight history persistence (save purged flights to daily JSONL files) ─────
 // History budget: keep total disk usage under 85%. Calculated dynamically each cleanup cycle.
@@ -1500,7 +1501,11 @@ var tdlsPurgeTimer = new Timer(_ => tdls.PurgeStale(), null, TimeSpan.FromSecond
 var taisFlushTimer = new Timer(_ => tais.FlushDirty(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
 var taisPurgeTimer = new Timer(_ => tais.PurgeStaleTracks(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
 var tfmsFlushTimer = new Timer(_ => tfms.FlushDirty(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
-var tfmsPurgeTimer = new Timer(_ => { tfms.PurgeStale(); tfms.PurgeFlow(); }, null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
+var tfmsPurgeTimer = new Timer(_ =>
+{
+    tfms.PurgeStale(); tfms.PurgeFlow();
+    tfms.Advisories.Purge(DateTime.UtcNow); tfms.Advisories.SaveIfDirty(cacheDir);
+}, null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
 var tfdmFlushTimer = new Timer(_ => tfdm.FlushDirty(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
 var tfdmPurgeTimer = new Timer(_ => tfdm.PurgeStale(), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
 // Fused NAS index. 2 s cadence, but the pass itself no-ops unless something asked for a
@@ -1630,6 +1635,7 @@ app.Lifetime.ApplicationStopping.Register(() => GracefulShutdown.Run(
    // again for hours, and pointType reads null for that center until it does.
     ("tbfm adaptation", () => tbfm.SaveAdaptationIfDirty()),
     ("flow outcomes", () => SaveFlowPending()),   // a few hundred KB
+    ("tmi advisories", () => tfms.Advisories.SaveIfDirty(cacheDir)),   // small; no-op when clean
     ("replay recorders", () => { eramRecorder.Dispose(); asdex.DisposeRecorders(); tais.DisposeRecorders(); }
 ), // 1.9s
     ("flight cache", () => FlightCacheService.Save(flights, cacheDir, cacheJsonOpts, backfill: false)),

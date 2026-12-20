@@ -1,0 +1,44 @@
+/* ATCSCC advisories (/tfm/advisories). Same dark theme as the demand page. */
+body.av-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier New', monospace; margin: 0; }
+.av-page a { color: #cccc44; }
+
+.av-bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 18px;
+          border-bottom: 1px solid #222; background: #060606; font-size: 11px; color: #888; }
+.av-bar label { display: flex; gap: 6px; align-items: center; letter-spacing: 1px; }
+.av-bar label.chk { letter-spacing: 0; }
+.av-bar input, .av-bar select, .av-bar button { background: #111; color: #ddd; border: 1px solid #333; font: inherit; padding: 2px 5px; }
+.av-bar #apt { width: 70px; text-transform: uppercase; font-size: 14px; color: #cccc44; }
+.av-bar button { color: #cccc44; border-color: #888835; cursor: pointer; letter-spacing: 1px; }
+
+.av-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 18px; border-bottom: 1px solid #222; background: #060606;
+            font-size: 11px; color: #777; align-items: center; }
+.av-strip .k { letter-spacing: 1px; margin-right: 6px; }
+.av-strip button { background: #0d0d0d; border: 1px solid #333; color: #ddd; font: inherit; padding: 3px 8px; cursor: pointer; }
+.av-strip button .p { color: #cccc44; margin-right: 6px; }
+.av-strip button.prop { border-style: dashed; }
+
+.av-list { padding: 6px 18px 10px; }
+.av-empty { color: #777; font-size: 12px; padding: 16px 0; line-height: 1.6; max-width: 760px; }
+.adv { border: 1px solid #222; background: #050505; margin: 10px 0; max-width: 760px; }
+.adv.flash { border-color: #888835; }
+.adv-h { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 5px 10px; border-bottom: 1px solid #1a1a1a;
+         font-size: 10px; color: #888; letter-spacing: 1px; align-items: center; }
+.adv-h .prog { color: #cccc44; font-size: 11px; }
+.adv-h .tag { border: 1px solid #333; padding: 0 5px; }
+.adv-h .tag.issued { color: #7fd17f; border-color: #2f5a2f; }
+.adv-h .tag.composed { color: #8fb4ff; border-color: #2c3f66; }
+.adv-h .tag.cnx { color: #ff7777; border-color: #663030; }
+.adv-h .tag.prop { color: #ffbf5f; border-color: #66502a; }
+.adv-h .when { margin-left: auto; letter-spacing: 0; }
+.adv pre { margin: 0; padding: 8px 10px; font: 12px/1.45 'Consolas', 'Courier New', monospace; color: #e6e6e6;
+           white-space: pre-wrap; overflow-wrap: anywhere; }
+.adv .sub { border-top: 1px dashed #222; }
+.adv .sub summary { cursor: pointer; padding: 4px 10px; font-size: 10px; color: #8fb4ff; letter-spacing: 1px; }
+.av-note { padding: 8px 18px 16px; font-size: 10px; color: #666; line-height: 1.6; max-width: 760px; }
+
+@media (max-width: 760px) {
+    .av-bar { padding: 6px 10px; gap: 6px 10px; }
+    .av-bar #apt { font-size: 16px; }
+    .av-list, .av-strip { padding-left: 8px; padding-right: 8px; }
+    .adv pre { font-size: 11px; }
+}

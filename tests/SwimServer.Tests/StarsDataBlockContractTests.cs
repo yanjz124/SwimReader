@@ -167,7 +167,8 @@ public class StarsDataBlockContractTests
     public void CoastingAndAlertTracksShowWhatTheManualSays()
     {
         var src = ScopeJs();
-        Assert.Contains("> 24000 ? \"CST\" : modeCAlt;", src);        // field 3 CST
+        Assert.Contains("> 24000;", src);                                  // coast after 24 s
+        Assert.Contains("coasting ? \"CST\" : (adbShown(t) ? \"ADB\" : modeCAlt);", src);  // field 3: CST, then ADB
         Assert.Contains("const yscratch = altPinned ? altstring", src);  // LA/CA pin the altitude
         Assert.Contains("if (line1 && t._msawInhibited) line1 += \"*\";", src);  // field 2
     }

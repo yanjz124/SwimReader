@@ -2892,6 +2892,8 @@ function frame() {
   drawCones();
   drawRBLs();
   drawFindMarker();
+  // Restriction areas (F12 AR, TI 6191.409 §6.6): map-like graphics under the tracks.
+  if (window.StarsRestrict) { try { window.StarsRestrict.draw(ctx); } catch (e) {} }
   drawTracks();
   drawMinSep();
   // v2 profile-manager overlay (existing + in-progress CA/MSAW/ATPA volumes). No-op on /stars.

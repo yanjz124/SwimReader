@@ -7,7 +7,8 @@ record AirportOverlayPoint(string Lid, string Icao, double Lat, double Lon, stri
 /// altitude), magnetic variation (METAR winds are true, runway/ATIS headings are magnetic), and the
 /// name/owner details worth printing on a header.</summary>
 record AirportInfo(string Lid, string Icao, string Name, string City, string State,
-    double Lat, double Lon, double? ElevFt, double? MagVarDeg, string Artcc, string TwrType);
+    double Lat, double Lon, double? ElevFt, double? MagVarDeg, string Artcc, string TwrType,
+    string SiteType = "", string FacilityUse = "", string Status = "");
 
 /// <summary>One runway from APT_RWY, with its two ends from APT_RWY_END.</summary>
 record RunwayDef(string Id, int? LenFt, int? WidthFt, string Surface, string Lights,
@@ -42,5 +43,7 @@ class NasrData
     public Dictionary<string, AirportInfo> AirportInfo { get; set; } = new();      // by FAA LID
     public Dictionary<string, AirportInfo> AirportInfoIcao { get; set; } = new();  // by ICAO id
     public Dictionary<string, List<RunwayDef>> Runways { get; set; } = new();      // by FAA LID
+    /// <summary>FRQ.csv: the UNICOM (else CTAF) frequency of each serviced facility, by FAA LID.</summary>
+    public Dictionary<string, string> Unicom { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public string EffectiveDate { get; set; } = "";
 }

@@ -293,7 +293,8 @@ function refreshSsa() {
 
   const caList = renderLaCaMciList(el) || el;
   const mciEl = renderMciSuppList(caList) || caList;
-  const below = renderCoastList(renderCaZoneList(mciEl) || mciEl);
+  const zoneEl = renderCaZoneList(mciEl) || mciEl;
+  const below = renderCoastList(renderHospitalList(zoneEl) || zoneEl);
   window.StarsRestrict?.renderLists();     // GEO RESTRICTIONS list + workstation notes (§6.6, §6.15)
 
   // Keep the preview (MCA) pinned just below the SSA so it follows when the SSA
@@ -447,6 +448,27 @@ function renderCaZoneList(aboveEl) {
   el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
   return placeList(el, "CaZoneListLocation", aboveEl) ? null : el;
+}
+
+// Hospital list — TI 6191.409 §7.6-7.7, Figure 7-2. MULTI FUNC T H Enter shows / hides it,
+// + slew moves it; *<line#> Enter (§7.5) blinks one hospital and removes the list.
+function renderHospitalList(aboveEl) {
+  let el = document.getElementById("hosplist");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "hosplist";
+    el.style.cssText = "position:fixed;background:transparent;font-family:FixedDemiBold, ui-monospace, monospace;" +
+      "white-space:pre;line-height:1.3;padding:4px 8px;z-index:17;pointer-events:none;";
+    document.body.appendChild(el);
+  }
+  const lines = prefSet.ShowHospitalList ? (window.StarsEmergency?.hospitalLines(window.StarsEmergency.state.hospitals) || []) : [];
+  if (!lines.length) { el.style.display = "none"; return null; }
+  el.style.display = "";
+  el.innerHTML = lines.map(escapeHtml).join("<br>");
+  const b = prefSet.Brightness.Lists / 100;
+  el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
+  el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
+  return placeList(el, "HospitalListLocation", aboveEl) ? null : el;
 }
 
 // A list moved with F7 T (§4.9.6) keeps its top-left corner in prefSet[locKey] (screen px) and

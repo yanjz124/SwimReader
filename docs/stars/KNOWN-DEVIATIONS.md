@@ -447,4 +447,24 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
 - **Replaced:** DGScope's auto-built 30 NM final-approach corridors, which suppressed CA on every
   final from the threshold out. A profile's own `ConflictAlertSuppressionVolumes` still apply.
 
-(Phase implementations will append G31+ as discovered.)
+### G31 — Emergency airports / heliports and the Hospital list, TI 6191.409 §7.1, §7.2, §7.5-7.7 (2026-12-20)
+
+- **Built:** `*` + slew + slew near a field (§7.1: readout for the field within 1 NM of the second
+  slew, else `brg/range` between the two points), `*<0-4>[L]` + slew (§7.2: closest field taking
+  that category, 0 = helipad, L = lighted; Enter steps to the next, `NOT FOUND` after the last,
+  `ILL CATEGORY` for 5-9), the Figure 7-1 readout in the preview area until Enter or CLR, a
+  blinking solid square on the field. `MULTI FUNC T H` Enter shows / hides the Hospital list
+  (Fig. 7-2), `+ slew` moves it, `*<line#>` Enter blinks the hospital with its name for 60 s and
+  removes the list (`ILL HOSP` for no such line). `stars/emergency.js`, `Services/EmergencyAirports.cs`,
+  `/api/stars/emergency`, `/api/stars/hospitals`.
+- **Ours, because it is adaptation:** the field list is NASR's operational public-use airports plus
+  every operational heliport. The aircraft category a field takes is from its longest hard-surface
+  runway: 8,000 ft and up 1, 5,000 2, 3,000 3, anything shorter 4 (1 is the most demanding, as
+  §7.2's note implies). The name is the NASR name with generic words (RGNL, MUNI, INTL, ...)
+  dropped, cut to 12 characters. UNICOM is FRQ.csv's UNICOM, else CTAF. Pilot controlled lighting
+  is not read, so PL is always blank. The square lasts 30 s. Bearings are magnetic with the field's
+  declination; the §7.1 point-to-point fallback is true. The Hospital list is the heliports within
+  40 NM of the facility's center whose name says hospital / medical / health (so every entry shows
+  H; a real list can name hospitals without a helipad), closest first, at most 20.
+
+(Phase implementations will append G32+ as discovered.)

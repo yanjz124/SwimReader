@@ -219,6 +219,8 @@ static class ApiDocs
         ["/api/nasr/airports"] = "Returns the NASR airport overlay list (FAA LID, ICAO, lat/lon, airspace class). 503 if NASR data is not loaded.",
         ["/api/nasr/airways"] = "Returns NASR airways resolved to lat/lon polylines. Query: type (HI/HIGH for J/Q/T, LO/LOW for V, or an id prefix). 503 if NASR is not loaded.",
         ["/api/nasr/centerlines"] = "Returns NASR ILS/LOC/LDA approach centerline data. 503 if NASR data is not loaded.",
+        ["/api/stars/emergency"] = "STARS emergency airport / heliport readout (TI 6191.409 §7.1-7.2): NASR fields meeting cat=0-4 (&lit=1), closest first, each with its two readout lines; cat=any&maxNm=1 finds the field near a slewed point.",
+        ["/api/stars/hospitals"] = "STARS Hospital list (TI 6191.409 §7.5-7.6): NASR hospital heliports near lat/lon, closest first.",
         ["/api/nasr/find/{ident}"] = "Looks up a fix, navaid or airport in NASR and returns {ident, lat, lon}; 404 if not found, 503 if NASR is not loaded.",
         ["/api/nasr/navaids"] = "Returns one lat/lon per NASR navaid identifier, excluding NDBs and fan markers. 503 if NASR data is not loaded.",
         ["/api/nasr/procedures"] = "Returns NASR SID/STAR procedures for an airport as lat/lon fix sequences. Query: airport, type. 503 if NASR is not loaded.",

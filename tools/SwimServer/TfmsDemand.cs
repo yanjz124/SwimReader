@@ -229,6 +229,11 @@ partial class TfmsBridge
         return outp;
     }
 
+    /// <summary>LIDs of the airports whose TFMS configuration carries an arrival or departure
+    /// rate (0 is "not set").</summary>
+    public IEnumerable<string> RatedAirports() =>
+        _aptc.Values.Where(c => c.ArrRate is > 0 || c.DepRate is > 0).Select(c => NasRoutes.Lid(c.Airport));
+
     static string? NullIfBlank(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 
     /// <summary>This airport's TFMS airport configuration (rates, runways, weather), by LID.</summary>

@@ -697,6 +697,11 @@ class TfdmBridge
     /// </summary>
     /// <summary>One airport's TFDM field information (AAR/ADR, config, TFDM's own 15-minute
     /// demand forecast), looked up by LID or ICAO: TFDM keys by ICAO (KATL).</summary>
+    /// <summary>LIDs of the airports TFDM publishes a numeric AAR or ADR for.</summary>
+    public IEnumerable<string> RatedAirports() =>
+        _airportInfo.Where(kv => (int.TryParse(kv.Value.Aar, out var a) && a > 0) || (int.TryParse(kv.Value.Adr, out var d) && d > 0))
+            .Select(kv => SwimServer.NasRoutes.Lid(kv.Key));
+
     public TfdmAirportInfo? InfoFor(string apt)
     {
         var lid = SwimServer.NasRoutes.Lid(apt);

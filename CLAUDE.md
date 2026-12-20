@@ -4722,8 +4722,33 @@ Monitor Alert compares to the MAP (TSD-C Reference Manual 9.6, "Alerts": sector 
 greatest number of flights projected to be within the sector at any instant"): red when the
 airborne peak exceeds MAP On, yellow when the total peak does (the manual's Time in Sector
 colors), and an interval once alerted stays alerted until its peak is at or below MAP Off
-(`TsdMonitor.alertState`, memory per row and interval start, in the page only). The real TSD
-also alerts airports on arrivals and departures separately; not built.
+(`TsdMonitor.alertState`, memory per row and interval start, in the page only).
+
+**Summary view is the System Summary** (manual, "System Summary"): one row per US center, each
+cell the worst alert of any of its sectors in the interval (sector-level data, combined as
+worked), showing the yellow count, or `red/yellow` (`1/2`) when any is red, blank when green.
+Rows are the Top center, its 1st tier, then 2nd tier (thick line between groups, alphabetical
+within), then the rest; Tier picks All / 1st / 2nd. **The tier table (`NEIGHBORS` in
+`monitor.js`) is adjacent centers, ours, not FAA adaptation.** Clicking a center opens its Sector
+view; right-clicking a cell lists its alerted sectors. "Updated: HHMM" goes red and flashes past
+5 min. A Sector MAP there is the fallback for every sector with no MAP of its own or its
+center's; with none, the summary is all green and says so. Show Canadian is not offered: TFMS
+sector names do not say which are Canadian (they fall under OTHER).
+
+**Airports alert on arrivals and departures separately** (manual, "Show Alerts": "excessive
+arrivals or departures trigger alerts independently"). `GET /api/tfms/airport-load?apts=&hours=`
+(`TfmsAirportLoad.cs`, `AirportLoad` pinned by `AirportLoadTests`) counts every flight projected
+to arrive or depart in each quarter hour, by `DemandChart.Classify` (the demand graph's rules),
+split into active (landed/departed or airborne) and total. Unlike a sector this is an in-interval
+count, not a peak. Red when the active count exceeds MAP On, yellow when the total does. **The
+MAP is the user's, else the published AAR/ADR per quarter hour, rounded up** (TFMS `aptc`, else
+TFDM; 0 is "not set"), switchable with "MAP from AAR/ADR". The sector default MAP is never applied
+to an airport. `apts=*` adds every airport with a published rate, which is what the TSD map
+checks (plus the monitor's own list); an airport with neither a set MAP nor a rate cannot alert.
+In the monitor, add an airport for rows `ATL(A)` over `ATL(D)`; right-click the label removes it,
+right-click a cell opens `/tfm/demand`. On the map an alerted airport is a filled circle (the
+manual's airport icon; sectors are filled areas), toggled by Select Alerts > Airports: All, and
+Examine Alerts lists them under the sectors.
 
 **Alert parameters (MAP On / MAP Off) are not in the SWIM feed.** Set per row, with a per-center
 default for that center's sectors (a row with its own On uses its own pair). Off blank means

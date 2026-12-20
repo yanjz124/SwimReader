@@ -469,6 +469,55 @@ static class TfmsRoutes
             }, ctx.JsonOpts);
         });
 
+        // Airport Monitor Alert counts: arrivals and departures per quarter hour, each split into
+        // active and total (AirportLoad). apts="ATL,ORD" (any form, at most 60), "*" for every airport
+        // with a published rate. Each
+        // airport also carries its published AAR/ADR as a per-interval count, which the monitor
+        // offers as the MAP when the user has set none.
+        app.MapGet("/api/tfms/airport-load", (string? apts, int? hours, int? back) =>
+        {
+            const int bin = 15;
+            var now = DateTime.UtcNow;
+            // "*" adds every airport with a published rate (TFMS or TFDM): the only airports
+            // that have a MAP without the user typing one, so the only ones the map can alert.
+            var toks = (apts ?? "").Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            var named = toks.Where(t => t != "*").Select(a => NasRoutes.Lid(a.Trim().ToUpperInvariant()))
+                .Where(a => a.Length is >= 3 and <= 4);
+            var rated = toks.Contains("*") ? ctx.Tfms.RatedAirports().Concat(ctx.Tfdm.RatedAirports()) : Enumerable.Empty<string>();
+            var want = named.Take(60).Concat(rated.Take(200)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var (from, nb) = LoadWindow(now, hours, back);
+            var to = from.AddMinutes(nb * bin);
+            var set = new HashSet<string>(want, StringComparer.OrdinalIgnoreCase);
+            var counts = AirportLoad.Bins(ctx.Tfms.AirportLoadItems(from, to, set), from, nb, bin);
+            static int? Num(string? v) => int.TryParse(v, out var n) && n > 0 ? n : null;
+            var nasr = ctx.GetNasr();
+            var rows = want.Select(a =>
+            {
+                counts.TryGetValue(a, out var c);
+                var aptc = ctx.Tfms.AirportConfigFor(a);
+                var tfdm = ctx.Tfdm.InfoFor(a);
+                int? aar = aptc?.ArrRate is > 0 ? aptc.ArrRate : Num(tfdm?.Aar);
+                int? adr = aptc?.DepRate is > 0 ? aptc.DepRate : Num(tfdm?.Adr);
+                var zero = new int[nb];
+                double? lat = null, lon = null;
+                if (nasr is not null)
+                {
+                    var p = ctx.LookupAirport(a, nasr) ?? ctx.LookupAirport("K" + a, nasr);
+                    if (p is not null) { lat = p.Lat; lon = p.Lon; }
+                }
+                return new
+                {
+                    apt = a, lat, lon,
+                    arr = c?.Arr ?? zero, arrAct = c?.ArrAct ?? zero,
+                    dep = c?.Dep ?? zero, depAct = c?.DepAct ?? zero,
+                    aar, adr,
+                    aarMap = AirportLoad.PerInterval(aar, bin), adrMap = AirportLoad.PerInterval(adr, bin),
+                    rateSrc = aptc?.ArrRate is > 0 || aptc?.DepRate is > 0 ? "TFMS" : tfdm is not null && (aar ?? adr) is not null ? "TFDM" : null,
+                };
+            }).ToList();
+            return Results.Json(new { ts = now, bin, from, to, bins = nb, pastRetainedMin = 30, rows }, ctx.JsonOpts);
+        });
+
         // Live TRACON load: STARS (TAIS) targets a facility is tracking right now, at or below a
         // ceiling. TFMS predicts terminal sectors (ZDCMT1), but carries no altitude per crossing
         // and names them in a scheme that does not map to TRACON ids, so this is current only.

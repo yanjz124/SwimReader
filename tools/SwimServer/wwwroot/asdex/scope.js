@@ -1845,7 +1845,7 @@ window.CsList = (function () {
     const PAGE = 5;
     const el = document.createElement('div');
     el.id = 'cs-list';
-    el.innerHTML = '<div class="cs-head"><div>COAST/SUSPEND</div><div class="cs-date"></div><div class="cs-time"></div></div><div class="cs-body"></div>';
+    el.innerHTML = '<div class="cs-head"><div class="cs-date"></div><div class="cs-time"></div></div><div class="cs-body"></div>';
     document.body.appendChild(el);
     const head = el.querySelector('.cs-head');
     const body = el.querySelector('.cs-body');
@@ -1879,8 +1879,8 @@ window.CsList = (function () {
         const all = entries();
         let size = PAGE;
         if (expanded) {
-            const lineH = el.querySelector('.cs-head').getBoundingClientRect().height / 3 || 14;
-            const room = window.innerHeight - el.getBoundingClientRect().top - 3 * lineH - 40;
+            const lineH = el.querySelector('.cs-head').getBoundingClientRect().height / 2 || 14;
+            const room = window.innerHeight - el.getBoundingClientRect().top - 2 * lineH - 40;
             size = Math.max(PAGE, Math.floor(room / lineH));
         }
         const pages = Math.max(1, Math.ceil(all.length / size));

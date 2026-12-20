@@ -11,7 +11,8 @@
 //   heavy     the same airframe, slightly larger, with a hole through the fuselage at the
 //             wing root (an orange ring around a dark dot)
 //   unknown   a kite, the same length as an aircraft, widest two thirds of the way down
-//   vehicle   a house: square body, gabled roof, ~11 tall and 7.5 wide
+//   vehicle   a house: square body, gabled roof, ~11 tall and 7.5 wide; the roof points
+//             along the heading
 //   coast     a gray circle with the track's three-digit coast number in it
 //   suspend   a gray box with the track's suspend number in it
 (function () {
@@ -40,18 +41,20 @@
     const UNKNOWN_PATH = 'M 0 -7.7 L 2.67 2.76 L 0 7.7 L -2.67 2.76 Z';
     const VEHICLE_PATH = 'M 0 -5.4 L 3.73 -0.98 L 3.73 5.42 L -3.73 5.42 L -3.73 -0.98 Z';
 
-    // Colors measured off the palette figure. Heavy and vehicle do not change between
-    // palettes; aircraft and unknown are white by day and green at night; coast and suspend
-    // are gray with yellow digits by day and white digits at night.
+    // Target colors are CRC's (user's choice, 2026-12-20): aircraft white, heavy/B757
+    // orange, unknown cyan, vehicle a darker cyan at 75% opacity, the same day and night.
+    // Only the shapes come from the manual. Coast and suspend keep the manual's gray with
+    // yellow digits by day and white digits at night.
     const PALETTE = {
-        day:   { aircraft: '#ffffff', unknown: '#ffffff', heavy: '#fd9833', vehicle: '#fb86f1', cs: '#b2b2b2', csText: '#ffff66' },
-        night: { aircraft: '#6ded80', unknown: '#6ded80', heavy: '#fd9833', vehicle: '#fb86f1', cs: '#b2b2b2', csText: '#ffffff' },
+        day:   { aircraft: '#ffffff', unknown: '#00ffff', heavy: '#ff8c00', vehicle: '#00cccc', cs: '#b2b2b2', csText: '#ffff66' },
+        night: { aircraft: '#ffffff', unknown: '#00ffff', heavy: '#ff8c00', vehicle: '#00cccc', cs: '#b2b2b2', csText: '#ffffff' },
     };
+    const VEHICLE_OPACITY = 0.75;
 
     function colors(night) { return night ? PALETTE.night : PALETTE.day; }
 
-    // SVG markup for one target, in the -9..9 icon box. `hdg` rotates the airframes and the
-    // kite; a vehicle is drawn upright (the house has no nose). `hdg` null means unknown
+    // SVG markup for one target, in the -9..9 icon box. `hdg` rotates every shape; the
+    // vehicle's roof point is its direction of travel, like an aircraft's nose. `hdg` null means unknown
     // heading: drawn north-up.
     function symbol(cat, hdg, night) {
         const c = colors(night);
@@ -63,7 +66,7 @@
             case 'unknown':
                 return rot(`<path d="${UNKNOWN_PATH}" fill="${c.unknown}"/>`);
             case 'vehicle':
-                return `<path d="${VEHICLE_PATH}" fill="${c.vehicle}"/>`;
+                return rot(`<path d="${VEHICLE_PATH}" fill="${c.vehicle}" fill-opacity="${VEHICLE_OPACITY}"/>`);
             default:
                 return rot(`<path d="${AIRCRAFT_PATH}" fill="${c.aircraft}"/>`);
         }

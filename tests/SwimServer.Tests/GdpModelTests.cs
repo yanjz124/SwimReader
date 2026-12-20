@@ -69,7 +69,7 @@ public class GdpModelTests
         var a = r.Flights.ToDictionary(f => f.Key);
         Assert.Equal(GdpModel.ExSchedule, a["late"].Exempt);
         Assert.Equal(0, a["late"].DelayMin);
-        Assert.Equal(T0.AddHours(1), a["late"].Cta);   // first slot at or after its 16:05 ETA
+        Assert.Equal(T0.AddMinutes(5), a["late"].Cta);  // exempt: keeps its ETA
         Assert.Null(a["ctl"].Exempt);
         Assert.Equal(T0, a["ctl"].Cta);
         Assert.Equal(1, r.Exempt[GdpModel.ExSchedule]);

@@ -101,6 +101,8 @@ static class ApiDocs
         ["/api/airport/{id}"] = "Airport ops: NASR airport + runways (with TRUE/magnetic alignment and per-end wind components), current METAR, derived weather, 6 h history, and APDS runway visual range per runway end",
         ["/api/rvr"] = "APDS runway visual range: every airport with readings, each runway's touchdown/midpoint/rollout RVR in feet with trend and light settings, plus the raw values seen.",
         ["/api/rvr/{airport}"] = "APDS runway visual range for one airport (ICAO or FAA LID), with the FAA's RVR link state for it.",
+        ["/api/datis"] = "D-ATIS from STDDS TDES: every airport and broadcast type (ARR/DEP/COMBINED) with its current letter and age.",
+        ["/api/datis/{airport}"] = "D-ATIS for one airport (ICAO or FAA LID): the current broadcast text per type and the earlier letters; ?raw=1 adds the raw XML of the latest message.",
         ["/api/stdds/status"] = "ISMC STDDS link status: per service (TAIS/SMES/APDS/TDES) the FAA's own status, every site link with its A/B connections, the links not Normal/Online, and a service -> site -> ok|down|stale map.",
         ["/api/kml"] = "List available KML boundary files",
         ["/api/kml/{name}"] = "Serve a specific KML file from repo root",

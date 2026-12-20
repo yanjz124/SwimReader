@@ -353,6 +353,9 @@ var stddsSamples = new ConcurrentDictionary<string, string>();
 // messages a minute; see ApdsRvr / StddsStatus.
 var apdsRvr = new ApdsRvr();
 var stddsStatus = new StddsStatus();
+// D-ATIS from TDES, read by shape since its schema is not known here; see DatisStore.
+var datis = new DatisStore();
+tdls.Datis = datis;
 
 // Runs on the STDDS receiver threads OUTSIDE the process gates (see AsdexBridge.PrepareOther):
 // parsing and the telemetry counters below are thread-safe, and the returned action is the
@@ -718,6 +721,7 @@ var serverCtx = new ServerContext
     Ctl = ctlRecorder,
     FindAirport = airportDir.Find,
     Rvr = apdsRvr,
+    Datis = datis,
     StddsStatus = stddsStatus,
     Stars = stars,
     EramRecorder = eramRecorder,
@@ -1512,7 +1516,7 @@ var sectorTrackerTimer = new Timer(_ =>
 // ASDEX: flush dirty airports every 1s, purge stale tracks every 10s
 var asdexBatchTimer = new Timer(_ => asdex.FlushDirty(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
 var asdexPurgeTimer = new Timer(_ => asdex.PurgeStaleTracks(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
-var stddsAuxPurgeTimer = new Timer(_ => { apdsRvr.Purge(); stddsStatus.Purge(); }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+var stddsAuxPurgeTimer = new Timer(_ => { apdsRvr.Purge(); stddsStatus.Purge(); datis.Purge(); }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
 
 // TDLS: flush new messages every 1s, purge stale aircraft every 60s
 var tdlsFlushTimer = new Timer(_ => tdls.FlushDirty(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));

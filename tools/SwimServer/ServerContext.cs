@@ -42,6 +42,7 @@ class ServerContext
     public required ItwsBridge Itws { get; init; }
     /// <summary>APDS runway visual range (STDDS).</summary>
     public required ApdsRvr Rvr { get; init; }
+    public required DatisStore Datis { get; init; }
     /// <summary>ISMC: the FAA's own link status per STDDS site.</summary>
     public required StddsStatus StddsStatus { get; init; }
     public required StarsBridge Stars { get; init; }

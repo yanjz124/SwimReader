@@ -42,7 +42,9 @@ static class AirportOpsRoutes
             var dir = Path.Combine(ctx.WebRootPath, "airport");
             var html = await File.ReadAllTextAsync(Path.Combine(dir, "index.html"));
             long ver = 0;
+            // shared/ too: the board loads shared/datis-parse.js.
             foreach (var f in Directory.EnumerateFiles(dir)
+                         .Concat(Directory.EnumerateFiles(Path.Combine(ctx.WebRootPath, "shared")))
                          .Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
                 ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
             c.Response.Headers.CacheControl = "no-cache";
@@ -141,6 +143,8 @@ static class AirportOpsRoutes
                     link = ctx.StddsStatus.SiteState("APDS", icao, rvrNow),
                     runways = rvr.Select(x => ApdsRvr.ToJson(x, rvrNow)),
                 },
+                // D-ATIS (TDES), split into parts in the browser by shared/datis-parse.js.
+                datis = ctx.Datis.ForAirport(icao).Select(x => DatisStore.ToJson(x.Latest, x.History, rvrNow)),
                 runways = rwys.Select(rw => new
                 {
                     id = rw.Id,

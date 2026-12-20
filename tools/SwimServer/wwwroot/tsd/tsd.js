@@ -12,7 +12,8 @@
 'use strict';
 
 (() => {
-const $ = id => document.getElementById(id);
+// A dialog lifted into its own desktop window (shared/ws-embed.js) is no longer in this document.
+const $ = id => document.getElementById(id) || (window.WsDetach ? WsDetach.find(id) : null);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -982,13 +983,19 @@ const wins = new Map();
 let zTop = 500, cascade = 0;
 function win(id, title, build, opts = {}) {
     let w = wins.get(id);
-    if (w) { front(w.el); if (opts.refresh !== false) w.render?.(); return w; }
+    if (w) { front(w.el); w.ws?.focus(); if (opts.refresh !== false) w.render?.(); return w; }
     const el = document.createElement('div');
     el.className = 'win' + (opts.fill ? ' fill' : '');
     el.innerHTML = `<div class="win-title"><span>${esc(title)}</span><button type="button" title="Close" aria-label="Close">&times;</button></div><div class="win-body"></div>`;
     $('windows').appendChild(el);
     const body = el.querySelector('.win-body');
-    w = { el, body, close() { el.remove(); wins.delete(id); w.onClose?.(); } };
+    w = {
+        el, body,
+        close() {
+            if (w.ws) { const d = w.ws; w.ws = null; d.close(); return; }   // d.close() comes back here
+            el.remove(); wins.delete(id); w.onClose?.();
+        },
+    };
     wins.set(id, w);
     el.querySelector('.win-title button').onclick = () => w.close();
     if (opts.fill) el.querySelector('.win-title button').hidden = true;
@@ -1005,12 +1012,25 @@ function win(id, title, build, opts = {}) {
     el.addEventListener('pointerdown', () => front(el));
     build(w);
     front(el);
-    if (!opts.fill) {
-        const r = el.getBoundingClientRect();
-        if (r.right > innerWidth) el.style.left = Math.max(4, innerWidth - r.width - 8) + 'px';
-        if (r.bottom > innerHeight) el.style.top = Math.max(30, innerHeight - r.height - 30) + 'px';
+    // Inside the TMU workstation a dialog is its own X window, as on the real TSD (unless the
+    // user keeps dialogs inside the tool: System > Preferences > Tool Dialogs).
+    if (!opts.fill && window.WsDetach) {
+        w.ws = WsDetach.open(el, {
+            bar: '.win-title',
+            stretch: el.classList.contains('mon-win') || el.classList.contains('cell-win'),
+            onClose: () => { w.ws = null; w.close(); },
+            onInline: () => { w.ws = null; front(el); fitIn(el); },
+        });
+        if (w.ws) return w;
     }
+    if (!opts.fill) fitIn(el);
     return w;
+}
+// Keep a newly placed dialog on screen.
+function fitIn(el) {
+    const r = el.getBoundingClientRect();
+    if (r.right > innerWidth) el.style.left = Math.max(4, innerWidth - r.width - 8) + 'px';
+    if (r.bottom > innerHeight) el.style.top = Math.max(30, innerHeight - r.height - 30) + 'px';
 }
 // The focused window takes the active (blue) title bar, as the Motif window manager draws it.
 function front(el) {
@@ -1020,7 +1040,7 @@ function front(el) {
 }
 // Keep a window on screen after its content changes size.
 function fit(w) {
-    if (!w?.el || w.el.classList.contains('fill')) return;
+    if (!w?.el || w.ws || w.el.classList.contains('fill')) return;
     const r = w.el.getBoundingClientRect(), bottom = innerHeight - 24;
     if (r.bottom > bottom) w.el.style.top = Math.max(30, bottom - r.height) + 'px';
 }

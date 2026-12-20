@@ -2492,6 +2492,32 @@ function drawFindMarker() {
   ctx.restore();
 }
 
+// Emergency airport (§7.1-7.2) and hospital (§7.5) markers from emergency.js: a blinking square,
+// solid for an airport, in the blinking data block color; a hospital's open square carries its
+// name in the list font at FDB brightness. They last the adapted time (ours 30 s / 60 s) or to CLR.
+function drawEmergencyMarkers() {
+  const ms = window.StarsEmergency?.liveMarkers();
+  if (!ms || !ms.length) return;
+  const on = Math.floor(Date.now() / 500) % 2 === 0;
+  if (!on) return;
+  const sz = Math.max(8, Math.round((prefSet.CharSize.DataBlock ?? 14) * 0.7));
+  ctx.save();
+  ctx.strokeStyle = ctx.fillStyle = adjusted(COLORS.DataBlock, prefSet.Brightness.FullDataBlocks ?? 100);
+  ctx.lineWidth = 1.5;
+  for (const m of ms) {
+    const p = geoToScreen({ Latitude: m.lat, Longitude: m.lon });
+    if (!p) continue;
+    if (m.solid) ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+    else {
+      ctx.strokeRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+      ctx.font = `${prefSet.CharSize.Lists ?? 12}px FixedDemiBold, ui-monospace, monospace`;
+      ctx.textAlign = "left";
+      ctx.fillText(m.label, p.x + sz, p.y + 4);
+    }
+  }
+  ctx.restore();
+}
+
 function drawRBLs() {
   const lines = window.starsState?.rangeBearingLines;
   if (!lines || !lines.length) return;
@@ -3104,6 +3130,7 @@ function frame() {
   drawCones();
   drawRBLs();
   drawFindMarker();
+  drawEmergencyMarkers();
   // Restriction areas (F12 AR, TI 6191.409 §6.6): map-like graphics under the tracks.
   if (window.StarsRestrict) { try { window.StarsRestrict.draw(ctx); } catch (e) {} }
   drawTracks();

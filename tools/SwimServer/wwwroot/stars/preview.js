@@ -20,6 +20,7 @@ const PA = {
   clickedPlane: null,  // the aircraft last left-clicked (for "+ click" commands)
   f7Initiated: false,  // true if current F prefix came from F7 key (not typed)
   caInitiated: false,  // true if the current "CA" came from the CA key (Ctrl+F11), not typed letters
+  textReadout: null,   // emergency airport / bearing-range readout (§7.1-7.2), until Enter / CLR
 };
 
 // STARS F-key prefixes — real STARS keyboards have dedicated function keys for
@@ -170,6 +171,7 @@ function refreshPreview() {
     if (fp && fp.Callsign) PA.fpReadoutText = formatFlightPlanReadout(fp);   // terminated: keep last text
   }
   const readout = PA.fpReadout ? (PA.fpReadoutText || "")
+                : PA.textReadout ? PA.textReadout
                 : (PA.response && PA.buffer ? PA.response : "");
   if (PA.response && !PA.buffer) el.textContent = PA.response;
   else el.textContent = (readout ? readout + "\n" : "") + PA.buffer + " ";
@@ -242,6 +244,7 @@ function onKeyDown(e) {
     if (prefix) {
       window.StarsRestrict?.cancel();
       PA.fpReadout = null;      // selecting a function key clears the readout (§6.28 Results)
+      PA.textReadout = null; window.StarsEmergency?.reset();
       // DGScope GeneratePreviewString emits "<prefix>\r\n" — the readout sits on
       // its own line and the typed value goes on the next (e.g. "SIGN ON" then
       // "1N"). EXCEPT F7 multifunction, whose subcommand concatenates into one
@@ -258,7 +261,17 @@ function onKeyDown(e) {
     e.preventDefault();
     // §5.7.1: once a flight plan is shown, Enter erases it.
     if (PA.fpReadout && !PA.buffer.trim()) { PA.fpReadout = null; refreshPreview(); return; }
+    // §7.2 step 6: Enter shows the next closest emergency airport, NOT FOUND after the last.
+    const SE = window.StarsEmergency;
+    if (!PA.buffer.trim() && SE?.state.results.length) {
+      const t = SE.next();
+      PA.textReadout = t;
+      if (t == null) setResponse("NOT FOUND"); else refreshPreview();
+      return;
+    }
+    if (PA.textReadout && !PA.buffer.trim()) { PA.textReadout = null; refreshPreview(); return; }
     PA.fpReadout = null;      // a new command replaces the readout (F D sets it again)
+    PA.textReadout = null; SE?.reset();
     // Enter never carries a slewed track: DGScope's enter path runs ProcessCommand
     // with clickedplane = false. Passing the last-clicked plane here turned every
     // "clear all" form (*T, MIN, **J …) into a per-track action on a stale target.
@@ -339,8 +352,10 @@ function clearPreviewAndTools() {
   PA.buffer = "";
   PA.response = "";
   PA.fpReadout = null;
+  PA.textReadout = null;
   PA.f7Initiated = false; PA.caInitiated = false;
   PA.clickedPlane = null;
+  window.StarsEmergency?.clearMarkers();
   cancelPendingTools();
   window.StarsRestrict?.cancel();
   if (window.starsState) window.starsState.findMarker = null;   // Esc also drops a .find highlight
@@ -356,6 +371,7 @@ function cancelPendingTools() {
     st.tempLine = null;
   }
   st.tempMinSep = null;
+  window.StarsEmergency?.reset();      // a * slew waiting for its second point
 }
 
 function setResponse(msg, seconds = 5) {
@@ -415,6 +431,13 @@ function cmdConflictAlert(rest, clicked, enter) {
   }
   window.starsApplyCaPairs?.();
   window.refreshSsa?.();
+}
+
+// Hospital list rows come from the server; draw the list once they are in.
+function loadHospitalList() {
+  const c = window.starsState?.facilityLocation;
+  window.StarsEmergency?.loadHospitals(c ? { lat: c.Latitude, lon: c.Longitude } : null)
+    .then(() => window.refreshSsa?.()).catch(() => {});
 }
 
 // FLID resolution: callsign first, then assigned beacon code.
@@ -707,6 +730,47 @@ async function resolveStarsWaypoint(id) {
   return null;
 }
 
+// Emergency airport / heliport and hospital commands, TI 6191.409 §7.1, §7.2, §7.5 (emergency.js).
+// The slewed point is the track's position, or the map location.
+function cmdEmergency(em, clicked, clickedplane) {
+  const SE = window.StarsEmergency;
+  if (em.err) { setResponse(em.err); return; }
+  if (em.kind === "hosp") {
+    const c = window.starsState?.facilityLocation;
+    SE.loadHospitals(c ? { lat: c.Latitude, lon: c.Longitude } : null)
+      .then(() => {
+        if (!SE.showHospital(em.n)) { setResponse("ILL HOSP"); return; }
+        prefSet.ShowHospitalList = false;                 // §7.5: the list is removed
+        window.refreshSsa?.();
+      })
+      .catch(() => setResponse("ILL HOSP"));
+    return;
+  }
+  let p = null;
+  if (clickedplane) {
+    const g = window.displayPos?.(clicked) || clicked.Location;
+    if (g) p = { lat: g.Latitude, lon: g.Longitude };
+  } else {
+    const g = opts_mapGeo();
+    if (g) p = { lat: g.Latitude ?? g.lat, lon: g.Longitude ?? g.lon };
+  }
+  if (!p) return;
+  const show = t => { PA.textReadout = t; refreshPreview(); };
+  if (em.kind === "emerg") {
+    SE.reset();
+    SE.closest(p, em.cat, em.lit)
+      .then(t => { if (t == null) setResponse("NOT FOUND"); else show(t); })
+      .catch(() => setResponse("NOT FOUND"));
+    return;
+  }
+  // §7.1: the first slew is the point of interest; keep "*" up for the slew near the airport.
+  if (!SE.state.first) { SE.state.first = p; return "keep"; }
+  const a = SE.state.first;
+  SE.state.first = null;
+  SE.pointToAirport(a, p).then(show).catch(() => show(SE.bearingRange(a, p)));
+  return;
+}
+
 // ── '*' splat command tree (RadarWindow.cs:1636-1893) ─────────────────────
 //   *B [E|I]    — DrawATPAMonitorCones toggle/enable/inhibit
 //   *D+ [E|I]   — TPASize toggle/enable/inhibit (system-wide or per-plane)
@@ -715,6 +779,9 @@ async function resolveStarsWaypoint(id) {
 //   *P          — TODO(test-in-crc)
 //   **J / **P   — TODO(test-in-crc)
 function processSplat(k, parts, clicked, clickedplane, enter) {
+  const em = window.StarsEmergency?.parse(k.slice(1).join(""), enter);
+  if (em && parts.length > 1) { setResponse("FORMAT"); return; }
+  if (em) return cmdEmergency(em, clicked, clickedplane);
   if (k.length < 2) return;
   const sub = k[1];
   // *B (1641-1651): ATPA monitor cones
@@ -1214,7 +1281,8 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
   //   F T <list> Enter           hide / show (the Coast/Suspend and LA/CA/MCI lists cannot be hidden)
   if (sub === "T") {
     const list = k.slice(2).join("");
-    const LOC = { C: "CoastListLocation", M: "LaCaMciListLocation", Q: "MciSuppListLocation", RA: "RestrictListLocation" };
+    const LOC = { C: "CoastListLocation", M: "LaCaMciListLocation", Q: "MciSuppListLocation", RA: "RestrictListLocation",
+                  H: "HospitalListLocation" };
     if (list === "RA") {                                            // GEO RESTRICTIONS list (§6.6.9)
       if (!enter) {
         const m = window.mouseScreen?.();
@@ -1230,6 +1298,7 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
     if (!enter) {
       const m = window.mouseScreen?.();
       if (m) prefSet[LOC[list]] = { X: m.x, Y: m.y };
+      if (list === "H") { prefSet.ShowHospitalList = true; loadHospitalList(); }   // §7.7 Note
       window.refreshSsa?.();
       return;
     }
@@ -1243,6 +1312,12 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
       return;
     }
     if (parts.length > 2) { setResponse("FORMAT"); return; }
+    if (list === "H") {                                             // Hospital list (§7.6)
+      prefSet.ShowHospitalList = !prefSet.ShowHospitalList;
+      loadHospitalList();
+      window.refreshSsa?.();
+      return;
+    }
     if (list === "Q") {                                             // MCI Suppression list (§7.18)
       prefSet.ShowMciSuppList = prefSet.ShowMciSuppList === false;
       window.refreshSsa?.();

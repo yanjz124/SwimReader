@@ -2105,6 +2105,15 @@ zone tag `BOS 04R 2` of each conflicting track) and, every 15 s, `ZoneList`; `ca
 which zones are suppressed (`CA Q`, `CA Q Q`, `CA Q Z`) and the CA Suppression zone list is drawn
 in `ssa.js`.
 
+### Emergency airports and the Hospital list (TI 6191.409 §7.1-7.7)
+`stars/emergency.js` (`window.StarsEmergency`, pure parts load in node) handles `*` + two slews,
+`*<0-4>[L]` + slew (Enter steps to the next field) and `*<line#>` Enter; `MULTI FUNC T H` shows,
+hides or moves the Hospital list (`ssa.js renderHospitalList`). The data is NASR, not adaptation:
+`Services/EmergencyAirports.cs` builds the field table once per cycle (category from the longest
+hard runway, helipads are NASR's H runways, UNICOM from `FRQ.csv`, which the NASR download now
+extracts; a subscription without it gets an empty file so the cycle is not re-downloaded on every
+start) and `/api/stars/emergency` / `/api/stars/hospitals` serve it. KNOWN-DEVIATIONS G31.
+
 ### The STARS picker keyed live traffic on the wrong id (Palm Beach read as dead)
 
 `/stars` showed PBI with no track count, no position chips, and — in REPLAY — grayed out as having

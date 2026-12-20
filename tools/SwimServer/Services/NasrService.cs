@@ -51,7 +51,8 @@ static class NasrService
         var navFile = Path.Combine(cycleDir, "NAV_BASE.csv");
         var ilsFile = Path.Combine(cycleDir, "ILS_BASE.csv");
         var rwyFile = Path.Combine(cycleDir, "APT_RWY_END.csv");
-        if (!File.Exists(navFile) || !File.Exists(ilsFile) || !File.Exists(rwyFile))
+        var frqFile = Path.Combine(cycleDir, "FRQ.csv");
+        if (!File.Exists(navFile) || !File.Exists(ilsFile) || !File.Exists(rwyFile) || !File.Exists(frqFile))
         {
             Console.WriteLine($"[NASR] Downloading cycle {dateStr}...");
             await DownloadNasr(effectiveDate, cycleDir);
@@ -84,6 +85,14 @@ static class NasrService
             Console.WriteLine($"[NASR]   Runways: {data.Runways.Count} airports, {data.Runways.Sum(kv => kv.Value.Count)} runways");
         }
         catch (Exception ex) { Console.WriteLine($"[NASR]   Runway parse skipped: {ex.Message}"); }
+
+        // Frequencies (optional): the UNICOM/CTAF the STARS emergency airport readout prints.
+        try
+        {
+            data.Unicom = ParseUnicom(frqFile);
+            Console.WriteLine($"[NASR]   UNICOM/CTAF: {data.Unicom.Count} facilities");
+        }
+        catch (Exception ex) { Console.WriteLine($"[NASR]   FRQ parse skipped: {ex.Message}"); }
 
         data.Airways = ParseAwyBase(Path.Combine(cycleDir, "AWY_BASE.csv"));
         Console.WriteLine($"[NASR]   Airways: {data.Airways.Count} routes");
@@ -177,7 +186,7 @@ static class NasrService
 
         // Extract the CSV files we need from the inner zip
         var needed = new[] { "NAV_BASE.csv", "FIX_BASE.csv", "AWY_BASE.csv", "APT_BASE.csv", "ILS_BASE.csv",
-                             "APT_RWY.csv", "APT_RWY_END.csv" };
+                             "APT_RWY.csv", "APT_RWY_END.csv", "FRQ.csv" };
         // Also extract STAR, DP, and ILS procedure files
         using (var innerZip = ZipFile.OpenRead(innerZipPath))
         {
@@ -196,6 +205,11 @@ static class NasrService
                 }
             }
         } // innerZip closed here — safe to delete
+
+        // A subscription without FRQ.csv must not send every later start back here: the cached-cycle
+        // check above looks for it. An empty file parses to no frequencies.
+        var frq = Path.Combine(outputDir, "FRQ.csv");
+        if (!File.Exists(frq)) { File.WriteAllText(frq, ""); Console.WriteLine("[NASR]   FRQ.csv not in this subscription"); }
 
         // Cleanup temp zips
         File.Delete(tempZip);
@@ -323,7 +337,8 @@ static class NasrService
             if (double.TryParse(Col(iMagV), out var mv))
                 magVar = Col(iMagH).Equals("W", StringComparison.OrdinalIgnoreCase) ? -mv : mv;
             var ai = new AirportInfo(lid, icao, Col(iName), Col(iCity), Col(iStateC),
-                lat, lon, elevFt, magVar, Col(iArtcc), Col(iTwr));
+                lat, lon, elevFt, magVar, Col(iArtcc), Col(iTwr),
+                Col(iSiteType), Col(iUse), Col(iStatus));
             info.TryAdd(lid, ai);
             if (!string.IsNullOrEmpty(icao)) infoIcao.TryAdd(icao, ai);
 
@@ -412,6 +427,38 @@ static class NasrService
         }
         // Longest first — the order a tower display lists them, and a sane default "primary runway".
         foreach (var rl in result.Values) rl.Sort((a, b) => (b.LenFt ?? 0).CompareTo(a.LenFt ?? 0));
+        return result;
+    }
+
+    /// <summary>
+    /// FRQ.csv, the consolidated frequency file (AIS 21-03). The column names below are the ones the
+    /// NASR CSV layout uses as far as we know; the header is logged so a mismatch shows up, and a
+    /// missing column just leaves the map empty. UNICOM wins over CTAF, as the STARS readout says UNICOM.
+    /// </summary>
+    static Dictionary<string, string> ParseUnicom(string path)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!File.Exists(path)) return result;
+        using var r = new StreamReader(path);
+        if (r.ReadLine() is not { } header) return result;
+        var h = ParseCsvLine(header);
+        int iFac = ColIdx(h, "SERVICED_FACILITY");
+        if (iFac < 0) iFac = ColIdx(h, "FACILITY");
+        int iFreq = ColIdx(h, "FREQ"), iUse = ColIdx(h, "FREQ_USE");
+        Console.WriteLine($"[NASR]   FRQ columns: fac={iFac} freq={iFreq} use={iUse} of {h.Count}");
+        if (iFac < 0 || iFreq < 0 || iUse < 0) return result;
+        var isUnicom = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (r.ReadLine() is { } line)
+        {
+            var f = ParseCsvLine(line);
+            string C(int i) => i >= 0 && i < f.Count ? f[i].Trim() : "";
+            var fac = C(iFac); var use = C(iUse).ToUpperInvariant(); var freq = C(iFreq);
+            if (fac.Length == 0 || freq.Length == 0) continue;
+            bool unicom = use.Contains("UNICOM"), ctaf = use.Contains("CTAF");
+            if (!unicom && !ctaf) continue;
+            if (unicom && !isUnicom.Contains(fac)) { result[fac] = freq; isUnicom.Add(fac); }
+            else if (!result.ContainsKey(fac)) result[fac] = freq;
+        }
         return result;
     }
 

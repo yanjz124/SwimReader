@@ -97,6 +97,12 @@ function mainMenu(state, dcb) {
   list.push(btn("CHAR_SIZE", "CHAR\nSIZE", { submenu: "CHARSIZE", active: dcb?.popoutAnchorId === "CHARSIZE" }));  // 80
   list.push(btn("MODE", "MODE\nFSL", { disabled: true }));                               // 80
   list.push(btn("SITE", "SITE", { submenu: "SITE", active: dcb?.popoutAnchorId === "SITE" }));  // 80
+  // TI 6191.409 Table 2-6 has these three on the Main DCB. Grayed ("not defined for this
+  // site", §2.6 rule 12): preferences come from ?profile=, and the SSA and GI text have
+  // no field filters here.
+  list.push(btn("PREF", "PREF", { disabled: true }));                                    // 80
+  list.push(btn("SSA_FILTER", "SSA\nFILTER", { disabled: true, half: true }));        // 40 (stacked as in Fig 2-13)
+  list.push(btn("GI_TEXT_FILTER", "GI TEXT\nFILTER", { disabled: true, half: true }));  // 40
   list.push(btn("SHIFT", "SHIFT", { submenu: "AUX" }));                                  // 80
   return list;
 }
@@ -122,6 +128,10 @@ function auxMenu(state, dcb) {
     btn("PTL_LEN", `PTL\nLNTH\n${p.PTLLength}`),                                           // 80 (RadarWindow.cs:3954)
     btn("PTL_OWN", "PTL OWN", { active: p.PTLOwn, half: true }),                          // 40
     btn("PTL_ALL", "PTL ALL", { active: p.PTLAll, half: true }),                          // 40
+    // Table 2-6 Aux DCB: DWELL and the TPA/ATPA submenu. Grayed: dwell is fixed
+    // (hover highlights), and TPA/ATPA are driven by the *B, *D+ and F 2 ATPA commands.
+    btn("DWELL", "DWELL", { disabled: true, half: true }),                              // 40
+    btn("TPA_ATPA", "TPA/ATPA", { disabled: true, half: true }),                         // 40
     // Not a real STARS button: CRC makes PDB ground speed a facility setting, so it
     // lives here as a user toggle. Lit = speed shown in partial data blocks.
     btn("PDB_SPD", "PDB\nSPD", { active: p.PdbGroundSpeed !== false }),                  // 80

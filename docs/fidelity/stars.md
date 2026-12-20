@@ -39,4 +39,11 @@ features and points there; it does not repeat it.
 | Weather levels: two colors, three stipples, behind everything | 409 §4.6, Fig 4-6 | REAL | RGB from DGScope, the manual names the colors only (G32) |
 | Weather keyboard command WX 1-6 / E / I / A / C | 409 §4.6 | REAL | G32 |
 | SSA weather level status line | 409 Table 2-15 field D | APPROX | Levels present in the NEXRAD volume; no SSA FILTER (G32) |
-| DCB menus and buttons, item by item | 409 ch. 3 | OPEN | Not compared line by line |
+| Main DCB buttons and order | 409 2.6.1 Table 2-6, Fig 2-10 | REAL | RANGE, PLACE/OFF CNTR, RR, PLACE RR/RR CNTR, MAPS, six map buttons, WX1-6, BRITE, LDR DIR/LEN, CHAR SIZE, MODE, SITE, PREF, SSA FILTER/GI TEXT FILTER, SHIFT. Button heights and states follow DGScope |
+| MODE, PREF, SSA FILTER, GI TEXT FILTER | 409 Table 2-6 | GRAYED | No mode switching; preferences come from `?profile=`; the SSA and GI text have no field filters here. Gray is the manual's "not defined for this site" (2.6 rule 12) |
+| Aux DCB buttons and order | 409 Table 2-6, Fig 2-11 | REAL | VOL, HISTORY/H_RATE, CURSOR HOME, CSR SPD, MAP UNCOR, UNCOR, BEACON MODE-2, RTQC, MCP, DCB TOP/LEFT/RIGHT/BOTTOM, PTL LNTH, PTL OWN/ALL, DWELL/TPA/ATPA, SHIFT |
+| VOL, CURSOR HOME, CSR SPD, MAP UNCOR, UNCOR, BEACON MODE-2, RTQC, MCP, DWELL, TPA/ATPA | 409 Table 2-6 | GRAYED | No audio, cursor or sensor controls in a browser; no uncorrelated search targets, Mode-2 codes or test targets on the feed. TPA/ATPA work through the *B, *D+ and F 2 ATPA commands instead of the submenu |
+| PDB SPD, NO BCN (Aux DCB) | none | OURS | Owner-requested toggles, after the real buttons: PDB ground speed is a facility setting in CRC; NO BCN hides momentary untagged clutter |
+| BRITE submenu | 409 4.10, Fig 4-13, Table 4-1 | REAL | Same 17 categories in the same order, plus DONE (the FMA-only AMZ/RWY/NTZ/REF are not built) |
+| MAPS submenu | 409 4.5.1, Fig 4-4 | APPROX | DONE, CLR ALL and map buttons 7-32 from the vNAS map group; the site-adaptable category lists (CURRENT, GEO MAPS...) are not in vNAS adaptation and are not drawn |
+| CHAR SIZE, SITE submenus | 409 Fig 2-8, 4.2 | REAL | SITE offers FUSED only (MULTI grayed); see CLAUDE.md on the empty site list |

@@ -4231,10 +4231,39 @@ Rules that render as a plausible number when wrong:
 appear ~15 min after deploy, and TFMS's `RunwayArrival` coverage decides how much of the accuracy
 table fills. Check `flow-outcomes/` and the `withLanding` count after a day.
 
+### EDCT compliance (`/tfm/compliance`), RT-FSA style
+
+`CtlOutcomeRecorder` (`Services/EdctCompliance.cs`) records every flight SFDPS gives an EDCT
+(`departure/runwayTime/controlled`), one line per flight in `ctl-outcomes/YYYY-MM-DD.jsonl` (UTC day
+of the CTD); `ComplianceReport` (pure, pinned by `ComplianceTests`) builds
+`GET /api/tfm/compliance?days=&apt=&dep=&dctr=&carrier=&early=&late=`. It is **not** built on the
+metering recorder above: that one sees only flights TBFM meters, and most EDCT flights never are.
+A 60 s pass over SFDPS keeps only flights with an EDCT (a few hundred on a program day), merges the
+copies of a leg by (callsign, origin, destination), and takes the departure time from SFDPS, else
+TFMS `RunwayDeparture`. In-progress flights are saved to `flight-cache/ctl-pending.json`.
+
+The rules follow the RT-FSA User's Guide 8.4 ("Compliance Report", "How RT-FSA Measures Compliance"):
+- **Measured against the CTD held at departure**: the last EDCT seen while still on the ground. A
+  later amendment is ignored. A flight first seen already airborne uses the EDCT it carried then and
+  is flagged (`ctdPre: false`).
+- **Window (-5, +5)**, inclusive, adjustable per query. Early and late are kept apart.
+- **Left out**: international origins (not in NASR), flights that never departed or have no
+  departure time.
+- A flight is written 20 min after its departure time appears, or 20 min after SFDPS stops
+  carrying it. SFDPS keeps a departed flight with its EDCT for up to an hour, so a closed leg is
+  remembered and its echoes are ignored rather than recorded twice.
+- **Element** is the FCA when TFMS's TMI list for an FCA (not an FEA) holds the callsign (an AFP),
+  else the destination.
+
+**Not done: ground stops.** RT-FSA counts a GS flight compliant whenever it departs at or after the
+stop's end. Nothing here separates a GS CTD from a GDP one, so a late GS release reads late. Each
+record keeps SFDPS's raw `TMI_IDS` so this can be split once that format has been looked at live.
+Not verified against the live feed when written (no .NET in the container, no Pi access).
+
 ### The airport tab strip (`shared/aptnav.js`)
 
 The per-airport traffic-management pages are one tab strip apart: **METERING** (`/tbfm/{apt}`),
-**TIMELINE** (`/tbfm/{apt}/tgui`), **REPORT** (`/tbfm/{apt}/report`), **DEMAND** (`/tfm/demand?apt=`), **DEP QUEUE**
+**TIMELINE** (`/tbfm/{apt}/tgui`), **REPORT** (`/tbfm/{apt}/report`), **DEMAND** (`/tfm/demand?apt=`), **COMPLIANCE** (`/tfm/compliance?apt=`), **DEP QUEUE**
 (`/tfdm/{apt}/queue`), **SURFACE** (`/tfdm/{apt}`) and **TSD** (`/tfm/tsd/{apt}`), the current one
 underlined. Styles live in `shared/aptnav.css`, linked by every page that shows the strip. Each page has an
 empty `<nav class="aptnav" id="aptnav" hidden>` under its header and calls

@@ -96,6 +96,34 @@ static class NasrRoutes
             return Results.Json(new { hospitals = list }, ctx.JsonOpts);
         });
 
+        // STARS significant point readout, TI 6191.409 §6.18 (SignificantPoints; NASR stands in for
+        // the adapted points). Either the point nearest lat/lon plus up to five within 1 nm of it
+        // (second slew), or the named point (?id=). Readout measured from fromLat/fromLon.
+        app.MapGet("/api/stars/sigpoint", (double? lat, double? lon, string? id, double fromLat, double fromLon) =>
+        {
+            var nasr = ctx.GetNasr();
+            var pts = SigPoints(ctx);
+            if (nasr is null || pts is null) return Results.Json(new { error = "NASR data not loaded" }, statusCode: 503);
+            List<SignificantPoints.Point> hits;
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                var want = id.Trim().ToUpperInvariant();
+                var named = pts.Where(p => p.Id == want)
+                    .OrderBy(p => SignificantPoints.Nm(fromLat, fromLon, p.Lat, p.Lon)).FirstOrDefault();
+                hits = named is null ? new() : new() { named };
+            }
+            else if (lat is { } la && lon is { } lo) hits = SignificantPoints.NearestWithNeighbors(pts, la, lo);
+            else return Results.Json(new { error = "FORMAT" }, statusCode: 400);
+            if (hits.Count == 0) return Results.Json(new { error = "FORMAT" }, statusCode: 404);
+            var mv = SignificantPoints.MagVarNear(nasr.AirportInfo.Values, fromLat, fromLon);
+            var results = hits.Select(p => new
+            {
+                id = p.Id, lat = p.Lat, lon = p.Lon,
+                lines = SignificantPoints.Readout(p, fromLat, fromLon, mv),
+            });
+            return Results.Json(new { results }, ctx.JsonOpts);
+        });
+
         app.MapGet("/api/nasr/airways", (string? type) =>
         {
             var nasr = ctx.GetNasr();
@@ -244,6 +272,20 @@ static class NasrRoutes
             if (nasr is null) return Results.Json(new { error = "NASR data not loaded" }, statusCode: 503);
             return Results.Json(nasr.Centerlines, ctx.JsonOpts);
         });
+    }
+
+    static List<SignificantPoints.Point>? _sigPoints;
+    static string? _sigCycle;
+
+    /// <summary>The significant point table, built once per NASR cycle.</summary>
+    static List<SignificantPoints.Point>? SigPoints(ServerContext ctx)
+    {
+        var nasr = ctx.GetNasr();
+        if (nasr is null) return null;
+        if (_sigPoints is { } s && _sigCycle == nasr.EffectiveDate) return s;
+        var built = SignificantPoints.Build(nasr);
+        _sigCycle = nasr.EffectiveDate;
+        return _sigPoints = built;
     }
 
     static List<EmergencyAirports.Field>? _emergency;

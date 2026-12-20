@@ -198,6 +198,7 @@
   // Original generates Polygon[] with 4 GeoPoints each and feeds them to
   // an OpenGL draw. We translate each polygon directly to a canvas path
   // and fill with WXColor.MinColor, then overlay stipple via source-atop.
+  let _availFor = null, _avail = 0;   // availableLevels() cache, per volume
   function draw(ctx) {
     if (!_radials || !window.geoToScreen) return;
     // The WX DCB buttons (starsState.wxLevels) are the single source of truth for what shows — NOT
@@ -319,6 +320,21 @@
         if (!_station) init();
         else fetchRadials();
       }
+    },
+    // Levels 1-6 for which the current volume has any echo, as a bit mask (bit 0 = level 1). The SSA
+    // weather status line (TI 6191.409 Table 2-15 field D) lists these. Computed once per volume.
+    availableLevels() {
+      if (!_radials) return 0;
+      if (_availFor === _radials) return _avail;
+      let m = 0;
+      for (let i = 0; i < _radials.numRadials; i++) {
+        for (const v of _radials.radials[i].values) {
+          for (let l = WX_COLORS.length - 1; l >= 0; l--) if (v > WX_COLORS[l].minValue) { m |= 1 << l; break; }
+        }
+        if (m === 0x3F) break;
+      }
+      _availFor = _radials; _avail = m;
+      return m;
     },
     toggleLevel(n) {
       if (!ensureNexradPrefs()) return;

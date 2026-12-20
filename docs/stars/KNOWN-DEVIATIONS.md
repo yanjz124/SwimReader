@@ -467,4 +467,30 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   40 NM of the facility's center whose name says hospital / medical / health (so every entry shows
   H; a real list can name hospitals without a helipad), closest first, at most 20.
 
-(Phase implementations will append G32+ as discovered.)
+### G32 — Significant point readout, weather command and weather status, TI 6191.409 §6.18, §4.6, Table 2-15 (2026-12-20)
+
+- **Significant point (§6.18, Fig. 6-20):** `*F` + slew the point of interest, then slew near a
+  significant point (the nearest one whatever the distance, plus up to five more within 1.0 nm) or
+  type its name and Enter. The readout goes to the preview area as `brg/range name` over a second
+  line, bearing and range left off under 1 nm, and a square blinks on each point in the blinking
+  data block color. `FORMAT` for an unknown name. `Services/SignificantPoints.cs`, `/api/stars/sigpoint`,
+  `cmdSigPoint` in `preview.js`.
+  **Ours, because it is adaptation:** the significant points are NASR's fixes, navaids and airports,
+  and the second line is the NASR navaid type, `FIX`, or the airport name. The square lasts 30 s.
+  Bearings are magnetic with the declination of the nearest airport within 150 nm of the first slew.
+- **Weather command (§4.6, keyboard form):** `WX<1-6>` toggles a level, `WX<1-6>E` / `I` enables or
+  inhibits it, `WXA` toggles between all levels and the ones enabled before, `WXC` clears; a digit
+  outside 1-6 answers `RANGE LIMIT`, anything else `FORMAT`. It drives the same state as the DCB
+  WX1-WX6 buttons.
+- **Weather colors (Fig. 4-6):** levels 1-3 one color, 4-6 another, each trio no / light / dense
+  stipple, drawn behind every other graphic. The manual names the colors only (blue, mustard); the
+  RGB values are DGScope's. Fig. 4-6 puts the light stipple on 2 and 5; the §4.6 prose says 2 and 4,
+  and the figure is followed.
+- **Weather level status (Table 2-15 field D):** the SSA lists in cyan the levels the current NEXRAD
+  volume has echo in, enabled ones in parentheses (`1 (2) (3) 5 6`). "Being received" is read as
+  "present in the volume", since a NEXRAD product has no per-level receive status. The SSA FILTER
+  WX button is not built (the scope has no SSA filter).
+- **`.autotrack` (CRC Table 39)** answers `ILL FNCT`: it takes track control of departures, and
+  track ownership here is the live facility's, from TAIS.
+
+(Phase implementations will append G33+ as discovered.)

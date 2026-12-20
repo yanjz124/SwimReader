@@ -502,21 +502,6 @@ async function refreshAsdex() {
 
 }
 
-async function refreshTais() {
-    try {
-        const tr = await fetch('/api/tais');
-        if (tr.ok) {
-            const facilities = await tr.json();
-            const totalTracks = facilities.reduce((s, f) => s + f.trackCount, 0);
-            // No TAIS card on this page today — guard it, or this throws and takes the
-            // rest of the block with it (every other write here is guarded for the same reason).
-            const taisEl = document.getElementById('taisCount');
-            if (taisEl) taisEl.textContent = `${facilities.length} facilities  ${totalTracks} tracks`;
-        }
-    } catch {}
-
-}
-
 async function refreshTdls() {
     try {
         const dr = await fetch('/api/tdls');
@@ -548,48 +533,6 @@ async function refreshTfms() {
 
 }
 
-async function refreshEdct() {
-    try {
-        const er = await fetch('/api/edct');
-        if (er.ok) {
-            const ed = await er.json();
-            const el = document.getElementById('edctCount');
-            if (el) el.textContent = (ed.count || 0) + ' EDCTs';
-        }
-    } catch {}
-
-}
-
-async function refreshTfdm() {
-    try {
-        const fr = await fetch('/api/tfdm');
-        if (fr.ok) {
-            const airports = await fr.json();
-            const total = airports.reduce((a, x) => a + (x.count || 0), 0);
-            const el = document.getElementById('tfdmCount');
-            if (el) el.textContent = `${airports.length} airports  ${total.toLocaleString()} flights`;
-        }
-    } catch {}
-
-}
-
-async function refreshTbfm() {
-    // TBFM counts airplanes, not schedules: a flight is metered once in every center it
-    // crosses, so the record count runs 2x the flight count (see TbfmDashboard.cs).
-    try {
-        const br = await fetch('/api/tbfm/stats');
-        if (br.ok) {
-            const bt = await br.json();
-            const el = document.getElementById('tbfmCount');
-            if (el) el.textContent = bt.configured
-                ? `${bt.live}/${bt.centers} centers  ${(bt.flights || 0).toLocaleString()} metered`
-                  + (bt.delayMin ? `  ${bt.delayMin} min held` : '')
-                : 'not configured';
-        }
-    } catch {}
-
-}
-
 async function refreshItws() {
     // ITWS counts sites and product types, not flights — a terminal area publishes ~20
     // products and `connected` is what distinguishes "calm weather" from "feed is down".
@@ -614,8 +557,7 @@ async function refreshStats() {
         // The timer is a release valve: one request that never answers can't wedge polling for good.
         await Promise.race([
             Promise.all([refreshSystem(), refreshCore(), refreshStdds(), refreshHistory(), refreshAsdex(),
-                refreshTais(), refreshTdls(), refreshTfms(), refreshEdct(), refreshTfdm(), refreshTbfm(),
-                refreshItws()]),
+                refreshTdls(), refreshTfms(), refreshItws()]),
             new Promise(r => setTimeout(r, 15000)),
         ]);
     } finally { _statsBusy = false; }
@@ -642,8 +584,39 @@ async function refreshVersion() {
     } catch {}
 }
 
+// "updated ..." on each card: when that page's files last changed (git commit time, from
+// /api/pages/updated). Keys come from each card's data-src. Refreshed with the build footer.
+function fmtAgo(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const mins = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+    const rel = mins < 60 ? `${mins}m ago` : mins < 1440 ? `${Math.round(mins / 60)}h ago`
+        : `${Math.round(mins / 1440)}d ago`;
+    const day = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return { text: `updated ${rel}`, title: `Page last changed ${day} ${d.toLocaleTimeString()}` };
+}
+async function refreshUpdated() {
+    const cards = [...document.querySelectorAll('.card[data-src]')];
+    if (!cards.length) return;
+    const keys = [...new Set(cards.map(c => c.dataset.src))];
+    try {
+        const r = await fetch('/api/pages/updated?keys=' + encodeURIComponent(keys.join(',')));
+        if (!r.ok) return;
+        const map = await r.json();
+        for (const c of cards) {
+            const el = c.querySelector('.updated');
+            const f = map[c.dataset.src] ? fmtAgo(map[c.dataset.src]) : null;
+            if (!el || !f) continue;
+            el.textContent = f.text;
+            el.title = f.title;
+        }
+    } catch {}
+}
+
 refreshStats();
 refreshVersion();
+refreshUpdated();
+setInterval(refreshUpdated, 10 * 60 * 1000);
 setInterval(refreshVersion, 60000);
 let _pollTimer = setInterval(refreshStats, 10000);
 window.idleOnPause = () => { clearInterval(_pollTimer); };

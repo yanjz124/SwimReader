@@ -162,9 +162,8 @@ public class HomeOperatorSectionTests
     }
 
     /// <summary>
-    /// The home page must load frame.js, or nothing ever adds the class. Serving home/index.html
-    /// is a raw SendFileAsync with no stamping, so the query version here is the real cache key —
-    /// a stale one is how a shipped change fails to arrive (see AssetVersionTests).
+    /// The home page must load frame.js, or nothing ever adds the class. (home/index.html is
+    /// served through AssetVersion.Stamp now, so the number itself is rewritten on the way out.)
     /// </summary>
     [Fact]
     public void HomeLoadsFrameJs()

@@ -142,6 +142,14 @@ html:not(.op-signed) #serverStat { display: none; }
     margin-top: 6px;
     min-height: 13px;
 }
+/* When the page's files last changed (home.js refreshUpdated). Quiet: it is reference, not status. */
+.card .updated {
+    font-size: 10px;
+    color: #555;
+    margin-top: 4px;
+    letter-spacing: 0.3px;
+}
+.card .updated:empty { display: none; }
 
 /* ── Active TCP positions ─────────────────────────────────── */
 #tcpSummary { font-size: 10px; color: #44aa44; letter-spacing: 1px; }
@@ -262,6 +270,7 @@ html:not(.op-signed) #serverStat { display: none; }
         margin-top: 0; min-height: 0; text-align: right; white-space: nowrap;
     }
     .card:not(.server-card):not(.tcp-card) .count:empty { display: none; }
+    .card:not(.server-card):not(.tcp-card) .updated { grid-column: 1; margin-top: 1px; }
     .group { margin-bottom: 14px; }
 }
 

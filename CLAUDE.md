@@ -4170,15 +4170,29 @@ mode, range and which side is ETA live in the URL (`?mode=pt&win=90&tl=27L,28`).
   leader a pushed tag would read as a later time.
 - **"Now" is the server's clock** (`ts` on the response), not the browser's, and the axis moves
   every 2 s between 10 s refreshes.
-- **Colors are ours.** The real TGUI's are site-adapted and unpublished: white = frozen,
-  cyan = can still be rescheduled, delay amber/red/blue. The note on the page says so.
-- **The look follows SimTraffic's TGUI** (from a screenshot; its public repo carries no source):
-  two white rails with the minute numbers between them, each just above its five-minute line, a
-  long tick every five minutes and a short dash every minute on the outside of each rail, the
-  base of the ladder at now (no past), and under it the reference point in green flanked by the
-  side labels (ETA / STA over ALL FLIGHTS, or the FIND filter). Tags are sans, cyan or white,
-  with a chevron pointing at the axis. The column header above it is one line: name, config, and
-  the 15 / 60 min counts.
+- **Tags follow the real TGUI** (TI 6480.10 ch. 4 and the TMA training sheets on tags, timelines
+  and freeze horizons; behavior only, nothing copied). ETA tags green; STA tags yellow while
+  unfrozen and blue once frozen, with **frozen taken from that timeline's own link** (runway:
+  `rwyFrozen || frozen` of the terminal link), not the flight-wide flag, which is true if any center
+  froze it. A size symbol between callsign and leader gives the wake class (filled bar small, `>`
+  large, filled triangle heavy, hollow triangle B757; super is drawn as heavy). TBFM MIS has no
+  wake class, so it comes from an `H/`/`J/` prefix, then type lists, then `eng` (now on
+  `/api/tbfm/airport` flights). Leader and symbol go **orange when `acs` is not TRACKED** (the
+  TGUI's "no radar track"). Delay notation after the STA in its own column, two digits, colored
+  red 15+, orange 11-14, yellow 6-10, green 0.5-5, gray ahead of schedule, `x` for 10+ ahead, `++`
+  over 99. Scheduling symbols: `m` manual, `[ ]` suspended, `?` LOST, `NF` no meter fix. Rules are
+  in `tbfm/tgui-model.js` (pure, `window.TguiModel`, also `require`-able from node).
+- **Freeze horizons are estimated.** The setting is site adaptation and is not in TBFM MIS. Per
+  timeline and per jet/prop, `estimateHorizon` picks the ETA lead time that best separates frozen
+  from unfrozen STAs, and draws nothing with under two of either or over 15% misclassified.
+- **The look follows TMA_NEW_YORK-style screens**: clock `HHMM:SS` top left, a double rail with the
+  two-digit five-minute numbers between the rails (minutes after the hour) and the hour over its
+  00, short ticks outside each rail, the reference line at now, and two label rows under it
+  (feeding meter fixes either side of the boxed timeline number, then runways and the reference
+  type in green: THD / MFX / arc type). Fixed-width font. ETA/STA and the 15/60 min counts sit in a
+  thin header row. Exact shades are ours; the roles are documented.
+- Not modeled because the feed does not say: priority (`PR`), not broadcast (`!`), EDCT (`e`),
+  plum/red/white internal-departure tags, timeline offsets and load graphs.
 - **Type parsing**: TBFM's `typ` is `A321/L`, sometimes wake-prefixed `H/B763/L`; taking the
   first `/` segment shows "H". `acType()` takes the first segment longer than one character.
 

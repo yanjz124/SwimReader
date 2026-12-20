@@ -1,0 +1,19 @@
+/* Preferred route check (/tfm/prd). Builds on demand.css (dm-* classes). */
+.prd-page .dm-bar input.id { width: 64px; text-transform: uppercase; color: #cccc44; }
+.prd-list { max-width: none; }
+.prd-list td { white-space: nowrap; vertical-align: top; }
+.prd-list td.rt { white-space: normal; font-family: inherit; color: #ccc; max-width: 520px; }
+.prd-list td.rt .off { color: #ff7777; }
+.prd-list td.rt .miss { color: #ff9f43; }
+.prd-list td.st { font-weight: bold; }
+.prd-list td.st.ok { color: #3cbf3c; }
+.prd-list td.st.check { color: #ffd24a; }
+.prd-list td.st.flag { color: #ff5555; }
+.prd-list td.st.na, .prd-list td.st.none { color: #666; }
+.prd-list td.why { color: #888; white-space: normal; max-width: 260px; }
+.prd-list tr.pick { cursor: pointer; }
+.prd-list tr.pick:hover td { background: #111; }
+.prd-list tr.detail td { background: #080808; color: #aaa; white-space: normal; }
+.prd-alt { margin: 2px 0; }
+.prd-alt b { color: #cccc44; font-weight: normal; }
+@media (max-width: 760px) { .prd-page .dm-bar input.id { font-size: 16px; } }

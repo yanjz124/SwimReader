@@ -395,7 +395,7 @@ $('dirs').addEventListener('click', e => {
 
 // ── GDP modeler ─────────────────────────────────────────────────────────────
 
-const EX_LABEL = { active: 'airborne', departing: 'departs before now+plus', scope: 'outside scope', after: 'after program end' };
+const EX_LABEL = { active: 'airborne', departing: 'departs before now+plus', scope: 'outside scope', after: 'after program end', sched: 'scheduled before start, delayed in' };
 
 function gdpScopeUi() {
     const s = $('gScope').value;
@@ -427,6 +427,7 @@ async function runGdp() {
     if ($('gScope').value === 'dist' && $('gDist').value) p.set('dist', $('gDist').value);
     p.set('plus', $('gPlus').value || '0');
     if (+$('gCeil').value > 0) p.set('ceiling', $('gCeil').value);
+    if (/[1-9]/.test($('gPop').value)) p.set('popup', $('gPop').value.trim());
     $('gNote').textContent = 'modeling…';
     try {
         const r = await fetch(`/api/tfms/gdp/${encodeURIComponent(apt)}?${p}`, { cache: 'no-store' });
@@ -469,7 +470,7 @@ function renderGdp() {
     const exTot = Object.values(ex).reduce((a, b) => a + b, 0);
     $('gStats').innerHTML =
         cell('PROGRAM', `${ddhhmm(gdp.start)} – ${ddhhmm(gdp.end)}`, 'sm')
-        + cell('RATE', gdp.rates.join('/'), 'sm')
+        + cell('RATE', gdp.rates.join('/') + (gdp.popup ? `<small> less pop-up ${gdp.popup.join('/')}</small>` : ''), 'sm')
         + cell('FLIGHTS', s.included)
         + cell('CONTROLLED', s.controlled)
         + cell('EXEMPT', `${exTot}<small> ${Object.entries(ex).map(([k, v]) => `${v} ${EX_LABEL[k] || k}`).join(', ')}</small>`)

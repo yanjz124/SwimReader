@@ -176,16 +176,19 @@ internal static class SectorLoad
     /// <summary>
     /// Per bin, how many distinct flights are in the sector at any moment of it (<c>N</c>), how
     /// many of those are airborne (<c>Air</c>), how many enter during it (<c>Entries</c>), and
-    /// the most in it at once at any whole minute (<c>Peak</c>).
+    /// the most in it at once at any whole minute (<c>Peak</c>), and the most airborne flights in
+    /// it at once (<c>PeakAir</c>). The TSD's Monitor Alert compares the peak 1-minute counts to
+    /// the MAP: red when the active (airborne) peak is over it, yellow when the total peak is
+    /// (TSD-C Reference Manual 9.6, Monitor Alert).
     /// </summary>
-    public static (int[] N, int[] Air, int[] Entries, int[] Peak) Bins(
+    public static (int[] N, int[] Air, int[] Entries, int[] Peak, int[] PeakAir) Bins(
         IReadOnlyList<(Span S, string Flight, bool Airborne)> spans, DateTime from, int bins, int binMin)
     {
-        var n = new int[bins]; var air = new int[bins]; var ent = new int[bins]; var peak = new int[bins];
+        var n = new int[bins]; var air = new int[bins]; var ent = new int[bins]; var peak = new int[bins]; var peakAir = new int[bins];
         var seen = new HashSet<string>[bins];
         for (var b = 0; b < bins; b++) seen[b] = new HashSet<string>(StringComparer.Ordinal);
         var minutes = bins * binMin;
-        var occ = new int[minutes];
+        var occ = new int[minutes]; var occAir = new int[minutes];
         foreach (var (s, f, a) in spans)
         {
             var i0 = (int)Math.Floor((s.In - from).TotalMinutes / binMin);
@@ -198,14 +201,15 @@ internal static class SectorLoad
             // Present at minute m if in at that instant: In <= m < Out.
             var m0 = (int)Math.Ceiling((s.In - from).TotalMinutes);
             var m1 = (int)Math.Ceiling((s.Out - from).TotalMinutes) - 1;
-            for (var m = Math.Max(0, m0); m <= Math.Min(minutes - 1, m1); m++) occ[m]++;
+            for (var m = Math.Max(0, m0); m <= Math.Min(minutes - 1, m1); m++) { occ[m]++; if (a) occAir[m]++; }
         }
         for (var m = 0; m < minutes; m++)
         {
             var b = m / binMin;
             if (occ[m] > peak[b]) peak[b] = occ[m];
+            if (occAir[m] > peakAir[b]) peakAir[b] = occAir[m];
         }
-        return (n, air, ent, peak);
+        return (n, air, ent, peak, peakAir);
     }
 }
 

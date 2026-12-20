@@ -286,10 +286,11 @@ static class TfmsRoutes
 
         // A what-if Ground Delay Program over the same live demand (GdpModel: RBS++ simplified).
         // start/end are HHMM (UTC) or ISO; rates "30,30,36" per hour; centers "ZNY,ZDC" or dist (nm)
-        // set the departure scope; plus is the exempt-by-departure-time buffer; ceiling caps delay.
+        // set the departure scope; plus is the exempt-by-departure-time buffer; ceiling caps delay;
+        // popup "2,2,1" is the pop-up factor per hour, subtracted from the rate (FSM Step 6a).
         app.MapGet("/api/tfms/gdp/{apt}", (HttpContext http, string apt, string? start, string? end,
                                             string? rates, int? after, int? plus, int? ceiling,
-                                            string? centers, double? dist) =>
+                                            string? centers, double? dist, string? popup) =>
         {
             var lid = NasRoutes.Lid(apt);
             var now = DateTime.UtcNow;
@@ -305,6 +306,8 @@ static class TfmsRoutes
             if (rates is not null && rateList is null) return Results.BadRequest(new { error = "rates must be 0-300 per hour, e.g. 30,30,36" });
             rateList ??= new List<int> { aar ?? 30 };
             var afterRate = after is > 0 ? after.Value : aar ?? rateList[^1];
+            var popupList = string.IsNullOrWhiteSpace(popup) ? null : GdpModel.ParseRates(popup);
+            if (!string.IsNullOrWhiteSpace(popup) && popupList is null) return Results.BadRequest(new { error = "popup must be 0-300 per hour, e.g. 2,2,1" });
 
             HashSet<string>? scope = null;
             if (!string.IsNullOrWhiteSpace(centers) && !centers.Trim().Equals("ALL", StringComparison.OrdinalIgnoreCase))
@@ -336,7 +339,7 @@ static class TfmsRoutes
                     k.key, k.f.Eta!.Value, k.f.Etd, k.f.OrigArr, k.f.Airborne, k.f.DepCenter,
                     dist is not null ? DistFrom(k.f.DepArpt) : null)),
                 new GdpModel.Params(t0, t1, rateList, afterRate, now, Math.Clamp(plus ?? 45, 0, 240),
-                    ceiling is > 0 ? ceiling : null, scope, dist is > 0 ? dist : null));
+                    ceiling is > 0 ? ceiling : null, scope, dist is > 0 ? dist : null, popupList));
             var byKey = keyed.ToDictionary(k => k.key, k => k.f);
             var edcts = EdctIndex(ctx);
 
@@ -351,7 +354,7 @@ static class TfmsRoutes
 
             return Results.Json(new
             {
-                apt = lid, center = home, ts = now, start = t0, end = t1, rates = rateList, after = afterRate, aar,
+                apt = lid, center = home, ts = now, start = t0, end = t1, rates = rateList, popup = popupList, after = afterRate, aar,
                 plus = Math.Clamp(plus ?? 45, 0, 240), ceiling, centers = scope?.OrderBy(c => c).ToArray(), dist,
                 distUnplaced = dist is not null && here is null,
                 summary = new
@@ -407,7 +410,7 @@ static class TfmsRoutes
                 .GroupBy(s => s.S.Name)
                 .Select(g =>
                 {
-                    var (n, air, ent, peak) = SectorLoad.Bins(
+                    var (n, air, ent, peak, peakAir) = SectorLoad.Bins(
                         g.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
                     var members = comb is not null && comb.Members.TryGetValue(g.Key, out var mm) ? mm.ToArray() : null;
                     return new
@@ -418,6 +421,7 @@ static class TfmsRoutes
                         air,
                         ent,
                         peak,
+                        peakAir,
                         max = n.Max(),
                         members,
                         combined = members is { Length: > 1 },
@@ -451,11 +455,11 @@ static class TfmsRoutes
             var comb = combine == true && !centers ? CombineSpans(all, SectorLoad.ParseRules(rules), live != false) : null;
             if (comb is not null) all = comb.Spans;
             var spans = all.Where(s => s.S.Name == key).ToList();
-            var (n, air, ent, peak) = SectorLoad.Bins(spans.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
+            var (n, air, ent, peak, peakAir) = SectorLoad.Bins(spans.Select(s => (s.S, s.Key, s.Airborne)).ToList(), from, nb, bin);
             return Results.Json(new
             {
                 ts = now, name = key, artcc = SectorLoad.Artcc(key), level = centers ? "center" : "sector",
-                bin, from, to, bins = nb, n, air, ent, peak,
+                bin, from, to, bins = nb, n, air, ent, peak, peakAir,
                 members = comb is not null && comb.Members.TryGetValue(key, out var mem) ? mem.ToArray() : null,
                 flights = spans.OrderBy(s => s.S.In).Select(s => new
                 {

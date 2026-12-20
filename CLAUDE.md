@@ -4508,10 +4508,11 @@ place. From it the TSD took:
 
 - **Alerts > Show Alerts (key L), Select Alerts, Examine Alerts.** vatflow's Monitor/Alert rule
   per 15-minute bin: RED when active (airborne) flights alone exceed the MAP, YELLOW when active
-  plus proposed do. The counts are TFMS's own predicted crossings (`/api/tfms/sector-load`, `air`
-  vs `n - air`), drawn by filling the sector's vNAS FAV footprint (every slab of that sector
+  plus proposed do, on the peak one-minute counts with MAP On/Off hysteresis (see Sector load).
+  The counts are TFMS's own predicted crossings (`/api/tfms/sector-load`, `peakAir` and `peak`),
+  drawn by filling the sector's vNAS FAV footprint (every slab of that sector
   number, so the stratum chosen in Overlays does not matter). **MAPs are local adaptation and are
-  not in SWIM**: a sector uses the red level set for it, or its center, in the NAS Monitor
+  not in SWIM**: a sector uses the MAP On/Off set for it, or its center, in the NAS Monitor
   (`TsdMonitor.levels`), else the default in Select Alerts (18). Terminal sectors (`ZDCMT1`)
   are listed but have no polygon.
 - **Alerts > Airport Status** and its map overlay: fly.faa.gov's colors and legend
@@ -4610,11 +4611,15 @@ confirmed. Centers is the first (arrivals) or last (departures) center of TFMS's
 Open-ended tabs rank keys over both graphs so a key keeps one color.
 
 `GET /api/tfms/gdp/{apt}?start=HHMM&end=&rates=30/30/36&after=&plus=45&ceiling=&centers=|dist=`
-runs `GdpModel`, a simplified RBS++ (FSM v8.4 algorithm appendix): exempt airborne flights,
-flights departing before now+plus, and flights outside the scope; exempt flights take slots
+runs `GdpModel`, a simplified RBS++ (FSM v8.4 algorithm appendix): a flight is in the program
+if its ETA **or its scheduled arrival** is in the window (Step 1c); exempt are airborne flights,
+flights departing before now+plus, flights outside the scope, and flights **scheduled before
+the start but delayed into it** (Step 2g, "to avoid double penalty"); slots come from the rate
+less the pop-up factor (`popup=2,2,1`, Step 6a) on whole minutes; exempt flights take slots
 first by ETA, then the rest by **original** arrival; EDCT = slot minus en route time; a delay
-limit caps delay and leaves the slot free; past the end slots continue at `after` with later
-arrivals served first. No pop-up factor, compression, substitutions or existing EDCTs. The page
+limit (slot minus base ETA, Step 8b) caps delay and leaves the slot free; past the end slots
+continue at `after` with later arrivals served first. No compression, substitutions or existing
+EDCTs. The page
 draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
 `GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
 
@@ -4653,15 +4658,21 @@ departure terminal sector, entered at ETD. An untimed crossing past the first is
 `airlineData` can also set `Etd` and the crossing offsets were computed against the one in
 `ncsmRouteData`. Whether the two ever differ on the live feed has not been measured.
 
-The API returns three counts per bin: **in sector during the bin** (any moment of it, each
-flight once), **peak at once** (most present at any whole minute), and **entering**. The monitor
-shows the first. Which one a real Monitor Alert compares to MAP was not verified here.
+The API returns per bin: **in sector during the bin** (any moment of it, each flight once),
+**peak at once** (`peak`, most present at any whole minute), **airborne peak** (`peakAir`), and
+**entering**. The monitor and the TSD's map alerts use the peaks, because that is what the real
+Monitor Alert compares to the MAP (TSD-C Reference Manual 9.6, "Alerts": sector demand is "the
+greatest number of flights projected to be within the sector at any instant"): red when the
+airborne peak exceeds MAP On, yellow when the total peak does (the manual's Time in Sector
+colors), and an interval once alerted stays alerted until its peak is at or below MAP Off
+(`TsdMonitor.alertState`, memory per row and interval start, in the page only). The real TSD
+also alerts airports on arrivals and departures separately; not built.
 
-**Alert thresholds (MAP) are not in the SWIM feed.** Each is two levels, yellow and red, set per
-row, with a per-center default for that center's sectors; each level resolves on its own (row,
-then center), so a row can set only red and inherit yellow. Kept in
-`localStorage['tsdmon.v1']`, which on first use imports the previous page's
-`tfm.sectorAlert.v1` and `tfm.tracons.v1`. With none set, cells are green whatever the count and
+**Alert parameters (MAP On / MAP Off) are not in the SWIM feed.** Set per row, with a per-center
+default for that center's sectors (a row with its own On uses its own pair). Off blank means
+equal to On. Kept in `localStorage['tsdmon.v1']`; earlier yellow/red levels are converted on load
+(the red level, else the yellow, becomes On and Off), and the previous page's
+`tfm.sectorAlert.v1` and `tfm.tracons.v1` are imported on first use. With none set, cells are green whatever the count and
 nothing is flagged, because a relative scale would call the busiest sector "over" on a quiet
 night.
 

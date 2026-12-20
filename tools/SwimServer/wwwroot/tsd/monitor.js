@@ -8,12 +8,16 @@
      TRACON: [    ] Ceiling: [99999] ft [Add]
      Center | 1937 | 1945 | 2000 | ...
 
-   The first column is now, then each quarter hour inside the horizon. A cell is TFMS's predicted
-   count of flights in that sector or center during the quarter hour, shaded green, yellow or red
-   against the row's alert levels. Alert levels (MAP values) are not in the SWIM feed, so they are
-   the user's: double-click a row label. A row with none set stays green whatever its count,
-   rather than guessing (vTSD defaults to 12 and 20, a VATSIM-sized number that would paint every
-   real center red). Right-click a cell for its flights, right-click a TRACON label to remove it.
+   The first column is now, then each quarter hour inside the horizon. A cell is the PEAK
+   one-minute count TFMS predicts for that sector or center in the quarter hour (the greatest
+   number in it at any instant), which is what the real Monitor Alert compares to the MAP
+   (TSD-C Reference Manual 9.6, "Alerts" and "Map On and Map Off Parameters"). The cell is red
+   when the active (airborne) flights alone peak above MAP On, yellow when all flights do, else
+   green; an interval once alerted stays alerted until its peak falls to MAP Off or below. MAP
+   values are not in the SWIM feed, so they are the user's: double-click a row label. A row with
+   none set stays green whatever its count, rather than guessing (vTSD defaults to 12 and 20, a
+   VATSIM-sized number that would paint every real center red). Right-click a cell for its
+   flights, right-click a TRACON label to remove it.
 
    Combined sectors: typed in the Combine Sectors dialog, as in vTSD, or (where a center has no
    typed rule) taken from the AIXM position data, i.e. what is open right now. A combined row
@@ -33,6 +37,7 @@ function initial() {
         const old = JSON.parse(localStorage.getItem('tfm.sectorAlert.v1') || 'null');
         if (old?.sector) for (const [n, v] of Object.entries(old.sector)) st.thresholds[n] = { y: v.y ?? null, r: v.r ?? null };
         if (old?.artcc) for (const [n, v] of Object.entries(old.artcc)) st.thresholds['*' + n] = { y: v.y ?? null, r: v.r ?? null };
+        // (normalize() turns those yellow/red levels into MAP On/Off.)
         const tr = JSON.parse(localStorage.getItem('tfm.tracons.v1') || 'null');
         if (Array.isArray(tr)) st.tracons = tr.map(t => ({ id: t.fac || t.id, ceil: (t.ceil ?? 170) * 100 })).filter(t => t.id);
     } catch { /* ignore */ }
@@ -45,6 +50,16 @@ function normalize(st) {
     if (!st.rules || typeof st.rules !== 'object') st.rules = {};
     if (!Array.isArray(st.tracons)) st.tracons = [];
     if (!st.thresholds || typeof st.thresholds !== 'object') st.thresholds = {};
+    // Earlier versions stored a yellow and a red level; the real monitor has one MAP (On/Off)
+    // and colors by active vs total flights. The red level, else the yellow, becomes the MAP.
+    for (const [k, v] of Object.entries(st.thresholds)) {
+        if (!v || typeof v !== 'object') { delete st.thresholds[k]; continue; }
+        if (v.on == null && ('y' in v || 'r' in v)) {
+            const on = v.r ?? v.y ?? null;
+            if (on == null) { delete st.thresholds[k]; continue; }
+            st.thresholds[k] = { on, off: on };
+        }
+    }
     return st;
 }
 let st = normalize(Object.assign(initial(), read() || {}));
@@ -56,16 +71,32 @@ const US = new Set([...ARTCCS, 'ZAK', 'ZWY', 'ZSU', 'ZUA']);
 
 let w = null, data = null, plain = null, tracons = null, timer = null, err = '';
 
-// A row's levels: its own, else (sector view) its center's default for sectors.
+// A row's MAP On/Off: its own, else (sector view) its center's default for sectors. Off is never
+// above On.
 function levels(name, artcc) {
-    const own = st.thresholds[name] || {};
-    const ctr = artcc ? (st.thresholds['*' + artcc] || {}) : {};
-    return { y: own.y ?? ctr.y ?? null, r: own.r ?? ctr.r ?? null };
+    const own = st.thresholds[name];
+    const ctr = artcc ? st.thresholds['*' + artcc] : null;
+    const v = own?.on != null ? own : ctr?.on != null ? ctr : null;
+    if (!v) return { on: null, off: null };
+    return { on: v.on, off: Math.min(v.on, v.off ?? v.on) };
 }
-function cls(n, lv) {
-    if (lv.r != null && n >= lv.r) return 'r';
-    if (lv.y != null && n >= lv.y) return 'y';
-    return 'g';
+// Alert status of one interval, with the manual's hysteresis: alerted when the peak exceeds MAP
+// On, unalerted only once it is at or below MAP Off. Red is the active (airborne) peak, yellow
+// the total. Remembered per row and interval start, shared with the TSD's map alerts.
+const mem = new Map();
+function alertState(name, t, peak, peakAir, lv) {
+    if (lv.on == null || peak == null) return 'g';
+    const key = name + '|' + t, prev = mem.get(key) || 'g';
+    const off = lv.off ?? lv.on;
+    const red = peakAir > lv.on || (prev === 'r' && peakAir > off);
+    const any = peak > lv.on || (prev !== 'g' && peak > off);
+    const s = red ? 'r' : any ? 'y' : 'g';
+    mem.set(key, s);
+    if (mem.size > 20000) {
+        const cut = Date.now() - 2 * 3600000;
+        for (const k of mem.keys()) if (+k.slice(k.lastIndexOf('|') + 1) < cut) mem.delete(k);
+    }
+    return s;
 }
 const shortName = (name, artcc) => artcc && name.toUpperCase().startsWith(artcc) && name.length > artcc.length ? name.slice(artcc.length) : name;
 const num2 = s => { const t = String(s ?? '').trim(); return /^\d+$/.test(t) ? String(+t).padStart(2, '0') : null; };
@@ -120,16 +151,24 @@ function cols() {
 }
 function cellRow(trCls, label, name, nums, lv, opts = {}) {
     const E = TSD.esc;
-    const tds = nums.map((n, k) => {
-        if (!st.enabled || n == null) return '<td class="off"></td>';
-        if (opts.child) return `<td>${n}</td>`;
-        return `<td class="${cls(n, lv)}" data-cell="${E(name)}" data-k="${k}">${n}</td>`;
+    const tds = nums.map((c, k) => {
+        if (!st.enabled || c == null) return '<td class="off"></td>';
+        if (opts.child) return `<td>${c.p}</td>`;
+        return `<td class="${alertState(name, c.t, c.p, c.a, lv)}" data-cell="${E(name)}" data-k="${k}">${c.p}</td>`;
     }).join('');
-    const tip = opts.child ? '' : (opts.tip || 'Double-click to set alert levels');
+    const tip = opts.child ? '' : (opts.tip || 'Double-click to set MAP On/Off');
     return `<tr class="${trCls}"><td class="lbl" ${opts.child ? '' : `data-row="${E(name)}" data-label="${E(label)}"`} ${opts.tracon ? `data-tracon="${E(opts.tracon)}"` : ''} title="${E(tip)}">${E(label)}</td>${tds}</tr>`;
 }
 function tableRows(c) {
-    const pick = r => c.map(x => r ? (r.n[x.i] ?? 0) : 0);
+    // Peak 1-minute counts, all flights and airborne only; the in-interval count from a server
+    // that predates them. t is the interval start, the key the alert memory uses.
+    const bin = (data?.bin || 15) * 60000, from = data ? Date.parse(data.from) : 0;
+    const pick = r => c.map(x => {
+        const t = from + x.i * bin;
+        if (!r) return { p: 0, a: 0, t };
+        const p = (r.peak || r.n)[x.i] ?? 0;
+        return { p, a: (r.peakAir || r.air || [])[x.i] ?? 0, t };
+    });
     let rows = '';
     if (st.view === 'summary') {
         const byName = new Map((data?.rows || []).map(r => [r.name, r]));
@@ -155,7 +194,8 @@ function tableRows(c) {
         for (const t of st.tracons) {
             // Live STARS counts: there is no TRACON prediction, so only the first column fills.
             const r = tracons?.rows?.find(x => x.fac === t.id);
-            const nums = c.map((_, k) => k === 0 && r && r.live ? r.n : null);
+            // A live count is all active flights.
+            const nums = c.map((_, k) => k === 0 && r && r.live ? { p: r.n, a: r.n, t: 0 } : null);
             rows += cellRow('tracon', t.id, 'TRACON:' + t.id, nums, levels('TRACON:' + t.id),
                 { tracon: t.id, tip: `${t.id} at or below ${t.ceil} ft (live STARS count). Double-click for alert levels, right-click to remove.` });
         }
@@ -268,23 +308,26 @@ function upload() {
 }
 
 function thresholdDialog(name, label) {
-    TSD.win('thr:' + name, `${label} Thresholds`, d => {
+    TSD.win('thr:' + name, `${label} Monitor Alert Parameters`, d => {
         const cur = st.thresholds[name] || {};
         const art = st.view === 'sector' && !name.startsWith('TRACON:') ? st.artcc : null;
         const ctr = art ? (st.thresholds['*' + art] || {}) : null;
+        // MAP On: alerted when the peak count exceeds it. MAP Off: stays alerted until the peak is
+        // at or below it (blank = same as On).
         d.body.innerHTML = `
-          <div class="row"><span class="lbl">Yellow at:</span><input type="number" class="thr y" id="tY" min="1" value="${cur.y ?? ''}"></div>
-          <div class="row"><span class="lbl">Red at:</span><input type="number" class="thr r" id="tR" min="1" value="${cur.r ?? ''}"></div>
+          <div class="row"><span class="lbl">MAP On:</span><input type="number" class="thr" id="tOn" min="1" value="${cur.on ?? ''}"></div>
+          <div class="row"><span class="lbl">MAP Off:</span><input type="number" class="thr" id="tOff" min="0" value="${cur.on != null && cur.off !== cur.on ? cur.off ?? '' : ''}" placeholder="= On"></div>
           ${art ? `<fieldset><legend>Every ${art} sector without its own</legend>
-            <div class="row"><span class="lbl">Yellow at:</span><input type="number" class="thr y" id="cY" min="1" value="${ctr.y ?? ''}"></div>
-            <div class="row"><span class="lbl">Red at:</span><input type="number" class="thr r" id="cR" min="1" value="${ctr.r ?? ''}"></div></fieldset>` : ''}`;
-        const v = id => { const x = d.body.querySelector(id); const n = x ? parseInt(x.value, 10) : NaN; return n > 0 ? n : null; };
+            <div class="row"><span class="lbl">MAP On:</span><input type="number" class="thr" id="cOn" min="1" value="${ctr.on ?? ''}"></div>
+            <div class="row"><span class="lbl">MAP Off:</span><input type="number" class="thr" id="cOff" min="0" value="${ctr.on != null && ctr.off !== ctr.on ? ctr.off ?? '' : ''}" placeholder="= On"></div></fieldset>` : ''}`;
+        const v = id => { const x = d.body.querySelector(id); const n = x && x.value.trim() !== '' ? parseInt(x.value, 10) : NaN; return Number.isFinite(n) && n >= 0 ? n : null; };
+        const pair = (on, off) => on > 0 ? { on, off: off == null ? on : Math.min(on, off) } : null;
         TSD.foot(d, [['OK', () => {
-            const y = v('#tY'), r = v('#tR');
-            if (y == null && r == null) delete st.thresholds[name]; else st.thresholds[name] = { y, r };
+            const own = pair(v('#tOn'), v('#tOff'));
+            if (!own) delete st.thresholds[name]; else st.thresholds[name] = own;
             if (art) {
-                const cy = v('#cY'), cr = v('#cR');
-                if (cy == null && cr == null) delete st.thresholds['*' + art]; else st.thresholds['*' + art] = { y: cy, r: cr };
+                const c = pair(v('#cOn'), v('#cOff'));
+                if (!c) delete st.thresholds['*' + art]; else st.thresholds['*' + art] = c;
             }
             save(); render(); d.close();
         }], ['Cancel', () => d.close()]]);
@@ -360,5 +403,5 @@ function open(opts = {}) {
     // so once a minute is plenty. The columns' clock label advances with it.
     clearInterval(timer); timer = setInterval(load, 60000);
 }
-return { open, levels };
+return { open, levels, alertState };
 })();

@@ -257,10 +257,13 @@ setInterval(loadFca, 60000);
 // The rule and the worst-first list are ported from vatflow's alertLevel / alertList
 // (shared/command-center.js, github.com/djbrombizzle/vatflow, by Matt, used with the author's
 // permission): a sector is RED when its active (airborne) flights alone exceed the MAP and
-// YELLOW when active plus proposed do, per 15-minute bin. The counts here are TFMS's own
-// predicted sector crossings (the NAS Monitor's /api/tfms/sector-load), not a trajectory model
-// of ours. MAP values are local adaptation and not in SWIM: a sector's MAP is the red level set
-// for it (or its center) in the NAS Monitor, else the default in Select Alerts.
+// YELLOW when active plus proposed do, per 15-minute bin. Per the TSD-C Reference Manual 9.6 the
+// counts compared are the PEAK one-minute counts (the most in the sector at any instant), and
+// an interval once alerted stays alerted until its peak is at or below MAP Off; the NAS
+// Monitor's alertState holds that memory for both. The counts are TFMS's own predicted sector
+// crossings (/api/tfms/sector-load), not a trajectory model of ours. MAP values are local
+// adaptation and not in SWIM: a sector's MAP On/Off is what is set for it (or its center) in the
+// NAS Monitor, else the default in Select Alerts.
 const ALERT_RGB = { red: '#FF0000', yellow: '#FFFF00' };
 const ALERT_RANK = { red: 2, yellow: 1, green: 0 };
 const zt = ms => new Date(ms).toISOString().slice(11, 16).replace(':', '');
@@ -271,18 +274,23 @@ function alertLevel(active, proposed, map) {
 }
 const sectorNum = name => { const m = /^Z[A-Z]{2}(\d{1,3})$/.exec(name || ''); return m ? +m[1] : null; };
 let alertLoad = null, alertRows = [], alertErr = '';
-function alertMap(name, artcc) {
+function alertLevels(name, artcc) {
     const lv = window.TsdMonitor?.levels?.(name, artcc);
-    return lv?.r ?? S.alerts.map;
+    return lv?.on != null ? lv : { on: S.alerts.map, off: S.alerts.map };
 }
+const ALERT_WORD = { r: 'red', y: 'yellow', g: 'green' };
 function computeAlerts() {
     const out = [];
     for (const r of alertLoad?.rows || []) {
         if (S.alerts.artccs.length && !S.alerts.artccs.includes(r.artcc)) continue;
-        const map = alertMap(r.name, r.artcc);
-        const bins = r.n.map((n, i) => {
-            const a = r.air?.[i] || 0, p = Math.max(0, n - a);
-            return { active: a, proposed: p, level: alertLevel(a, p, map) };
+        const lv = alertLevels(r.name, r.artcc), map = lv.on;
+        const from = Date.parse(alertLoad.from), bin = (alertLoad.bin || 15) * 60000;
+        const pk = r.peak || r.n, pa = r.peakAir || r.air || [];
+        const bins = pk.map((n, i) => {
+            const a = pa[i] || 0, p = Math.max(0, n - a);
+            const st = window.TsdMonitor?.alertState;
+            return { active: a, proposed: p,
+                level: st ? ALERT_WORD[st(r.name, from + i * bin, n, a, lv)] : alertLevel(a, p, map) };
         });
         const level = bins.reduce((w, b) => (ALERT_RANK[b.level] > ALERT_RANK[w] ? b.level : w), 'green');
         if (level === 'green') continue;
@@ -1538,10 +1546,10 @@ function openExamineAlerts() {
             const from = Date.parse(alertLoad.from), nb = alertLoad.bins;
             const hdr = Array.from({ length: nb }, (_, i) => `<th>${zt(from + i * 900000)}</th>`).join('');
             const body = alertRows.map((r, i) => `<tr data-i="${i}" class="click"><td class="l al-${r.level}">${esc(r.name)}</td><td>${r.map}</td>${
-                r.bins.map(b => `<td class="al-${b.level}" title="${b.active} airborne + ${b.proposed} proposed">${b.active}/${b.proposed}</td>`).join('')}</tr>`).join('');
+                r.bins.map(b => `<td class="al-${b.level}" title="Peak ${b.active + b.proposed} in the sector at once, ${b.active} of them airborne (peak one-minute counts)">${b.active}/${b.active + b.proposed}</td>`).join('')}</tr>`).join('');
             w.body.innerHTML = body
                 ? `<table class="grid"><tr><th>Sector</th><th>MAP</th>${hdr}</tr>${body}</table>
-                   <div class="note">Cells are airborne/proposed flights in each quarter hour (Z). Click a row to center on the sector.${alertErr ? ' ' + esc(alertErr) : ''}</div>`
+                   <div class="note">Cells are the peak one-minute counts in each quarter hour (Z), airborne/all flights. Click a row to center on the sector.${alertErr ? ' ' + esc(alertErr) : ''}</div>`
                 : `<div class="note">No sector is over its MAP in the next 2 hours${S.alerts.artccs.length ? ' in ' + esc(S.alerts.artccs.join(' ')) : ''}.</div>`;
             w.body.querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => {
                 const e = alertPoly(alertRows[+tr.dataset.i]);

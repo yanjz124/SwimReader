@@ -96,7 +96,7 @@ public class SectorLoadTests
     [Fact]
     public void BinsCountPresenceOncePerFlight()
     {
-        var (n, air, ent, _) = SectorLoad.Bins(
+        var (n, air, ent, _, _) = SectorLoad.Bins(
             [Sp("A", 5, 15), Sp("B", 10, 40, air: false), Sp("A", 20, 25)], Etd, 4, 15);
         Assert.Equal(new[] { 2, 2, 1, 0 }, n);
         Assert.Equal(new[] { 1, 1, 0, 0 }, air);
@@ -107,16 +107,27 @@ public class SectorLoadTests
     [Fact]
     public void PeakIsSimultaneousNotCumulative()
     {
-        var (n, _, _, peak) = SectorLoad.Bins(
+        var (n, _, _, peak, _) = SectorLoad.Bins(
             [Sp("A", 0, 5), Sp("B", 6, 10), Sp("C", 11, 14), Sp("D", 2, 13)], Etd, 1, 15);
         Assert.Equal(4, n[0]);
         Assert.Equal(2, peak[0]);
     }
 
+    /// <summary>The Monitor Alert's red test uses the airborne (active) peak, its yellow test
+    /// the total peak; the two peaks need not fall on the same minute.</summary>
+    [Fact]
+    public void PeakAirCountsOnlyAirborneFlights()
+    {
+        var (_, _, _, peak, peakAir) = SectorLoad.Bins(
+            [Sp("A", 0, 10), Sp("B", 2, 8, air: false), Sp("C", 3, 6, air: false), Sp("D", 9, 14)], Etd, 1, 15);
+        Assert.Equal(3, peak[0]);      // A, B, C at minutes 3-5
+        Assert.Equal(2, peakAir[0]);   // A and D at minute 9
+    }
+
     [Fact]
     public void SpansOutsideTheWindowAreClipped()
     {
-        var (n, _, ent, _) = SectorLoad.Bins([Sp("A", -20, 5), Sp("B", 50, 90)], Etd, 3, 15);
+        var (n, _, ent, _, _) = SectorLoad.Bins([Sp("A", -20, 5), Sp("B", 50, 90)], Etd, 3, 15);
         Assert.Equal(new[] { 1, 0, 0 }, n);
         Assert.Equal(new[] { 0, 0, 0 }, ent);
     }
@@ -171,7 +182,7 @@ public class SectorLoadTests
         Assert.Single(m);
         Assert.Equal(Etd, m[0].In);
         Assert.Equal(Etd.AddMinutes(25), m[0].Out);
-        var (_, _, ent, peak) = SectorLoad.Bins([(m[0], "F1", true)], Etd, 2, 15);
+        var (_, _, ent, peak, _) = SectorLoad.Bins([(m[0], "F1", true)], Etd, 2, 15);
         Assert.Equal(new[] { 1, 0 }, ent);
         Assert.Equal(new[] { 1, 1 }, peak);
     }

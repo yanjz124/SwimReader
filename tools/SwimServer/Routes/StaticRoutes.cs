@@ -30,10 +30,30 @@ static class StaticRoutes
         app.MapGet("/index.html", (HttpContext c) => Results.Redirect($"/flight-table{c.Request.QueryString}", permanent: true));
 
         // Home page
+        // Stamped (AssetVersion) rather than hand-kept ?v= numbers, so a returning browser
+        // picks up a changed home.js/home.css without a hard refresh.
         app.MapGet("/", async (HttpContext c) =>
         {
+            var dir = Path.Combine(ctx.WebRootPath, "home");
+            var html = await File.ReadAllTextAsync(Path.Combine(dir, "index.html"));
+            long ver = 0;
+            foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
+            {
+                if (!Directory.Exists(d)) continue;
+                foreach (var f in Directory.EnumerateFiles(d).Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
+                    ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+            }
+            c.Response.Headers.CacheControl = "no-cache";
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "home", "index.html"));
+            await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
+        });
+
+        // When each page was last changed, for the home cards: ?keys=eram,tfm/advisories
+        app.MapGet("/api/pages/updated", (HttpContext c) =>
+        {
+            var keys = c.Request.Query["keys"].ToString()
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return Results.Json(PageUpdates.Get(ctx.RepoRoot, ctx.WebRootPath, keys), ctx.JsonOpts);
         });
 
         // ERAM clean URLs: /eram is the facility+sector picker landing page;

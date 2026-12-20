@@ -293,6 +293,7 @@ static class ApiDocs
         ["/api/tfms/stats"] = "Returns TFMS bridge stats: connection state, message counts, flight count, TMI count and client count.",
         ["/api/tfms/tmis"] = "Lists TFMS traffic management initiatives (flow area flight lists), ordered by flight count.",
         ["/api/tfms/tmis/{fcaId}"] = "Returns one TFMS TMI's detail by FCA id, or 404.",
+        ["/api/pages/updated"] = "When each named page (?keys=eram,tfm/advisories, relative to wwwroot) was last changed, from git history.",
         ["/api/version"] = "Returns the deployed build's git commit hash and commit time.",
     };
 

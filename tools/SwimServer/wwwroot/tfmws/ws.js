@@ -73,6 +73,8 @@
         rtfsa: { name: 'RT-FSA', kind: 'web', w: 1000, h: 700, url: () => '/tfm/compliance', match: /^\/tfm\/compliance/ },
         report: { name: 'Metering Report', kind: 'web', w: 1000, h: 700, url: () => '/tbfm/report', match: /^\/tbfm\/(.+\/)?report/ },
         prd: { name: 'Preferred Route Check', kind: 'web', w: 980, h: 680, url: () => '/tfm/prd', match: /^\/tfm\/prd/ },
+        poet: { name: 'Post-Ops (POET)', kind: 'web', w: 1100, h: 720, url: () => '/tfm/poet', match: /^\/tfm\/poet/ },
+        dvrec: { name: 'Diversion Recovery', kind: 'web', w: 1100, h: 640, url: () => '/tfm/diversions', match: /^\/tfm\/diversions/ },
         firefox: { name: 'Firefox Web Browser', kind: 'web', w: 980, h: 700, url: () => '/tfm/advisories' },
     };
 
@@ -415,6 +417,8 @@
                 ['RT-FSA', () => launch('rtfsa')],
                 ['Metering Report', () => launch('report')],
                 ['Preferred Route Check', () => launch('prd')],
+                ['Post-Ops (POET)', () => launch('poet')],
+                ['Diversion Recovery', () => launch('dvrec')],
             ]],
         ],
         places: () => [

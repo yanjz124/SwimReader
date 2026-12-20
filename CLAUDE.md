@@ -4680,6 +4680,18 @@ EDCTs. The page
 draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
 `GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
 
+**Ground stop modeler** (Program Type GS in the same GDT window): `GET /api/tfms/gs/{apt}?start=&end=|stmts=1400-1500,1400-1530&facilities=&plus=`,
+`Services/GsModel.cs`, pinned by `GsModelTests`, after FSM v8.4 C.5.7. A stop holds
+**departures**: a flight is covered when its ETD is in [t0, t1]; it is exempt when its departure
+time (its EDCT if it has one, else its ETD) is before now + plus (FSM's GS default is 0),
+when it is airborne, when neither its departure center nor its departure airport is in the
+facility list, or when it was scheduled to arrive before t0 and is delayed into the stop. The rest
+get new ETD = t1 + 1 minute and CTA = new ETD + en route time. Up to four statements (late start /
+variable release) are sorted by end, so the latest release wins. Not modeled: arrival fix, type,
+carrier and user-category filters, specific exemptions, the purge of previously controlled flights.
+The draft advisory follows the "GS Advisory - Proposed" layout (Advisories and General Messages
+v1.3). The response is shaped like the GDP one (`type: "GS"`), so the page draws it the same way.
+
 ## Sector load (`/tfm/sectors`)
 
 A Monitor Alert style matrix of TFMS's predicted sector (or center) load: rows are sectors,

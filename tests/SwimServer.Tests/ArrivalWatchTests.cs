@@ -51,6 +51,19 @@ public class ArrivalWatchTests
     }
 
     [Fact]
+    public void HoldingNowListsEveryFieldsHoldsAndHonorsTheHidePredicate()
+    {
+        var w = new ArrivalWatch();
+        var p = new Pilot { Lat = 40.9, Lon = -75.0, Hdg = 180 };
+        for (int i = 0; i < 45; i++) w.Update(new[] { p.Step(18) }, Fields, p.T);
+        var all = JsonDocument.Parse(JsonSerializer.Serialize(w.HoldingNow(p.T))).RootElement;
+        Assert.Equal(1, all.GetArrayLength());
+        Assert.Equal("AAL1", all[0].GetProperty("cs").GetString());
+        Assert.Equal("PHL", all[0].GetProperty("apt").GetString());
+        Assert.Empty(w.HoldingNow(p.T, cs => cs == "AAL1"));
+    }
+
+    [Fact]
     public void AHoldEndsAfterFourMinutesStraightAndIsKept()
     {
         var w = new ArrivalWatch();

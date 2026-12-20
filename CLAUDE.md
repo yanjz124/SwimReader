@@ -1380,6 +1380,25 @@ The on-clock is seeded from the server's `controlAgeSec`, **not** from when the 
 - **Saturation** (zoomed out, small screen, heavy traffic — overlap physically unavoidable): `firstFree()` finds nothing, so `leastOverlap()` picks the slot with the smallest total overlap area, ties going to the more-preferred (abeam) slot. An already-placed block only relocates if the alternative is *strictly* better, so a saturated screen doesn't churn. Overlap is never fully eliminated — nothing can — but blocks don't pile onto one side.
 - **Hard cap**: the whole pass is skipped above `AUTO_OFF_MAX` (250) **on-screen tracks** (FDB + LDB — the cost scales with both, since every target is an obstacle). Above that, blocks keep whatever position they last had, which may be stale from a different zoom level. This is a CPU guard, not a display policy — at that density the real answer is TMU mode, which hides data blocks entirely.
 
+### Data block rules from FAA TI 6110.100 (R-position manual, ch. 4)
+The user wants the real manual to win over CRC. Implemented from it:
+- **CODE** (held) shows the *reported* beacon code in Field E of every FDB and on LDB line 3, special
+  codes as HIJK/RDOF/EMRG, four blanks when no code, no timesharing. **SPEED** (held) shows ground
+  speed in Field E of all FDBs, no timesharing. **VRI** (held) appends `+18`/`-18` (hundreds of fpm)
+  after the reported altitude; under 100 fpm shows nothing. The rate is a client-side slope over the
+  last ~60 s of Mode C samples (`vertRateFpm`), since SFDPS publishes no vertical rate.
+- **Non-RVSM indicator**: a coral box around the last character of Field B for a flight whose
+  ICAO item 10a lacks `W` (`rvsm:false` from `EdstLists.IsRvsm`) assigned FL290-FL410. **NON-RVSM**
+  toggle. **Non-ADS-B "A"** (coral) in the RDB when item 10b has no B1/B2/U1/U2/V1/V2, behind
+  **NONADSB**. Both are null (never flagged) when the plan has no codes.
+- **V** target symbol for code 1200. **H** position symbol while `ArrivalWatch` sees the flight
+  holding (`GET /api/arrivals/holding`, polled 30 s, live only): a radar-derived hold, not ERAM's
+  hold data, which SWIM does not carry.
+- **FDB LDR** sets the default leader length (0-3); **E-LDB**: clicking an LDB's altitude line
+  toggles it to the enhanced LDB (altitude line with VRI).
+Not done, on purpose: X correlated-primary (missing squawk is a data gap, not a primary return),
+the exceptional-vertical-rate X (its threshold is adaptation), BCAST FLID (no unpaired targets).
+
 ### Track Suppression
 Middle-clicking a non-owned track's target symbol toggles: LDB ↔ FDB. `QX <FLID>` is a one-way drop (same as timeout). Hidden tracks (via QX) are cleared on facility change or page refresh. Per CRC spec, middle-clicking a target or map location with an MCA command pending appends the FLID/location and immediately executes (equivalent to left-click + Enter). Left-clicking a target or map location with MCA content inserts a FLID/location placeholder without executing. Locations for LA/LB/LC can be entered by clicking a target (inserts FLID), clicking the map (inserts lat/lon), or typing a callsign/CID/fix/navaid/airport.
 

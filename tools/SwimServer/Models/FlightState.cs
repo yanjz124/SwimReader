@@ -387,6 +387,10 @@ class FlightState
             // Age of the radar fix itself. PosAge minus FixAge is the feed's lag; display logic still
             // runs off PosAge so that coast/extrapolation behavior is unchanged by this field.
             FixAge = PositionFixTime == default ? (int?)null : (int)(DateTime.UtcNow - PositionFixTime).TotalSeconds,
+            // RVSM approval and ADS-B out from the plan, for the ERAM scope's Non-RVSM and Non-ADS-B
+            // indicators (TI 6110.100 4.12, 4.2.5). Null when the plan does not say.
+            Rvsm = EdstLists.IsRvsm(CommunicationCode, NavigationCode),
+            Adsb = EdstLists.HasAdsb(SurveillanceCode),
             History = includeHistory ? HistoryWithAge(historyMax) : null
         };
     }

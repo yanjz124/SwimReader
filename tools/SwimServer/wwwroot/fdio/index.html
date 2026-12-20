@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FDIO</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23222'/><rect x='8' y='30' width='84' height='16' fill='%23f4f4ef'/><rect x='8' y='54' width='84' height='16' fill='%23dfeedd'/></svg>">
+<link rel="stylesheet" href="/fdio/fdio.css">
+</head>
+<body>
+<!--
+  FDIO: the flight data input/output printer and terminal that puts flight progress strips in
+  front of a tower, TRACON or center sector. Strip blocks follow FAA JO 7110.65 2-3-2 (en route)
+  and 2-3-4 (terminal); the en route print follows the ERAM strip in TI 6110.100 Fig 1-20. The
+  data is SFDPS flight plans with TFMS times. When a strip prints, where an en route strip posts,
+  the CRT's look and its exact responses are approximations, said so on the page.
+-->
+<header class="bar">
+  <span class="ttl">FDIO</span>
+  <span id="pos" class="pos"></span>
+  <span id="clock" class="clock">----Z</span>
+  <span class="sp"></span>
+  <span id="pending" class="pending"></span>
+  <button id="btnSetup" type="button">POSITION</button>
+  <a class="home" href="/">HOME</a>
+</header>
+<main class="desk">
+  <section class="printer">
+    <div class="phead">
+      <span class="plabel">STRIP PRINTER</span>
+      <span id="pstat" class="pstat on">ONLINE</span>
+    </div>
+    <div class="pbtns">
+      <button id="btnOnline" type="button" title="Take the printer on or off line. Off line, strips that come due wait and print when it comes back.">ON/OFF LINE</button>
+      <button id="btnBlank" type="button" title="Feed one blank strip. Off line: plain paper. On line: a strip with its format lines.">BLANK STRIP</button>
+      <button id="btnDiag" type="button" title="Print the printer's diagnostic strip (both buttons together on the real printer).">DIAGNOSTIC</button>
+    </div>
+    <div class="slot"></div>
+    <div id="tray" class="tray"></div>
+    <div class="phint">Click a strip to post it in the bay.</div>
+  </section>
+  <section class="bays">
+    <div id="bays" class="bayrow"></div>
+    <div class="bhint">Drag to reorder. Double-click a block to write in it. Right-click a strip to pull it.</div>
+  </section>
+  <section class="crt">
+    <div id="crtOut" class="crtout" aria-live="polite"></div>
+    <form id="crtForm" class="crtin" autocomplete="off">
+      <span class="prompt">&gt;</span>
+      <input id="crtLine" spellcheck="false" autocapitalize="characters">
+    </form>
+  </section>
+</main>
+<div id="setup" class="setup" hidden>
+  <form id="setupForm" autocomplete="off">
+    <div class="st">FDIO POSITION</div>
+    <label><input type="radio" name="mode" value="terminal" checked> TERMINAL (tower or TRACON)</label>
+    <div class="grp" id="grpTerm">
+      <label>AIRPORTS <input id="suApts" size="22" placeholder="DCA IAD BWI"></label>
+      <label>POSITION <input id="suPos" size="4" maxlength="3" placeholder="2A"></label>
+      <label>DEP STRIP LEAD <input id="suDep" type="number" min="0" max="120" size="4"> MIN</label>
+      <label>ARR STRIP LEAD <input id="suArr" type="number" min="0" max="120" size="4"> MIN</label>
+    </div>
+    <label><input type="radio" name="mode" value="enroute"> EN ROUTE (ARTCC sector)</label>
+    <div class="grp" id="grpEnr">
+      <label>ARTCC <input id="suFac" size="4" maxlength="3" placeholder="ZDC"></label>
+      <label>SECTOR <input id="suSec" size="4" maxlength="3" placeholder="07"></label>
+      <label>STRIP LEAD <input id="suLead" type="number" min="0" max="120" size="4"> MIN</label>
+    </div>
+    <div class="sn">How long before the proposed time, coordination fix or posted fix a strip prints
+      is site adaptation that the FAA does not publish; 30 minutes is a guess you can change. En route
+      strips post at the first TFMS route fix inside the sector, since SWIM carries no fix posting
+      adaptation. Arrivals post at TFMS's arrival fix, else the airport.</div>
+    <div class="sbtn"><button type="submit">SIGN ON</button> <button type="button" id="suCancel">CANCEL</button></div>
+  </form>
+</div>
+<div id="note" class="note" hidden><input id="noteIn" maxlength="24" spellcheck="false"></div>
+<script src="/shared/disclaimer.js" defer></script>
+<script src="/shared/ws-embed.js"></script>
+<script src="/shared/pwa.js" defer></script>
+<script src="/fdio/fdio.js"></script>
+</body>
+</html>

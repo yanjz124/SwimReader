@@ -54,6 +54,7 @@
 
 <!-- One FSM-style bar graph window: toolbar (15/30/60), breakdown tabs, then the graphs. -->
 <section class="fsm-win">
+    <div class="fsm-wt" id="fsmWt">Bar Graph</div>
     <div class="fsm-tb">
         <span class="fsm-bins" id="bins">
             <button type="button" data-min="15">15</button><button type="button" data-min="30">30</button><button type="button" data-min="60">60</button>
@@ -76,32 +77,48 @@
     <div class="dm-legend" id="legend"></div>
 </section>
 
-<div class="dm-list" id="list" hidden></div>
+<section class="fsm-win fsm-fl" id="list" hidden></section>
 
 <!-- GDP modeler: RBS over the same live arrivals. -->
 <section class="gdp" id="gdp">
-    <div class="gdp-h">GROUND DELAY PROGRAM <span>model a GDP over the arrivals above (rationing by schedule, simplified)</span></div>
-    <form class="dm-bar gdp-form" id="gdpForm">
-        <label for="gStart">START <input id="gStart" placeholder="HHMM" maxlength="5" size="5"></label>
-        <label for="gEnd">END <input id="gEnd" placeholder="HHMM" maxlength="5" size="5"></label>
-        <label for="gRates">PROGRAM RATE <input id="gRates" placeholder="30/30/36" size="14" title="One rate, or one per hour separated by / or comma. 0 is a stop."></label>
-        <label for="gAfter">AFTER <input id="gAfter" type="number" min="1" max="300" title="Arrival rate after the program ends (default: the AAR)"></label>
-        <label for="gScope">SCOPE
+  <!-- Laid out as FSM's GDT Setup window (2012 FSM refresher): title bar, toolbar with the
+       Model button, program type, then the Parameters and Scope groups. -->
+  <div class="fsm-win gdt-win">
+    <div class="fsm-wt" id="gdtWt">GDT Setup</div>
+    <form id="gdpForm">
+    <div class="fsm-tb gdt-tb">
+        <button type="submit">Model</button>
+        <button type="button" id="gClear">Clear Model</button>
+        <label class="gdt-pt" for="gType">Program Type
+            <select id="gType"><option value="gdp">GDP - DAS</option><option value="gs">GS</option></select></label>
+        <span class="gdt-sub" id="gSub">rationing by schedule, simplified; modeled on the arrivals above</span>
+    </div>
+    <div class="gdt-body">
+      <fieldset><legend>Parameters</legend>
+        <label for="gStart">Program Start <input id="gStart" placeholder="HHMM" maxlength="5" size="5"></label>
+        <label for="gEnd">Program End <input id="gEnd" placeholder="HHMM" maxlength="5" size="5"></label>
+        <label for="gStmts" class="gs-only" hidden title="Late start or variable release: up to four HHMM-HHMM statements; a flight in several is released at the latest end">Statements <input id="gStmts" placeholder="1400-1500,1400-1530" size="20"></label>
+        <label for="gRates" class="gdp-only">Program Rate <input id="gRates" placeholder="30/30/36" size="14" title="One rate, or one per hour separated by / or comma. 0 is a stop."></label>
+        <label class="gdp-only" for="gAfter">Rate After Program <input id="gAfter" type="number" min="1" max="300" title="Arrival rate after the program ends (default: the AAR)"></label>
+        <label class="gdp-only" for="gPop" title="Pop-up factor: slots per hour held back for flights not yet in the data, one value or one per hour (FSM subtracts it from the program rate)">Pop-up Factor <input id="gPop" placeholder="0" size="8"></label>
+        <label class="gdp-only" for="gCeil">Delay Limit <input id="gCeil" type="number" min="0" max="1440" placeholder="none"></label>
+      </fieldset>
+      <fieldset><legend>Scope</legend>
+        <label for="gScope">Select By
             <select id="gScope">
-                <option value="all">all</option>
-                <option value="ctr">centers</option>
-                <option value="dist">distance</option>
+                <option value="all">All</option>
+                <option value="ctr">Centers</option>
+                <option value="dist" class="gdp-only">Distance</option>
             </select>
         </label>
-        <label id="gCtrL" hidden><input id="gCtr" placeholder="ZNY ZDC ZBW" size="18" spellcheck="false"></label>
-        <label id="gDistL" hidden><input id="gDist" type="number" min="50" max="3000" step="50" value="1000"> nm</label>
-        <label for="gPlus" title="Flights departing before now plus this many minutes are exempt">EXEMPT DEP &lt; NOW+ <input id="gPlus" type="number" min="0" max="240" value="45"> min</label>
-        <label for="gPop" title="Pop-up factor: slots per hour held back for flights not yet in the data, one value or one per hour (FSM subtracts it from the program rate)">POP-UP <input id="gPop" placeholder="0" size="8"></label>
-        <label for="gCeil">DELAY LIMIT <input id="gCeil" type="number" min="0" max="1440" placeholder="none"></label>
-        <button type="submit">MODEL</button>
-        <button type="button" id="gClear">CLEAR</button>
+        <label id="gCtrL" hidden title="For a ground stop, departure airports may be listed too">Centers - Origin, Non-Exempt <input id="gCtr" placeholder="ZNY ZDC ZBW" size="18" spellcheck="false"></label>
+        <label id="gDistL" hidden>Distance <input id="gDist" type="number" min="50" max="3000" step="50" value="1000"> nm</label>
+        <label for="gPlus" title="Flights departing before now plus this many minutes are exempt">Exempt All Flights Departing Within <input id="gPlus" type="number" min="0" max="240" value="45"> Minutes</label>
+      </fieldset>
+    </div>
     </form>
     <div class="gdp-ctrs" id="gCtrs"></div>
+  </div>
     <div id="gdpOut" hidden>
         <div class="dm-strip" id="gStats"></div>
         <section class="fsm-win">
@@ -114,7 +131,7 @@
         </section>
         <div class="gdp-cols">
             <div class="gdp-adv">
-                <div class="gdp-sh">ADVISORY (PROPOSED, DRAFT) <button type="button" id="gCopy">COPY</button></div>
+                <div class="gdp-sh"><span id="gAdvT">ADVISORY (PROPOSED, DRAFT)</span> <button type="button" id="gCopy">COPY</button></div>
                 <pre id="gAdv"></pre>
             </div>
             <div class="gdp-flts">

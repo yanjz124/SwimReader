@@ -1,0 +1,206 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SwimServer;
+
+/// <summary>
+/// Flight progress strips as an FDIO printer would print them (<c>/fdio</c>). Block contents
+/// follow FAA JO 7110.65 2-3-2 (en route, FAA Form 7230-19) and 2-3-4 (terminal departures and
+/// arrivals, Forms 7230-7.x); the printing conventions follow the ERAM strip in TI 6110.100
+/// Fig 1-20.
+///
+/// <para><b>When a strip prints is site adaptation</b> (ERAM's DSPI, ISPI and ESPI intervals)
+/// and is not published, so the lead times here are defaults the page lets the user change.
+/// Real ERAM also posts a strip at every adapted fix in a sector; SWIM carries no fix posting
+/// adaptation, so an en route strip is posted at the first TFMS route fix the flight is
+/// predicted to cross inside the sector.</para>
+/// </summary>
+internal static class FdioStrips
+{
+    /// <summary>Default minutes before the proposed departure time a departure strip prints.</summary>
+    public const int DepLeadMin = 30;
+    /// <summary>Default minutes before the coordination fix time an arrival strip prints.</summary>
+    public const int ArrLeadMin = 30;
+    /// <summary>Default minutes before the posted fix time an en route strip prints.</summary>
+    public const int EnrLeadMin = 30;
+    public const int MaxLeadMin = 120;
+    /// <summary>How long after its event time a strip is still returned (late departures, slow arrivals).</summary>
+    public const int KeepMin = 60;
+    /// <summary>How far past "due" upcoming strips are returned, so SR can print them early.</summary>
+    public const int UpcomingMin = 180;
+
+    /// <summary>One printed strip. Field names say which block they fill; see the page for the layout.</summary>
+    public sealed record Strip
+    {
+        public string Key { get; init; } = "";
+        /// <summary>dep / arr (terminal), enr / edep (en route, edep = a departure from this center).</summary>
+        public string Kind { get; init; } = "";
+        public string Acid { get; init; } = "";
+        public int Rev { get; init; }
+        public string? Cid { get; init; }
+        public string Type { get; init; } = "";
+        public int? Tas { get; init; }
+        public int? Gs { get; init; }
+        public string? Beacon { get; init; }
+        public string ReqAlt { get; init; } = "";
+        public string Alt { get; init; } = "";
+        public string Route { get; init; } = "";
+        public string? Remarks { get; init; }
+        public string? Orig { get; init; }
+        public string? Dest { get; init; }
+        public string? PTime { get; init; }
+        public string? PrevFix { get; init; }
+        public string? PrevTime { get; init; }
+        public string? Fix { get; init; }
+        public string? FixTime { get; init; }
+        public string? NextFix { get; init; }
+        public string? NextTime { get; init; }
+        public string? Arrow { get; init; }
+        public string? Sector { get; init; }
+        public string? Edct { get; init; }
+        public bool Vfr { get; init; }
+        public DateTime PrintAt { get; init; }
+        public DateTime? EventAt { get; init; }
+        public bool Due { get; init; }
+    }
+
+    public sealed record Fix(string Name, DateTime? At);
+
+    private static readonly Regex EteSuffix = new(@"/\d{4}$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// A NAS route as a strip prints it: the dotted ERAM form split into space separated
+    /// elements (FAA JO 7110.65 Fig 2-3-2 and TI 6110.100 Fig 1-20 both print spaces), the
+    /// <c>./.</c> marker kept, and the destination's elapsed-time suffix (<c>KBOS/2221</c>)
+    /// dropped. The origin is dropped when the strip prints it in a block of its own.
+    /// </summary>
+    public static string PrintRoute(string? nasRoute, string? origin, bool keepOrigin)
+    {
+        var s = (nasRoute ?? "").Trim().ToUpperInvariant();
+        if (s.Length == 0) return "";
+        s = s.Replace("./.", ".\u0001.");
+        var toks = new List<string>();
+        foreach (var raw in s.Split(new[] { '.', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var t = raw == "\u0001" ? "./." : raw;
+            if (toks.Count > 0 && toks[^1] == t) continue;
+            toks.Add(t);
+        }
+        if (toks.Count > 0) toks[^1] = EteSuffix.Replace(toks[^1], "");
+        if (!keepOrigin && toks.Count > 1 && origin is { Length: > 0 } && SameAirport(toks[0], origin))
+            toks.RemoveAt(0);
+        return string.Join(' ', toks.Where(t => t.Length > 0));
+    }
+
+    /// <summary>Altitude in hundreds of feet, three digits (<c>330</c>, <c>050</c>), as strips print it.</summary>
+    public static string Hundreds(double? ft) =>
+        ft is double f && f > 0 ? ((int)Math.Round(f / 100.0)).ToString("000", CultureInfo.InvariantCulture) : "";
+
+    public static string? Hhmm(DateTime? t) => t?.ToString("HHmm", CultureInfo.InvariantCulture);
+
+    /// <summary>When a strip for an event at <paramref name="at"/> prints, given a lead in minutes.</summary>
+    public static DateTime PrintAt(DateTime at, int leadMin) => at.AddMinutes(-Math.Clamp(leadMin, 0, MaxLeadMin));
+
+    /// <summary>Whether a strip belongs in the response: printed already (or about to be) and its event not long past.</summary>
+    public static bool InWindow(DateTime printAt, DateTime eventAt, DateTime now) =>
+        printAt <= now.AddMinutes(UpcomingMin) && eventAt >= now.AddMinutes(-KeepMin);
+
+    /// <summary>TFMS route fixes with absolute times (seconds from the traversal's ETD).</summary>
+    public static List<Fix> RouteFixes(IEnumerable<TfmsRouteFix>? fixes, DateTime? @base)
+    {
+        var outp = new List<Fix>();
+        if (fixes is null) return outp;
+        foreach (var f in fixes.OrderBy(f => f.SequenceNumber))
+        {
+            var name = (f.Name ?? "").Trim().ToUpperInvariant();
+            if (name.Length == 0) continue;
+            if (outp.Count > 0 && outp[^1].Name == name) continue;
+            DateTime? at = f.ElapsedTime is int s && @base is DateTime b ? b.AddSeconds(s) : null;
+            outp.Add(new Fix(name, at));
+        }
+        return outp;
+    }
+
+    /// <summary>
+    /// The fix an en route strip is posted at for a sector span: the first timed route fix
+    /// inside the span, else the last one before the flight enters (the sector's entry is
+    /// between fixes). Previous and next are the timed fixes either side.
+    /// </summary>
+    public static (Fix? Prev, Fix? Posted, Fix? Next) PostedFix(IReadOnlyList<Fix> fixes, DateTime @in, DateTime @out)
+    {
+        var timed = fixes.Where(f => f.At is not null).ToList();
+        if (timed.Count == 0) return (null, null, null);
+        var i = timed.FindIndex(f => f.At >= @in && f.At <= @out);
+        if (i < 0) i = timed.FindLastIndex(f => f.At < @in);
+        if (i < 0) return (null, null, null);
+        return (i > 0 ? timed[i - 1] : null, timed[i], i + 1 < timed.Count ? timed[i + 1] : null);
+    }
+
+    /// <summary>
+    /// Coordination fix and previous fix for a terminal arrival strip. TFMS's arrival fix when it
+    /// has one (with its time, or the time TFMS predicts at that fix), else the destination at
+    /// ETA, which FAA JO 7110.65 TBL 2-3-3 block 8 allows ("coordination fix or destination
+    /// airport"). The previous fix is the route fix before it.
+    /// </summary>
+    public static (Fix? Prev, Fix Coord) ArrivalCoord(IReadOnlyList<Fix> fixes, string? arrFix, DateTime? arrFixTime,
+        string dest, DateTime? eta)
+    {
+        var name = (arrFix ?? "").Trim().ToUpperInvariant();
+        if (name.Length > 0)
+        {
+            var i = -1;
+            for (var k = fixes.Count - 1; k >= 0; k--) if (fixes[k].Name == name) { i = k; break; }
+            var at = arrFixTime ?? (i >= 0 ? fixes[i].At : null);
+            return (i > 0 ? fixes[i - 1] : null, new Fix(name, at));
+        }
+        var d = Lid(dest);
+        Fix? prev = null;
+        for (var k = fixes.Count - 1; k >= 0; k--)
+            if (!SameAirport(fixes[k].Name, dest)) { prev = fixes[k]; break; }
+        return (prev, new Fix(d, eta));
+    }
+
+    // ── Revision numbers ────────────────────────────────────────────────────────────────────
+    // A strip reprints with the next revision number (block 2) when its flight plan is amended.
+    // Kept per flight over the fields an amendment changes; estimated times are left out, since
+    // they drift on every TFMS update and are not amendments.
+
+    private static readonly ConcurrentDictionary<string, (string Sig, int Rev, DateTime Seen)> _revs = new();
+    private static DateTime _lastPurge = DateTime.MinValue;
+
+    public static int Revision(string key, string sig, DateTime now)
+    {
+        var r = _revs.AddOrUpdate(key, _ => (sig, 1, now),
+            (_, old) => old.Sig == sig ? (old.Sig, old.Rev, now) : (sig, Math.Min(old.Rev + 1, 99), now));
+        if (now - _lastPurge > TimeSpan.FromMinutes(10))
+        {
+            _lastPurge = now;
+            foreach (var (k, v) in _revs)
+                if (now - v.Seen > TimeSpan.FromHours(12)) _revs.TryRemove(k, out _);
+        }
+        return r.Rev;
+    }
+
+    /// <summary>The fields whose change makes a new revision.</summary>
+    public static string Signature(string type, string? beacon, int? tas, string reqAlt, string alt, string route, string? remarks) =>
+        string.Join('|', type, beacon ?? "", tas?.ToString(CultureInfo.InvariantCulture) ?? "", reqAlt, alt, route, remarks ?? "");
+
+    /// <summary>A short stable id for a strip that does not carry the callsign (LADD).</summary>
+    public static string KeyOf(params string?[] parts)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', parts.Select(p => (p ?? "").ToUpperInvariant()))));
+        return Convert.ToHexString(bytes, 0, 8).ToLowerInvariant();
+    }
+
+    public static string Lid(string? a)
+    {
+        var u = (a ?? "").Trim().ToUpperInvariant();
+        return u.Length == 4 && u[0] == 'K' ? u[1..] : u;
+    }
+
+    public static bool SameAirport(string? a, string? b) =>
+        !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && Lid(a) == Lid(b);
+}

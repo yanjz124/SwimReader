@@ -51,7 +51,7 @@ const DEFAULTS = {
     wx: { on: false, layer: 'mrms_a2m', opacity: 0.6 },
     delayColor: false,
     rr: { on: false, labels: true, fixes: true, colorFlights: true, hidden: [], colors: {} },
-    alerts: { on: false, map: 18, bin: -1, artccs: [], fill: true },
+    alerts: { on: false, map: 18, bin: -1, artccs: [], fill: true, apts: true },
     aptStatus: false,
 };
 function loadSettings() {
@@ -301,6 +301,34 @@ function computeAlerts() {
     alertRows = out.sort((a, b) => ALERT_RANK[b.level] - ALERT_RANK[a.level] || a.first - b.first || b.peak - a.peak);
     for (const a of new Set(alertRows.map(r => r.artcc))) loadAlertPolys(a);
 }
+// Airports (manual, "Show Alerts"): arrivals and departures alert independently, each on the
+// count projected in the interval; the circle takes the worse of the two. Only airports with a
+// MAP can alert: one set in the NAS Monitor, else the published AAR/ADR per quarter hour. The
+// sector default MAP is not applied to airports, since it is a sector-sized number.
+let aptLoad = null, aptAlertRows = [];
+function computeAptAlerts() {
+    const out = [];
+    const mon = window.TsdMonitor;
+    if (!aptLoad || !mon?.aptLevels) { aptAlertRows = out; return; }
+    const from = Date.parse(aptLoad.from), bin = (aptLoad.bin || 15) * 60000;
+    for (const r of aptLoad.rows || []) {
+        const sides = {};
+        for (const side of ['A', 'D']) {
+            const lv = mon.aptLevels(r.apt, side, r);
+            const tot = side === 'A' ? r.arr : r.dep, act = side === 'A' ? r.arrAct : r.depAct;
+            sides[side] = { map: lv.on, bins: tot.map((n, i) => ({ active: act[i], proposed: n - act[i],
+                level: lv.on == null ? 'green' : ALERT_WORD[mon.alertState(`APT:${r.apt}:${side}`, from + i * bin, n, act[i], lv)] })) };
+        }
+        const bins = sides.A.bins.map((b, i) => {
+            const d = sides.D.bins[i];
+            return ALERT_RANK[d.level] > ALERT_RANK[b.level] ? d.level : b.level;
+        });
+        const level = bins.reduce((w, l) => (ALERT_RANK[l] > ALERT_RANK[w] ? l : w), 'green');
+        if (level === 'green') continue;
+        out.push({ apt: r.apt, lat: r.lat, lon: r.lon, sides, bins, level, first: bins.findIndex(l => l !== 'green') });
+    }
+    aptAlertRows = out.sort((a, b) => ALERT_RANK[b.level] - ALERT_RANK[a.level] || a.first - b.first || a.apt.localeCompare(b.apt));
+}
 async function loadAlerts() {
     if (!S.alerts.on && !wins.has('exalert')) return;
     try {
@@ -309,6 +337,15 @@ async function loadAlerts() {
         alertLoad = await r.json(); alertErr = '';
         computeAlerts();
     } catch (e) { alertErr = 'Sector load unavailable (' + e.message + ').'; }
+    if (S.alerts.apts !== false) {
+        try {
+            const extra = window.TsdMonitor?.airports?.() || [];
+            const r = await fetch('/api/tfms/airport-load?hours=2&apts=' + encodeURIComponent(['*', ...extra].join(',')));
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            aptLoad = await r.json();
+        } catch (e) { aptLoad = null; alertErr += ' Airport load unavailable (' + e.message + ').'; }
+    } else aptLoad = null;
+    computeAptAlerts();
     dirty = true;
     wins.get('exalert')?.render?.();
 }
@@ -346,6 +383,15 @@ function fillLayer(path, color, alpha) {
 }
 function drawAlerts() {
     if (!S.alerts.on) return;
+    // Airports: a filled circle (the manual's airport alert icon; sectors are filled areas).
+    for (const a of aptAlertRows) {
+        const lv = S.alerts.bin < 0 ? a.level : (a.bins[S.alerts.bin] || 'green');
+        if (lv === 'green' || a.lat == null) continue;
+        const p = toScreen(a.lat, a.lon); if (!onScreen(p, 0)) continue;
+        g.beginPath(); g.arc(p[0], p[1], 6, 0, 2 * Math.PI);
+        g.fillStyle = ALERT_RGB[lv]; g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke();
+        label(a.apt, p[0] + 8, p[1], ALERT_RGB[lv], S.fonts.label);
+    }
     for (const r of alertRows) {
         const lv = alertAt(r); if (lv === 'green') continue;
         const e = alertPoly(r); if (!e) continue;
@@ -966,7 +1012,12 @@ function win(id, title, build, opts = {}) {
     }
     return w;
 }
-function front(el) { el.style.zIndex = ++zTop; }
+// The focused window takes the active (blue) title bar, as the Motif window manager draws it.
+function front(el) {
+    el.style.zIndex = ++zTop;
+    for (const o of document.querySelectorAll('.win.active')) if (o !== el) o.classList.remove('active');
+    el.classList.add('active');
+}
 // Keep a window on screen after its content changes size.
 function fit(w) {
     if (!w?.el || w.el.classList.contains('fill')) return;
@@ -1010,7 +1061,7 @@ const MENUS = () => [
         ['Redraw', redraw, { key: 'D' }],
         ['Legend', openLegend],
         '-',
-        ['Quit', () => { location.href = '/'; }],
+        ['Quit', () => { if (window.WsHost) window.WsHost.close(window); else location.href = '/'; }],
     ]],
     ['Maps', [
         ['Move/Zoom...', openMoveZoom],
@@ -1098,12 +1149,15 @@ const MENUS = () => [
         ['Keyboard Shortcuts', openKeys],
         ['About...', openAbout],
         '-',
-        ['SwimReader Home', () => { location.href = '/'; }],
-        ['Demand vs Capacity', () => { location.href = '/tfm/demand' + (APT ? '?apt=' + APT : ''); }],
-        ['ATCSCC Advisories', () => { location.href = '/tfm/advisories' + (APT ? '?apt=' + APT : ''); }],
-        ['Arrival Metering (TBFM)', () => { location.href = APT ? '/tbfm/' + APT : '/tbfm'; }],
+        ['SwimReader Home', () => go('/')],
+        ['Demand vs Capacity', () => go('/tfm/demand' + (APT ? '?apt=' + APT : ''))],
+        ['ATCSCC Advisories', () => go('/tfm/advisories' + (APT ? '?apt=' + APT : ''))],
+        ['Arrival Metering (TBFM)', () => go(APT ? '/tbfm/' + APT : '/tbfm')],
     ]],
 ];
+// Inside the TMU workstation a link opens that application in its own window (ws-embed.js);
+// on its own the TSD navigates as before.
+function go(url) { if (!(window.WsHost && window.WsHost.link(url, window))) location.href = url; }
 let openMenus = [];
 function closeMenus() { openMenus.forEach(m => m.remove()); openMenus = []; document.querySelectorAll('.menubar > button.open').forEach(b => b.classList.remove('open')); }
 function buildMenu(items, x, y, depth = 0) {
@@ -1527,14 +1581,17 @@ function openSelectAlerts() {
           <div class="row"><span class="lbl">Time:</span><select id="saBin">${bins}</select></div>
           <div class="row"><span class="lbl">Default MAP:</span><input type="number" id="saMap" min="1" max="99" value="${a.map}" style="width:4em"></div>
           <div class="row"><label><input type="checkbox" id="saFill" ${a.fill ? 'checked' : ''}> Fill alerted sectors</label></div>
+          <div class="row"><label><input type="checkbox" id="saApts" ${a.apts !== false ? 'checked' : ''}> Airports: All</label></div>
           <div class="lbl">ARTCCs (none checked = all):</div>
           <div class="row" style="max-width:330px">${ARTCCS.map(c => `<label><input type="checkbox" data-ac="${c}" ${a.artccs.includes(c) ? 'checked' : ''}>${c}</label>`).join('')}</div>
-          <div class="note" style="max-width:330px">Red: the airborne flights TFMS predicts in a sector exceed its MAP. Yellow: airborne plus proposed do. MAP values are local adaptation and are not in the SWIM feed: a sector uses the red level set for it (or its center) in the NAS Monitor, else the default above.</div>`;
+          <div class="note" style="max-width:330px">Red: the airborne flights TFMS predicts in a sector exceed its MAP. Yellow: airborne plus proposed do. MAP values are local adaptation and are not in the SWIM feed: a sector uses the MAP set for it (or its center) in the NAS Monitor, else the default above.</div>
+          <div class="note" style="max-width:330px">Airports alert on arrivals and departures separately, on the flights projected in each quarter hour: red when the active ones exceed the MAP, yellow when all do. An airport's MAP is the one set in the NAS Monitor, else its published AAR/ADR per quarter hour; airports with neither cannot alert.</div>`;
         okApplyCancel(w, () => {
             const b = w.body;
             S.alerts = { on: b.querySelector('#saOn').checked, bin: +b.querySelector('#saBin').value,
                 map: Math.max(1, Math.min(99, +b.querySelector('#saMap').value || 18)), fill: b.querySelector('#saFill').checked,
-                artccs: [...b.querySelectorAll('[data-ac]:checked')].map(c => c.dataset.ac) };
+                artccs: [...b.querySelectorAll('[data-ac]:checked')].map(c => c.dataset.ac),
+                apts: b.querySelector('#saApts').checked };
             save(); computeAlerts(); loadAlerts(); dirty = true;
         });
     });
@@ -1547,10 +1604,24 @@ function openExamineAlerts() {
             const hdr = Array.from({ length: nb }, (_, i) => `<th>${zt(from + i * 900000)}</th>`).join('');
             const body = alertRows.map((r, i) => `<tr data-i="${i}" class="click"><td class="l al-${r.level}">${esc(r.name)}</td><td>${r.map}</td>${
                 r.bins.map(b => `<td class="al-${b.level}" title="Peak ${b.active + b.proposed} in the sector at once, ${b.active} of them airborne (peak one-minute counts)">${b.active}/${b.active + b.proposed}</td>`).join('')}</tr>`).join('');
-            w.body.innerHTML = body
+            const abody = aptAlertRows.map((a, i) => ['A', 'D'].map(side => {
+                const sd = a.sides[side];
+                return `<tr data-a="${i}" class="click"><td class="l al-${sd.bins.some(b => b.level !== 'green') ? sd.bins.reduce((w, b) => ALERT_RANK[b.level] > ALERT_RANK[w] ? b.level : w, 'green') : 'green'}">${esc(a.apt)}(${side})</td><td>${sd.map ?? ''}</td>${
+                    sd.bins.map(b => `<td class="al-${b.level}" title="${b.active + b.proposed} ${side === 'A' ? 'arrivals' : 'departures'} projected in the quarter hour, ${b.active} active">${b.active}/${b.active + b.proposed}</td>`).join('')}</tr>`;
+            }).join('')).join('');
+            w.body.innerHTML = (body
                 ? `<table class="grid"><tr><th>Sector</th><th>MAP</th>${hdr}</tr>${body}</table>
-                   <div class="note">Cells are the peak one-minute counts in each quarter hour (Z), airborne/all flights. Click a row to center on the sector.${alertErr ? ' ' + esc(alertErr) : ''}</div>`
-                : `<div class="note">No sector is over its MAP in the next 2 hours${S.alerts.artccs.length ? ' in ' + esc(S.alerts.artccs.join(' ')) : ''}.</div>`;
+                   <div class="note">Cells are the peak one-minute counts in each quarter hour (Z), airborne/all flights. Click a row to center on the sector.</div>`
+                : `<div class="note">No sector is over its MAP in the next 2 hours${S.alerts.artccs.length ? ' in ' + esc(S.alerts.artccs.join(' ')) : ''}.</div>`)
+                + (S.alerts.apts === false ? '' : abody
+                    ? `<table class="grid"><tr><th>Airport</th><th>MAP</th>${hdr}</tr>${abody}</table>
+                       <div class="note">Arrivals (A) and departures (D) projected in each quarter hour, active/all.</div>`
+                    : `<div class="note">No airport is over its MAP in the next 2 hours.</div>`)
+                + (alertErr ? `<div class="note">${esc(alertErr)}</div>` : '');
+            w.body.querySelectorAll('tr[data-a]').forEach(tr => tr.onclick = () => {
+                const a = aptAlertRows[+tr.dataset.a];
+                if (a?.lat != null) centerOn(a.lat, a.lon, 60);
+            });
             w.body.querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => {
                 const e = alertPoly(alertRows[+tr.dataset.i]);
                 if (e?.lat != null) centerOn(e.lat, e.lon, 120);

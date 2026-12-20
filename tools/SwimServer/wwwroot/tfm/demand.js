@@ -226,8 +226,8 @@ function el(name, attrs, text) {
  */
 function drawGraph(host, opts) {
     const bs = opts.bins;
-    const W = Math.max(320, host.clientWidth), H = 250;
-    const padL = 34, padR = 34, padT = 14, padB = 40;
+    const W = Math.max(320, host.clientWidth), H = 264;
+    const padL = 34, padR = 34, padT = 14, padB = 54;   // room for the rotated times above the axis title
     const now = Date.now();
     const perBin = (b, r) => r ? r * b.min / 60 : null;
     let max = 4;
@@ -251,6 +251,9 @@ function drawGraph(host, opts) {
     bs.forEach((b, i) => {
         const x = padL + i * bw;
         const past = b.start + b.min * 60000 <= now;
+        // FSM draws a vertical grid line at every hour.
+        if (i > 0 && new Date(b.start).getUTCMinutes() === 0)
+            svg.appendChild(el('line', { x1: x, x2: x, y1: padT, y2: H - padB, class: 'grid' }));
         const g = el('g', { class: 'bar' + (opts.pickable && picked && picked.side === opts.side && picked.start === b.start ? ' pick' : ''),
                             'data-i': i, 'data-side': opts.side });
         g.appendChild(el('rect', { x, y: padT, width: bw, height: H - padT - padB, class: 'hit' }));
@@ -317,6 +320,8 @@ function render() {
     const from = Date.parse(data.from), to = Date.parse(data.to);
     const stamp = new Date(data.ts);
     const date = `${String(stamp.getUTCMonth() + 1).padStart(2, '0')}/${String(stamp.getUTCDate()).padStart(2, '0')}/${stamp.getUTCFullYear()}`;
+    // The window title as FSM writes it: "Bar Graph: EWR 2011/Dec/27 1700".
+    $('fsmWt').textContent = `Bar Graph: ${data.apt} ${fsmStamp(data.ts)}`;
     const allStacks = new Map();
     for (const [side, host, note, gEl, title, perHour, lab] of [
         ['a', $('arrChart'), $('arrNote'), $('graphA'), $('titleA'), rate.aar, 'AAR'],
@@ -343,6 +348,28 @@ function render() {
     renderList();
 }
 
+// FSM's window-title date: "2011/Dec/27 1700".
+function fsmStamp(ts) {
+    const d = new Date(ts);
+    const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return `${d.getUTCFullYear()}/${MON[d.getUTCMonth()]}/${String(d.getUTCDate()).padStart(2, '0')} ${hhmm(ts)}`;
+}
+// FSM writes ETD and ETA with a one-letter prefix (ADL items 7 and 10: S N R P L T E A M / E L C A).
+// A prefix worked out here rather than sent by TFMS is drawn in italics (em, since td i is a swatch here) with a tooltip.
+function preTime(pre, fed, t) {
+    if (!pre) return ddhm(t);
+    const p = fed ? esc(pre) : `<em class="pre-ours" title="Prefix worked out from the feeds, not sent by TFMS">${esc(pre)}</em>`;
+    return p + ddhm(t);
+}
+
+const ddhm = t => `${new Date(t).toISOString().slice(8, 10)}/${hhmm(t)}`;
+
+/** An FSM Flight List table: a numbered gray row header, then the columns (2012 FSM refresher). */
+function fsmTable(cols, rows) {
+    return `<table class="fl-t"><tr><th class="rn"></th>${cols.map(c => `<th>${c}</th>`).join('')}</tr>
+        ${rows.map((r, i) => `<tr><td class="rn">${i + 1}</td>${r}</tr>`).join('')}</table>`;
+}
+
 // ── flight list for a clicked bar ───────────────────────────────────────────
 
 function renderList() {
@@ -355,14 +382,21 @@ function renderList() {
     const st = k => STATUS.find(x => x.k === k) || STATUS[STATUS.length - 1];
     const rows = b.flights.slice().sort((x, y) => Date.parse(x.t) - Date.parse(y.t));
     box.hidden = false;
-    box.innerHTML = `<div class="dm-lh">${arr ? 'ARRIVALS' : 'DEPARTURES'} ${hhmm(b.start)}–${hhmm(b.start + b.min * 60000)}Z · ${rows.length}
-        <button type="button" id="lclose">&times;</button></div>
-        <div class="gdp-tbl"><table><tr><th>ACID</th><th>TYPE</th><th>${arr ? 'ORIG' : 'DEST'}</th><th>ETD</th><th>ETA</th><th>EDCT</th>
-        <th>${arr ? 'AFIX' : 'DFIX'}</th><th>CTR</th><th>CAR</th><th>STATUS</th></tr>
-        ${rows.map(f => `<tr><td>${f.cs ? `<a href="/track/${encodeURIComponent(f.cs)}">${esc(f.cs)}</a>` : ''}</td><td>${esc(f.type || '')}</td>
-            <td>${esc(f.other || '')}</td><td>${f.etd ? hhmm(f.etd) : ''}</td><td>${f.eta ? hhmm(f.eta) : ''}</td><td>${f.edct ? hhmm(f.edct) : ''}</td>
-            <td>${esc((arr ? f.afix : f.dfix) || '')}</td><td>${esc(f.ctr || '')}</td><td>${esc(f.car || '')}</td>
-            <td><i style="background:${st(f.st).col}"></i>${esc(st(f.st).arr)}</td></tr>`).join('')}</table></div>`;
+    // Drawn as FSM's Flight List window: title bar, the element/time heading, a Current Info box
+    // naming the data and the filter, and the list itself.
+    const t1 = b.start + b.min * 60000 - 60000;
+    const cols = ['ACID', arr ? 'ORIG' : 'DEST', 'TYPE', 'ETD', 'ETA', 'EDCT', arr ? 'AFIX' : 'DFIX', 'CENTER', 'CARRIER', 'STATUS'];
+    box.innerHTML = `<div class="fsm-wt">Flight List: ${esc(data.apt)} ${fsmStamp(data.ts)}<button type="button" class="fsm-x" id="lclose" title="Close">&times;</button></div>
+        <div class="fsm-title"><b>${esc(data.apt)}</b><span>${new Date(data.ts).toISOString().slice(5, 10).replace('-', '/')}/${new Date(data.ts).getUTCFullYear()}</span><span>${hhmm(data.ts)}Z</span></div>
+        <fieldset class="fl-info"><legend>Current Info</legend>
+            <div><b>Data:</b> ${arr ? 'Arrivals' : 'Departures'}</div>
+            <div><b>Filter(s):</b> ${arr ? 'ETA' : 'ETD'} between ${ddhm(b.start)} and ${ddhm(t1)}</div>
+        </fieldset>
+        <div class="fl-scroll">${fsmTable(cols, rows.map(f => `<td>${f.cs ? `<a href="/track/${encodeURIComponent(f.cs)}">${esc(f.cs)}</a>` : ''}</td>
+            <td>${esc(f.other || '')}</td><td>${esc(f.type || '')}</td><td>${f.etd ? preTime(f.etdPre, f.etdFed, f.etd) : '-'}</td><td>${f.eta ? preTime(f.etaPre, f.etaFed, f.eta) : '-'}</td>
+            <td>${f.edct ? ddhm(f.edct) : '-'}</td><td>${esc((arr ? f.afix : f.dfix) || '-')}</td><td>${esc(f.ctr || '')}</td><td>${esc(f.car || '')}</td>
+            <td><i style="background:${st(f.st).col}"></i>${esc(st(f.st).arr)}</td>`))}</div>
+        <div class="fl-foot">Total Flights: ${rows.length}</div>`;
     $('lclose').onclick = () => { picked = null; render(); };
 }
 
@@ -395,6 +429,19 @@ $('dirs').addEventListener('click', e => {
 
 // ── GDP modeler ─────────────────────────────────────────────────────────────
 
+const isGs = () => $('gType').value === 'gs';
+function gdpTypeUi() {
+    const gs = isGs();
+    document.querySelectorAll('.gdp-only').forEach(e => { e.hidden = gs; });
+    document.querySelectorAll('.gs-only').forEach(e => { e.hidden = !gs; });
+    if (gs && $('gScope').value === 'dist') { $('gScope').value = 'all'; gdpScopeUi(); }
+    $('gSub').textContent = gs
+        ? 'FSM ground stop: flights departing in the window are held to its end + 1 minute; modeled on the arrivals above'
+        : 'rationing by schedule, simplified; modeled on the arrivals above';
+    // FSM's GS defaults to Now+0, a GDP's exempt buffer is commonly 45.
+    $('gPlus').value = gs ? '0' : ($('gPlus').value === '0' ? '45' : $('gPlus').value);
+}
+$('gType').addEventListener('change', () => { gdp = null; $('gdpOut').hidden = true; gdpTypeUi(); });
 const EX_LABEL = { active: 'airborne', departing: 'departs before now+plus', scope: 'outside scope', after: 'after program end', sched: 'scheduled before start, delayed in' };
 
 function gdpScopeUi() {
@@ -420,6 +467,7 @@ async function runGdp() {
     const p = new URLSearchParams();
     if ($('gStart').value) p.set('start', $('gStart').value.trim());
     if ($('gEnd').value) p.set('end', $('gEnd').value.trim());
+    if (isGs()) return runGs(apt, p);
     const rates = $('gRates').value.trim() || $('gRates').placeholder;
     if (rates && /\d/.test(rates)) p.set('rates', rates);
     if ($('gAfter').value) p.set('after', $('gAfter').value);
@@ -431,6 +479,25 @@ async function runGdp() {
     $('gNote').textContent = 'modeling…';
     try {
         const r = await fetch(`/api/tfms/gdp/${encodeURIComponent(apt)}?${p}`, { cache: 'no-store' });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || r.status);
+        gdp = j;
+        $('gdpOut').hidden = false;
+        renderGdp();
+    } catch (e) {
+        $('gdpOut').hidden = false;
+        $('gNote').textContent = 'could not model: ' + e.message;
+        $('gNote').className = 'fsm-sub bad';
+    }
+}
+
+async function runGs(apt, p) {
+    if ($('gStmts').value.trim()) p.set('stmts', $('gStmts').value.trim());
+    if ($('gScope').value === 'ctr' && $('gCtr').value.trim()) p.set('facilities', $('gCtr').value.trim().toUpperCase());
+    p.set('plus', $('gPlus').value || '0');
+    $('gNote').textContent = 'modeling…';
+    try {
+        const r = await fetch(`/api/tfms/gs/${encodeURIComponent(apt)}?${p}`, { cache: 'no-store' });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || r.status);
         gdp = j;
@@ -470,36 +537,45 @@ function renderGdp() {
     const exTot = Object.values(ex).reduce((a, b) => a + b, 0);
     $('gStats').innerHTML =
         cell('PROGRAM', `${ddhhmm(gdp.start)} – ${ddhhmm(gdp.end)}`, 'sm')
-        + cell('RATE', gdp.rates.join('/') + (gdp.popup ? `<small> less pop-up ${gdp.popup.join('/')}</small>` : ''), 'sm')
+        + (gdp.type === 'GS'
+            ? cell('RELEASE', (gdp.statements || []).map(x => `${hhmm(x.start)}-${hhmm(x.end)}`).join(', '), 'sm')
+            : cell('RATE', gdp.rates.join('/') + (gdp.popup ? `<small> less pop-up ${gdp.popup.join('/')}</small>` : ''), 'sm'))
         + cell('FLIGHTS', s.included)
         + cell('CONTROLLED', s.controlled)
         + cell('EXEMPT', `${exTot}<small> ${Object.entries(ex).map(([k, v]) => `${v} ${EX_LABEL[k] || k}`).join(', ')}</small>`)
         + cell('DELAYED', s.delayed)
         + cell('TOTAL DELAY', `${(s.totalDelayMin / 60).toFixed(1)}<small> h</small>`)
         + cell('MAX', `${s.maxDelayMin}<small> min</small>`)
+        + (gdp.type === 'GS' ? cell('MIN', `${s.minDelayMin}<small> min</small>`) : '')
         + cell('AVG', `${s.avgDelayMin}<small> min</small>`)
         + cell('PAST END', s.pastEnd ? `${s.pastEnd}<small> last ${hhmm(s.lastCta)}Z</small>` : '0', s.pastEnd ? 'warn' : '');
 
     // The proposed graph: every arrival at its controlled time, against the program rate.
     const t0 = Date.parse(gdp.start), t1 = Date.parse(gdp.end);
     const from = Math.min(t0 - 3600000, Date.now() - 3600000), to = Math.max(t1 + 3 * 3600000, Date.parse(s.lastCta || gdp.end) + 3600000);
-    const fl = gdp.flights.map(f => ({ ...f, dir: 'a', st: f.inc && !f.ex ? 'edct' : f.st, t: f.cta, cat: 'proposed', dfix: null, ctl: f.inc && !f.ex ? 'GDP' : null }));
+    const gs = gdp.type === 'GS';
+    const fl = gdp.flights.map(f => ({ ...f, dir: 'a', st: f.inc && !f.ex ? 'edct' : f.st, t: f.cta, cat: 'proposed', dfix: null, ctl: f.inc && !f.ex ? (gs ? 'GS' : 'GDP') : null }));
     const stacks = stacksFor(fl, 'a');
     const bins = makeBins(Math.floor(from / 3600000) * 3600000, to, fl, 'a', stacks, f => Date.parse(f.cta));
     const rateOf = b => {
+        if (gs) return gdp.aar || null;   // a stop holds departures; the field's AAR is unchanged
         if (b.start < t0) return gdp.aar || null;
         if (b.start >= t1) return gdp.after;
         const k = Math.floor((b.start - t0) / 3600000);
         return gdp.rates[Math.min(k, gdp.rates.length - 1)];
     };
-    $('gTitle').innerHTML = `<b>${esc(gdp.apt)}</b><span>PROPOSED GDP</span><span>${hhmm(gdp.ts)}Z</span><span>CTA</span>`;
-    drawGraph($('gChart'), { bins, stacks, rateOf, side: 'g', pickable: false, rateLabel: 'AFTER PROGRAM' });
+    $('gdtWt').textContent = `GDT Setup: ${gdp.apt} ${fsmStamp(gdp.ts)} GDT`;
+    $('gTitle').innerHTML = `<b>${esc(gdp.apt)}</b><span>PROPOSED ${gs ? 'GS' : 'GDP'}</span><span>${hhmm(gdp.ts)}Z</span><span>CTA</span>`;
+    drawGraph($('gChart'), { bins, stacks, rateOf, side: 'g', pickable: false, rateLabel: gs ? 'AAR' : 'AFTER PROGRAM' });
     $('gNote').className = 'fsm-sub';
-    $('gNote').textContent = `Bars are arrivals at their modeled controlled time (CTA); the line is the program rate, then the after-program rate.`
+    $('gNote').textContent = (gs
+        ? `Bars are arrivals at their modeled time: a held flight departs at the stop's end + 1 minute and arrives one en route time later (FSM C.5.7). The line is the AAR.`
+        : `Bars are arrivals at their modeled controlled time (CTA); the line is the program rate, then the after-program rate.`)
         + (gdp.distUnplaced ? ' Distance scope: this airport has no NASR position, so every flight was treated as outside it.' : '');
     $('gLegend').innerHTML = legendHtml(stacks, '<span><i class="lrate"></i>Program rate</span>');
 
-    $('gAdv').textContent = advisory();
+    $('gAdvT').textContent = `ADVISORY (PROPOSED ${gs ? 'GS' : 'GDP'}, DRAFT)`;
+    $('gAdv').textContent = gs ? gsAdvisory() : advisory();
     renderGdpFlights();
 }
 
@@ -508,12 +584,12 @@ function renderGdpFlights() {
     const rows = gdp.flights.filter(f => mode === 'all' ? f.inc : mode === 'ex' ? f.inc && f.ex : f.inc && !f.ex)
         .sort((a, b) => Date.parse(a.cta) - Date.parse(b.cta));
     $('gFltNote').textContent = `${rows.length}`;
-    $('gFlts').innerHTML = `<table><tr><th>ACID</th><th>TYPE</th><th>ORIG</th><th>CTR</th><th>ETD</th><th>ETA</th><th>EDCT</th><th>CTA</th><th>DELAY</th><th>NOTE</th></tr>
-        ${rows.map(f => `<tr><td>${f.cs ? `<a href="/track/${encodeURIComponent(f.cs)}">${esc(f.cs)}</a>` : ''}</td><td>${esc(f.type || '')}</td>
-        <td>${esc(f.orig || '')}</td><td>${esc(f.ctr || '')}</td><td>${f.etd ? hhmm(f.etd) : ''}</td><td>${hhmm(f.eta)}</td>
-        <td class="edct">${f.edct ? hhmm(f.edct) : ''}</td><td>${hhmm(f.cta)}</td>
+    $('gFlts').innerHTML = fsmTable(['ACID', 'TYPE', 'ORIG', 'CENTER', 'ETD', 'ETA', gdp.type === 'GS' ? 'NEW ETD' : 'EDCT', 'CTA', 'DELAY', 'ExemptStatus'],
+        rows.map(f => `<td>${f.cs ? `<a href="/track/${encodeURIComponent(f.cs)}">${esc(f.cs)}</a>` : ''}</td><td>${esc(f.type || '')}</td>
+        <td>${esc(f.orig || '')}</td><td>${esc(f.ctr || '')}</td><td>${f.etd ? ddhm(f.etd) : '-'}</td><td>${ddhm(f.eta)}</td>
+        <td class="edct">${f.edct ? ddhm(f.edct) : '-'}</td><td>${ddhm(f.cta)}</td>
         <td class="${f.delay >= 60 ? 'bad' : ''}">${f.ex ? '' : f.delay}</td>
-        <td class="dim">${f.ex ? esc(EX_LABEL[f.ex] || f.ex) : f.capped ? 'at delay limit' : f.edctNow ? 'has EDCT ' + hhmm(f.edctNow) : ''}</td></tr>`).join('')}</table>`;
+        <td class="dim">${f.ex ? esc(EX_LABEL[f.ex] || f.ex) : f.capped ? 'at delay limit' : f.edctNow ? 'has EDCT ' + hhmm(f.edctNow) : ''}</td>`));
 }
 $('gFltFilter').addEventListener('change', () => gdp && renderGdpFlights());
 
@@ -543,6 +619,28 @@ function advisory() {
                `IMPACTING CONDITION: `,
                `COMMENTS: MODELED ON SWIM DATA, NOT AN FSM RUN`);
     // The header center is where the arrivals' routes end; ZZZ if TFMS gave no route traversal.
+    return lines.join('\n').toUpperCase();
+}
+/** The proposed GS advisory (Advisories and General Messages v1.3, "GS Advisory - Proposed"). */
+function gsAdvisory() {
+    const g = gdp, s = g.summary, now = new Date(g.ts);
+    const md = `${String(now.getUTCMonth() + 1).padStart(2, '0')}/${String(now.getUTCDate()).padStart(2, '0')}/${now.getUTCFullYear()}`;
+    const dd = t => new Date(t).toISOString().slice(8, 10);
+    const dh = t => `${dd(t)}/${hhmm(t)}Z`;
+    const lines = [
+        `ATCSCC ADVZY ### ${g.apt}/${g.center || 'ZZZ'} ${md} CDM PROPOSED GROUND STOP`,
+        `CTL ELEMENT: ${g.apt}`,
+        `ELEMENT TYPE: APT`,
+        `ADL TIME: ${hhmm(g.ts)}Z`,
+        `ANTICIPATED GROUND STOP PERIOD: ${dh(g.start)} - ${dh(g.end)}`,
+        `DEP FACILITIES INCLUDED: ${g.centers && g.centers.length ? g.centers.join(' ') : 'ALL'}`,
+        `ANTICIPATED TOTAL, MAXIMUM, AVERAGE DELAYS: ${s.totalDelayMin} / ${s.maxDelayMin} / ${Math.round(s.avgDelayMin)}`,
+        `PROBABILITY OF EXTENSION: `,
+        `IMPACTING CONDITION: `,
+        `COMMENTS: MODELED ON SWIM DATA, NOT AN FSM RUN`,
+    ];
+    const f = new Date(g.ts), e = new Date(g.end);
+    lines.push(`${dd(f)}${hhmm(f)}-${dd(e)}${hhmm(e)}`);
     return lines.join('\n').toUpperCase();
 }
 $('gCopy').addEventListener('click', () => {
@@ -598,5 +696,6 @@ let rz = null;
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { render(); renderGdp(); }, 120); });
 
 gdpScopeUi();
+gdpTypeUi();
 load();
 setInterval(load, 60000);

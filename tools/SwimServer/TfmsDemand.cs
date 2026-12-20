@@ -88,6 +88,43 @@ internal static class DemandChart
     }
 
     /// <summary>
+    /// FSM's ETD prefix (ADL spec v14.1 item 7), as far as the feeds show it, and whether it came
+    /// from TFMS's own type attribute (<c>fed</c>) or was worked out here. Derived: A has a runway
+    /// departure time; E is airborne without one (TFMS modeled the OFF time backwards); P has a
+    /// filed route; S otherwise (schedule data only). L and T need CDM messages, N an early intent
+    /// and R a reroute, M a TBFM release time on TFMS's side: none is visible here, so a flight in
+    /// any of those states reads P or S. From the feed only ACTUAL, PROPOSED and SCHEDULED are
+    /// mapped, since the attribute's other values have not been seen.
+    /// </summary>
+    public static (string Pre, bool Fed) EtdPrefix(string? etdType, DateTime? rwyDep, bool airborne, bool hasRoute)
+    {
+        switch ((etdType ?? "").Trim().ToUpperInvariant())
+        {
+            case "ACTUAL": return ("A", true);
+            case "PROPOSED": return ("P", true);
+            case "SCHEDULED": return ("S", true);
+        }
+        if (rwyDep.HasValue) return ("A", false);
+        if (airborne) return ("E", false);
+        return (hasRoute ? "P" : "S", false);
+    }
+
+    /// <summary>
+    /// FSM's ETA prefix (ADL item 10): A landed, E airborne, C controlled on the ground (an EDCT),
+    /// else E. L (airline arrival estimate) needs CDM data and is not produced. Only ACTUAL is
+    /// mapped from TFMS's attribute.
+    /// </summary>
+    public static (string Pre, bool Fed) EtaPrefix(string? etaType, string? status, DateTime? rwyArr,
+                                                  bool departed, bool controlled)
+    {
+        if (string.Equals((etaType ?? "").Trim(), "ACTUAL", StringComparison.OrdinalIgnoreCase)) return ("A", true);
+        if (rwyArr.HasValue || string.Equals((status ?? "").Trim(), "COMPLETED", StringComparison.OrdinalIgnoreCase))
+            return ("A", false);
+        if (departed) return ("E", false);
+        return (controlled ? "C" : "E", false);
+    }
+
+    /// <summary>
     /// ADL user category letter (C air carrier, F freight, G general aviation, M military,
     /// T air taxi, O other) from TFMS's <c>userCategory</c>, falling back to the callsign's
     /// shape: an operator callsign (three letters and a digit) reads as C, an N-number as G.
@@ -176,6 +213,10 @@ partial class TfmsBridge
         public DateTime? RwyArr { get; init; }
         public bool Airborne { get; init; }
         public bool Diverted { get; init; }
+        public DateTime? RwyDep { get; init; }
+        public bool HasRoute { get; init; }
+        public string? EtdType { get; init; }
+        public string? EtaType { get; init; }
     }
 
     /// <summary>
@@ -223,11 +264,20 @@ partial class TfmsBridge
                                && (st == "ACTIVE" || f.RunwayDeparture.HasValue
                                    || (st.Length == 0 && (f.Latitude != 0 || f.Longitude != 0))),
                     Diverted = DemandChart.IsDiverted(f.DiversionIndicator),
+                    RwyDep = f.RunwayDeparture,
+                    HasRoute = !string.IsNullOrEmpty(f.RouteOfFlight),
+                    EtdType = f.EtdType,
+                    EtaType = f.EtaType,
                 });
             }
         }
         return outp;
     }
+
+    /// <summary>LIDs of the airports whose TFMS configuration carries an arrival or departure
+    /// rate (0 is "not set").</summary>
+    public IEnumerable<string> RatedAirports() =>
+        _aptc.Values.Where(c => c.ArrRate is > 0 || c.DepRate is > 0).Select(c => NasRoutes.Lid(c.Airport));
 
     static string? NullIfBlank(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 

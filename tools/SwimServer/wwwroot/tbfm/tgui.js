@@ -380,6 +380,12 @@ function render() {
         frag.appendChild(col);
     });
     wrap.replaceChildren(frag);
+    // The window's own title and its message line, as on the TGUI ("Timelines for TMA ..."
+    // above the clock and "PHL  27R_35 / UR"): the airport, its runway configuration, the mode.
+    const cfgName = board && (board.activeConfigs || [])[0] && board.activeConfigs[0].cfg;
+    $('tg-wm').textContent = 'Timelines for TMA ' + APT;
+    $('tg-cfg').textContent = APT + '  ' + (cfgName || '') + ' / '
+        + ({ rwy: 'RWY', mfx: 'MFX', pt: 'ALL' }[state.mode] || '');
     if (!cols.length) wrap.innerHTML = '<div class="tg-empty">Pick a timeline above.</div>';
 
     const omitted = state.mode === 'rwy'
@@ -397,9 +403,9 @@ function renderPop() {
     if (!f) { pop.hidden = true; return; }
     const dly = d => d == null ? '' : (d > 0 ? '+' : '') + d.toFixed(1);
     pop.hidden = false;
-    pop.innerHTML = `<div class="tg-pophead"><b>${esc(f.aid)}</b> ${esc(f.type || '')}
-        <span class="dim">${esc(f.dep || '?')} &rarr; ${esc(f.apt)}</span>
-        <button type="button" class="tg-x" id="tg-x">&times;</button></div>
+    pop.innerHTML = `<div class="mo-title">Status and Schedule: ${esc(f.aid)}</div>
+        <div class="mo-body"><div class="tg-pophead"><b>${esc(f.aid)}</b> ${esc(f.type || '')}
+        <span class="dim">${esc(f.dep || '?')} &rarr; ${esc(f.apt)}</span></div>
         <div class="tg-popline">${esc(f.status || '')}${f.trackedBy ? ' · tracked by ' + esc(f.trackedBy) : ''}${f.rwy ? ' · RWY ' + esc(f.rwy) : ''}${f.frozen ? ' · frozen' : ''}${f.suspended ? ' · suspended' : ''}</div>
         ${f.staRwy ? `<div class="tg-popline">runway STA ${hhmmss(ms(f.staRwy))} · ETA ${f.etaRwy ? hhmmss(ms(f.etaRwy)) : '--'} · ${dly(f.rwyDelayMin)}</div>` : ''}
         <table class="tg-chain"><tr><th>CTR</th><th>POINT</th><th>STA</th><th>ETA</th><th>DLY</th></tr>
@@ -407,7 +413,8 @@ function renderPop() {
             <td>${l.sta ? hhmm(ms(l.sta)) : ''}</td><td>${l.eta ? hhmm(ms(l.eta)) : ''}</td>
             <td class="num">${dly(l.delayMin)}${l.frozen ? ' F' : ''}</td></tr>`).join('')}</table>
         ${f.route ? `<div class="tg-route">${esc(f.route)}</div>` : ''}
-        <a href="/track/${encodeURIComponent(f.aid)}">TRACK THIS FLIGHT</a>`;
+        </div><div class="mo-btns"><a class="mo-btn" href="/track/${encodeURIComponent(f.aid)}">Track Flight</a>
+        <button type="button" class="mo-btn" id="tg-x">Close</button></div>`;
     $('tg-x').onclick = () => { state.pick = null; render(); };
 }
 

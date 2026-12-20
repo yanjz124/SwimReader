@@ -7,6 +7,8 @@
  *      ↑ TAIS, in addition to ← HOME). Top-level directory pages keep just HOME.
  * Pairs with frame.css. */
 (function () {
+    // Inside the TMU workstation (/tfm/ws) the page is a window's contents: no site navigation.
+    (function () { var s = document.createElement('script'); s.src = '/shared/ws-embed.js'; document.head.appendChild(s); })();
     // Install support (manifest + service worker) rides along on every framed page.
     (function () { var s = document.createElement('script'); s.src = '/shared/pwa.js'; s.defer = true; document.head.appendChild(s); })();
 

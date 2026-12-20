@@ -1,0 +1,136 @@
+using Xunit;
+
+namespace SwimServer.Tests;
+
+public class FdioStripsTests
+{
+    private static readonly DateTime T0 = new(2026, 12, 20, 18, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void PrintRoute_splits_dots_drops_origin_and_ete()
+    {
+        Assert.Equal("CVG285010 JHW Q82 PONCT JFUND2 KBOS",
+            FdioStrips.PrintRoute("KBNA./.CVG285010..JHW.Q82.PONCT.JFUND2.KBOS/2221", "KBNA", keepOrigin: false)
+                .Replace("./. ", ""));
+        Assert.Equal("KBNA ./. CVG285010 JHW Q82 PONCT JFUND2 KBOS",
+            FdioStrips.PrintRoute("KBNA./.CVG285010..JHW.Q82.PONCT.JFUND2.KBOS/2221", "KBNA", keepOrigin: true));
+    }
+
+    [Fact]
+    public void PrintRoute_drops_origin_by_lid_and_collapses_repeats()
+    {
+        Assert.Equal("FOLZZ3 ALYRA ROWSY KJFK", FdioStrips.PrintRoute("MIA..FOLZZ3..ALYRA..ALYRA..ROWSY..KJFK", "KMIA", false));
+        Assert.Equal("", FdioStrips.PrintRoute(null, "KMIA", false));
+    }
+
+    [Theory]
+    [InlineData(33000.0, "330")]
+    [InlineData(5000.0, "050")]
+    [InlineData(2800.0, "028")]
+    [InlineData(null, "")]
+    [InlineData(0.0, "")]
+    public void Hundreds_is_three_digits(double? ft, string want) => Assert.Equal(want, FdioStrips.Hundreds(ft));
+
+    [Fact]
+    public void Strip_prints_lead_minutes_before_its_event_and_stays_an_hour()
+    {
+        var p = T0.AddMinutes(40);
+        var at = FdioStrips.PrintAt(p, 30);
+        Assert.Equal(T0.AddMinutes(10), at);
+        Assert.True(FdioStrips.InWindow(at, p, T0));
+        Assert.True(FdioStrips.InWindow(at, p, p.AddMinutes(59)));
+        Assert.False(FdioStrips.InWindow(at, p, p.AddMinutes(61)));
+        // Far-future strips are not returned at all.
+        var far = T0.AddHours(6);
+        Assert.False(FdioStrips.InWindow(FdioStrips.PrintAt(far, 30), far, T0));
+        // The lead is clamped.
+        Assert.Equal(p.AddMinutes(-FdioStrips.MaxLeadMin), FdioStrips.PrintAt(p, 999));
+    }
+
+    private static List<FdioStrips.Fix> Route() =>
+        FdioStrips.RouteFixes(new[]
+        {
+            new TfmsRouteFix { Name = "KIAD", SequenceNumber = 1, ElapsedTime = 0 },
+            new TfmsRouteFix { Name = "JERES", SequenceNumber = 2, ElapsedTime = 600 },
+            new TfmsRouteFix { Name = "nottm", SequenceNumber = 3, ElapsedTime = 1500 },
+            new TfmsRouteFix { Name = "NOTTM", SequenceNumber = 4, ElapsedTime = 1500 },
+            new TfmsRouteFix { Name = "UNTIMED", SequenceNumber = 5 },
+            new TfmsRouteFix { Name = "SPA", SequenceNumber = 6, ElapsedTime = 3000 },
+            new TfmsRouteFix { Name = "KATL", SequenceNumber = 7, ElapsedTime = 5400 },
+        }, T0);
+
+    [Fact]
+    public void RouteFixes_resolves_times_and_drops_repeats()
+    {
+        var r = Route();
+        Assert.Equal(new[] { "KIAD", "JERES", "NOTTM", "UNTIMED", "SPA", "KATL" }, r.Select(f => f.Name));
+        Assert.Equal(T0.AddMinutes(25), r[2].At);
+        Assert.Null(r[3].At);
+    }
+
+    [Fact]
+    public void PostedFix_is_first_timed_fix_inside_the_sector()
+    {
+        var (prev, posted, next) = FdioStrips.PostedFix(Route(), T0.AddMinutes(20), T0.AddMinutes(45));
+        Assert.Equal("NOTTM", posted!.Name);
+        Assert.Equal("JERES", prev!.Name);
+        Assert.Equal("SPA", next!.Name);
+    }
+
+    [Fact]
+    public void PostedFix_falls_back_to_the_fix_before_entry()
+    {
+        // No timed fix between 30 and 45 min: the strip posts at the last one before entry.
+        var (_, posted, next) = FdioStrips.PostedFix(Route(), T0.AddMinutes(30), T0.AddMinutes(45));
+        Assert.Equal("NOTTM", posted!.Name);
+        Assert.Equal("SPA", next!.Name);
+        var none = FdioStrips.PostedFix(Route(), T0.AddMinutes(-30), T0.AddMinutes(-20));
+        Assert.Null(none.Posted);
+    }
+
+    [Fact]
+    public void ArrivalCoord_uses_the_arrival_fix_else_the_destination()
+    {
+        var r = Route();
+        var (prev, coord) = FdioStrips.ArrivalCoord(r, "SPA", null, "KATL", T0.AddMinutes(90));
+        Assert.Equal("SPA", coord.Name);
+        Assert.Equal(T0.AddMinutes(50), coord.At);
+        Assert.Equal("UNTIMED", prev!.Name);
+
+        var (p2, c2) = FdioStrips.ArrivalCoord(r, null, null, "KATL", T0.AddMinutes(90));
+        Assert.Equal("ATL", c2.Name);
+        Assert.Equal(T0.AddMinutes(90), c2.At);
+        Assert.Equal("SPA", p2!.Name);
+
+        var (_, c3) = FdioStrips.ArrivalCoord(r, "SPA", T0.AddMinutes(52), "KATL", null);
+        Assert.Equal(T0.AddMinutes(52), c3.At);
+    }
+
+    [Fact]
+    public void Revision_counts_amendments_only()
+    {
+        var key = FdioStrips.KeyOf("dep", "TEST" + Guid.NewGuid().ToString("N"), "KIAD", "KATL");
+        var a = FdioStrips.Signature("B738/L", "2341", 450, "350", "", "JERES SPA KATL", null);
+        var b = FdioStrips.Signature("B738/L", "2341", 450, "370", "", "JERES SPA KATL", null);
+        Assert.Equal(1, FdioStrips.Revision(key, a, T0));
+        Assert.Equal(1, FdioStrips.Revision(key, a, T0.AddMinutes(1)));
+        Assert.Equal(2, FdioStrips.Revision(key, b, T0.AddMinutes(2)));
+        Assert.Equal(3, FdioStrips.Revision(key, a, T0.AddMinutes(3)));
+    }
+
+    [Fact]
+    public void KeyOf_is_stable_and_case_blind()
+    {
+        Assert.Equal(FdioStrips.KeyOf("dep", "AAL1", "KDFW"), FdioStrips.KeyOf("DEP", "aal1", "kdfw"));
+        Assert.NotEqual(FdioStrips.KeyOf("dep", "AAL1", "KDFW"), FdioStrips.KeyOf("arr", "AAL1", "KDFW"));
+        Assert.Equal(16, FdioStrips.KeyOf("x").Length);
+    }
+
+    [Theory]
+    [InlineData("KDCA", "DCA", true)]
+    [InlineData("DCA", "dca", true)]
+    [InlineData("PANC", "ANC", false)]
+    [InlineData(null, "DCA", false)]
+    public void SameAirport_strips_only_a_leading_K(string? a, string b, bool same) =>
+        Assert.Equal(same, FdioStrips.SameAirport(a, b));
+}

@@ -11,8 +11,10 @@
 <link rel="stylesheet" href="/tfdm/queue.css">
 </head>
 <body class="sm-page">
-<!-- Laid out after the TFDM Surface Manager (TFDM User Guide, March 2024, and the FAA Surface CDM
-     tech talks): warm gray workspace, orange panel tabs, workspace tabs along the bottom. -->
+<!-- The TFDM Surface Manager as shown in the FAA Surface CDM tech talks on SMP (Part 1 slide 14,
+     Part 2 slides 12, 13, 54, 55) and described in the TFDM User Guide (March 2024) and the TFDM
+     Data Operational User Guide. Those five CLT screens are all the documents show; anything else
+     here is laid out by us from the documented fields and says so. -->
 <header class="sm-title">
     <a class="nav-home" href="/">&larr; HOME</a>
     <span class="sm-app">Surface Manager ::</span> <span id="aptname">&nbsp;</span>
@@ -20,34 +22,60 @@
 </header>
 <nav class="aptnav" id="aptnav" hidden></nav>
 
-<form class="sm-bar" id="form">
-    <label for="apt">Airport <input id="apt" autocomplete="off" spellcheck="false" placeholder="ATL"></label>
-    <label for="back">Departed
-        <select id="back">
-            <option value="30">last 30 min</option>
-            <option value="60" selected>last 1 h</option>
-            <option value="120">last 2 h</option>
-        </select>
-    </label>
-    <label for="ahead">Planning
-        <select id="ahead">
-            <option value="60">next 1 h</option>
-            <option value="120" selected>next 2 h</option>
-            <option value="240">next 4 h</option>
-        </select>
-    </label>
-    <label><input type="checkbox" id="empty"> Show idle runways</label>
-    <label title="suggest a departure order that splits fixes (ported from vatflow)"><input type="checkbox" id="seq" checked> Sequencer</label>
-    <button type="submit">Go</button>
+<!-- Menu bar and toolbar as on the real Surface Manager (SMP tech talk Part 1, slide 14): System,
+     Workspace, Settings, Tools, Reporting, then Legend and Search. The items inside each menu are
+     ours: no document lists them. -->
+<form class="sm-menubar" id="form" autocomplete="off">
+    <div class="sm-menu"><button type="button" class="sm-mb">System</button>
+        <div class="sm-dd">
+            <label class="mi" for="apt">Airport <input id="apt" spellcheck="false" placeholder="ATL"> <button type="submit">Open</button></label>
+            <a class="mi" href="/tfdm">Airport list</a>
+            <a class="mi" href="/">Home</a>
+        </div>
+    </div>
+    <div class="sm-menu"><button type="button" class="sm-mb">Workspace</button>
+        <div class="sm-dd" id="wsmenu"></div>
+    </div>
+    <div class="sm-menu"><button type="button" class="sm-mb">Settings</button>
+        <div class="sm-dd">
+            <label class="mi" for="back">Departed list
+                <select id="back"><option value="30">last 30 min</option><option value="60" selected>last 1 h</option><option value="120">last 2 h</option></select></label>
+            <label class="mi" for="ahead">Planning window
+                <select id="ahead"><option value="60">next 1 h</option><option value="120" selected>next 2 h</option><option value="240">next 4 h</option></select></label>
+            <label class="mi"><input type="checkbox" id="empty"> Show idle runways</label>
+            <label class="mi" title="suggests a departure order that splits fixes; ported from vatflow, not part of TFDM"><input type="checkbox" id="seq" checked> Taxi sequencer (not TFDM)</label>
+        </div>
+    </div>
+    <div class="sm-menu"><button type="button" class="sm-mb">Tools</button>
+        <div class="sm-dd">
+            <button type="button" class="mi" data-act="smpparams">Edit SMP Parameters...</button>
+            <button type="button" class="mi" data-act="cfgedit">Edit Airport Configuration...</button>
+            <button type="button" class="mi" disabled title="read only: nothing can be sent back to TFDM">Run RLB</button>
+            <button type="button" class="mi" disabled title="read only: nothing can be sent back to TFDM">What-If</button>
+        </div>
+    </div>
+    <div class="sm-menu"><button type="button" class="sm-mb">Reporting</button>
+        <div class="sm-dd">
+            <button type="button" class="mi" data-act="rptmt">MT Compliance by Carrier Group</button>
+            <button type="button" class="mi" data-act="rptmrt">MRT Compliance by Carrier Group</button>
+            <button type="button" class="mi" data-act="rptsmp">Surface Metering Programs</button>
+            <button type="button" class="mi" data-act="rptrwy">Runway Departures</button>
+            <button type="button" class="mi" data-act="rpttaxi">Outbound Taxi Times</button>
+        </div>
+    </div>
     <span class="sm-status" id="status">&nbsp;</span>
 </form>
+<div class="sm-toolbar">
+    <button type="button" class="sm-tb" data-act="legend" title="Legend"><span class="ico">&#x1F511;&#xFE0E;</span>Legend</button>
+    <span class="sm-search"><span class="ico">&#x1F50D;&#xFE0E;</span><input id="search" placeholder="Search" spellcheck="false" title="find a flight by callsign"></span>
+</div>
 
-<div class="sm-strip" id="strip"></div>
 <div class="sm-alerts" id="alerts"></div>
 
 <main id="ws">
   <!-- Workspace: Departure Queues -->
   <section class="sm-ws" data-ws="queues">
+    <div class="sm-strip" id="strip"></div>
     <div class="sm-panel">
       <div class="sm-ptab">Departure Queue Graphs</div>
       <div class="sm-pbody">
@@ -80,15 +108,22 @@
     </div>
   </section>
 
-  <!-- Workspace: SMP Manager -->
+  <!-- Workspace: SMP Manager. The tab is real; its layout is in no document, so the panel holds
+       the SMP fields the User Guide (p.37) and DOUG (p.26-27) list. -->
   <section class="sm-ws" data-ws="smp" hidden>
     <div class="sm-panel">
       <div class="sm-ptab">SMP Manager</div>
-      <div class="sm-pbody"><div class="sm-wrap"><table class="sm-t" id="smpt"></table></div></div>
+      <div class="sm-pbody">
+        <div class="sm-wrap"><table class="sm-t sm-sel" id="smpt"></table></div>
+        <div class="sm-btns">
+          <span><button type="button" disabled title="read only">Affirm</button><button type="button" disabled title="read only">Reject</button><button type="button" disabled title="read only">Defer</button></span>
+          <span><button type="button" data-act="smpparams">Edit SMP Parameters</button></span>
+        </div>
+      </div>
     </div>
-    <div class="sm-panel">
-      <div class="sm-ptab">SMP Parameters <span>as TFDM publishes them (read only)</span></div>
-      <div class="sm-pbody"><div class="sm-params" id="params"></div></div>
+    <div class="sm-panel" id="smpdetail" hidden>
+      <div class="sm-ptab" id="smpdtitle">SMP</div>
+      <div class="sm-pbody"><div class="sm-smpd" id="smpd"></div></div>
     </div>
     <div class="sm-panel">
       <div class="sm-ptab">Notifications</div>
@@ -96,11 +131,17 @@
     </div>
   </section>
 
-  <!-- Workspace: Airport Configuration -->
+  <!-- Workspace: Airport Configuration (SMP tech talk Part 1, slide 14) -->
   <section class="sm-ws" data-ws="config" hidden>
     <div class="sm-panel">
       <div class="sm-ptab">Airport Configuration</div>
-      <div class="sm-pbody"><div class="sm-wrap"><table class="sm-t sm-cfg" id="cfg"></table></div></div>
+      <div class="sm-pbody">
+        <div class="sm-wrap"><table class="sm-t sm-cfg sm-sel" id="cfg"></table></div>
+        <div class="sm-btns">
+          <span><button type="button" disabled title="read only: nothing can be sent back to TFDM">Activate</button><button type="button" disabled title="read only: nothing can be sent back to TFDM">Run RLB</button></span>
+          <span><button type="button" disabled title="read only: nothing can be sent back to TFDM">Schedule New Configuration</button><button type="button" data-act="cfgedit">Edit</button><button type="button" disabled title="read only: nothing can be sent back to TFDM">Remove</button></span>
+        </div>
+      </div>
     </div>
     <div class="sm-panel">
       <div class="sm-ptab">Closures</div>
@@ -108,11 +149,27 @@
     </div>
   </section>
 
-  <!-- Workspace: Traffic Management Initiatives -->
+  <!-- Workspace: Traffic Management Initiatives. Columns are the TMR fields TTP publishes (DOUG
+       p.25); the real list's columns are in no document. -->
   <section class="sm-ws" data-ws="tmi" hidden>
     <div class="sm-panel">
       <div class="sm-ptab">Traffic Management Initiatives</div>
-      <div class="sm-pbody"><div class="sm-wrap"><table class="sm-t" id="tmis"></table></div></div>
+      <div class="sm-pbody">
+        <div class="sm-wrap"><table class="sm-t sm-sel" id="tmis"></table></div>
+        <div class="sm-btns">
+          <span></span>
+          <span><button type="button" disabled title="read only">Add</button><button type="button" data-act="tmiedit">Edit</button><button type="button" disabled title="read only">Remove</button></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Workspace: Watch List Viewer. The tab is real; what it shows is in no document. Here it is
+       the flights picked with Search, kept in this browser. -->
+  <section class="sm-ws" data-ws="watch" hidden>
+    <div class="sm-panel">
+      <div class="sm-ptab">Watch List Viewer</div>
+      <div class="sm-pbody"><div class="sm-wrap"><table class="sm-t" id="watch"></table></div></div>
     </div>
   </section>
 
@@ -120,12 +177,14 @@
 </main>
 
 <nav class="sm-wstabs" id="wstabs" aria-label="workspaces">
-    <button type="button" data-ws="queues">Departure Queues</button>
-    <button type="button" data-ws="flights">Flight Lists</button>
+    <button type="button" data-ws="tmi">Traffic Management Initiatives</button>
     <button type="button" data-ws="smp">SMP Manager</button>
     <button type="button" data-ws="config">Airport Configuration</button>
-    <button type="button" data-ws="tmi">Traffic Management Initiatives</button>
+    <button type="button" data-ws="watch">Watch List Viewer</button>
+    <button type="button" data-ws="queues" class="ours" title="not a documented TFDM workspace">Departure Queues</button>
+    <button type="button" data-ws="flights" class="ours" title="not a documented TFDM workspace">Flight Lists</button>
 </nav>
+<div id="dlgs"></div>
 
 <script src="/shared/aptnav.js"></script>
 <script src="/tfdm/taxi-seq.js"></script>

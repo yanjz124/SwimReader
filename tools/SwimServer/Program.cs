@@ -334,6 +334,22 @@ var ctlRecorder = new CtlOutcomeRecorder(Path.Combine(Directory.GetCurrentDirect
 // Rules ported from vatflow (Matt); see ArrivalWatch.
 var arrivalWatch = new ArrivalWatch();
 
+// POET-style post-ops history: every departed TFMS leg with planned vs actual OFF/ON, air time,
+// arrival fix change, radar holding, NRP and EDCT, one line per leg in postops/. See PostOpsRecorder.
+var postOps = new PostOpsRecorder(Path.Combine(Directory.GetCurrentDirectory(), "postops"),
+    (aid, dep, arr) =>
+    {
+        static string Lid(string? a) => a is { Length: 4 } && (a[0] == 'K' || a[0] == 'P') ? a[1..] : (a ?? "");
+        var legs = flights.Values.Where(f => string.Equals(f.Callsign, aid, StringComparison.OrdinalIgnoreCase)
+                                          && string.Equals(Lid(f.Destination), Lid(arr), StringComparison.OrdinalIgnoreCase));
+        if (TrackRoutes.CurrentLegFirst(legs).FirstOrDefault() is not { } sf) return null;
+        bool nrp = sf.Remarks is { Length: > 0 } rmk
+                   && System.Text.RegularExpressions.Regex.IsMatch(rmk, @"(^|[^A-Z0-9])NRP([^A-Z0-9]|$)",
+                       System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return new PostOpsJoin(FlowOutcomeRecorder.ParseIso(sf.EdctTime), nrp,
+            FlowOutcomeRecorder.ParseIso(sf.ActualDepartureTime));
+    });
+
 // STARS bridge — vNAS profile cache (no Solace; HTTP fetch from data-api.vnas.vatsim.net)
 var starsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 starsHttp.DefaultRequestHeaders.UserAgent.ParseAdd("SwimReader-STARS/1.0");
@@ -724,6 +740,7 @@ var serverCtx = new ServerContext
     Flow = tbfm.Configured ? flowRecorder : null,
     Ctl = ctlRecorder,
     Arrivals = arrivalWatch,
+    PostOps = postOps,
     FindAirport = airportDir.Find,
     Rvr = apdsRvr,
     Datis = datis,
@@ -791,6 +808,7 @@ StarsRoutes.Register(app, serverCtx);
 // ERAM: /ws snapshot/batch WebSocket + /api/event-xml + /api/flights + /api/stats
 EramRoutes.Register(app, serverCtx);
 EdstRoutes.Register(app, serverCtx, faaRoutes);   // /eram/edst: D-side Aircraft List and Departure List
+FdioRoutes.Register(app, serverCtx);   // /fdio: FDIO strip printer and terminal
 AirspaceRoutes.Register(app, serverCtx);
 
 // /api/track/{callsign} — aggregate one callsign across all sources (mobile track page)
@@ -991,6 +1009,7 @@ tbfm.LoadAdaptation(cacheDir);   // TBFM publishes adaptation rarely; keep what 
 flowRecorder.LoadPending(cacheDir);   // metered flights still in the air when we stopped
 tfms.Advisories.Load(cacheDir, DateTime.UtcNow);   // TMI advisories: a program is advised once and lasts hours
 ctlRecorder.LoadPending(cacheDir);    // controlled flights not yet departed when we stopped
+postOps.LoadPending(cacheDir);        // legs still open when we stopped
 
 // ── Flight history persistence (save purged flights to daily JSONL files) ─────
 // History budget: keep total disk usage under 85%. Calculated dynamically each cleanup cycle.
@@ -1603,6 +1622,34 @@ var flowTimer = new Timer(_ =>
     }
     catch (Exception ex) { Console.WriteLine($"[FLOW] tick failed: {ex.Message}"); }
 }, null, TimeSpan.FromSeconds(90), TimeSpan.FromSeconds(60));
+// Post-ops legs: one pass over TFMS a minute, keeping departed or active flights. Writes only
+// when a leg settles; pending saved every 10 min and on shutdown.
+int postOpsTicks = 0;
+var postOpsTimer = new Timer(_ =>
+{
+    try
+    {
+        var now = DateTime.UtcNow;
+        var holding = arrivalWatch.HoldingKeys(now);
+        // Same rule as ArrivalWatch's keys and PostOpsReport.Lid: only a leading K is dropped.
+        static string Lid(string? a) => PostOpsReport.Lid(a);
+        var samples = new List<PostOpsSample>();
+        foreach (var t in tfms.AllFlightRecords())
+        {
+            if (string.IsNullOrEmpty(t.Callsign) || string.IsNullOrEmpty(t.DepArpt) || string.IsNullOrEmpty(t.ArrArpt)) continue;
+            bool active = string.Equals(t.FlightStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase);
+            if (t.RunwayDeparture == null && t.RunwayArrival == null && !active) continue;
+            var arr = Lid(t.ArrArpt);
+            samples.Add(new PostOpsSample(t.Callsign, Lid(t.DepArpt), arr, t.AircraftType,
+                t.RunwayDeparture, t.RunwayArrival, t.OriginalDeparture, t.OriginalArrival, t.Etd, t.Eta,
+                t.ArrivalFix, t.FlightStatus, holding.Contains(t.Callsign.ToUpperInvariant() + "|" + arr)));
+        }
+        postOps.Tick(samples, now);
+        if (++postOpsTicks % 10 == 0) postOps.SavePending(cacheDir);
+        if (postOpsTicks % 1440 == 1) postOps.Prune(now);
+    }
+    catch (Exception ex) { Console.WriteLine($"[POSTOPS] tick failed: {ex.Message}"); }
+}, null, TimeSpan.FromSeconds(110), TimeSpan.FromSeconds(60));
 // EDCT outcomes: one pass over SFDPS a minute, keeping only flights with an EDCT (a few hundred
 // on a program day). Writes only when a flight settles. Pending saved every 10 min and on shutdown.
 int ctlTicks = 0;
@@ -1687,7 +1734,7 @@ var taisSnapshotTimer = new Timer(_ =>
 
 // Prevent GC from collecting timers in Release mode — JIT considers local vars dead after last use,
 // so timers silently stop firing. Registering a shutdown callback keeps them reachable.
-var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, healthTimer, nasrTimer, batchTimer, flightGroupTimer, asdexBatchTimer, asdexPurgeTimer, stddsAuxPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, flowTimer, ctlTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer /*, poFlushTimer, investigationFlushTimer */ };
+var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, healthTimer, nasrTimer, batchTimer, flightGroupTimer, asdexBatchTimer, asdexPurgeTimer, stddsAuxPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, flowTimer, ctlTimer, postOpsTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer /*, poFlushTimer, investigationFlushTimer */ };
 // Re-encode finished replay hours gzip → zstd (~10x smaller) so the replay budget reaches much further back.
 ReplayCompactor.Start(replayDir, app.Lifetime.ApplicationStopping);
 // Bundled STARS feed (stars/SwimReader.Server.exe in the desktop package). No-op elsewhere.
@@ -1713,6 +1760,7 @@ app.Lifetime.ApplicationStopping.Register(() => GracefulShutdown.Run(
     ("flow outcomes", () => SaveFlowPending()),   // a few hundred KB
     ("tmi advisories", () => tfms.Advisories.SaveIfDirty(cacheDir)),   // small; no-op when clean
     ("ctl outcomes", () => ctlRecorder.SavePending(cacheDir)),   // tens of KB
+    ("post-ops legs", () => postOps.SavePending(cacheDir)),   // a few MB at most
     ("replay recorders", () => { eramRecorder.Dispose(); asdex.DisposeRecorders(); tais.DisposeRecorders(); }
 ), // 1.9s
     ("flight cache", () => FlightCacheService.Save(flights, cacheDir, cacheJsonOpts, backfill: false)),

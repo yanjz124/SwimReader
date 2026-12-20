@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diversion Recovery Flights</title>
+<link rel="stylesheet" href="/shared/common.css">
+<link rel="stylesheet" href="/shared/frame.css">
+<style>
+body { background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 13px; }
+.drt { padding: 12px 16px 40px; max-width: 1200px; }
+.drt h1 { font-size: 18px; margin: 0 0 4px; color: #000; }
+.drt .hdr { display: flex; gap: 24px; font-weight: bold; margin: 2px 0; }
+.drt .msg { margin: 8px 0 10px; }
+.drt table { border-collapse: collapse; width: 100%; }
+.drt th { background: #ccc; border: 1px solid #888; padding: 3px 6px; text-align: left; font-size: 12px; white-space: nowrap; }
+.drt td { border: 1px solid #aaa; padding: 2px 6px; background: #ffffcc; white-space: nowrap; font-family: "Courier New", monospace; }
+.drt td.air { background: #e8f4e8; }
+.drt td input { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid #ccc; background: #fff; }
+.drt td.pri input { width: 3em; }
+.drt h2 { font-size: 14px; margin: 22px 0 6px; }
+.drt .empty { padding: 8px; color: #555; font-style: italic; }
+.drt .note { font-size: 11px; color: #444; margin-top: 18px; line-height: 1.5; max-width: 900px; }
+.drt .ours { color: #666; font-weight: normal; font-style: italic; }
+</style>
+</head>
+<body class="has-up">
+<div class="drt">
+    <h1>Diversion Recovery Flights</h1>
+    <div class="hdr"><span id="status">STATUS: --</span> <span class="ours" id="statusNote"></span></div>
+    <div class="hdr"><span id="date">CURRENT DATE: --</span><span id="time">CURRENT TIME: --</span></div>
+    <div class="msg">The following flights are requesting priority handling to their original destination.</div>
+    <div id="rec"><div class="empty">Loading…</div></div>
+
+    <h2>Diverting now <span class="ours">(TFMS diversion indicator)</span></h2>
+    <div id="div"><div class="empty">Loading…</div></div>
+
+    <div class="note">
+        A flight is listed when its flight plan carries <b>DVRSN</b> in the remarks (field 11) and it
+        has not landed or been cancelled. FSM also requires the ADL's DVREC flag (a destination change
+        on the original flight), which is not on our feeds, so this list is a superset of what FSM
+        would prioritize. <b>Diverted To</b> is the airport the recovery departs from; <b>ORIG</b> is
+        the original flight's origin when its record is still held (SFDPS keeps one an hour, so it is
+        often blank). ETD is TFMS's, CTD the EDCT from SFDPS, ETE from departure to SFDPS's ETA.
+        <b>Priority</b> and <b>Comments</b> are entered by the operator's ATC coordinator on the real
+        page; here they are kept in this browser only. STATUS is Active whenever any flight is listed
+        <span class="ours">(our rule; the real page's status is set by the ATCSCC)</span>.
+        Green rows are airborne.
+    </div>
+</div>
+<script src="/tfm/diversions.js"></script>
+<script src="/idle-timer.js?v=3"></script>
+<script src="/shared/frame.js?v=4"></script>
+<script src="/shared/disclaimer.js?v=2"></script>
+</body>
+</html>

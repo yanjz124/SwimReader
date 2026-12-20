@@ -49,41 +49,46 @@ body.dm-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
 .dm-bar label[hidden] { display: none; }
 
 /* ── FSM bar-graph window ───────────────────────────────────────────────────
-   The real FSM graph is a gray Windows panel: light plot, black axis text, bars outlined in
-   black, a white rate line and a gold "now" line. Kept that way inside the dark page so it
-   reads as the tool it imitates. */
-.fsm-win { margin: 10px 12px; background: #c8c8c8; color: #000; border: 1px solid #888;
-           font-family: Tahoma, 'Segoe UI', Arial, sans-serif; }
-.fsm-tb { display: flex; gap: 12px; padding: 4px 6px; border-bottom: 1px solid #999; background: #d8d8d8; }
-.fsm-tb button, .fsm-tabs button { font: 11px Tahoma, 'Segoe UI', Arial, sans-serif; background: #e4e4e4; color: #000;
-           border: 1px solid #888; padding: 2px 7px; cursor: pointer; }
-.fsm-tb button { font-weight: bold; min-width: 30px; }
-.fsm-tb button.on { background: #fff; box-shadow: inset 1px 1px 0 #777; }
-.fsm-tabs { display: flex; flex-wrap: wrap; gap: 0; padding: 4px 6px 0; border-bottom: 1px solid #888; }
-.fsm-tabs button { border-bottom: none; margin-right: 2px; background: #d0d0d0; }
-.fsm-tabs button.on { background: #f0f0f0; font-weight: bold; position: relative; top: 1px; }
-.fsm-graph { padding: 6px 8px 2px; background: #f0f0f0; }
+   FSM is a Java (Swing, Metal look) application. Measured off the bar graphs in the FSM 2012
+   refresher: everything is panel gray #cccccc, the plot too, inside a black frame with black grid
+   lines; inactive tabs #999999, the selected one #cccccc; toolbar buttons white with a #666666
+   edge; the window title in white on a blue (#4c89c2-#5598d7) bar; a white rate line and a gold
+   (#ffc800) now line. */
+.fsm-win { margin: 10px 12px; background: #cccccc; color: #000; border: 1px solid #000;
+           box-shadow: inset 1px 1px 0 #fff; font-family: Dialog, 'DejaVu Sans', Arial, sans-serif; }
+.fsm-wt { background: linear-gradient(#5598d7, #4c89c2); color: #fff; font: bold 13px Dialog, 'DejaVu Sans', Arial, sans-serif;
+          text-align: center; padding: 2px 6px; border-bottom: 1px solid #2e5f8e; }
+.fsm-tb { display: flex; gap: 10px; padding: 4px 6px; border-bottom: 1px solid #999; background: #cccccc; }
+.fsm-tb button, .fsm-tabs button { font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #000; cursor: pointer; }
+.fsm-tb button { background: linear-gradient(#ffffff, #dddddd); border: 1px solid #666; padding: 3px 6px; min-width: 30px; margin-right: 2px; }
+.fsm-tb button.on { background: #fff; box-shadow: inset 1px 1px 0 #999; border-color: #333; }
+.fsm-tabs { display: flex; flex-wrap: wrap; gap: 0; padding: 4px 6px 0; border-bottom: 1px solid #666; background: #cccccc; }
+.fsm-tabs button { background: #999999; border: 1px solid #666; border-bottom: none; margin-right: -1px;
+                   padding: 2px 12px; border-radius: 0 6px 0 0; }
+.fsm-tabs button.on { background: #cccccc; position: relative; top: 1px; z-index: 1; }
+.fsm-graph { padding: 6px 8px 2px; background: #cccccc; }
 .fsm-graph[hidden] { display: none; }
-.fsm-title { text-align: center; font-size: 17px; font-weight: bold; letter-spacing: 1px; padding: 2px 0 4px; }
-.fsm-title span { margin-left: 34px; font-weight: bold; }
-.fsm-sub { font-size: 11px; color: #333; padding: 0 0 6px 36px; }
+.fsm-title { text-align: center; font: 22px Dialog, 'DejaVu Sans', Arial, sans-serif; padding: 2px 0 6px; }
+.fsm-title b { font-weight: normal; }
+.fsm-title span { margin-left: 40px; }
+.fsm-sub { font-size: 11px; color: #000; padding: 0 0 6px 36px; }
 .fsm-sub.bad { color: #b00000; font-weight: bold; }
-.fsm-win .dm-svg .plot { fill: #d6d6d6; stroke: #000; stroke-width: 1; }
-.fsm-win .dm-svg .grid { stroke: #a8a8a8; stroke-width: 1; }
-.fsm-win .dm-svg .ax { fill: #000; font: bold 10px Tahoma, Arial, sans-serif; }
-.fsm-win .dm-svg .axl { fill: #000; font: bold 11px Tahoma, Arial, sans-serif; }
-.fsm-win .dm-svg .cnt { fill: #000; font: 9px Tahoma, Arial, sans-serif; }
+.fsm-win .dm-svg .plot { fill: #cccccc; stroke: #000; stroke-width: 1.5; }
+.fsm-win .dm-svg .grid { stroke: #000; stroke-width: 1; }
+.fsm-win .dm-svg .ax { fill: #000; font: bold 10px Dialog, 'DejaVu Sans', Arial, sans-serif; }
+.fsm-win .dm-svg .axl { fill: #000; font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; }
+.fsm-win .dm-svg .cnt { fill: #000; font: 9px Dialog, 'DejaVu Sans', Arial, sans-serif; }
 .fsm-win .dm-svg .seg { stroke: #000; stroke-width: 1; }
-.fsm-win .dm-svg .rate { fill: none; stroke: #fff; stroke-width: 2.5; }
-.fsm-win .dm-svg .ratel { fill: #000; font: bold 10px Tahoma, Arial, sans-serif; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
-.fsm-win .dm-svg .now { stroke: #f2a900; stroke-width: 3; }
+.fsm-win .dm-svg .rate { fill: none; stroke: #fff; stroke-width: 3; }
+.fsm-win .dm-svg .ratel { fill: #000; font: bold 10px Dialog, Arial, sans-serif; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.fsm-win .dm-svg .now { stroke: #ffc800; stroke-width: 3; }
 .fsm-win .dm-svg .fc { fill: #fff; stroke: #000; stroke-width: 1.2; }
 .fsm-win .dm-svg .bar:hover .hit { fill: rgba(0, 0, 0, .06); }
 .fsm-win .dm-svg .bar.pick .hit { fill: rgba(0, 0, 120, .1); }
-.fsm-win .dm-legend { color: #000; background: #e8e8e8; border-top: 1px solid #999; font: 11px Tahoma, Arial, sans-serif; padding: 6px 10px; }
+.fsm-win .dm-legend { color: #000; background: #cccccc; border-top: 1px solid #999; font: 11px Dialog, 'DejaVu Sans', Arial, sans-serif; padding: 6px 10px; }
 .fsm-win .dm-legend i { border: 1px solid #000; }
 .fsm-win .dm-legend i.lrate { height: 0; border: none; border-top: 3px solid #fff; outline: 1px solid #777; vertical-align: 3px; width: 18px; }
-.fsm-win .dm-legend i.lnow { height: 10px; width: 3px; background: #f2a900; border: none; }
+.fsm-win .dm-legend i.lnow { height: 10px; width: 3px; background: #ffc800; border: none; }
 .fsm-win .dm-legend i.lfc { border-radius: 50%; background: #fff; width: 7px; height: 7px; }
 
 .dm-list { max-width: 980px; }
@@ -115,3 +120,52 @@ body.dm-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
 .gdp-flts { border: 1px solid #333; background: #050505; }
 @media (max-width: 900px) { .gdp-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .fsm-win { margin: 8px 4px; } .fsm-title span { margin-left: 14px; } .fsm-title { font-size: 14px; } }
+
+/* FSM Flight List window and GDT Setup window (2012 FSM refresher screens): the same Java Metal
+   chrome as the bar graph; a Current Info group, then a table with a numbered gray row header,
+   gray raised column headers, white cells with light gray grid lines and bold Dialog text.
+   GDT Setup: a toolbar (Model), the program type, then etched groups for its parameters. */
+.fsm-wt { position: relative; }
+.fsm-x { position: absolute; right: 4px; top: 1px; width: 18px; height: 16px; padding: 0; line-height: 14px;
+    background: linear-gradient(#fff, #ddd); color: #000; border: 1px solid #333; font: bold 13px Dialog, Arial, sans-serif; cursor: pointer; }
+.fsm-fl { max-width: 1000px; }
+.fsm-fl .fsm-title { padding: 8px 0 6px; }
+.fl-info, .gdt-body fieldset { border: 1px solid #999; border-radius: 0; margin: 0 8px 8px; padding: 2px 8px 6px;
+    font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #000; }
+.fl-info legend, .gdt-body legend { padding: 0 3px; font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #000; }
+.fl-info b { display: inline-block; min-width: 64px; }
+.fl-scroll { margin: 0 8px; max-height: 420px; overflow: auto; background: #fff; border: 1px solid #666; }
+.fl-t { border-collapse: collapse; width: 100%; background: #fff; font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #000; }
+.fl-t th { position: sticky; top: 0; z-index: 1; background: linear-gradient(#eeeeee, #cccccc); color: #000; font-weight: bold;
+    text-align: center; padding: 2px 6px; border: 1px solid #999; border-top-color: #fff; border-left-color: #fff; }
+.fl-t td { padding: 1px 6px; border: 1px solid #c8c8c8; white-space: nowrap; color: #000; }
+.fl-t td.rn, .fl-t th.rn { background: #cccccc; text-align: right; color: #000; width: 1%; border-color: #999; }
+.fl-t td a { color: #000; text-decoration: none; }
+.fl-t td a:hover { text-decoration: underline; }
+.fl-t td i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border: 1px solid #000; vertical-align: -1px; }
+.fl-t td.dim { color: #555; }
+.fl-t td.bad { color: #c00000; }
+.fl-t td.edct { color: #000; }
+.fl-foot { font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #000; padding: 4px 10px 6px; }
+
+.gdp { margin: 14px 0 0; border-top: none; }
+.gdt-win form { margin: 0; }
+.gdt-tb { align-items: center; flex-wrap: wrap; }
+.gdt-tb button { font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; }
+.gdt-pt { font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #000; margin-left: 10px; }
+.gdt-pt b { display: inline-block; margin-left: 6px; padding: 2px 8px; background: linear-gradient(#fff, #ddd); border: 1px solid #666; }
+.gdt-sub { font: 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #333; }
+.gdt-body { padding: 8px 0 0; }
+.gdt-body fieldset { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.gdt-body label { display: inline-flex; gap: 6px; align-items: center; color: #000; letter-spacing: 0; }
+.gdt-body input, .gdt-body select { background: #fff; color: #000; border: 1px solid #7a8a99; font: 11px Dialog, 'DejaVu Sans', Arial, sans-serif; padding: 2px 3px; }
+.gdt-body select { background: linear-gradient(#fff, #ddd); border-color: #666; }
+.gdt-body input[type=number] { width: 60px; }
+.gdt-win .gdp-ctrs { padding: 0 8px 8px; color: #000; }
+.gdt-win .gdp-ctrs .k { color: #000; }
+.gdt-win .gdp-ctrs button { background: linear-gradient(#fff, #ddd); color: #000; border: 1px solid #666; font: bold 11px Dialog, Arial, sans-serif; }
+.gdt-win .gdp-ctrs button.on { background: #fff; box-shadow: inset 1px 1px 0 #999; border-color: #333; }
+.gdt-win .gdp-ctrs button small { color: #444; }
+.gdp-flts .gdp-tbl { background: #fff; border: 1px solid #666; }
+.gdp-adv pre { background: #fff; color: #000; border: 1px solid #666; font: 12px 'Courier New', monospace; padding: 6px 8px; }
+.pre-ours { font-style: italic; color: #555; }

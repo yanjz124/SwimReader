@@ -20,8 +20,9 @@
 </header>
 <nav class="aptnav" id="aptnav" hidden></nav>
 
+<div class="mo-dlg tg-opts">
+<div class="mo-title">Timeline Options</div>
 <div class="tg-bar">
-    <span class="tg-clock" id="tg-clock" title="UTC, the feed's clock">----:--</span>
     <label for="tg-mode">TIMELINES
         <select id="tg-mode">
             <option value="rwy">runways</option>
@@ -52,10 +53,18 @@
     <span class="tg-count" id="tg-count"></span>
 </div>
 <div class="tg-chips" id="tg-chips"></div>
+</div>
 
-<div class="tg-wrap" id="tg-wrap"></div>
+<div class="tg-x11">
+    <div class="tg-wm" id="tg-wm">Timelines</div>
+    <div class="tg-msg">
+        <span class="tg-clock" id="tg-clock" title="UTC, the feed's clock">----:--</span>
+        <span class="tg-cfg" id="tg-cfg"></span>
+    </div>
+    <div class="tg-wrap" id="tg-wrap"></div>
+</div>
 
-<div class="tg-pop" id="tg-pop" hidden></div>
+<div class="tg-pop mo-dlg" id="tg-pop" hidden></div>
 
 <div class="note tg-note" id="tg-note"></div>
 

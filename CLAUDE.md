@@ -78,7 +78,7 @@ frontends share the ERAM-yellow dark theme; the home page carries a cover title,
 - **ASDE-X Scope** (`/asdex/{airport}`) — Leaflet map with live surface targets, data blocks, 1s updates; `OFFSET` in the status bar auto-places data blocks so they stop overlapping (see Auto Offset below)
 - **TDLS Directory** (`/tdls`) — Airport grid with CPDLC clearance/departure message counts
 - **TDLS Detail** (`/tdls/{airport}`) — Aircraft list + CPDLC message history with timestamps
-- **FDIO** (`/fdio`) — Two-panel flight plan viewer: left table + right detail panel with Flight Plan and Events tabs, raw XML viewing
+- **FDIO** (`/fdio`) — Flight strip printer, strip bays and FDIO terminal for a tower, TRACON or ERAM sector (see FDIO strip printer below). The two-panel flight plan viewer described under "FDIO Display" below is no longer served at this path.
 - **TAIS Directory** (`/tais`) — Facility grid with live track counts, click-through to detail
 - **TAIS Detail** (`/tais/{facility}`) — Terminal radar track table with search, sort, frozen filter, expandable detail
 - **Track a Flight** (`/track`, `/track/{callsign}`) — Mobile-first single-callsign aggregator across every source (SFDPS, TFMS, EDCT, TDLS, TAIS/STARS, ASDE-X); polls `/api/track/{callsign}`
@@ -1133,7 +1133,7 @@ ERAM pre-resolves the route string into fix-by-fix waypoints with estimated time
 | `WS /tais/ws/{facility}` | WebSocket — sends `snapshot`, `batch`, `remove` messages |
 | `GET /api/history?q=&date=` | Search flight history JSONL by callsign/CID/origin/dest/registration/aircraftType (indexed) or any other field (full-day scan); max 100 results |
 | `GET /api/history/dates` | List available history dates with file sizes |
-| `GET /fdio` | FDIO two-panel flight plan viewer (reuses `/ws` WebSocket + `/api/flights/{gufi}` + `/api/event-xml/`) |
+| `GET /fdio` | FDIO strip printer and terminal (`/api/fdio/terminal`, `/api/fdio/enroute`, `/api/fdio/flight`) |
 | `GET /api/tbfm/center/{ctr}/traffic` | A center's metered flights joined to SFDPS positions, for its map |
 | `GET /api/tbfm/airport/{apt}/traffic` | Same for an airport's inbounds, plus the field's NASR position |
 | `GET /api/nas/stats` | Fused NAS index: entity count, per-class split, per-tier match counts, CPU/allocation per pass (`?payload=1` adds the wire size) — **operator only** |
@@ -1565,6 +1565,7 @@ VEHICLE_PATH = 'M -4 -4 L 4 -4 L 4 4 L -4 4 Z'
 - Heavy/B757: orange `#ff8c00`
 - Unknown: cyan `#00ffff`
 - Vehicle: cyan `#00cccc` at 75% opacity
+(Shapes are now the manual's; see "Target shapes follow the ASDE-X manual" below.)
 
 **Rotation:** Aircraft SVG is rotated via `<g transform="rotate(${hdg})">` inline — not CSS, so it works across all browsers and doesn't require marker re-creation.
 
@@ -1650,20 +1651,49 @@ persisted in `localStorage['asdex-auto-offset']`.
 
 Measured at KORD with live traffic: overlapping block pairs 17 → 3, blocks sitting on a target 17 → 9.
 
-### Target symbols, coast and the C/S list follow the ASDE-X manual
+### Target shapes follow the ASDE-X manual; colors stay CRC's
 
 `asdex/targets.js` (`window.AsdexTargets`, pure, loads in node) holds the symbols traced from
 the FAA ASDE-X EUIE report (ACT-530, 2001, Figs 2-4; not in the repo): an aircraft silhouette,
 a heavy as the same silhouette with a ring and see-through dot, an unknown as a kite, a vehicle
-as a house that never rotates. Colors: heavy orange `#fd9833`, vehicle magenta `#fb86f1`,
-aircraft and unknown white by day and green `#6ded80` at night. **Only the targets follow the
-manual**: the map and data block colors stay vNAS/CRC (user's decision, 2026-12-20).
+as a house whose roof points along its heading. **Colors are CRC's, day and night alike**
+(user's decision, 2026-12-20, after trying the manual's): aircraft white `#ffffff`, heavy/B757
+orange `#ff8c00`, unknown cyan `#00ffff`, vehicle `#00cccc` at 75% opacity. Map and data block
+colors are vNAS/CRC too.
 
-A track not heard from for `COAST_SEC` (8 s) draws as a gray circle with a coast number
-(300-999, reused once released), digits yellow by day and white at night, field E reads `CST`,
-and it is listed in the COAST/SUSPEND list (`window.CsList`, bottom right: 5 per page, click the
-header to expand, middle-click it to move). The server still purges at 45 s.
-Unknowns never coast (they come and go too often to number).
+An aircraft track not heard from for `COAST_SEC` (15 s) coasts as CRC describes: it keeps its
+own target symbol (CRC has no coast symbol; the prototype's numbered gray circle was dropped
+2026-12-20 as too big), field E reads `CST`, it gets a coast number (300-999, reused once
+released), and it is listed in the COAST/SUSPEND list (`window.CsList`, top right under the DCB: 5 per page,
+click the header to expand, middle-click it to move). **The list's header is the clock** (date
+and HHMM/SS), as in CRC; `#zulu-clock` is kept for the replay wiring but hidden.
+The server still purges at 45 s. Unknowns and vehicles never coast (CRC coasts aircraft). 15 s,
+not 1-2 scans, because this process may see only a share of the STDDS queue.
+
+### Display Control Bar, history trails and vectors
+
+`asdex/dcb.js` (`window.AsdexDcb`) draws the DCB as CRC documents the fielded ASDE-X one
+(`docs/crc-asdex-reference.md`, `docs/img/asdex/dcb/`; colors measured off `main.png`), not the
+2001 prototype's: 14 columns of
+two rows, with TOOLS, BRITE, CHAR SIZE and DB EDIT submenus. It owns only the buttons and the
+editing state; everything it changes is in `scope.js` behind `window.AsdexScope`. A value button
+(RANGE, ROTATE, VECTOR, LDR LNG, HISTORY, brightness, sizes) is selected by a click, then the wheel
+or typed digits change it, Enter or a click accepts and Esc puts the old value back. Buttons SWIM
+cannot back (SAFETY LOGIC, TEMP DATA, LOCAL, DB AREA, TRK SUSP, INIT/TERM CNTL, OPER MODE, PREF,
+window buttons) are drawn in CRC's lighter "not simulated" gray and do nothing. Keys: F6 DB,
+F8 MAP RPOS, F9 UNDO, F10 DAY/NITE, Ctrl+Home DEFAULT, `/` LDR LNG. The wheel zooms about the
+center, Alt+wheel about the cursor, Shift+wheel rotates. Menus are rebuilt every render, so the
+cell being edited is matched by `key`, never by identity.
+
+- **RANGE is the screen width in hundreds of feet**, computed from the map scale, so DEFAULT (fit
+  the surface) can read above 300.
+- **VECTOR is read as seconds of travel**: CRC gives the 1-20 range and no unit.
+- History dots and vectors are drawn in the target's own color (manual), on one canvas
+  (`TrailLayer`, pane `trails`). A history point is recorded only when the target moved 3 m.
+- Settings live in `localStorage['asdex-dcb']`, so SHARE carries them. The status bar's FONT, ROT
+  and ALT..VEL controls are hidden (`.dcb-dup`) but kept, because SHARE reads FONT and ROT.
+- Brightness 95 is full; above that changes nothing. It works by opacity/filter per element class
+  (`--br-*` variables), and BAKGND scales the background color.
 
 ### Directory Page (`asdex.html`)
 
@@ -3526,7 +3556,7 @@ Response carries `truncated`, `scannedDays`, `indexed` and `indexState` so the U
 matches" from "still indexing". LADD masking still happens **before** filtering, so a callsign search
 can never find a hidden flight by its real id.
 
-## FDIO Display (SwimServer)
+## FDIO Display (SwimServer) — no longer served; `/fdio` is now the strip printer
 
 The FDIO (Flight Data Input/Output) page provides a two-panel flight data explorer. Left panel: sortable, filterable flight table. Right panel: detail view with two tabs (Flight Plan and Events). Reuses the existing SFDPS WebSocket and REST infrastructure.
 
@@ -4384,6 +4414,58 @@ the airport strip.
 
 Not checked against live departures when written (no .NET in the container).
 
+### Departure release board (`/tbfm/{apt}/idst`), IDST style
+
+`TbfmDepartures` (`Services/TbfmDepartures.cs`, pinned by `TbfmDeparturesTests`) and
+`GET /api/tbfm/airport/{apt}/departures?ahead=&back=&early=&late=`, laid out after the IDST's
+Flights to Work pane (TI 6480.10G 4.6; not in the repo): Scheduled Flights (status, ACID,
+destination, type, scheduled departure time, CSP and its STA), Unscheduled Flights (TBFM
+schedules them but there is no release time yet, by ETD), and recent departures checked against
+their release time. RELEASE tab on the airport strip.
+- Release time is TBFM's `flt/std`; the CSP is the scheduled point (`sfx`, else `mfx`) of the
+  record carrying it, else the earliest STA among the flight's records. **The `std`/`etd` formats
+  have not been checked against live messages**; if the board is empty while flights are
+  departing, compare `/api/tbfm/flight/{cs}` with `ParseTime`.
+- Only SCHD is shown: SENT, ACK and SWAP, and the approval mode (Automatic / Semi Automatic /
+  Call For Release), live between IDST and TGUI and are not in TBFM MIS.
+- Actual departure is TFMS's runway departure time when its departure airport matches. The
+  window defaults to 2 min early / 1 min late (the TMA Departure Window in the FAA de-icing CDM
+  brief), compared in whole minutes, inclusive.
+
+### Diversion recovery list (`/tfm/diversions`)
+
+`Diversions` (`Services/Diversions.cs`, pinned by `DiversionsTests`) and `GET /api/tfm/diversions`,
+laid out as the ATCSCC's Diversion Recovery page (ACID, Diverted To, Type, ORIG, ETD, CTD, DEST,
+ETE, DCENTER, ACENTER, Priority, Comments; column set from a copy of the tool in the user's
+reference folder, not in the repo).
+- FSM v8.4 C.3.2: a Diversion Recovery is DVREC A or G, DVT Y, not cancelled; DVT is DVRSN in
+  field 11 (ADL field 88). DVREC is ADL-only, so the list is **DVRSN in the SFDPS remarks, not
+  landed or cancelled**: a superset of what FSM prioritizes.
+- ORIG is found from another SFDPS record with the same callsign ending where the recovery starts;
+  often blank since SFDPS keeps records an hour. Priority and Comments are browser-local.
+- A second table lists TFMS flights whose `diversionIndicator` is not `NO_DIVERSION`, with the
+  raw values held (`indicatorValues`), because that vocabulary has not been checked live.
+
+### Post-ops history (`/tfm/poet`), POET style
+
+`PostOpsRecorder` and `PostOpsReport` (`Services/PostOps.cs`, pinned by `PostOpsTests`) and
+`GET /api/tfm/postops?days=&by=arr|dep|pair|carrier|type|hour&dep=&arr=&carrier=&type=&aid=`,
+after the FAA's Post Operations Evaluation Tool (POET v2.2 User Guide, "Available FAA Performance
+Metrics"; not in the repo). Once a minute every TFMS flight that departed or is ACTIVE is folded
+into one record per (callsign, departure, arrival); a leg is written to `postops/YYYY-MM-DD.jsonl`
+(UTC day of arrival) 15 min after its runway arrival or 20 min after TFMS stops sending it, and
+only if it departed. Kept 90 days; open legs in `flight-cache/postops-pending.json`.
+- **Planned** OFF/ON are TFMS's `originalDeparture`/`originalArrival`, else the first ETD/ETA
+  seen. POET's plan is ETMS-modeled from the filed plan, so these approximate it.
+- **Actual** OFF/ON are TFMS runway times, else SFDPS's actual departure (joined at close by
+  callsign + destination, with the EDCT and NRP in the remarks).
+- **AIR** = flown minus planned air time. Differences over 12 h (OFF/ON) or 5 h (AIR) are dropped
+  as wrong-leg joins.
+- **Fix chg** = TFMS's arrival fix changed while tracked. **Hold** = `ArrivalWatch` saw a hold
+  (`HoldingKeys`, LID with only a leading K dropped, so the keys match). EDCT compliance is whole
+  minutes inside -5/+5.
+- POET's Distance metric is not computed. History starts at deploy; nothing is backfilled.
+
 ### EDCT compliance (`/tfm/compliance`), RT-FSA 9.0 style
 
 `CtlOutcomeRecorder` (`Services/EdctCompliance.cs`) records every flight SFDPS gives an EDCT
@@ -4437,6 +4519,39 @@ is operator only because it writes to disk.
 
 **Not possible from the feeds:** FCA Arrival Compliance (no CTA anywhere), Cancels That Flew, the
 workbook's CTD-before-PGTD exclusion. Not verified on a live ground stop when written.
+
+### The TMU workstation (`/tfm/ws`)
+
+One full-screen desktop that the TFM tools run inside, the way a TMU position runs them, instead
+of separate web pages with site navigation. `wwwroot/tfmws/` (`index.html`, `ws.css`, `ws.js`,
+`webtop.html`), served by `StampDir(c, "tfmws")` in `NasRoutes`; card on the home page.
+
+- **Sources** (the user's local reference folder, never committed): the TSD-C Reference Manual 9.6
+  Quick Guide ch. 2-3 and the Thin Client Quick Start Guide. TFMS runs through Secure Global
+  Desktop: a webtop in Firefox lists the applications (up to 3 TSDs and 1 FSM per session, each
+  with suspend / resume / end), and each opens as an X window titled like
+  `Traffic Situation Display (Dynamic Projection) (on lxstn02)` with a window-menu button,
+  minimize / maximize / close and resize borders. The screenshots show Red Hat GNOME; panel
+  colors and the blue title bar were measured from them.
+- **Ours**: the GNOME panel menus (Applications groups TFMS, TBFM, TFDM, ERAM and Internet), the
+  host names in titles, and putting non-TFMS tools (TGUI, PGUI, TFDM, EDST, FDIO) on the same
+  desktop. No logos and no login screen, on purpose: a page that imitates the FAA sign-on is what
+  must not be built. Log Out returns to `/`.
+- **Each window is the existing page in an iframe**, so no tool logic moved. `shared/ws-embed.js`
+  (loaded by `frame.js`, and directly by the TSD, EDST and FDIO pages) runs only when
+  `parent.TfmWs` exists: it hides site chrome (`shared/ws-embed.css`), focuses the window on a
+  pointer press, passes Alt+F9 / Alt+F10 to the window manager, reports the document title, and
+  turns same-origin links into windows (`TfmWs.link`, which maps a URL to its app or opens it in
+  a Firefox window). A page that wants to close itself calls `window.WsHost.close(window)` (the
+  TSD's Display > Quit). Outside the desktop nothing changes.
+- **The window layout persists** in `localStorage['tfmws.v1']` (apps, positions, maximized,
+  minimized, z order, the URL each window was on). First run: a maximized TSD with the webtop in
+  front. `?open=<app>` and `?apt=` open a tool on arrival.
+- The parent's `blur` fallback (a click inside an iframe without ws-embed) must not raise the
+  clicked window over one it has just opened: a webtop click that launches the FSM fires both.
+  `lastCreate` guards it.
+- Not yet done: the inner tool windows (TSD dialogs, FSM Bar Graph / Flight List / GDT, TGUI
+  options) are still drawn inside their page rather than as separate desktop windows.
 
 ### The airport tab strip (`shared/aptnav.js`)
 
@@ -4650,6 +4765,25 @@ EDCTs. The page
 draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
 `GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
 
+**ETD/ETA prefixes** in the Flight List (ADL spec v14.1 items 7 and 10): `DemandChart.EtdPrefix`
+/ `EtaPrefix`. TFMS's etd/eta elements may carry a type attribute (`TfmsFlight.EtdType`/`EtaType`,
+raw); its vocabulary is unverified, so `GET /api/tfms/time-types` counts every value seen and only
+ACTUAL / PROPOSED / SCHEDULED are mapped. Otherwise the prefix is worked out (A runway departure,
+E airborne, P filed route, S schedule only; ETA A / E / C for an EDCT) and drawn in italics. L, T,
+N, R and M need CDM, early intent, reroute or TBFM state on TFMS's side and are never produced.
+
+**Ground stop modeler** (Program Type GS in the same GDT window): `GET /api/tfms/gs/{apt}?start=&end=|stmts=1400-1500,1400-1530&facilities=&plus=`,
+`Services/GsModel.cs`, pinned by `GsModelTests`, after FSM v8.4 C.5.7. A stop holds
+**departures**: a flight is covered when its ETD is in [t0, t1]; it is exempt when its departure
+time (its EDCT if it has one, else its ETD) is before now + plus (FSM's GS default is 0),
+when it is airborne, when neither its departure center nor its departure airport is in the
+facility list, or when it was scheduled to arrive before t0 and is delayed into the stop. The rest
+get new ETD = t1 + 1 minute and CTA = new ETD + en route time. Up to four statements (late start /
+variable release) are sorted by end, so the latest release wins. Not modeled: arrival fix, type,
+carrier and user-category filters, specific exemptions, the purge of previously controlled flights.
+The draft advisory follows the "GS Advisory - Proposed" layout (Advisories and General Messages
+v1.3). The response is shaped like the GDP one (`type: "GS"`), so the page draws it the same way.
+
 ## Sector load (`/tfm/sectors`)
 
 A Monitor Alert style matrix of TFMS's predicted sector (or center) load: rows are sectors,
@@ -4692,8 +4826,33 @@ Monitor Alert compares to the MAP (TSD-C Reference Manual 9.6, "Alerts": sector 
 greatest number of flights projected to be within the sector at any instant"): red when the
 airborne peak exceeds MAP On, yellow when the total peak does (the manual's Time in Sector
 colors), and an interval once alerted stays alerted until its peak is at or below MAP Off
-(`TsdMonitor.alertState`, memory per row and interval start, in the page only). The real TSD
-also alerts airports on arrivals and departures separately; not built.
+(`TsdMonitor.alertState`, memory per row and interval start, in the page only).
+
+**Summary view is the System Summary** (manual, "System Summary"): one row per US center, each
+cell the worst alert of any of its sectors in the interval (sector-level data, combined as
+worked), showing the yellow count, or `red/yellow` (`1/2`) when any is red, blank when green.
+Rows are the Top center, its 1st tier, then 2nd tier (thick line between groups, alphabetical
+within), then the rest; Tier picks All / 1st / 2nd. **The tier table (`NEIGHBORS` in
+`monitor.js`) is adjacent centers, ours, not FAA adaptation.** Clicking a center opens its Sector
+view; right-clicking a cell lists its alerted sectors. "Updated: HHMM" goes red and flashes past
+5 min. A Sector MAP there is the fallback for every sector with no MAP of its own or its
+center's; with none, the summary is all green and says so. Show Canadian is not offered: TFMS
+sector names do not say which are Canadian (they fall under OTHER).
+
+**Airports alert on arrivals and departures separately** (manual, "Show Alerts": "excessive
+arrivals or departures trigger alerts independently"). `GET /api/tfms/airport-load?apts=&hours=`
+(`TfmsAirportLoad.cs`, `AirportLoad` pinned by `AirportLoadTests`) counts every flight projected
+to arrive or depart in each quarter hour, by `DemandChart.Classify` (the demand graph's rules),
+split into active (landed/departed or airborne) and total. Unlike a sector this is an in-interval
+count, not a peak. Red when the active count exceeds MAP On, yellow when the total does. **The
+MAP is the user's, else the published AAR/ADR per quarter hour, rounded up** (TFMS `aptc`, else
+TFDM; 0 is "not set"), switchable with "MAP from AAR/ADR". The sector default MAP is never applied
+to an airport. `apts=*` adds every airport with a published rate, which is what the TSD map
+checks (plus the monitor's own list); an airport with neither a set MAP nor a rate cannot alert.
+In the monitor, add an airport for rows `ATL(A)` over `ATL(D)`; right-click the label removes it,
+right-click a cell opens `/tfm/demand`. On the map an alerted airport is a filled circle (the
+manual's airport icon; sectors are filled areas), toggled by Select Alerts > Airports: All, and
+Examine Alerts lists them under the sectors.
 
 **Alert parameters (MAP On / MAP Off) are not in the SWIM feed.** Set per row, with a per-center
 default for that center's sectors (a row with its own On uses its own pair). Off blank means
@@ -4820,6 +4979,53 @@ B1/B2/U1/U2/V1/V2 in its surveillance code (both null, never flagged, when the p
 **Not run against live data when written** (no .NET in the container that wrote it): check the
 ACL for a busy ZDC sector after deploy and compare its count with the sector's traffic.
 
+**Toolbar and the WX / ALTIM SET views (TI 6110.101 2.1, ch. 11-12).** The toolbar is the
+manual's two rows in its order: arrow, MORE, ACL, DEP, GPD, PLANS (gray text when empty), WX
+REPORT, SIG, NOT, GI, UA, KEEP ALL, then STATUS, OUTAGE, the clock, NON-ADSB and MSG WAIT; MORE
+adds WIND, ALTIM SET, MCA, RA and FEL. SIG, NOT, GI, UA, STATUS, OUTAGE, WIND, MCA, RA and FEL are
+grayed: no feed carries their data, and this page has no MCA. The position id and SIGN OFF are
+ours (dashed border) at the end of the MORE row. WX REPORT and ALTIM SET are fed from
+`/api/metars` every 2 min: WX shows the station, the time underlined and the METAR body wrapped
+at 25 characters (ERAM's own report format is not on any feed), ALTIM SET the station, time and
+the last three altimeter digits (Q groups converted), `-M-` when there is no report. Stations are
+typed into the view menu (the WR/AR commands need an MCA); WX adds to the top and compacts on
+delete, ALTIM SET fills the first blank slot (lines, then columns) and leaves a hole. LINES, COL,
+FONT, BRIGHT per the manual's ranges; left click decreases, middle (or Shift) increases.
+
+## FDIO strip printer and terminal (`/fdio`)
+
+Flight progress strips as an FDIO printer puts them in front of a tower, TRACON or center sector,
+plus the FDIO keyboard/CRT. `Routes/FdioRoutes.cs` (joins the feeds), `Services/FdioStrips.cs`
+(the rules, pure, pinned by `FdioStripsTests`), page `wwwroot/fdio/`. `GET /api/fdio/terminal?apts=`
+(departure and arrival strips, `?dep=`/`?arr=` leads), `/api/fdio/enroute?fac=&sec=` (`?lead=`),
+`/api/fdio/flight?flid=` (one strip for SR). Strips, bays, pen notes and local amendments live in
+`localStorage['fdio.v1.{position}']`; nothing is written back to the server.
+
+**Sources.** Block layout and contents: FAA JO 7110.65 2-3-2 (en route, TBL 2-3-1, Fig 2-3-2) and
+2-3-4 (terminal arrivals TBL 2-3-3, departures TBL 2-3-4). The en route print (inverse AID, slashed
+zeros, `T468 G555`, strip/revision `05/2`, raised minutes in block 15) follows the ERAM strip in
+TI 6110.100 Fig 1-20. The terminal paper (pale green, pre-printed boxes, OCR style) and the `TD`
+test strip follow a photo of a real FDIO test strip in the user's local reference folder (not in
+the repo, never commit it). FDIO command forms (SR, FP, AM by field name or NAS field number
+03-11, DM, TD) come from training flashcards and the eATS manual; HM, PR and RF are recognized
+and answered as not available, since there is no host to send them to.
+
+**Approximations, all on purpose:**
+- **When a strip prints is site adaptation** (ERAM's DSPI, ISPI, ESPI intervals) and is not
+  published. Defaults are 30 min before the proposed time (TFMS ETD), the coordination fix, or
+  the posted fix, and the page lets the user change them.
+- **En route strips post at the first TFMS route fix inside the sector** (else the last one
+  before entry); real ERAM posts at adapted fixes, which SWIM does not carry. One strip per
+  sector, not one per posted fix.
+- **Arrival coordination fix** is TFMS's arrival fix, else the destination at ETA (TBL 2-3-3
+  block 8 allows "coordination fix or destination airport").
+- **Revision numbers** are counted by the server per flight over type, beacon, TAS, altitudes,
+  route and remarks, and only when a strip is requested, so an amendment between two polls
+  counts once. A restart starts them at 1 again.
+- Overflight strips (TBL 2-3-5) and blocks 29/30 (transfer of control) are not built.
+- The CRT look and the exact response wording (`ACCEPT`, `REJECT - FLID NOT STORED`,
+  `REJECT - FORMAT`) are approximations. FP, AM and DM are local to the browser.
+
 ## Departure queue / Surface Manager (`/tfdm/{apt}/queue`)
 
 TFDM's surface picture laid out as the real **TFDM Surface Manager** (TFDM User Guide, March 2024,
@@ -4940,6 +5146,49 @@ TFDM's predicted queue on the future side, the target queue length (green) and i
 band from the SMP configuration. The runway schedule panel is TFDM's predicted takeoffs per 15
 min from ETOT against ADR/4. TMAT delta (movement-area entry minus TMAT) and the share within 5
 min summarize compliance; `tmatComplianceWindow` is shown when TFDM publishes it.
+
+**SMP compliance** (`Services/SmpCompliance.cs`, `SmpComplianceTests`; Reporting > MT / MRT
+Compliance by Carrier Group) follows the Surface Working Group guide's scorecard definitions
+(tables I and II and its Terms and Definitions; the guide is not in the repo). **MT** compliant =
+movement-area entry inside [TMAT - lower, TMAT + upper]. **MRT** non-compliant = actual off-block
+(AOBT) after TMAT + upper, or movement-area entry before TMAT - lower; compliant otherwise. **Not
+Metered** = no TMAT, or SMP exempt. The window is TFDM's `tmatComplianceLowerWindow` /
+`tmatComplianceUpperWindow` (or `tmatComplianceWindow`) when published, else the guide's 5-minute
+example. A metered flight still at the stand past its window is non-compliant; one inside its
+window is not counted yet. Counted over what the queue holds (the departed window, taxiing, metered
+gate flights), not history. Carrier groups are ours: mainline plus single-brand regionals, US cargo,
+N-numbers as General Aviation; SkyWest, Republic and foreign carriers are Other.
+
+### The Surface Manager overhaul: what is the real system and what is ours
+
+The queue page is laid out as the real TFDM Surface Manager. Only **five real screens** are
+published, all CLT, all in the FAA Surface CDM tech talks (SMP Part 1 and 2; not in the repo):
+the Airport Configuration grid with its Edit Airport Configuration dialog, Edit SMP Parameters,
+Schedule New Airport Configuration, and Add/Edit TMI for an APREQ and for an MIT. Those are
+followed closely: the menu bar (System / Workspace / Settings / Tools / Reporting), the Legend and
+Search toolbar, the bottom tabs in their real order (Traffic Management Initiatives, SMP Manager,
+Airport Configuration, Watch List Viewer), the grid's 19 columns (per-runway cells green
+`#004426`, airport-level gray `#808080`, start times DDHHMM, `--` for no value), each dialog's
+group boxes and labels, and the palette measured off the screenshots (workspace `#534E48`,
+dialog `#524D47`, text `#DFD7CC`, orange panel tabs `#C8702F`). The queue graph uses the User
+Guide's Fig 5 colors and legend order; an SMP's own proposed queue is drawn dashed and the title
+reads "With SMP" / "Before SMP".
+
+**Ours, because nothing draws them:** the SMP Manager, TMI and Watch List table layouts (their
+columns are DOUG fields), the Legend contents, the three reports (shaped after the SWG guide's
+Appendix B: SMP table, Runway Departures in its colors, Outbound Taxi/Hold Time with only the
+two parts the feed gives), and the Departure Queues and Flight Lists workspaces, which are marked
+as ours in italics on the tab bar. **Everything is read only**: Affirm/Reject, Activate, Add and
+Remove are drawn disabled, because nothing is written back to TFDM. **EFS (electronic flight
+strips) is not built**: the documents name the bays but never draw a strip.
+
+**Unconfirmed on the live feed** (names from the DOUG, shapes assumed): the operating-condition
+element on a configuration, `udbPercentageList`, the SMP's `meteredPredictedQueueLengthList` /
+`proposedPredictedQueueLengthList`, the TMI fields the dialog shows (`nasElement`, `engineType`,
+`apReqMode`, `asOne`, `passback`, `requestingFacility`, `tbfmApreqProgramId`, end time,
+producer), and the SMP parameter keys (`smpLeadTime`, `deferralTimeout`, the deicing exemption,
+the TMAT compliance window). Each reads as blank when absent. Check `/api/tfdm/debug` on the
+first SMP day and tighten the readers to what arrives.
 
 ## D-ATIS (`DatisStore`, `/api/datis`)
 

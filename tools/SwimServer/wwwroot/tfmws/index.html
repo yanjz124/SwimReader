@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>TMU workstation</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%232b4e78'/><rect x='10' y='22' width='80' height='56' fill='black' stroke='white' stroke-width='4'/></svg>">
+<link rel="stylesheet" href="/tfmws/ws.css">
+</head>
+<body>
+<!--
+  The TMU position as a desktop: a Red Hat GNOME session (the TFMS thin client manuals show
+  Firefox on Red Hat Linux), the Secure Global Desktop webtop that starts the TFMS applications
+  (TSD-C Reference Manual 9.6 ch. 2), and each application in its own X window with the frame
+  drawn in the TSD manual's "Window Menu Button / Title Bar / Minimize / Maximize / Close"
+  figure. Every application is the existing page, framed; nothing in here navigates like a
+  web site. The way out is Log Out, on the webtop or under System.
+-->
+<div id="toppanel" class="panel top" role="menubar">
+  <button class="pmenu" data-menu="apps">Applications</button>
+  <button class="pmenu" data-menu="places">Places</button>
+  <button class="pmenu" data-menu="system">System</button>
+  <span class="pfill"></span>
+  <span id="clock" class="pclock">--</span>
+</div>
+<div id="desk" class="desk"></div>
+<div id="bottompanel" class="panel bottom">
+  <button id="showDesk" class="pshow" title="Show Desktop"></button>
+  <div id="tasks" class="tasks"></div>
+</div>
+<div id="shield" class="shield" hidden></div>
+<div id="pmenu" class="gmenu" hidden></div>
+<script src="/shared/disclaimer.js" defer></script>
+<script src="/tfmws/ws.js"></script>
+</body>
+</html>

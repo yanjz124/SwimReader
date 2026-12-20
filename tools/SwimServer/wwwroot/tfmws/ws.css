@@ -1,0 +1,138 @@
+/* TMU workstation desktop. Two looks, both taken from the TFMS manuals' own screenshots:
+   - the GNOME 2 desktop of a Red Hat workstation (Clearlooks gray #edeceb panels, the blue
+     #86abd9 selection), as in the thin client and TSD Help screens;
+   - the X window frame of the TSD-C Reference Manual 9.6 figure "Traffic Situation Display":
+     a 1px black outline, a light frame (#ecece4) carrying the window-menu button on the left and
+     minimize / maximize / close on the right, and between them a blue title bar (top #346ca4,
+     body #4c8ccc, bottom #2c5c8c) with the title in white bold, centered. */
+:root {
+    --gnome: #edeceb;
+    --gnome-edge: #b2aea8;
+    --gnome-dark: #8f8a84;
+    --sel: #86abd9;
+    --frame: #ecece4;
+    --frame-hi: #fcfcf4;
+    --frame-lo: #a8a49c;
+    --ui: 12px 'DejaVu Sans', 'Bitstream Vera Sans', 'Liberation Sans', Verdana, sans-serif;
+    --top-h: 25px;
+    --bot-h: 27px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { background: #2b4e78; font: var(--ui); color: #000; user-select: none; }
+
+/* ── GNOME panels ───────────────────────────────────────────────────── */
+.panel {
+    position: fixed; left: 0; right: 0; display: flex; align-items: stretch; z-index: 100000;
+    background: linear-gradient(#f7f6f5, var(--gnome) 60%, #e2e0dd);
+}
+.panel.top { top: 0; height: var(--top-h); border-bottom: 1px solid var(--gnome-edge); padding: 0 4px; }
+.panel.bottom { bottom: 0; height: var(--bot-h); border-top: 1px solid var(--gnome-edge); padding: 2px 4px; gap: 3px; }
+.pmenu {
+    font: var(--ui); font-weight: bold; background: none; border: 1px solid transparent; border-radius: 3px;
+    padding: 0 9px; margin: 2px 0; color: #000; cursor: default;
+}
+.pmenu:hover, .pmenu.open { background: var(--sel); border-color: #6d8fbb; color: #fff; }
+.pfill { flex: 1; }
+.pclock { align-self: center; padding: 0 8px; font-weight: bold; }
+.pshow {
+    width: 24px; border: 1px solid transparent; border-radius: 3px; background: none; cursor: default;
+    background-image: linear-gradient(#5f86b8, #2b4e78); background-size: 14px 10px; background-repeat: no-repeat;
+    background-position: center; box-shadow: inset 0 0 0 1px transparent;
+}
+.pshow:hover { border-color: var(--gnome-edge); background-color: #fff; }
+.tasks { flex: 1; display: flex; gap: 3px; min-width: 0; }
+.task {
+    flex: 0 1 190px; min-width: 40px; font: var(--ui); text-align: left; padding: 0 8px; cursor: default;
+    background: linear-gradient(#fbfbfa, #e3e1dd); border: 1px solid var(--gnome-dark); border-radius: 3px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #000;
+}
+.task.active { background: linear-gradient(#cfcdc9, #e3e1dd); box-shadow: inset 1px 1px 2px rgba(0,0,0,.25); }
+.task.min { color: #555; font-style: italic; }
+
+/* GNOME menus (panel menus and the window menu) */
+.gmenu {
+    position: fixed; z-index: 100002; min-width: 200px; padding: 2px 0;
+    background: #f5f4f2; border: 1px solid var(--gnome-dark); box-shadow: 2px 2px 4px rgba(0,0,0,.35);
+    font: var(--ui);
+}
+.gmenu .gi { display: flex; align-items: center; gap: 8px; padding: 4px 22px 4px 10px; white-space: nowrap; cursor: default; position: relative; }
+.gmenu .gi:hover:not(.dis), .gmenu .gi.open { background: var(--sel); color: #fff; }
+.gmenu .gi.dis { color: #a09c96; }
+.gmenu .gi.sub::after { content: '\25B8'; position: absolute; right: 8px; }
+.gmenu .gi .acc { margin-left: auto; padding-left: 16px; color: inherit; opacity: .7; }
+.gmenu .gsep { height: 1px; margin: 3px 1px; background: #d4d0ca; }
+.gmenu .ghead { padding: 3px 10px; font-weight: bold; color: #6a665f; }
+
+/* ── Desktop and X windows ─────────────────────────────────────────── */
+.desk { position: fixed; left: 0; right: 0; top: var(--top-h); bottom: var(--bot-h); overflow: hidden; }
+.shield { position: fixed; inset: 0; z-index: 99999; }
+.xw {
+    position: absolute; display: flex; flex-direction: column; min-width: 160px; min-height: 60px;
+    background: var(--frame); border: 1px solid #141414; padding: 0 3px 3px;
+    box-shadow: inset 1px 1px 0 var(--frame-hi), inset -1px -1px 0 var(--frame-lo), 2px 2px 6px rgba(0,0,0,.4);
+}
+.xw.max { border-width: 0; padding: 0; box-shadow: none; }
+.xw.max .xh { display: none; }
+.xw[hidden] { display: none; }
+.xt { flex: none; display: flex; align-items: center; height: 19px; gap: 2px; padding: 1px 0; }
+.xt button {
+    flex: none; width: 16px; height: 16px; padding: 0; border: 0; background: none; cursor: default;
+    display: grid; place-items: center;
+}
+.xt button:hover { background: #fff; outline: 1px solid var(--frame-lo); }
+.xt button svg { width: 11px; height: 11px; }
+.xbar {
+    flex: 1; min-width: 0; height: 15px; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(#346ca4 0, #346ca4 1px, #5494d4 2px, #4c8ccc 50%, #4688c8 85%, #2c5c8c 100%);
+    border-top: 1px solid #8395a4; color: #fff; font: bold 11px 'DejaVu Sans', 'Bitstream Vera Sans', Verdana, sans-serif;
+    text-shadow: 0 1px 0 rgba(0,0,0,.35); white-space: nowrap; overflow: hidden; cursor: default;
+}
+.xbar span { overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+.xw:not(.focus) .xbar { background: linear-gradient(#a6a6a0, #c4c4bd 30%, #b8b8b1); border-top-color: #d8d8d0; color: #f4f4f0; text-shadow: none; }
+.xbody { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #000; border: 1px solid #5a5852; }
+.xbody iframe { flex: 1; width: 100%; min-height: 0; border: 0; display: block; background: #000; }
+.xw.browser .xbody { background: #edeceb; }
+.xw.browser .xbody iframe { background: #fff; }
+/* resize borders and corners (the manual names both) */
+.xh { position: absolute; z-index: 2; }
+.xh.n { top: -3px; left: 8px; right: 8px; height: 6px; cursor: n-resize; }
+.xh.s { bottom: -3px; left: 8px; right: 8px; height: 7px; cursor: s-resize; }
+.xh.e { right: -3px; top: 8px; bottom: 8px; width: 7px; cursor: e-resize; }
+.xh.w { left: -3px; top: 8px; bottom: 8px; width: 7px; cursor: w-resize; }
+.xh.ne { right: -3px; top: -3px; width: 12px; height: 12px; cursor: ne-resize; }
+.xh.nw { left: -3px; top: -3px; width: 12px; height: 12px; cursor: nw-resize; }
+.xh.se { right: -3px; bottom: -3px; width: 14px; height: 14px; cursor: se-resize; }
+.xh.sw { left: -3px; bottom: -3px; width: 14px; height: 14px; cursor: sw-resize; }
+
+/* ── Firefox chrome for the web applications ───────────────────────── */
+.ffm { display: flex; gap: 0; padding: 1px 2px; background: var(--gnome); font: var(--ui); }
+.ffm span { padding: 2px 7px; cursor: default; }
+.ffm span:hover { background: var(--sel); color: #fff; }
+.ffm span u { text-decoration: underline; }
+.ffn { display: flex; align-items: center; gap: 3px; padding: 3px 4px; background: linear-gradient(#f4f3f1, #e4e2de); border-bottom: 1px solid var(--gnome-edge); }
+.ffn button {
+    width: 26px; height: 24px; border: 1px solid transparent; border-radius: 3px; background: none; cursor: default;
+    font: 15px/1 'DejaVu Sans', sans-serif; color: #2e5f9a; padding: 0;
+}
+.ffn button:hover:not(:disabled) { border-color: var(--gnome-edge); background: #fff; }
+.ffn button:disabled { color: #b8b4ae; }
+.ffn input {
+    flex: 1; min-width: 60px; height: 22px; font: var(--ui); padding: 0 6px; user-select: text;
+    border: 1px solid #7f9db9; background: #fff;
+}
+.ffs { display: flex; justify-content: space-between; gap: 8px; padding: 2px 6px; background: var(--gnome); border-top: 1px solid var(--gnome-edge); font: 11px 'DejaVu Sans', Verdana, sans-serif; }
+.ffs span:last-child { border-left: 1px solid var(--gnome-edge); padding-left: 8px; }
+
+/* ── GTK dialog (Run Application) ───────────────────────────────────── */
+.gdlg { padding: 12px 14px 10px; background: var(--gnome); font: var(--ui); height: 100%; display: flex; flex-direction: column; gap: 10px; }
+.gdlg label { display: flex; align-items: center; gap: 8px; }
+.gdlg input { flex: 1; font: var(--ui); padding: 3px 5px; border: 1px solid #7f9db9; user-select: text; }
+.gdlg .gbtns { margin-top: auto; display: flex; justify-content: flex-end; gap: 6px; }
+.gdlg button { font: var(--ui); min-width: 80px; padding: 3px 10px; border: 1px solid var(--gnome-dark); border-radius: 3px; background: linear-gradient(#fdfdfc, #e1dfdb); cursor: default; }
+.gdlg button:hover { background: linear-gradient(#fff, #ecebe8); }
+.gdlg .note { color: #555; font-size: 11px; }
+
+@media (max-width: 700px) {
+    .pmenu[data-menu=places] { display: none; }
+}

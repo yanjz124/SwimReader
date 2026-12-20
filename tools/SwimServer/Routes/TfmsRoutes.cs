@@ -43,6 +43,7 @@ static class TfmsRoutes
         return (null, null);
     }
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _complianceCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _postOpsCache = new();
 
     public static void Register(WebApplication app, ServerContext ctx)
     {
@@ -268,6 +269,9 @@ static class TfmsRoutes
                 flights = flights.OrderBy(f => f.T).Select(f =>
                 {
                     var (edct, ctl) = EdctFor(edcts, f);
+                    // FSM's ETD/ETA prefixes; *Fed false means worked out here, not sent by TFMS.
+                    var ep = DemandChart.EtdPrefix(f.EtdType, f.RwyDep, f.Airborne || f.RwyArr.HasValue, f.HasRoute);
+                    var ap = DemandChart.EtaPrefix(f.EtaType, f.Status, f.RwyArr, f.Airborne || f.RwyDep.HasValue, edct.HasValue);
                     return new
                     {
                         cs = f.Callsign, type = f.Type, other = f.Other, t = f.T,
@@ -279,6 +283,7 @@ static class TfmsRoutes
                         afix = f.Afix, dfix = f.Dfix,
                         ctr = f.Arrival ? f.DepCenter : f.ArrCenter,
                         etd = f.Etd, eta = f.Eta, edct, ctl,
+                        etdPre = ep.Pre, etdFed = ep.Fed, etaPre = ap.Pre, etaFed = ap.Fed,
                     };
                 }),
             }, ctx.JsonOpts);
@@ -381,6 +386,80 @@ static class TfmsRoutes
             }, ctx.JsonOpts);
         });
 
+        // A what-if Ground Stop over the same live arrivals (GsModel: FSM C.5.7). start/end HHMM or
+        // ISO, or stmts="1400-1500,1400-1530" (HHMM, up to four, for a late start or variable
+        // release); facilities "ZNY ZDC BOS" (departure centers or airports; empty = all); plus is
+        // the exempt-by-departure-time buffer in minutes.
+        app.MapGet("/api/tfms/gs/{apt}", (HttpContext http, string apt, string? start, string? end,
+                                           string? stmts, string? facilities, int? plus) =>
+        {
+            var lid = NasRoutes.Lid(apt);
+            var now = DateTime.UtcNow;
+            var list = GsModel.ParseStatements(stmts, now);
+            if (stmts is not null && list is null) return Results.BadRequest(new { error = "stmts must be up to four HHMM-HHMM ranges" });
+            if (list is null)
+            {
+                var t0 = GdpModel.ParseTime(start, now) ?? DemandChart.BinStart(now, 15).AddMinutes(15);
+                var t1 = GdpModel.ParseTime(end, now) ?? t0.AddHours(1);
+                while (t1 <= t0) t1 = t1.AddDays(1);
+                list = new List<GsModel.Statement> { new(t0, t1) };
+            }
+            if (list.Any(x => (x.End - x.Start).TotalHours > 12)) return Results.BadRequest(new { error = "ground stop longer than 12 h" });
+            var gsStart = list.Min(x => x.Start); var gsEnd = list.Max(x => x.End);
+            HashSet<string>? scope = null;
+            if (!string.IsNullOrWhiteSpace(facilities) && !facilities.Trim().Equals("ALL", StringComparison.OrdinalIgnoreCase))
+                scope = facilities.Split(new[] { ',', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries)
+                                  .Select(c => NasRoutes.Lid(c.Trim().ToUpperInvariant())).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var aptc = ctx.Tfms.AirportConfigFor(lid);
+            var tfdm = ctx.Tfdm.InfoFor(lid);
+            int? aar = aptc?.ArrRate is > 0 ? aptc!.ArrRate
+                     : int.TryParse(tfdm?.Aar, out var ta) && ta > 0 ? (int?)ta : null;
+
+            var reveal = LaddService.Reveal(http);
+            var arrivals = ctx.Tfms.DemandFlights(lid, gsStart.AddHours(-2), gsEnd.AddHours(14), reveal)
+                .Where(f => f.Arrival && f.Eta is not null && f.Cat != DemandChart.Done).ToList();
+            var edcts = EdctIndex(ctx);
+            var keyed = arrivals.Select((f, i) => (key: i.ToString(), f, edct: EdctFor(edcts, f).Edct)).ToList();
+            var pl = Math.Clamp(plus ?? 0, 0, 240);
+            var model = GsModel.Run(keyed.Select(k => new GsModel.Flight(k.key, k.f.Eta!.Value, k.f.Etd, k.edct,
+                    k.f.OrigArr, k.f.Airborne, k.f.DepCenter, k.f.DepArpt)),
+                new GsModel.Params(list, now, pl, scope));
+            var byKey = keyed.ToDictionary(k => k.key);
+            var depCenters = arrivals.Where(f => f.Etd >= gsStart && f.Etd <= gsEnd && f.DepCenter is not null)
+                .GroupBy(f => f.DepCenter!).Select(g => new { id = g.Key, n = g.Count() })
+                .OrderByDescending(g => g.n).ThenBy(g => g.id).ToList();
+            var home = arrivals.Where(f => f.ArrCenter is not null).GroupBy(f => f.ArrCenter!)
+                .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+            var lastCta = model.Flights.Where(a => a.Exempt is null).Select(a => (DateTime?)a.Cta).Max();
+            return Results.Json(new
+            {
+                type = "GS", apt = lid, center = home, ts = now, start = gsStart, end = gsEnd,
+                statements = list.Select(x => new { start = x.Start, end = x.End }),
+                aar, after = aar, rates = Array.Empty<int>(), plus = pl, centers = scope?.OrderBy(c => c).ToArray(),
+                summary = new
+                {
+                    included = model.Included, controlled = model.Affected,
+                    delayed = model.Flights.Count(a => a.Exempt is null && a.DelayMin > 0),
+                    totalDelayMin = model.TotalDelayMin, maxDelayMin = model.MaxDelayMin,
+                    minDelayMin = model.MinDelayMin, avgDelayMin = model.AvgDelayMin,
+                    exempt = model.Exempt, pastEnd = 0, lastCta,
+                },
+                depCenters,
+                flights = model.Flights.Select(a =>
+                {
+                    var k = byKey[a.Key]; var f = k.f;
+                    return new
+                    {
+                        cs = f.Callsign, type = f.Type, orig = f.DepArpt, ctr = f.DepCenter, car = f.Carrier,
+                        uc = f.UserCat, ac = f.AcCat, afix = f.Afix,
+                        st = DemandChart.FsmStatus(f.Status, f.Airborne, f.RwyArr, f.Diverted, k.edct, f.Etd, now),
+                        inc = a.Included, ex = a.Exempt, eta = a.Eta, etd = a.Etd, origArr = f.OrigArr,
+                        cta = a.Cta, edct = a.NewEtd, delay = a.DelayMin, capped = false, edctNow = k.edct,
+                    };
+                }).OrderBy(f => f.cta),
+            }, ctx.JsonOpts);
+        });
+
         // Predicted sector/center load in quarter hours (the Monitor Alert matrix at /tfm/sectors).
         // See SectorLoad for how spans are built and what n/peak mean.
         static (DateTime From, int Bins) LoadWindow(DateTime now, int? hours, int? back)
@@ -469,6 +548,55 @@ static class TfmsRoutes
             }, ctx.JsonOpts);
         });
 
+        // Airport Monitor Alert counts: arrivals and departures per quarter hour, each split into
+        // active and total (AirportLoad). apts="ATL,ORD" (any form, at most 60), "*" for every airport
+        // with a published rate. Each
+        // airport also carries its published AAR/ADR as a per-interval count, which the monitor
+        // offers as the MAP when the user has set none.
+        app.MapGet("/api/tfms/airport-load", (string? apts, int? hours, int? back) =>
+        {
+            const int bin = 15;
+            var now = DateTime.UtcNow;
+            // "*" adds every airport with a published rate (TFMS or TFDM): the only airports
+            // that have a MAP without the user typing one, so the only ones the map can alert.
+            var toks = (apts ?? "").Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            var named = toks.Where(t => t != "*").Select(a => NasRoutes.Lid(a.Trim().ToUpperInvariant()))
+                .Where(a => a.Length is >= 3 and <= 4);
+            var rated = toks.Contains("*") ? ctx.Tfms.RatedAirports().Concat(ctx.Tfdm.RatedAirports()) : Enumerable.Empty<string>();
+            var want = named.Take(60).Concat(rated.Take(200)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var (from, nb) = LoadWindow(now, hours, back);
+            var to = from.AddMinutes(nb * bin);
+            var set = new HashSet<string>(want, StringComparer.OrdinalIgnoreCase);
+            var counts = AirportLoad.Bins(ctx.Tfms.AirportLoadItems(from, to, set), from, nb, bin);
+            static int? Num(string? v) => int.TryParse(v, out var n) && n > 0 ? n : null;
+            var nasr = ctx.GetNasr();
+            var rows = want.Select(a =>
+            {
+                counts.TryGetValue(a, out var c);
+                var aptc = ctx.Tfms.AirportConfigFor(a);
+                var tfdm = ctx.Tfdm.InfoFor(a);
+                int? aar = aptc?.ArrRate is > 0 ? aptc.ArrRate : Num(tfdm?.Aar);
+                int? adr = aptc?.DepRate is > 0 ? aptc.DepRate : Num(tfdm?.Adr);
+                var zero = new int[nb];
+                double? lat = null, lon = null;
+                if (nasr is not null)
+                {
+                    var p = ctx.LookupAirport(a, nasr) ?? ctx.LookupAirport("K" + a, nasr);
+                    if (p is not null) { lat = p.Lat; lon = p.Lon; }
+                }
+                return new
+                {
+                    apt = a, lat, lon,
+                    arr = c?.Arr ?? zero, arrAct = c?.ArrAct ?? zero,
+                    dep = c?.Dep ?? zero, depAct = c?.DepAct ?? zero,
+                    aar, adr,
+                    aarMap = AirportLoad.PerInterval(aar, bin), adrMap = AirportLoad.PerInterval(adr, bin),
+                    rateSrc = aptc?.ArrRate is > 0 || aptc?.DepRate is > 0 ? "TFMS" : tfdm is not null && (aar ?? adr) is not null ? "TFDM" : null,
+                };
+            }).ToList();
+            return Results.Json(new { ts = now, bin, from, to, bins = nb, pastRetainedMin = 30, rows }, ctx.JsonOpts);
+        });
+
         // Live TRACON load: STARS (TAIS) targets a facility is tracking right now, at or below a
         // ceiling. TFMS predicts terminal sectors (ZDCMT1), but carries no altitude per crossing
         // and names them in a scheme that does not map to TRACON ids, so this is current only.
@@ -510,6 +638,102 @@ static class TfmsRoutes
         app.MapGet("/tfm/advisories", (HttpContext c) => StampedPage(c, "advisories.html"));
         app.MapGet("/tfm/compliance", (HttpContext c) => StampedPage(c, "compliance.html"));
         app.MapGet("/tfm/prd", (HttpContext c) => StampedPage(c, "prd.html"));
+        app.MapGet("/tfm/diversions", (HttpContext c) => StampedPage(c, "diversions.html"));
+        app.MapGet("/tfm/poet", (HttpContext c) => StampedPage(c, "poet.html"));
+
+        // Every type attribute value seen on TFMS etd/eta elements, to settle its vocabulary before
+        // more of it is mapped to FSM's prefixes (DemandChart.EtdPrefix).
+        app.MapGet("/api/tfms/time-types", () => Results.Json(
+            TfmsBridge.TimeTypeValues.OrderByDescending(kv => kv.Value).ToDictionary(kv => kv.Key, kv => kv.Value), ctx.JsonOpts));
+
+        // POET-style post-ops history (PostOpsRecorder): grouped planned-vs-actual summaries plus
+        // the matching legs. Cached 5 min per query; LADD callsigns are dropped unless revealed.
+        app.MapGet("/api/tfm/postops", (HttpContext c) =>
+        {
+            if (ctx.PostOps is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            var qs = c.Request.Query;
+            int days = int.TryParse(qs["days"], out var dd) ? Math.Clamp(dd, 1, PostOpsRecorder.KeepDays) : 1;
+            string by = qs["by"].ToString().ToLowerInvariant() is var b && PostOpsReport.GroupBys.Contains(b) ? b : "arr";
+            static string? Id(string? v)
+            {
+                v = (v ?? "").Trim().ToUpperInvariant();
+                return v.Length is > 0 and <= 10 && v.All(char.IsLetterOrDigit) ? v : null;
+            }
+            var q = new PostOpsReport.Query(Id(qs["dep"]), Id(qs["arr"]), Id(qs["carrier"]), Id(qs["type"]), Id(qs["aid"]));
+            bool reveal = LaddService.Reveal(c);
+            var key = $"{days}|{by}|{q}|{reveal}";
+            var now = DateTime.UtcNow;
+            if (!_postOpsCache.TryGetValue(key, out var hit) || now - hit.At > TimeSpan.FromMinutes(5))
+            {
+                var d = ctx.PostOps.Days(days);
+                var legs = ctx.PostOps.Read(d)
+                    .Where(f => PostOpsReport.Matches(f, q) && (reveal || !LaddService.IsBlocked(f.Aid, null)))
+                    .ToList();
+                var list = legs.OrderByDescending(f => f.On ?? f.Off ?? f.Last).Take(500).Select(f =>
+                {
+                    var m = PostOpsReport.Of(f);
+                    return new
+                    {
+                        aid = f.Aid, dep = f.Dep, arr = f.Arr, type = f.Type, off = f.Off, on = f.On,
+                        planOff = f.PlanOff, planOn = f.PlanOn, offMin = m.OffMin, onMin = m.OnMin, airMin = m.AirMin,
+                        fixFirst = f.FixFirst, fixLast = f.FixLast, fixChanged = m.FixChanged,
+                        hold = f.Hold, nrp = f.Nrp, edct = f.Edct, edctOk = m.EdctOk,
+                    };
+                }).ToList();
+                if (_postOpsCache.Count > 100) _postOpsCache.Clear();
+                hit = (now, new
+                {
+                    enabled = true, ts = now.ToString("o"), days = d, dayCount = days, by,
+                    open = ctx.PostOps.OpenCount, total = legs.Count,
+                    groups = PostOpsReport.Summarize(legs, by), flights = list,
+                });
+                _postOpsCache[key] = hit;
+            }
+            return Results.Json(hit.Body, ctx.JsonOpts);
+        });
+
+        // Diversion recovery list (Diversions): SFDPS flights filed with DVRSN in the remarks, plus
+        // TFMS's diversion indicator wherever it is not NO_DIVERSION. LADD flights are left out.
+        app.MapGet("/api/tfm/diversions", (HttpContext c) =>
+        {
+            bool reveal = LaddService.Reveal(c);
+            var nasr = ctx.GetNasr();
+            var now = DateTime.UtcNow;
+            var recs = new List<Diversions.Rec>();
+            foreach (var fl in ctx.Flights.Values)
+            {
+                if (string.IsNullOrEmpty(fl.Callsign)) continue;
+                if (!reveal && LaddService.IsBlocked(fl.Callsign, fl.Registration, fl.ModeSCode)) continue;
+                var etd = fl.Origin is { Length: > 0 } o ? ctx.Tfms.EstimatedDeparture(fl.Callsign, o) : null;
+                recs.Add(new Diversions.Rec(fl.Callsign, fl.Origin, fl.Destination, fl.AircraftType, fl.FlightStatus,
+                    fl.Remarks, Diversions.Iso(fl.ActualDepartureTime), etd, Diversions.Iso(fl.EdctTime),
+                    Diversions.Iso(fl.ETA),
+                    fl.LastPositionTime != default && (now - fl.LastPositionTime).TotalMinutes < 10, fl.LastSeen));
+            }
+            var rows = Diversions.Build(recs, apt => AirportOpsRoutes.Lookup(nasr, apt.Trim().ToUpperInvariant())?.Artcc);
+            // TFMS's own flag, with the raw values seen, since its vocabulary has not been checked live.
+            var values = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var diverting = new List<object>();
+            foreach (var t in ctx.Tfms.AllFlightRecords())
+            {
+                var v = t.DiversionIndicator;
+                if (string.IsNullOrWhiteSpace(v)) continue;
+                values[v] = values.TryGetValue(v, out var n) ? n + 1 : 1;
+                if (string.Equals(v, "NO_DIVERSION", StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.IsNullOrEmpty(t.Callsign)) continue;
+                if (!reveal && LaddService.IsBlocked(t.Callsign, null)) continue;
+                diverting.Add(new { acid = t.Callsign, dep = t.DepArpt, arr = t.ArrArpt, indicator = v, etd = t.Etd, eta = t.Eta });
+            }
+            return Results.Json(new
+            {
+                ts = now, recovery = rows.Select(r => new
+                {
+                    acid = r.Acid, divertedTo = r.DivertedTo, type = r.Type, orig = r.Orig, etd = r.Etd, ctd = r.Ctd,
+                    dest = r.Dest, ete = r.EteMin, dcenter = r.DCenter, acenter = r.ACenter, state = r.State, atd = r.Atd,
+                }),
+                diverting, indicatorValues = values,
+            }, ctx.JsonOpts);
+        });
 
         // Non-compliance reasons (RT-FSA's Compliance Remarks), kept beside the day files.
         ComplianceReasons? reasons = null;

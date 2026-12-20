@@ -11,6 +11,7 @@
         { key: 'tbfm',   label: 'METERING',  href: a => '/tbfm/' + a.toLowerCase() },
         { key: 'tgui',   label: 'TIMELINE',  href: a => '/tbfm/' + a.toLowerCase() + '/tgui' },
         { key: 'report', label: 'REPORT',    href: a => '/tbfm/' + a.toLowerCase() + '/report' },
+        { key: 'idst',   label: 'RELEASE',   href: a => '/tbfm/' + a.toLowerCase() + '/idst' },
         { key: 'demand', label: 'DEMAND',    href: a => '/tfm/demand?apt=' + encodeURIComponent(a) },
         { key: 'advzy',  label: 'ADVZY',     href: a => '/tfm/advisories?apt=' + encodeURIComponent(a) },
         { key: 'compliance', label: 'COMPLIANCE', href: a => '/tfm/compliance?apt=' + encodeURIComponent(a) },

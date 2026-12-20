@@ -32,6 +32,9 @@ partial class TfmsBridge
         return outp;
     }
 
+    /// <summary>Every TFMS flight record held now (live objects; read, don't mutate).</summary>
+    public IEnumerable<TfmsFlight> AllFlightRecords() => _flights.Values;
+
     /// <summary>TFMS's estimated departure for a callsign leaving <paramref name="origin"/>, or null.</summary>
     public DateTime? EstimatedDeparture(string callsign, string origin)
     {

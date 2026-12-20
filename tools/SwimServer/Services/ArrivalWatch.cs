@@ -263,6 +263,14 @@ sealed class ArrivalWatch
         }
     }
 
+    /// <summary>"CALLSIGN|DEST" (LID) for every flight in a hold now, for the post-ops recorder.</summary>
+    public HashSet<string> HoldingKeys(DateTime now)
+    {
+        lock (_lock)
+            return _ac.Values.Where(a => a.HoldSince != null && !a.Landed && now - a.Fix <= Stopped)
+                .Select(a => a.Cs.ToUpperInvariant() + "|" + a.Apt).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>Fields with anyone holding now, busiest first, for a directory or the home page.</summary>
     public object Summary(DateTime now, Func<string, bool>? hide = null)
     {

@@ -43,6 +43,7 @@ static class TfmsRoutes
         return (null, null);
     }
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _complianceCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _postOpsCache = new();
 
     public static void Register(WebApplication app, ServerContext ctx)
     {
@@ -634,6 +635,53 @@ static class TfmsRoutes
         app.MapGet("/tfm/compliance", (HttpContext c) => StampedPage(c, "compliance.html"));
         app.MapGet("/tfm/prd", (HttpContext c) => StampedPage(c, "prd.html"));
         app.MapGet("/tfm/diversions", (HttpContext c) => StampedPage(c, "diversions.html"));
+        app.MapGet("/tfm/poet", (HttpContext c) => StampedPage(c, "poet.html"));
+
+        // POET-style post-ops history (PostOpsRecorder): grouped planned-vs-actual summaries plus
+        // the matching legs. Cached 5 min per query; LADD callsigns are dropped unless revealed.
+        app.MapGet("/api/tfm/postops", (HttpContext c) =>
+        {
+            if (ctx.PostOps is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            var qs = c.Request.Query;
+            int days = int.TryParse(qs["days"], out var dd) ? Math.Clamp(dd, 1, PostOpsRecorder.KeepDays) : 1;
+            string by = qs["by"].ToString().ToLowerInvariant() is var b && PostOpsReport.GroupBys.Contains(b) ? b : "arr";
+            static string? Id(string? v)
+            {
+                v = (v ?? "").Trim().ToUpperInvariant();
+                return v.Length is > 0 and <= 10 && v.All(char.IsLetterOrDigit) ? v : null;
+            }
+            var q = new PostOpsReport.Query(Id(qs["dep"]), Id(qs["arr"]), Id(qs["carrier"]), Id(qs["type"]), Id(qs["aid"]));
+            bool reveal = LaddService.Reveal(c);
+            var key = $"{days}|{by}|{q}|{reveal}";
+            var now = DateTime.UtcNow;
+            if (!_postOpsCache.TryGetValue(key, out var hit) || now - hit.At > TimeSpan.FromMinutes(5))
+            {
+                var d = ctx.PostOps.Days(days);
+                var legs = ctx.PostOps.Read(d)
+                    .Where(f => PostOpsReport.Matches(f, q) && (reveal || !LaddService.IsBlocked(f.Aid, null)))
+                    .ToList();
+                var list = legs.OrderByDescending(f => f.On ?? f.Off ?? f.Last).Take(500).Select(f =>
+                {
+                    var m = PostOpsReport.Of(f);
+                    return new
+                    {
+                        aid = f.Aid, dep = f.Dep, arr = f.Arr, type = f.Type, off = f.Off, on = f.On,
+                        planOff = f.PlanOff, planOn = f.PlanOn, offMin = m.OffMin, onMin = m.OnMin, airMin = m.AirMin,
+                        fixFirst = f.FixFirst, fixLast = f.FixLast, fixChanged = m.FixChanged,
+                        hold = f.Hold, nrp = f.Nrp, edct = f.Edct, edctOk = m.EdctOk,
+                    };
+                }).ToList();
+                if (_postOpsCache.Count > 100) _postOpsCache.Clear();
+                hit = (now, new
+                {
+                    enabled = true, ts = now.ToString("o"), days = d, dayCount = days, by,
+                    open = ctx.PostOps.OpenCount, total = legs.Count,
+                    groups = PostOpsReport.Summarize(legs, by), flights = list,
+                });
+                _postOpsCache[key] = hit;
+            }
+            return Results.Json(hit.Body, ctx.JsonOpts);
+        });
 
         // Diversion recovery list (Diversions): SFDPS flights filed with DVRSN in the remarks, plus
         // TFMS's diversion indicator wherever it is not NO_DIVERSION. LADD flights are left out.

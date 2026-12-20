@@ -4446,6 +4446,26 @@ reference folder, not in the repo).
 - A second table lists TFMS flights whose `diversionIndicator` is not `NO_DIVERSION`, with the
   raw values held (`indicatorValues`), because that vocabulary has not been checked live.
 
+### Post-ops history (`/tfm/poet`), POET style
+
+`PostOpsRecorder` and `PostOpsReport` (`Services/PostOps.cs`, pinned by `PostOpsTests`) and
+`GET /api/tfm/postops?days=&by=arr|dep|pair|carrier|type|hour&dep=&arr=&carrier=&type=&aid=`,
+after the FAA's Post Operations Evaluation Tool (POET v2.2 User Guide, "Available FAA Performance
+Metrics"; not in the repo). Once a minute every TFMS flight that departed or is ACTIVE is folded
+into one record per (callsign, departure, arrival); a leg is written to `postops/YYYY-MM-DD.jsonl`
+(UTC day of arrival) 15 min after its runway arrival or 20 min after TFMS stops sending it, and
+only if it departed. Kept 90 days; open legs in `flight-cache/postops-pending.json`.
+- **Planned** OFF/ON are TFMS's `originalDeparture`/`originalArrival`, else the first ETD/ETA
+  seen. POET's plan is ETMS-modeled from the filed plan, so these approximate it.
+- **Actual** OFF/ON are TFMS runway times, else SFDPS's actual departure (joined at close by
+  callsign + destination, with the EDCT and NRP in the remarks).
+- **AIR** = flown minus planned air time. Differences over 12 h (OFF/ON) or 5 h (AIR) are dropped
+  as wrong-leg joins.
+- **Fix chg** = TFMS's arrival fix changed while tracked. **Hold** = `ArrivalWatch` saw a hold
+  (`HoldingKeys`, LID with only a leading K dropped, so the keys match). EDCT compliance is whole
+  minutes inside -5/+5.
+- POET's Distance metric is not computed. History starts at deploy; nothing is backfilled.
+
 ### EDCT compliance (`/tfm/compliance`), RT-FSA 9.0 style
 
 `CtlOutcomeRecorder` (`Services/EdctCompliance.cs`) records every flight SFDPS gives an EDCT

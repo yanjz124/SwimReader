@@ -103,6 +103,70 @@ static class NasRoutes
             return Results.Json(new { ts = DateTime.UtcNow.ToString("o"), airports = rows }, ctx.JsonOpts);
         });
 
+        // fly.faa.gov-style airport status for the TSD (AirportStatus has the rules and where
+        // each input comes from). Every airport with any input is listed, green ones included,
+        // so the window can say how many were looked at.
+        app.MapGet("/api/tfm/airport-status", () =>
+        {
+            var now = DateTime.UtcNow;
+            var nasr = ctx.GetNasr();
+            var tbfm = new Dictionary<string, (double Avg, double Max, int Delayed, int Metered)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var o in ctx.Tbfm.AirportsSnapshot())
+            {
+                var j = System.Text.Json.JsonSerializer.SerializeToElement(o, ctx.JsonOpts);
+                var apt = AirportStatus.Lid(j.GetProperty("apt").GetString());
+                if (apt.Length == 0) continue;
+                var delayed = j.GetProperty("delayed").GetInt32();
+                var sum = j.GetProperty("delayMin").GetDouble();
+                tbfm[apt] = (delayed > 0 ? sum / delayed : 0, j.GetProperty("maxDelayMin").GetDouble(),
+                             delayed, j.GetProperty("metered").GetInt32());
+            }
+
+            // Flights bound here holding an EDCT and still on the ground.
+            var edcts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in ctx.Flights.Values)
+            {
+                if (string.IsNullOrEmpty(f.EdctTime) || string.IsNullOrEmpty(f.Destination)) continue;
+                if (f.FlightStatus is "CANCELLED" or "COMPLETED") continue;
+                if ((now - f.LastSeen).TotalMinutes > 60) continue;
+                if (!string.IsNullOrEmpty(f.ActualDepartureTime)) continue;
+                if (f.Latitude is not null && f.GroundSpeed is > 40) continue;
+                var apt = AirportStatus.Lid(f.Destination);
+                edcts[apt] = edcts.GetValueOrDefault(apt) + 1;
+            }
+
+            var gs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in ctx.Tfms.ActiveRestrictions())
+                if (AirportStatus.IsGroundStop(r.Type, r.Category))
+                    foreach (var a in AirportStatus.RestrictionAirports(r.Airports, r.Element)) gs.Add(a);
+
+            var rows = new List<object>();
+            foreach (var apt in tbfm.Keys.Union(edcts.Keys).Union(gs).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                tbfm.TryGetValue(apt, out var t);
+                var (color, reason) = AirportStatus.Classify(new AirportStatus.Input(
+                    GroundStop: gs.Contains(apt), Edcts: edcts.GetValueOrDefault(apt), DelayMin: t.Avg));
+                double? lat = null, lon = null;
+                if (nasr is not null)
+                {
+                    var p = ctx.LookupAirport(apt, nasr) ?? ctx.LookupAirport("K" + apt, nasr);
+                    if (p is not null) { lat = p.Lat; lon = p.Lon; }
+                }
+                rows.Add(new
+                {
+                    apt, lat, lon, color, reason,
+                    avgHoldMin = Math.Round(t.Avg, 1), maxHoldMin = t.Max, held = t.Delayed, metered = t.Metered,
+                    edcts = edcts.GetValueOrDefault(apt), groundStop = gs.Contains(apt),
+                });
+            }
+            return Results.Json(new
+            {
+                ts = now.ToString("o"),
+                legend = AirportStatus.Legends.Select(l => new { color = l.Color, text = l.Text }),
+                airports = rows,
+            }, ctx.JsonOpts);
+        });
+
         // The map itself. Served through AssetVersion.Stamp rather than SendFileAsync, so the
         // ?v= on nas.js/nas.css is always the newest asset mtime and a returning browser cannot
         // be left on a cached build. The pages that hand-maintain a ?v=N are the ones that got

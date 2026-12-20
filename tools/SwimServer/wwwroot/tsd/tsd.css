@@ -191,3 +191,10 @@ body { display: flex; flex-direction: column; height: 100dvh; }
     .win { left: 4px !important; right: 4px; width: auto !important; }
     .win .row > .lbl { min-width: 70px; }
 }
+
+/* Monitor/Alert and Airport Status tables */
+.grid td.al-red { background: #ff4040; color: #000; font-weight: bold; }
+.grid td.al-yellow { background: #ffff40; color: #000; }
+.grid td.al-green { background: #b8f0b8; color: #000; }
+.grid tr.click { cursor: pointer; }
+.grid tr.click:hover td { outline: 1px solid #806040; }

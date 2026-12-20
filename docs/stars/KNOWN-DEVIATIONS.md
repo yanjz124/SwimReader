@@ -310,4 +310,46 @@ shape.
   its heading is magnetic and most fields (sensor history, uncertainty,
   eligibility) are not in the feed.
 
-(Phase implementations will append G23+ as discovered.)
+### G23 — LA/CA/MCI list and list commands follow TI 6191.409 (2026-12-20)
+- **What:** the LA/CA/MCI list is laid out as Figure 2-28 (ACID, altitude or
+  CST, abbreviation last; `A*B` pairs; newest alert on top; only flights whose
+  full data block is shown here; title `CA/MCI` with MSAW inhibited). DGScope
+  printed the abbreviation first. F7 T C / F7 T M + slew move the Coast/Suspend
+  and LA/CA/MCI lists; F7 T C n sizes the Coast/Suspend list, with the
+  `MORE: n/m` line when it overflows (§2.15, §4.9.6, §4.9.15).
+- **Not built:** the VFR and Flight Plan lists (F7 T V, F7 T) answer ILL FNCT:
+  they hold flight plans not yet tracked, which TAIS does not publish. The
+  default Coast/Suspend size is adaptation; ours is 100. Lists are not pushed
+  apart when moved over each other.
+
+### G24 — Restriction areas and workstation notes (F12 AR) follow TI 6191.409 (2026-12-20)
+- **Manual:** §6.6 (restriction areas: text, circles, closed and open polygons, move,
+  delete, change / hide text, show / hide / stop blinking, the GEO RESTRICTIONS list) and
+  §6.15 (workstation notes N1-N4). Appendix D Table D-1 puts these on F12 (preview "AR") and
+  Table D-2 puts SIGN ON on Insert, so **F12 is now AR and SIGN ON moved to Insert**
+  (DGScope had SIGN ON on F12).
+- **Ours, not the manual's:** areas and notes live in this browser (localStorage, per
+  facility) instead of being shared with every TCW/TDW at the site; there are no adapted
+  areas (IDs 101-200) and no altitude restriction areas; graphics use the Map B brightness
+  and video map gray and text the list green, since the manual names brightness groups but
+  no colors; the list and notes default to the top right of the scope. A fix + bearing
+  location converts the magnetic bearing with the same CONUS declination grid the ERAM
+  scope uses.
+- **Not built:** emergency airport display (*0-*4; the categories and runway criteria are
+  adaptation) and the significant point (*F), plus the other AR functions in Table D-1
+  (automatic runway assignment, system messages).
+
+### G25 — Quick look, requested altitude and F I * follow TI 6191.409 (2026-12-20)
+- **Manual:** `F Q` Enter / `F Q +` Enter disable quick look (§6.13.15); `F Q ALL[+]` Enter
+  sets ALL or ALL+ and reads out "QL ALL" / "QL ALL+" (§6.13.14; it is not a toggle);
+  `F R A [E|I]` Enter / slew shows or removes the requested altitude in Full data blocks
+  (§6.13.23-24); `F I *` Enter clears the Preview area (§4.9.2).
+- **Ours:** requested altitude is shown by default (the manual does not give the default),
+  and a per-track choice wins over the position-wide one. The cursor home commands
+  (`F I H S`, `F I N C`, `F I N H`) answer ILL FNCT, since a mouse has no home position.
+- **Key layout:** the manual's PC key table (Appendix D) is the RPO keyboard, which differs
+  from CRC's F-key layout on nearly every key (F1 IC, F2 RP, F3 SU, F5 HD, F6 DA, F9 VP,
+  F11 CA, Page Up MAP, Page Down RANGE...). Only F12 (AR) and Insert (SIGN ON) follow it
+  so far; F1-F11 keep the CRC / DGScope layout.
+
+(Phase implementations will append G26+ as discovered.)

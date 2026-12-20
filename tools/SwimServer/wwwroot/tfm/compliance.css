@@ -45,3 +45,47 @@
 .cp-form textarea { flex: 1 1 100%; background: #111; color: #ddd; border: 1px solid #444; font: inherit; }
 .cp-form input { width: 70px; text-transform: uppercase; }
 .cp-msg { color: #ff9f43; font-size: 11px; }
+
+/* RT-FSA's own page look, from the RT-FSA 9.0 User's Guide figures (Compliance Report and
+   Compliance Remarks): a white web page in Times, the report title at 24px with the
+   generation time to its right, a table with 1px gray (#aaa) cell borders and spacing,
+   header cells #ccc holding blue underlined sort links, rows pale yellow (#ffffcc) in black,
+   ACIDs as blue links, and the Reason link in orange. */
+.cp-rt { background: #fff; color: #000; font-family: 'Times New Roman', Times, 'Liberation Serif', serif; font-size: 16px; padding: 6px 8px 10px; }
+.cp-rt .cp-head { color: #000; font-size: 16px; padding: 2px 0 2px; line-height: 1.3; }
+.cp-rt .cp-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 80px; }
+.cp-rt .cp-title { color: #000; font-size: 24px; font-weight: normal; }
+.cp-rt .cp-gen { font-size: 16px; }
+.cp-rt .cp-win { font-size: 16px; }
+.cp-rt .cp-tools { gap: 18px; margin: 2px 0 2px; }
+.cp-rt .cp-link, .cp-rt .cp-link:visited { color: #8080ff; text-decoration: underline; }
+.cp-rt .cp-tools .cp-link { font-size: 15px; }
+.cp-rt .cp-scroll { max-height: 70vh; }
+.cp-rt table { border-collapse: separate; border-spacing: 2px; background: #fff; border: 1px solid #aaa; font-size: 16px; width: 100%; }
+.cp-rt th, .cp-rt td { border: 1px solid #aaa; padding: 3px 6px; text-align: center; font-weight: normal; color: #000; }
+.cp-rt th.sort { background: #ccc; position: sticky; top: 0; white-space: normal; line-height: 1.1; color: #000; }
+.cp-rt th .cp-hl { color: #8080ff; text-decoration: underline; }
+.cp-rt td { background: #ffffcc; }
+.cp-rt td.aid { color: #8080ff; text-decoration: underline; }
+.cp-rt td .cp-link, .cp-rt td .cp-link:visited { color: #ff8040; }
+.cp-rt td.dim { color: #777; }
+.cp-rt tr.cp-grp td { border-top: 1px solid #aaa; }
+.cp-rt tr.early td:last-child, .cp-rt tr.late td:last-child, .cp-rt tr.overdue td:last-child { color: #000; }
+.cp-rt td.n.early, .cp-rt td.n.late, .cp-rt td.n.overdue { color: #000; }  /* the real report prints the difference in black */
+
+/* Compliance Remarks, as RT-FSA's page: bold heading, a native select and gray buttons,
+   a white comments box in Courier with Submit/Cancel beside its bottom edge. */
+.cp-reason { background: #fff; color: #000; font-family: 'Times New Roman', Times, 'Liberation Serif', serif; font-size: 16px; padding: 14px 18px 18px; }
+.cp-reason .cp-rtitle { font-weight: bold; font-size: 16px; margin-bottom: 10px; }
+.cp-reason .cp-hist-list { color: #333; font-size: 14px; }
+.cp-reason .cp-form { display: block; }
+.cp-reason .cp-frow { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: flex-end; margin: 10px 0; }
+.cp-reason .cp-flabel { margin-top: 14px; }
+.cp-reason label { color: #000; }
+.cp-reason select { font: 13px Arial, sans-serif; background: #fff; color: #000; border: 2px inset #ddd; }
+.cp-reason textarea { flex: 0 1 420px; height: 240px; background: #fff; color: #000; border: 2px inset #ddd; font: 13px 'Courier New', Courier, monospace; }
+.cp-reason input { width: 42px; background: #fff; color: #000; border: 2px inset #ddd; font: 13px Arial, sans-serif; text-transform: uppercase; }
+.cp-reason button { font: 13px Arial, sans-serif; color: #000; background: #ddd; border: 2px outset #eee; padding: 2px 8px; cursor: pointer; }
+.cp-reason button:active { border-style: inset; }
+.cp-reason .cp-msg { color: #c00000; }
+.cp-reason .cp-fcom { gap: 8px; }

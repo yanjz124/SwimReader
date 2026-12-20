@@ -282,6 +282,7 @@ function refreshSsa() {
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
 
   const below = renderCoastList(renderLaCaMciList(el) || el);
+  window.StarsRestrict?.renderLists();     // GEO RESTRICTIONS list + workstation notes (§6.6, §6.15)
 
   // Keep the preview (MCA) pinned just below the SSA so it follows when the SSA
   // grows/shrinks (e.g. signing on adds a TCP line) — otherwise the SSA grows
@@ -314,14 +315,54 @@ function activeSpcCodes() {
   return [...seen].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
-// LA/CA/MCI list — DGScope RenderLACAMCIList (RadarWindow.cs:3269-3312) / vSTARS Controller's Guide:
-// "LA <id> <alt in hundreds>" per track in MSAW alert, then one line per conflict pair — "CA" when
-// both tracks are associated (owned), "MCI" when one is an unowned intruder, whose reported beacon
-// code stands in for the callsign. Hidden when nothing is in alert. Sits under the SSA.
+// LA/CA/MCI list — TI 6191.409 §2.15.3, Figure 2-28 (DGScope's RenderLACAMCIList put the
+// abbreviation first; the manual puts it last). One line per alert:
+//   UAL1234     018            LA      ACID, Mode C altitude in hundreds (CST when coasting)
+//   UAL6789*TWA278             CA      both ACIDs joined by "*"
+//   TWA987*2312                MCI     the intruder's beacon code in place of an ACID
+// Most recent alert event at the top. A flight is listed only while its full data block is shown
+// at this position. The title follows which alert functions are enabled: "LA/CA/MCI", or
+// "CA/MCI" with MSAW inhibited (CA and MCI are not switchable here). Hidden when empty.
+// The list cannot be resized (§2.15.3); F7 T M moves it (§4.9.6).
+const _alertSince = new Map();      // alert key -> scope time first seen
 function lacamciId(t) {
   const fp = window.trackToFp && window.trackToFp.get(t.Guid);
-  if (fp && fp.Callsign) return fp.Callsign;
-  return t.Squawk ? String(t.Squawk).padStart(4, "0") : "----";
+  if (fp && fp.Callsign) return String(fp.Callsign).trim().toUpperCase();
+  return t.Squawk ? String(t.Squawk).padStart(4, "0") : "    ";
+}
+function lacamciFdb(t) {
+  const fp = window.trackToFp && window.trackToFp.get(t.Guid);
+  return typeof window.dataBlockMode !== "function" || window.dataBlockMode(t, fp) === "FDB";
+}
+function lacamciAlt(t) {
+  if (typeof window.isCoasting === "function" && window.isCoasting(t)) return "CST";
+  const alt = t.Altitude?.Value;
+  return alt != null ? String(Math.max(0, Math.trunc(alt / 100))).padStart(3, "0") : "XXX";
+}
+function lacamciEntries() {
+  const tracks = window.tracks;
+  const out = [];
+  if (!tracks) return out;
+  const msawOn = window.starsState?.MSAWActive !== false;
+  if (msawOn) {
+    for (const t of tracks.values()) {
+      if (!t._msaw || t._msawInhibited || !lacamciFdb(t)) continue;
+      out.push({ key: "LA|" + t.Guid, text: `${lacamciId(t).padEnd(12)}${lacamciAlt(t).padEnd(15)}LA` });
+    }
+  }
+  for (const [a, b, kind] of (window.caPairs || [])) {
+    const ta = tracks.get(a) || tracks.get(String(a)), tb = tracks.get(b) || tracks.get(String(b));
+    if (!ta || !tb) continue;
+    if (!lacamciFdb(ta) && !lacamciFdb(tb)) continue;
+    const abbr = kind === "MCI" ? "MCI" : "CA";
+    out.push({ key: abbr + "|" + a + "|" + b, text: `${(lacamciId(ta) + "*" + lacamciId(tb)).padEnd(27)}${abbr}` });
+  }
+  const now = typeof window.scopeNow === "function" ? window.scopeNow() : Date.now();
+  const live = new Set(out.map(e => e.key));
+  for (const k of [..._alertSince.keys()]) if (!live.has(k)) _alertSince.delete(k);
+  for (const e of out) { if (!_alertSince.has(e.key)) _alertSince.set(e.key, now); e.since = _alertSince.get(e.key); }
+  out.sort((x, y) => y.since - x.since);
+  return out;
 }
 function renderLaCaMciList(ssaEl) {
   let el = document.getElementById("lacamci");
@@ -332,30 +373,30 @@ function renderLaCaMciList(ssaEl) {
       "white-space:pre;line-height:1.3;padding:4px 8px;z-index:17;pointer-events:none;";
     document.body.appendChild(el);
   }
-  const tracks = window.tracks;
-  const lines = [];
-  if (tracks && prefSet.ShowLACAMCIList !== false) {
-    for (const t of tracks.values()) {
-      if (!t._msaw || t._msawInhibited || window.starsState?.MSAWActive === false) continue;
-      const alt = t.Altitude?.Value;
-      lines.push(`LA ${lacamciId(t)} ${alt != null ? String(Math.trunc(alt / 100)).padStart(3, "0") : "---"}`);
-    }
-    for (const [a, b, kind] of (window.caPairs || [])) {
-      const ta = tracks.get(a) || tracks.get(String(a)), tb = tracks.get(b) || tracks.get(String(b));
-      if (!ta || !tb) continue;
-      lines.push(`${kind === "MCI" ? "MCI" : "CA"} ${lacamciId(ta)} ${lacamciId(tb)}`);
-    }
-  }
-  if (!lines.length) { el.style.display = "none"; return null; }
+  const rows = prefSet.ShowLACAMCIList !== false ? lacamciEntries() : [];
+  if (!rows.length) { el.style.display = "none"; return null; }
   el.style.display = "";
-  el.innerHTML = ["LA/CA/MCI", ...lines].map(escapeHtml).join("<br>");
+  const title = window.starsState?.MSAWActive !== false ? "LA/CA/MCI" : "CA/MCI";
+  el.innerHTML = [title, ...rows.map(r => r.text)].map(escapeHtml).join("<br>");
   const b = prefSet.Brightness.Lists / 100;
   el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
-  const r = ssaEl.getBoundingClientRect();
+  return placeList(el, "LaCaMciListLocation", ssaEl) ? null : el;
+}
+
+// A list moved with F7 T (§4.9.6) keeps its top-left corner in prefSet[locKey] (screen px) and
+// drops out of the stack under the SSA; otherwise it sits under the element above it.
+// Returns true when the list was placed at a saved location.
+function placeList(el, locKey, aboveEl) {
+  const loc = prefSet[locKey];
+  if (loc && typeof loc.X === "number") {
+    el.style.left = loc.X + "px"; el.style.top = loc.Y + "px";
+    return true;
+  }
+  const r = aboveEl.getBoundingClientRect();
   el.style.left = r.left + "px";
   el.style.top = (r.bottom + 4) + "px";
-  return el;
+  return false;
 }
 
 // ── Tab line numbers — TI 6191.409 §2.15 General Rules 1-2 ──────────────────────────────────
@@ -459,8 +500,13 @@ function renderCoastList(aboveEl) {
   const rows = window.coastListEntries();
   if (!rows.length || prefSet.ShowCoastList === false) { el.style.display = "none"; return aboveEl; }
   el.style.display = "";
-  const lines = ["COAST/SUSPEND LIST"];
-  for (const r of rows) {
+  // §2.15: "If six flights are shown but nine are actually in the list, the indicator
+  // 'MORE: 6/9' appears." There is no way to scroll. F7 T C <n> sets the size (§4.9.15).
+  const size = Math.max(1, Math.min(100, prefSet.CoastListLines || 100));
+  const lines = [];
+  if (rows.length > size) lines.push(`MORE: ${size}/${rows.length}`);
+  lines.push("COAST/SUSPEND LIST");
+  for (const r of rows.slice(0, size)) {
     const tab = r.tab == null ? "  " : String(r.tab).padStart(2, " ");
     const alt = r.primary ? "RDR" : r.alt;
     lines.push(`${tab} ${r.acid.padEnd(8, " ")} C ${String(r.beacon).padEnd(4, " ")} ${alt}`.trimEnd());
@@ -469,10 +515,7 @@ function renderCoastList(aboveEl) {
   const b = prefSet.Brightness.Lists / 100;
   el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
-  const r = aboveEl.getBoundingClientRect();
-  el.style.left = r.left + "px";
-  el.style.top = (r.bottom + 4) + "px";
-  return el;
+  return placeList(el, "CoastListLocation", aboveEl) ? aboveEl : el;
 }
 
 function fa(altFt) {

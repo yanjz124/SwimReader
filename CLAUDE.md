@@ -1396,8 +1396,35 @@ The user wants the real manual to win over CRC. Implemented from it:
   hold data, which SWIM does not carry.
 - **FDB LDR** sets the default leader length (0-3); **E-LDB**: clicking an LDB's altitude line
   toggles it to the enhanced LDB (altitude line with VRI).
+- **Radar filter** (4.15, Table 4-6): ALL LDBS (default on), PR LDB / UNP LDB (paired = has a
+  flight plan; SWIM has no Beacon Code Selection List, so every code counts as listed, which makes
+  them "paired / unpaired LDBs" when ALL LDBS is off), NON MODE-C (off hides non-FDB targets with
+  no Mode C). ALL PRIM, SELECT BEACON, PERM ECHO, STROBE LINES, WX1-3 and the NX altitude strata
+  are grayed: the feed has no such data.
+- **Brightness** (4.16, Table 4-7): LINE 4 (line 4 + FDB VRI, 50 = FDB color) and DWELL (50 =
+  full yellow) are live. **Font** (4.17): RDB is live; LINE 4 / LDB stay on the FDB character
+  grid (the block layout is computed from one CHAR_W), TOOLBAR and OUTAGE are fixed, all grayed.
 Not done, on purpose: X correlated-primary (missing squawk is a data gap, not a primary return),
 the exceptional-vertical-rate X (its threshold is adaptation), BCAST FLID (no unpaired targets).
+
+### R-side list views (TI 6110.100 ch. 8, 11.2, 12, 13.3-13.5)
+`eram/views.js` (`window.EramViews`) draws the HOLD, DEPT, INBND, MRP, CONFLICT ALERT and CFR
+views from the VIEWS toolbar: gray header with M (view menu) and `-`, gold tear-off bar per sublist
+(click the heading to suppress it), red dot for two flights at one altitude in a sublist, coral box
+for non-RVSM. Open views and their prefs persist in `localStorage['eram-views']`. Stand-ins where
+SWIM lacks the data, all on purpose:
+- **HOLD** is `ArrivalWatch`'s radar-derived holds for flights the selected center controls; the
+  sublist is the destination (SWIM has no hold fix) and EFC is blank (no EFC on the feed).
+- **DEPT** is `/api/edst/dep` by origin; **INBND** is the ACL's TFMS-predicted entries by the
+  facility controlling them now (BOUNDARY TIME gives one time-sorted list).
+- **MRP** is `/api/tbfm/eram` records for the selected center, sublist per airport + scheduled
+  point, DCT = STA - ETA in SEC or MIN per sublist; title gets `OLD -` when TBFM is over 60 s old.
+  Opening it keeps `pollTbfm` running. SPEED and RESEQ are grayed (no TBFM speed advisories).
+- **CONFLICT ALERT** is our own probe's red pairs starting within 2 min on owned flights (ERAM's CA
+  is not on SWIM); it opens itself on a new pair, middle-click toggles the X suppression.
+- **CFR**: while it is open `QF <FLID>` posts the plan there (`QF R <FLID>` still goes to the RA).
+  FIX is the origin until departure and TIM is blank: SWIM has no coordination fix/time.
+AUTO HO INHIB, CPDLC ADV/HIST/TOC SET, FLIGHT EVENT, GROUP SUP, SSA FILTER and UA are grayed.
 
 ### Track Suppression
 Middle-clicking a non-owned track's target symbol toggles: LDB ↔ FDB. `QX <FLID>` is a one-way drop (same as timeout). Hidden tracks (via QX) are cleared on facility change or page refresh. Per CRC spec, middle-clicking a target or map location with an MCA command pending appends the FLID/location and immediately executes (equivalent to left-click + Enter). Left-clicking a target or map location with MCA content inserts a FLID/location placeholder without executing. Locations for LA/LB/LC can be entered by clicking a target (inserts FLID), clicking the map (inserts lat/lon), or typing a callsign/CID/fix/navaid/airport.
@@ -4532,10 +4559,11 @@ place. From it the TSD took:
 
 - **Alerts > Show Alerts (key L), Select Alerts, Examine Alerts.** vatflow's Monitor/Alert rule
   per 15-minute bin: RED when active (airborne) flights alone exceed the MAP, YELLOW when active
-  plus proposed do. The counts are TFMS's own predicted crossings (`/api/tfms/sector-load`, `air`
-  vs `n - air`), drawn by filling the sector's vNAS FAV footprint (every slab of that sector
+  plus proposed do, on the peak one-minute counts with MAP On/Off hysteresis (see Sector load).
+  The counts are TFMS's own predicted crossings (`/api/tfms/sector-load`, `peakAir` and `peak`),
+  drawn by filling the sector's vNAS FAV footprint (every slab of that sector
   number, so the stratum chosen in Overlays does not matter). **MAPs are local adaptation and are
-  not in SWIM**: a sector uses the red level set for it, or its center, in the NAS Monitor
+  not in SWIM**: a sector uses the MAP On/Off set for it, or its center, in the NAS Monitor
   (`TsdMonitor.levels`), else the default in Select Alerts (18). Terminal sectors (`ZDCMT1`)
   are listed but have no polygon.
 - **Alerts > Airport Status** and its map overlay: fly.faa.gov's colors and legend
@@ -4634,11 +4662,15 @@ confirmed. Centers is the first (arrivals) or last (departures) center of TFMS's
 Open-ended tabs rank keys over both graphs so a key keeps one color.
 
 `GET /api/tfms/gdp/{apt}?start=HHMM&end=&rates=30/30/36&after=&plus=45&ceiling=&centers=|dist=`
-runs `GdpModel`, a simplified RBS++ (FSM v8.4 algorithm appendix): exempt airborne flights,
-flights departing before now+plus, and flights outside the scope; exempt flights take slots
+runs `GdpModel`, a simplified RBS++ (FSM v8.4 algorithm appendix): a flight is in the program
+if its ETA **or its scheduled arrival** is in the window (Step 1c); exempt are airborne flights,
+flights departing before now+plus, flights outside the scope, and flights **scheduled before
+the start but delayed into it** (Step 2g, "to avoid double penalty"); slots come from the rate
+less the pop-up factor (`popup=2,2,1`, Step 6a) on whole minutes; exempt flights take slots
 first by ETA, then the rest by **original** arrival; EDCT = slot minus en route time; a delay
-limit caps delay and leaves the slot free; past the end slots continue at `after` with later
-arrivals served first. No pop-up factor, compression, substitutions or existing EDCTs. The page
+limit (slot minus base ETA, Step 8b) caps delay and leaves the slot free; past the end slots
+continue at `after` with later arrivals served first. No compression, substitutions or existing
+EDCTs. The page
 draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
 `GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
 
@@ -4677,15 +4709,21 @@ departure terminal sector, entered at ETD. An untimed crossing past the first is
 `airlineData` can also set `Etd` and the crossing offsets were computed against the one in
 `ncsmRouteData`. Whether the two ever differ on the live feed has not been measured.
 
-The API returns three counts per bin: **in sector during the bin** (any moment of it, each
-flight once), **peak at once** (most present at any whole minute), and **entering**. The monitor
-shows the first. Which one a real Monitor Alert compares to MAP was not verified here.
+The API returns per bin: **in sector during the bin** (any moment of it, each flight once),
+**peak at once** (`peak`, most present at any whole minute), **airborne peak** (`peakAir`), and
+**entering**. The monitor and the TSD's map alerts use the peaks, because that is what the real
+Monitor Alert compares to the MAP (TSD-C Reference Manual 9.6, "Alerts": sector demand is "the
+greatest number of flights projected to be within the sector at any instant"): red when the
+airborne peak exceeds MAP On, yellow when the total peak does (the manual's Time in Sector
+colors), and an interval once alerted stays alerted until its peak is at or below MAP Off
+(`TsdMonitor.alertState`, memory per row and interval start, in the page only). The real TSD
+also alerts airports on arrivals and departures separately; not built.
 
-**Alert thresholds (MAP) are not in the SWIM feed.** Each is two levels, yellow and red, set per
-row, with a per-center default for that center's sectors; each level resolves on its own (row,
-then center), so a row can set only red and inherit yellow. Kept in
-`localStorage['tsdmon.v1']`, which on first use imports the previous page's
-`tfm.sectorAlert.v1` and `tfm.tracons.v1`. With none set, cells are green whatever the count and
+**Alert parameters (MAP On / MAP Off) are not in the SWIM feed.** Set per row, with a per-center
+default for that center's sectors (a row with its own On uses its own pair). Off blank means
+equal to On. Kept in `localStorage['tsdmon.v1']`; earlier yellow/red levels are converted on load
+(the red level, else the yellow, becomes On and Off), and the previous page's
+`tfm.sectorAlert.v1` and `tfm.tracons.v1` are imported on first use. With none set, cells are green whatever the count and
 nothing is flagged, because a relative scale would call the busiest sector "over" on a quiet
 night.
 
@@ -4805,6 +4843,19 @@ adapted neighbors; RVSM read as `W` in SFDPS's communication+navigation codes an
 B1/B2/U1/U2/V1/V2 in its surveillance code (both null, never flagged, when the plan has none).
 **Not run against live data when written** (no .NET in the container that wrote it): check the
 ACL for a busy ZDC sector after deploy and compare its count with the sector's traffic.
+
+**Toolbar and the WX / ALTIM SET views (TI 6110.101 2.1, ch. 11-12).** The toolbar is the
+manual's two rows in its order: arrow, MORE, ACL, DEP, GPD, PLANS (gray text when empty), WX
+REPORT, SIG, NOT, GI, UA, KEEP ALL, then STATUS, OUTAGE, the clock, NON-ADSB and MSG WAIT; MORE
+adds WIND, ALTIM SET, MCA, RA and FEL. SIG, NOT, GI, UA, STATUS, OUTAGE, WIND, MCA, RA and FEL are
+grayed: no feed carries their data, and this page has no MCA. The position id and SIGN OFF are
+ours (dashed border) at the end of the MORE row. WX REPORT and ALTIM SET are fed from
+`/api/metars` every 2 min: WX shows the station, the time underlined and the METAR body wrapped
+at 25 characters (ERAM's own report format is not on any feed), ALTIM SET the station, time and
+the last three altimeter digits (Q groups converted), `-M-` when there is no report. Stations are
+typed into the view menu (the WR/AR commands need an MCA); WX adds to the top and compacts on
+delete, ALTIM SET fills the first blank slot (lines, then columns) and leaves a hole. LINES, COL,
+FONT, BRIGHT per the manual's ranges; left click decreases, middle (or Shift) increases.
 
 ## Departure queue / Surface Manager (`/tfdm/{apt}/queue`)
 

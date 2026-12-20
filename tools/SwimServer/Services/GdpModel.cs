@@ -5,23 +5,28 @@
 /// <para><b>What it follows</b> is FSM's Ration-By-Schedule (RBS++) as its algorithm appendix
 /// describes it:</para>
 /// <list type="number">
-/// <item>Flights arriving in the program window are <b>included</b>; landed ones are not demand.</item>
+/// <item>A flight is <b>included</b> if its ETA or its scheduled (original) arrival falls in the
+/// program window (FSM v8.4 C.3 Step 1c: Wheel_Arrival_Time in the window, or the ETA in it);
+/// landed ones are not demand.</item>
 /// <item>Included flights are <b>exempt</b> if airborne, departing before data time + the
-/// "plus" buffer (FSM's exempt-by-departure-time), or departing outside the scope (centers or
-/// distance).</item>
-/// <item>Slots are cut from the program rate, per hour, evenly spaced. A rate of 0 is a stop.</item>
+/// "plus" buffer (FSM's exempt-by-departure-time), departing outside the scope (centers or
+/// distance), or scheduled to arrive before the program start but delayed into it (Step 2g,
+/// "to avoid double penalty").</item>
+/// <item>Slots are cut from the effective program rate, the rate minus the pop-up factor
+/// (Step 6a), per hour, evenly spaced on whole minutes. A rate of 0 is a stop.</item>
 /// <item>Exempt flights take slots first, in ETA order; then everyone else, in order of their
 /// <b>original</b> arrival time (that is the "by schedule" part: a flight that was late before
 /// the program does not keep its place). Each flight takes the first free slot at or after the
 /// earliest time it could arrive.</item>
 /// <item>A controlled flight's EDCT is its slot minus its en route time. An exempt flight
 /// consumes capacity but is not delayed.</item>
-/// <item>An optional delay ceiling caps a flight's delay at the ceiling, leaving its slot free,
-/// which is how FSM's ceiling over-subscribes the rate.</item>
+/// <item>An optional delay ceiling caps a flight's delay at the ceiling, measured from its
+/// base ETA (Step 8b-i: slot minus BETA), leaving its slot free, which is how FSM's ceiling
+/// over-subscribes the rate.</item>
 /// </list>
 ///
 /// <para><b>What it leaves out</b>, so the numbers are a model and not an FSM run: pop-up
-/// factor, compression (there are no cancellations to fill), substitutions, the GAAP/UDP
+/// compression (there are no cancellations to fill), substitutions, the GAAP/UDP
 /// unassigned-slot list, and existing control times (an existing EDCT is not honored as a
 /// slot). Past the program end, slots continue at <see cref="Params.AfterRate"/>, and arrivals
 /// already planned after the end take theirs first, so a program that cannot be served by its
@@ -36,9 +41,11 @@ internal static class GdpModel
     public sealed record Params(
         DateTime Start, DateTime End, IReadOnlyList<int> HourlyRates, int AfterRate,
         DateTime Now, int PlusMin, int? DelayCeilingMin,
-        IReadOnlySet<string>? Centers, double? DistanceNm);
+        IReadOnlySet<string>? Centers, double? DistanceNm,
+        IReadOnlyList<int>? PopupRates = null);
 
-    public const string ExActive = "active", ExDeparting = "departing", ExScope = "scope", ExAfter = "after";
+    public const string ExActive = "active", ExDeparting = "departing", ExScope = "scope", ExAfter = "after",
+                        ExSchedule = "sched";
 
     public sealed record Assigned(
         string Key, bool Included, string? Exempt, DateTime Eta, DateTime? Etd,
@@ -62,8 +69,9 @@ internal static class GdpModel
             if (rate <= 0) continue;
             var span = segEnd - segStart;
             var n = (int)Math.Round(rate * span.TotalHours);
+            // FSM slot times are whole minutes ("the smallest slot time increment is one minute").
             for (var i = 0; i < n; i++)
-                slots.Add(segStart + TimeSpan.FromTicks(span.Ticks * i / n));
+                slots.Add(segStart.AddMinutes(Math.Floor(span.TotalMinutes * i / n)));
         }
         return slots;
     }
@@ -75,17 +83,36 @@ internal static class GdpModel
         if (f.Etd is { } etd && etd < p.Now.AddMinutes(p.PlusMin)) return ExDeparting;
         if (p.Centers is { Count: > 0 } c && (f.DepCenter is null || !c.Contains(f.DepCenter))) return ExScope;
         if (p.DistanceNm is { } d && (f.DistNm is null || f.DistNm > d)) return ExScope;
+        // Scheduled before the program but delayed into it: already penalized once.
+        if (f.OrigArr is { } o && o < p.Start && f.Eta >= p.Start) return ExSchedule;
         return null;
+    }
+
+    /// <summary>Included in the program: ETA or scheduled arrival inside [Start, End).</summary>
+    public static bool InProgram(Flight f, Params p) =>
+        (f.Eta >= p.Start && f.Eta < p.End) || (f.OrigArr is { } o && o >= p.Start && o < p.End);
+
+    /// <summary>The program rate per hour less the pop-up factor for that hour, never below 0.</summary>
+    public static List<int> EffectiveRates(IReadOnlyList<int> rates, IReadOnlyList<int>? popup)
+    {
+        var outp = new List<int>();
+        for (var k = 0; k < rates.Count || (popup is not null && k < popup.Count); k++)
+        {
+            var r = rates.Count == 0 ? 0 : rates[Math.Min(k, rates.Count - 1)];
+            var pu = popup is null || popup.Count == 0 ? 0 : popup[Math.Min(k, popup.Count - 1)];
+            outp.Add(Math.Max(0, r - pu));
+        }
+        return outp;
     }
 
     public static Result Run(IEnumerable<Flight> flights, Params p)
     {
         var all = flights.ToList();
-        var inProgram = all.Where(f => f.Eta >= p.Start && f.Eta < p.End).ToList();
+        var inProgram = all.Where(f => InProgram(f, p)).ToList();
         // Arrivals already planned after the end use the after-rate slots before any spill.
-        var after = all.Where(f => f.Eta >= p.End).ToList();
+        var after = all.Where(f => !InProgram(f, p) && f.Eta >= p.End).ToList();
 
-        var slots = Slots(p.Start, p.End, p.HourlyRates);
+        var slots = Slots(p.Start, p.End, EffectiveRates(p.HourlyRates, p.PopupRates));
         // After the end, slots continue at the after-rate for long enough to absorb everything.
         var afterRate = Math.Max(1, p.AfterRate);
         var need = inProgram.Count + after.Count;
@@ -143,9 +170,12 @@ internal static class GdpModel
             var i = FirstFree(earliest);
             var cta = i >= 0 ? slots[i] : earliest;
             var capped = false;
-            if (p.DelayCeilingMin is { } ceil && (cta - earliest).TotalMinutes > ceil)
+            // The ceiling is measured from the base ETA (FSM: slot - BETA > ceiling), but a flight
+            // still cannot arrive before it can get there.
+            if (p.DelayCeilingMin is { } ceil && (cta - f.Eta).TotalMinutes > ceil)
             {
-                cta = earliest.AddMinutes(ceil);
+                var capAt = f.Eta.AddMinutes(ceil);
+                cta = capAt > earliest ? capAt : earliest;
                 capped = true;
             }
             else if (i >= 0) taken[i] = true;

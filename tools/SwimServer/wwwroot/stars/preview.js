@@ -37,7 +37,8 @@ const PA = {
 //   F6  — VFR PLAN   → "VP"  (VP=15=F6)
 //   F7  — MULTI FUNC → "F"   (MultiFunc=16=F7)
 //   F9  — FLT DATA   → "FD"  (FltData=18=F9)
-//   F12 — SIGN ON    → "SIGN ON" (SignOn=21=F12; handler is the typed equivalent)
+//   F12 — AR         → "AR" (TI 6191.409 Table D-1: restriction areas, workstation notes)
+//   Insert — SIGN ON → "SIGN ON" (Table D-2; DGScope put SIGN ON on F12)
 // F2 (plain) and F11 are NOT STARS preview prefixes (no GeneratePreviewString case).
 //
 // NOTE: previous ERAM-style mappings (QF, QP, QX, QZ, QU, QL, QQ, QB, QS) were
@@ -49,7 +50,8 @@ const FKEY_PREFIX = {
   F6:  "VP",   // was "FD" — corrected (VP=15=F6)
   F7:  "F",
   F9:  "FD",   // was "VP" — corrected (FltData=18=F9)
-  F12: "SIGN ON",   // SignOn=21=F12 — readout "SIGN ON", TCP typed on next line
+  F12: "AR",        // TI 6191.409 Table D-1: F12 is AR (restriction areas, workstation notes)
+  Insert: "SIGN ON", // Table D-2: SIGN ON is the Insert key; TCP typed on the next line
 };
 
 // Ctrl+F-key bindings per CRC docs.
@@ -190,9 +192,9 @@ function onKeyDown(e) {
   if (e.key === "F11") return;
 
   // STARS F-key handling per CRC docs / RadarWindow.cs Window_KeyDown.
-  if (e.key && /^F\d+$/.test(e.key)) {
+  if (e.key && /^(F\d+|Insert)$/.test(e.key)) {
     e.preventDefault();
-    const k = e.key.toUpperCase();
+    const k = e.key === "Insert" ? "Insert" : e.key.toUpperCase();
     // Ctrl+F-keys are scope-control shortcuts, not preview prefixes.
     if (e.ctrlKey) {
       // Ctrl+Shift+F1 → RECENTER prompt (cs:3591); Ctrl+F9 → range-ring entry (cs:3604-3606).
@@ -228,6 +230,7 @@ function onKeyDown(e) {
     // Other F-keys insert the STARS preview text from the KeyCode table.
     const prefix = FKEY_PREFIX[k];
     if (prefix) {
+      window.StarsRestrict?.cancel();
       PA.fpReadout = null;      // selecting a function key clears the readout (§6.28 Results)
       // DGScope GeneratePreviewString emits "<prefix>\r\n" — the readout sits on
       // its own line and the typed value goes on the next (e.g. "SIGN ON" then
@@ -248,9 +251,8 @@ function onKeyDown(e) {
     // Enter never carries a slewed track: DGScope's enter path runs ProcessCommand
     // with clickedplane = false. Passing the last-clicked plane here turned every
     // "clear all" form (*T, MIN, **J …) into a per-track action on a stale target.
-    executeCommand(PA.buffer.trim(), { clickedPlane: null, enter: true });
-    PA.buffer = "";
-    PA.f7Initiated = false;
+    const r = executeCommand(PA.buffer.trim(), { clickedPlane: null, enter: true });
+    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; }
     refreshPreview();
     return;
   }
@@ -329,6 +331,7 @@ function clearPreviewAndTools() {
   PA.f7Initiated = false;
   PA.clickedPlane = null;
   cancelPendingTools();
+  window.StarsRestrict?.cancel();
   if (window.starsState) window.starsState.findMarker = null;   // Esc also drops a .find highlight
   refreshPreview();
 }
@@ -414,6 +417,14 @@ function executeCommand(line, opts = {}) {
     return processImplied(clicked);
   }
   if (!line) return;
+
+  // AR (F12): restriction areas and workstation notes, TI 6191.409 §6.6 and §6.15. The text
+  // after the AR readout line goes to restrict.js whole, line breaks included.
+  if (/^AR(\n|$)/.test(line)) {
+    return window.StarsRestrict?.command(line.slice(2), {
+      clicked, enter, geo: (!enter && !clickedplane) ? opts_mapGeo() : null,
+    });
+  }
 
   // Parse: WPF splits on space char. Each `keys[i]` is a token; keys[0] is
   // the verb. RadarWindow.cs:1453-1481.
@@ -974,6 +985,27 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
     }
     return;
   }
+  // F Q Enter / F Q + Enter — disable quick look for all tracks (TI 6191.409 §6.13.15). Without +
+  // the quick looked TCPs go back to PDBs; with + the quick looked plus ones do.
+  if (sub === "Q" && enter && (k.length === 2 || (k.length === 3 && k[2] === "+"))) {
+    if (parts.length > 1) { setResponse("FORMAT"); return; }
+    const plus = k.length === 3;
+    prefSet.QuickLookedTCPs = (prefSet.QuickLookedTCPs || []).filter(q => q.endsWith("+") !== plus);
+    if (!plus) prefSet.QuickLookAll = false;
+    window.refreshSsa?.();
+    return;
+  }
+  // F Q ALL [+] Enter — quick look all other owners' tracks (§6.13.14). Not a toggle: it sets ALL
+  // or ALL+, and the readout says which.
+  if (sub === "Q" && enter && /^ALL\+?$/.test(k.slice(2).join(""))) {
+    if (parts.length > 1) { setResponse("FORMAT"); return; }
+    const v = k.slice(2).join("");
+    prefSet.QuickLookedTCPs = (prefSet.QuickLookedTCPs || []).filter(q => q !== "ALL" && q !== "ALL+");
+    prefSet.QuickLookedTCPs.push(v);
+    setResponse("QL " + v);
+    window.refreshSsa?.();
+    return;
+  }
   // F Q  quick-look (2323-2357)
   if (sub === "Q" && k.length >= 4 && k.length <= 6 && enter) {
     const qlstring = k.slice(1).join(""); // includes the Q
@@ -1018,6 +1050,24 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
   if (sub === "O" && k.length === 3 && enter) {
     if (k[2] === "I") window.starsState.AutoOffset = false;
     else if (k[2] === "E") window.starsState.AutoOffset = true;
+    return;
+  }
+  // F R A [E|I] — requested altitude in Full data blocks (TI 6191.409 §6.13.23-24): Enter for every
+  // FDB at this position, slew for one track. No E or I toggles.
+  if (sub === "R" && k[2] === "A") {
+    if (k.length > 4 || parts.length > 1 || (k.length === 4 && !/^[EI]$/.test(k[3]))) { setResponse("FORMAT"); return; }
+    const want = k.length === 4 ? k[3] === "E" : null;
+    if (clickedplane) {
+      const fp = trackToFp.get(clicked.Guid);
+      if (dataBlockMode(clicked, fp) !== "FDB") { setResponse("ILL TRK"); return; }
+      if (!(fp?.RequestedAltitude > 0)) { setResponse("ILL FNCT"); return; }
+      const cur = clicked._showReqAlt ?? (prefSet.ShowRequestedAltitude !== false);
+      clicked._showReqAlt = want ?? !cur;
+      return;
+    }
+    if (!enter) return;
+    const cur = prefSet.ShowRequestedAltitude !== false;
+    prefSet.ShowRequestedAltitude = want ?? !cur;
     return;
   }
   // F R  toggle PTL on clicked plane (2412-2418)
@@ -1072,6 +1122,55 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
     if (!fp) { setResponse("NO FLIGHT"); return; }
     PA.fpReadout = fp.Guid;
     PA.response = "";
+    return;
+  }
+  // F I * Enter — clear the Preview area (TI 6191.409 §4.9.2), the same as Esc here. The cursor
+  // home position commands (F I H S, F I N C, F I N H) have no meaning for a mouse.
+  if (sub === "I") {
+    if (!enter) return;
+    if (k.length === 3 && k[2] === "*" && parts.length === 1) { clearPreviewAndTools(); return; }
+    if (k.length === 3 && k[2] === "*") { setResponse("FORMAT"); return; }
+    setResponse("ILL FNCT");
+    return;
+  }
+  // F T — aircraft lists (TI 6191.409 §4.9.6, §4.9.11, §4.9.15). The list letter: C Coast/Suspend,
+  // M LA/CA/MCI, V VFR, none = Flight Plan list. The VFR and Flight Plan lists hold flight plans
+  // not yet tracked, which TAIS does not publish, so they do not exist here (ILL FNCT).
+  //   F T <list> + slew          move the list's top-left corner to the slewed point
+  //   F T <list> <n> Enter       size the list to n lines (1-100)
+  //   F T <list> Enter           hide / show (the Coast/Suspend and LA/CA/MCI lists cannot be hidden)
+  if (sub === "T") {
+    const list = k.slice(2).join("");
+    const LOC = { C: "CoastListLocation", M: "LaCaMciListLocation", RA: "RestrictListLocation" };
+    if (list === "RA") {                                            // GEO RESTRICTIONS list (§6.6.9)
+      if (!enter) {
+        const m = window.mouseScreen?.();
+        if (m) prefSet.RestrictListLocation = { X: m.x, Y: m.y };
+        prefSet.ShowRestrictList = true;                            // a hidden list reappears (§6.6.11)
+      } else if (parts.length > 1) { setResponse("FORMAT"); return; }
+      else prefSet.ShowRestrictList = !(window.StarsRestrict?.listShown?.() ?? false);
+      window.refreshSsa?.();
+      return;
+    }
+    if (list.length > 1) { setResponse("FORMAT"); return; }
+    if (!LOC[list]) { setResponse("ILL FNCT"); return; }
+    if (!enter) {
+      const m = window.mouseScreen?.();
+      if (m) prefSet[LOC[list]] = { X: m.x, Y: m.y };
+      window.refreshSsa?.();
+      return;
+    }
+    if (parts.length === 2) {
+      if (list !== "C") { setResponse("ILL FNCT"); return; }       // LA/CA/MCI size is fixed (§2.15.3)
+      if (!/^\d{1,3}$/.test(parts[1])) { setResponse("FORMAT"); return; }
+      const n = parseInt(parts[1], 10);
+      if (n < 1 || n > 100) { setResponse("ILL PARAM"); return; }
+      prefSet.CoastListLines = n;
+      window.refreshSsa?.();
+      return;
+    }
+    if (parts.length > 2) { setResponse("FORMAT"); return; }
+    setResponse("ILL FNCT");                                        // not subject to hide / show
     return;
   }
   // F P  set Preview Area location to clicked screen point (cs:2316-2322 /
@@ -1437,4 +1536,5 @@ window.previewMapClick = (geo) => {
   return true;
 };
 window.previewClearAll = clearPreviewAndTools;
+window.refreshPreviewArea = refreshPreview;
 window.mountPreview = mountPreview;

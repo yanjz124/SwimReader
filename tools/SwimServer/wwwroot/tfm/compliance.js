@@ -236,22 +236,25 @@
     }
 
     function flightTable(title, rows, overdue) {
-        const box = el('div', 'dm-list cp-flights');
-        box.appendChild(el('div', 'dm-lh', title + ' \u00b7 ' + rows.length));
+        // The report itself is drawn as RT-FSA's web page: white page, serif title, gray link
+        // headers and yellow rows (RT-FSA 9.0 User's Guide, Compliance Report figure).
+        const box = el('div', overdue ? 'dm-list cp-flights' : 'dm-list cp-flights cp-rt');
+        if (overdue) box.appendChild(el('div', 'dm-lh', title + ' \u00b7 ' + rows.length));
         if (!overdue) {
             const h = heading();
             const head = el('div', 'cp-head');
-            head.appendChild(el('div', 'cp-title', h.title));
-            head.appendChild(el('div', null, h.win));
-            head.appendChild(el('div', null, h.gen));
+            const top = el('div', 'cp-top');
+            top.append(el('div', 'cp-title', h.title), el('div', 'cp-gen', h.gen));
+            head.appendChild(top);
+            head.appendChild(el('div', 'cp-win', h.win + ' \u00b7 ' + rows.length + ' flights'));
             const tools = el('div', 'cp-tools');
-            const tv = el('button', null, 'TEXT VERSION');
-            tv.type = 'button';
-            tv.addEventListener('click', () => textVersion(rows));
-            const wb = el('button', null, 'WORKBOOK CSV');
-            wb.type = 'button';
+            const tv = el('a', 'cp-link', 'Text Version');
+            tv.href = '#';
+            tv.addEventListener('click', e => { e.preventDefault(); textVersion(rows); });
+            const wb = el('a', 'cp-link', 'Workbook CSV');
+            wb.href = '#';
             wb.title = 'Airline compliance workbook: flights outside the window, ground stops left out';
-            wb.addEventListener('click', () => workbook(rows));
+            wb.addEventListener('click', e => { e.preventDefault(); workbook(rows); });
             tools.append(tv, wb);
             head.appendChild(tools);
             box.appendChild(head);
@@ -261,7 +264,9 @@
         for (const [k, label] of COLS) {
             if (overdue && k === 'hour') continue;
             const arrow = sortKey === k ? (sortDir > 0 ? ' \u25b4' : ' \u25be') : '';
-            const th = el('th', 'sort', label + arrow);
+            const th = el('th', 'sort');
+            th.appendChild(el('span', 'cp-hl', label));
+            if (arrow) th.appendChild(document.createTextNode(arrow));
             th.addEventListener('click', () => {
                 if (k === 'hour' && sortKey === null) { sortKey = 'hour'; sortDir = 1; }
                 else if (k === 'hour' && sortKey === 'hour') { sortKey = null; }
@@ -282,7 +287,7 @@
                 if (overdue && k === 'hour') continue;
                 let v = cellText(f, k, overdue);
                 if (k === 'hour' && !sortKey && !firstOfHour) v = '';
-                const td = el('td', k === 'diffMin' ? 'n' : null);
+                const td = el('td', k === 'diffMin' ? 'n' : k === 'aid' ? 'aid' : null);
                 if (k === 'reason' && f.key && !overdue) {
                     const a = el('a', 'cp-link', v);
                     a.href = '#';
@@ -365,8 +370,10 @@
         reasonFor = f;
         const box = $('cp-reason');
         box.hidden = false;
-        box.replaceChildren(el('div', 'dm-lh', 'COMPLIANCE REMARKS \u00b7 ' + f.aid + ' ' + f.dep + '\u2013' + f.apt
-            + ' \u00b7 CTD ' + ddhhmm(f.ctd) + ' \u00b7 ETD-CTD ' + Math.round(f.diffMin)));
+        const p2 = n => String(n).padStart(2, '0');
+        const hh = t => t ? p2(new Date(t).getUTCHours()) + p2(new Date(t).getUTCMinutes()) : '----';
+        box.replaceChildren(el('div', 'cp-rtitle', 'Compliance Remarks for ' + f.aid + '  ' + f.dep + '-' + f.apt
+            + ',  ARTD=' + hh(f.atd) + ' CTD=' + hh(f.ctdHeld || f.ctd)));
         const hist = el('div', 'cp-hist-list', 'Loading\u2026');
         box.appendChild(hist);
         const form = el('form', 'cp-form');
@@ -374,17 +381,23 @@
         sel.appendChild(el('option', null, '-- reason --')).value = '';
         for (const r of (data.reasons || [])) sel.appendChild(el('option', null, r)).value = r;
         const com = el('textarea');
-        com.maxLength = 500; com.rows = 3; com.placeholder = 'Comments';
-        const fac = el('input'); fac.maxLength = 8; fac.placeholder = 'Facility ID';
-        const ini = el('input'); ini.maxLength = 4; ini.placeholder = 'Initials';
+        com.maxLength = 500; com.rows = 8;
+        const fac = el('input'); fac.maxLength = 8;
+        const ini = el('input'); ini.maxLength = 4;
         fac.value = localStorage.getItem('cp.fac') || '';
         ini.value = localStorage.getItem('cp.ini') || '';
         const msg = el('span', 'cp-msg');
-        const sub = el('button', null, 'SUBMIT'); sub.type = 'submit';
-        const cancel = el('button', null, 'CLOSE'); cancel.type = 'button';
+        const sub = el('button', null, 'Submit'); sub.type = 'submit';
+        const cancel = el('button', null, 'Cancel'); cancel.type = 'button';
         cancel.addEventListener('click', () => { box.hidden = true; reasonFor = null; });
         const lab = (t, c) => { const l = el('label', null, t + ' '); l.appendChild(c); return l; };
-        form.append(lab('REASON', sel), lab('FACILITY', fac), lab('INITIALS', ini), com, sub, cancel, msg);
+        // Laid out as RT-FSA's Compliance Remarks page: reason, comments with Submit/Cancel
+        // beside the box, then facility id and operator initials.
+        const row1 = el('div', 'cp-frow'); row1.appendChild(lab('Non-Compliance Reason:', sel));
+        const cl = el('div', 'cp-flabel', 'Comments');
+        const row2 = el('div', 'cp-frow cp-fcom'); row2.append(com, sub, cancel);
+        const row3 = el('div', 'cp-frow'); row3.append(lab('Facility ID', fac), lab('Operator Initials:', ini), msg);
+        form.append(row1, cl, row2, row3);
         form.addEventListener('submit', async e => {
             e.preventDefault();
             msg.textContent = 'saving\u2026';

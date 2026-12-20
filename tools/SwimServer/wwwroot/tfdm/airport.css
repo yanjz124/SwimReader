@@ -316,3 +316,53 @@ tbody tr:nth-child(even) td {
 .chip.meter { background: #0d2436; color: #5fb3ff; border: 1px solid #2f6f9f; }
 td.tm { color: #5fb3ff; }
 .infobar .smp { color: #5fb3ff; margin-right: 14px; }
+
+/* ── Surface Manager look ─────────────────────────────────────
+ * The board is a TFDM flight list, so it takes the real Surface Manager palette measured off the
+ * SMP tech talk screens (same as queue.css): gray title bar with black text, warm gray workspace,
+ * #888177 column headers, #808080 data cells with white text, #004426 for active, dark inputs.
+ * The time colors below are ours (the real list has none); they are kept readable on #808080. */
+html, body { background: #534e48; color: #f1ece8; font-family: 'Noto Sans', 'DejaVu Sans', 'Segoe UI', Arial, sans-serif; font-size: 12px; }
+header { background: #7f7f7f; border-bottom: 1px solid #5c5852; padding: 4px 16px; }
+header h1 { color: #000; font-size: 17px; letter-spacing: 0; }
+.header-label, header .stats, .status-bar, #status { color: #1d1b18; }
+#status.ok { color: #0b4d22; }
+body .aptnav { background: #403d38; border-bottom-color: #6b665f; }
+body .aptnav .aptnav-id { color: #fff; border-right-color: #6b665f; }
+body .aptnav a { color: #cfc8bd; }
+body .aptnav a.on { color: #fff; border-bottom-color: #ef8a3c; }
+.sub { color: #cfc8bd; }
+.infobar { background: #403d38; border-bottom: 1px solid #2f2c28; }
+.infobar .k { color: #cfc8bd; }
+.infobar .v { color: #fff; }
+.infobar .warn { color: #ffb15c; }
+.qs { color: #b6f59a; }
+.gl-bad { color: #ff3b3b; }
+.tmis { background: #47423e; border-bottom: 1px solid #2f2c28; color: #f1ece8; }
+.tmi { background: #6e6450; border: 1px solid #8a7e64; color: #fff3c4; border-radius: 0; }
+.tmi.susp { background: #5b5650; border-color: #6b665f; color: #cfc8bd; }
+.filters { background: #47423e; border-bottom: 1px solid #2f2c28; padding: 4px 16px; }
+.filters button { background: #48433f; color: #f1ece8; border: 1px solid #6b665e; border-radius: 0; padding: 2px 12px; }
+.filters button.on { background: #6f685f; color: #fff; border-color: #a39b90; font-weight: normal; }
+.filters input { background: #494440; border: 1px solid #2f2b27; color: #f1ece8; border-radius: 0; padding: 2px 6px; }
+.filters .status { color: #cfc8bd; }
+.wrap { margin: 4px; border: 1px solid #48433d; }
+thead th { background: linear-gradient(#8e877d, #827b71); color: #f2ebe3; font-size: 12px; letter-spacing: 0;
+           padding: 6px 6px; border: 1px solid #5f5a53; }
+tbody td { background: #808080; color: #f4f4f4; border: 1px solid #6e6e6e; padding: 2px 7px; }
+tbody tr:nth-child(even) td { background: #7a7a7a; }
+.cs { color: #fff; }
+.seq, .t, td.tm { color: #e9f4ff; }
+.tsat { color: #d6ffb0; }
+.rwy { color: #fff3c4; }
+.spot { color: #f4f4f4; }
+.muted { color: #d8d8d8; }
+.delay.pos { color: #ff3b3b; }
+.chip { border-radius: 0; }
+.chip.sched { background: #004426; color: #fff; }
+.chip.active { background: #2a5a6a; color: #d6f6ff; }
+.chip.pend { background: #6e6450; color: #fff3c4; }
+.chip.apreq { background: #5a3a5a; color: #f5d6ff; }
+.chip.meter { background: #2a4f6f; color: #cfe6ff; border-color: #4a7aa0; }
+.infobar .smp { color: #cfe6ff; }
+.empty { color: #e0e0e0; }

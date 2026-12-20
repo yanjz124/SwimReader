@@ -381,6 +381,80 @@ static class TfmsRoutes
             }, ctx.JsonOpts);
         });
 
+        // A what-if Ground Stop over the same live arrivals (GsModel: FSM C.5.7). start/end HHMM or
+        // ISO, or stmts="1400-1500,1400-1530" (HHMM, up to four, for a late start or variable
+        // release); facilities "ZNY ZDC BOS" (departure centers or airports; empty = all); plus is
+        // the exempt-by-departure-time buffer in minutes.
+        app.MapGet("/api/tfms/gs/{apt}", (HttpContext http, string apt, string? start, string? end,
+                                           string? stmts, string? facilities, int? plus) =>
+        {
+            var lid = NasRoutes.Lid(apt);
+            var now = DateTime.UtcNow;
+            var list = GsModel.ParseStatements(stmts, now);
+            if (stmts is not null && list is null) return Results.BadRequest(new { error = "stmts must be up to four HHMM-HHMM ranges" });
+            if (list is null)
+            {
+                var t0 = GdpModel.ParseTime(start, now) ?? DemandChart.BinStart(now, 15).AddMinutes(15);
+                var t1 = GdpModel.ParseTime(end, now) ?? t0.AddHours(1);
+                while (t1 <= t0) t1 = t1.AddDays(1);
+                list = new List<GsModel.Statement> { new(t0, t1) };
+            }
+            if (list.Any(x => (x.End - x.Start).TotalHours > 12)) return Results.BadRequest(new { error = "ground stop longer than 12 h" });
+            var gsStart = list.Min(x => x.Start); var gsEnd = list.Max(x => x.End);
+            HashSet<string>? scope = null;
+            if (!string.IsNullOrWhiteSpace(facilities) && !facilities.Trim().Equals("ALL", StringComparison.OrdinalIgnoreCase))
+                scope = facilities.Split(new[] { ',', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries)
+                                  .Select(c => NasRoutes.Lid(c.Trim().ToUpperInvariant())).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var aptc = ctx.Tfms.AirportConfigFor(lid);
+            var tfdm = ctx.Tfdm.InfoFor(lid);
+            int? aar = aptc?.ArrRate is > 0 ? aptc!.ArrRate
+                     : int.TryParse(tfdm?.Aar, out var ta) && ta > 0 ? (int?)ta : null;
+
+            var reveal = LaddService.Reveal(http);
+            var arrivals = ctx.Tfms.DemandFlights(lid, gsStart.AddHours(-2), gsEnd.AddHours(14), reveal)
+                .Where(f => f.Arrival && f.Eta is not null && f.Cat != DemandChart.Done).ToList();
+            var edcts = EdctIndex(ctx);
+            var keyed = arrivals.Select((f, i) => (key: i.ToString(), f, edct: EdctFor(edcts, f).Edct)).ToList();
+            var pl = Math.Clamp(plus ?? 0, 0, 240);
+            var model = GsModel.Run(keyed.Select(k => new GsModel.Flight(k.key, k.f.Eta!.Value, k.f.Etd, k.edct,
+                    k.f.OrigArr, k.f.Airborne, k.f.DepCenter, k.f.DepArpt)),
+                new GsModel.Params(list, now, pl, scope));
+            var byKey = keyed.ToDictionary(k => k.key);
+            var depCenters = arrivals.Where(f => f.Etd >= gsStart && f.Etd <= gsEnd && f.DepCenter is not null)
+                .GroupBy(f => f.DepCenter!).Select(g => new { id = g.Key, n = g.Count() })
+                .OrderByDescending(g => g.n).ThenBy(g => g.id).ToList();
+            var home = arrivals.Where(f => f.ArrCenter is not null).GroupBy(f => f.ArrCenter!)
+                .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+            var lastCta = model.Flights.Where(a => a.Exempt is null).Select(a => (DateTime?)a.Cta).Max();
+            return Results.Json(new
+            {
+                type = "GS", apt = lid, center = home, ts = now, start = gsStart, end = gsEnd,
+                statements = list.Select(x => new { start = x.Start, end = x.End }),
+                aar, after = aar, rates = Array.Empty<int>(), plus = pl, centers = scope?.OrderBy(c => c).ToArray(),
+                summary = new
+                {
+                    included = model.Included, controlled = model.Affected,
+                    delayed = model.Flights.Count(a => a.Exempt is null && a.DelayMin > 0),
+                    totalDelayMin = model.TotalDelayMin, maxDelayMin = model.MaxDelayMin,
+                    minDelayMin = model.MinDelayMin, avgDelayMin = model.AvgDelayMin,
+                    exempt = model.Exempt, pastEnd = 0, lastCta,
+                },
+                depCenters,
+                flights = model.Flights.Select(a =>
+                {
+                    var k = byKey[a.Key]; var f = k.f;
+                    return new
+                    {
+                        cs = f.Callsign, type = f.Type, orig = f.DepArpt, ctr = f.DepCenter, car = f.Carrier,
+                        uc = f.UserCat, ac = f.AcCat, afix = f.Afix,
+                        st = DemandChart.FsmStatus(f.Status, f.Airborne, f.RwyArr, f.Diverted, k.edct, f.Etd, now),
+                        inc = a.Included, ex = a.Exempt, eta = a.Eta, etd = a.Etd, origArr = f.OrigArr,
+                        cta = a.Cta, edct = a.NewEtd, delay = a.DelayMin, capped = false, edctNow = k.edct,
+                    };
+                }).OrderBy(f => f.cta),
+            }, ctx.JsonOpts);
+        });
+
         // Predicted sector/center load in quarter hours (the Monitor Alert matrix at /tfm/sectors).
         // See SectorLoad for how spans are built and what n/peak mean.
         static (DateTime From, int Bins) LoadWindow(DateTime now, int? hours, int? back)

@@ -48,7 +48,7 @@ partial class TbfmBridge
     private sealed class MeteredFlight
     {
         public string Aid = "", Apt = "";
-        public string? Dep, Type, Status, Beacon, TrackedBy, Route, CruiseAlt;
+        public string? Dep, Type, Status, Beacon, TrackedBy, Route, CruiseAlt, Engine;
         public List<TbfmFlight> Chain = new();
         /// <summary>The one record carrying a runway STA. Verified live: never more than one.</summary>
         public TbfmFlight? Terminal;
@@ -113,6 +113,7 @@ partial class TbfmBridge
                 m.Dep ??= f.Departure; m.Type ??= Fl(f, "typ"); m.Status ??= Fl(f, "acs");
                 m.Beacon ??= Fl(f, "bcn"); m.TrackedBy ??= Fl(f, "tds");
                 m.Route ??= Fl(f, "a10"); m.CruiseAlt ??= Fl(f, "ara");
+                m.Engine ??= Fl(f, "eng");
             }
             foreach (var f in m.Chain)
             {
@@ -559,6 +560,8 @@ partial class TbfmBridge
     {
         aid = m.Aid, apt = m.Apt, dep = m.Dep, type = m.Type, status = m.Status,
         beacon = m.Beacon, trackedBy = m.TrackedBy, cruiseAlt = m.CruiseAlt, route = m.Route,
+        // JET / TURBO_PROP / PISTON: the timeline's size symbol and its jet/prop freeze horizon.
+        eng = m.Engine,
         delayMin = m.DelayMin, rwyDelayMin = m.RwyDelayMin,
         frozen = m.Frozen, suspended = m.Suspended, manual = m.Manual,
         rwy = m.Terminal is { } t0 ? t0.Runway : null,

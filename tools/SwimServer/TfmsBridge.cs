@@ -1407,6 +1407,21 @@ partial class TfmsBridge
             if ((kv.Value.Stop ?? kv.Value.LastSeen) < cut) _restrictions.TryRemove(kv.Key, out _);
     }
 
+    /// <summary>
+    /// The FCA (not an FEA: an FEA restricts nothing) whose TMI flight list holds this callsign,
+    /// for telling an AFP's EDCT from an airport program's. Null when none does. The lists are
+    /// keyed by callsign; a handful of FCAs are live at once, so this is a few lookups.
+    /// </summary>
+    public string? FcaFor(string callsign)
+    {
+        if (string.IsNullOrEmpty(callsign)) return null;
+        foreach (var (id, t) in _tmis)
+            if (t.Flights.ContainsKey(callsign)
+                && _fcas.TryGetValue(id, out var f) && string.Equals(f.Type, "FCA", StringComparison.OrdinalIgnoreCase))
+                return id;
+        return null;
+    }
+
     public object? GetTmi(string fcaId)
     {
         if (_tmis.TryGetValue(fcaId, out var t)) return t.ToDetailJson();

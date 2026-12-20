@@ -40,7 +40,12 @@ public class StarsDataBlockContractTests
     public void AssociatedTracksOwnedElsewhereGetAPartialDataBlock()
     {
         var src = ScopeJs();
-        Assert.Contains("? `${left}${handoffchar}${speed10}`", src);
+        // TI 6191.409 Fig. 2-19: ground speed, then V for VFR, then the aircraft category.
+        Assert.Contains("? `${speed10}${pdbRules || \" \"}${pdbCat}`", src);
+        // Field 1 time-shares with scratchpad 1 only; scratchpad 2 is an FDB field.
+        var pdb = src[src.IndexOf("} else if (isPdb) {", StringComparison.Ordinal)..];
+        pdb = pdb[..pdb.IndexOf("} else {", StringComparison.Ordinal)];
+        Assert.DoesNotContain("Scratchpad2", pdb);
     }
 
     [Fact]
@@ -79,7 +84,7 @@ public class StarsDataBlockContractTests
     [Fact]
     public void LdbWithNoBeaconCodeHasNoEmptyFirstLine()
     {
-        Assert.Contains("if (t.Squawk) lines.push(t.Squawk);", ScopeJs());
+        Assert.Contains("if (t.Squawk) lines.push(t.Ident ? `${t.Squawk} ID` : t.Squawk);", ScopeJs());
     }
 
     [Fact]
@@ -87,7 +92,7 @@ public class StarsDataBlockContractTests
     {
         var src = ScopeJs();
         // The PDB drops the speed when the toggle is off...
-        Assert.Contains(": `${left}${handoffchar}`);", src);
+        Assert.Contains(": `${pdbRules}${pdbCat}`;", src);
         // ...the toggle is handled, defaults on (CRC's default) and survives a reload...
         Assert.Contains("case \"PDB_SPD\":", src);
         Assert.Contains("PdbGroundSpeed: true,", src);
@@ -110,5 +115,57 @@ public class StarsDataBlockContractTests
         // Both the draw and auto-offset go through dbLayout, so they cannot disagree.
         Assert.True(Regex.Matches(src, @"dbLayout\(").Count >= 4);
         Assert.DoesNotContain("function blockOrigin(", src);
+    }
+
+    // ── TI 6191.409 (STARS operator manual) §2.11-2.13 ────────────────────────────────────────
+    // CRC is silent on each of these, so the manual decides them. Each renders as a plausible
+    // block when wrong, which is why they are pinned.
+
+    [Fact]
+    public void LimitedDataBlockLine2IsAltitudeThenGroundSpeed()
+    {
+        // Fig. 2-20: "2234 / 120 15" — field 3 altitude, field 4 two blanks, field 5 speed.
+        Assert.Contains("const ldbLine2 = `${modeCAlt}  ${speed10}`;", ScopeJs());
+    }
+
+    [Fact]
+    public void Field0AlertsAreSeparatedByAVirguleAndColoredByKind()
+    {
+        var src = ScopeJs();
+        Assert.Contains("const PRIMARY_SPC = new Set([\"HJ\", \"RF\", \"EM\", \"LL\"]);", src);
+        Assert.Contains("ctx.fillText(\"/\", textX + col * cw, y);", src);
+        Assert.DoesNotContain("all.join(\" \")", src);
+    }
+
+    [Fact]
+    public void CoastingAndAlertTracksShowWhatTheManualSays()
+    {
+        var src = ScopeJs();
+        Assert.Contains("> 24000 ? \"CST\" : modeCAlt;", src);        // field 3 CST
+        Assert.Contains("const yscratch = altPinned ? altstring", src);  // LA/CA pin the altitude
+        Assert.Contains("if (line1 && t._msawInhibited) line1 += \"*\";", src);  // field 2
+    }
+
+    [Fact]
+    public void UnassociatedPositionSymbolsFollowTable2_11()
+    {
+        var src = ScopeJs();
+        var fn = src[src.IndexOf("function positionSymbolText(", StringComparison.Ordinal)..];
+        fn = fn[..fn.IndexOf("\nfunction ", 1, StringComparison.Ordinal)];
+        Assert.Contains("if (altUnknown) return selected ? \"Δ\" : \"+\";", fn);
+        // 1200 supersedes a selected code.
+        Assert.True(fn.IndexOf("return \"V\";", StringComparison.Ordinal)
+                  < fn.IndexOf("selectedBeaconCodes", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SystemStatusAreaListsActiveSpcCodes()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "SwimReader.sln")))
+            dir = Path.GetDirectoryName(dir);
+        var ssa = File.ReadAllText(Path.Combine(dir!, "tools", "SwimServer", "wwwroot", "stars", "ssa.js"));
+        Assert.Contains("const spcs = activeSpcCodes();", ssa);
+        Assert.Contains("if (window.starsState?.MSAWActive === false) lines.push(\"MSAW\");", ssa);
     }
 }

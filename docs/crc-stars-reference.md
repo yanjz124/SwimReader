@@ -98,6 +98,28 @@ thereby move *away* from the standard:
 - **No blink behaviour is stated for the SPC identifier.** Only CA is documented as blinking.
 - **The LA/CA/MCI list's colour and ordering are not specified.**
 
+### Where the real STARS manual fills these gaps (TI 6191.409 S6.00R4, 2016)
+
+The FAA/Raytheon operator manual (TI 6191.409, §2.11-2.13, Figs. 2-18 to 2-21, Table 2-11) and its
+quick reference cards (TI 6191.410) answer most of the above. They are not in the repo; where they
+settle something CRC leaves open, the scope now follows them:
+
+- **Field 0 colors and separator.** "Special Conditions and Safety Alerts (in Red) and Cautions
+  (in Yellow)". Primary SPCs HJ RF EM LL and LA/CA are red; MI and other adapted secondary codes
+  (here OD/ME/MF/LN) are yellow. Each "flashes ... before acknowledgement and steady ...
+  after". "If multiple indicators apply, they are separated by a virgule ( / )."
+- **SSA field I, "Active SPC Codes (Red or Yellow)"**, e.g. `HJ RF EM LL MI`, space-separated,
+  and field J system off indicators (`MSAW` when MSAW is inhibited system-wide).
+- **LDB** (Fig. 2-20): line 1 reported beacon code (plus `ID` on SPI), line 2 Mode C altitude,
+  two blanks, ground speed (`2234` / `120 15`). **This differs from the CRC line above** ("Beacon
+  code + altitude by default; clicking reveals ground speed"); the scope follows the manual.
+- **PDB** (Fig. 2-19): altitude time-shares with scratchpad 1 only; then the handoff receiver,
+  ground speed, `V` for VFR and the aircraft category (`085 H`); `ID` on SPI.
+- **FDB**: `CST` replaces the altitude on a coasting track; while LA or CA is up the altitude
+  stops time-sharing with the scratchpads; `*` after the ACID marks MSAW inhibited.
+- **Unassociated position symbols** (Table 2-11): `*` Mode C, `+` no Mode C, `□` / `Δ` the same
+  when the code is selected, `V` for 1200 ahead of a selected code, `◇` primary only.
+
 
 ## Short Term Conflict Alert (STCA / CA)
 

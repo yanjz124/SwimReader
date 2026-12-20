@@ -5023,6 +5023,11 @@ and answered as not available, since there is no host to send them to.
   route and remarks, and only when a strip is requested, so an amendment between two polls
   counts once. A restart starts them at 1 again.
 - Overflight strips (TBL 2-3-5) and blocks 29/30 (transfer of control) are not built.
+- **Strip size follows vNAS vStrips, not the paper.** A real strip is 8 in by 1 5/16 in (6.1:1);
+  the user asked for vStrips' thinner look, whose strip images are 1367x188 (7.3:1), so a strip is
+  800x110 px. Block positions are percentages, so only the font sizes had to shrink with it.
+- A click or tap anywhere on the terminal focuses its command line (in the tap handler, so iOS
+  raises the keyboard), unless text is selected; the input is 16px on touch so iOS does not zoom.
 - The CRT look and the exact response wording (`ACCEPT`, `REJECT - FLID NOT STORED`,
   `REJECT - FORMAT`) are approximations. FP, AM and DM are local to the browser.
 

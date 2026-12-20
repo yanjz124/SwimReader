@@ -3169,8 +3169,8 @@ plotted fixes, range rings), SAVED VIEWS and an MRMS weather source. The TSD pag
 them, so they were removed here and `/nas` is back to the fused-traffic map. A saved setting
 naming a removed control or option is ignored on load (`color: "delay"` falls back to by class).
 
-What stayed, because the TSD page uses it: `GET /api/nas/delays` (the TSD's delay coloring) and
-the one-direction search in `NasView.Matches` (`>KATL` arrivals, `KATL>` departures, also with
+What stayed: `GET /api/nas/delays` (no page reads it since the TSD dropped Color by TMI Delay
+on 2026-12-20) and the one-direction search in `NasView.Matches` (`>KATL` arrivals, `KATL>` departures, also with
 `-`), which still works in the `/nas` search box though the placeholder no longer advertises it.
 
 ### The controls are remembered, and the basemap is a choice
@@ -4789,7 +4789,7 @@ place. From it the TSD took:
 - **Maps > Views**: preset regions (CONUS, Northeast, Southeast, Midwest, West, Alaska, Hawaii,
   Caribbean).
 
-### Reroutes, Playbook, CDRs and restrictions on the TSD
+### Reroutes on the TSD; Playbook, CDRs and preferred routes in the RMT
 
 **TFMS's SWIM feed carries no reroutes.** Its message kinds were checked on the live feed
 (`/api/tfms/msgtypes`): FXA, RSTR, APTC, the TMI flight lists and flight data, nothing about
@@ -4816,9 +4816,18 @@ APIs: `/api/tfm/reroutes`, `/api/tfm/playbook[/{key}]`, `/api/tfm/cdr`, `/api/tf
 `/api/tfm/route-resolve`, `/api/tfm/restrictions-geo` (active TFMS restrictions placed at their
 NAS element; elements that are not points are counted as `unplaced`). On the TSD it is the
 **Reroute** menu (between Weather and FEA/FCA, as on the real menubar; key R): reroutes dashed in
-their own color with fix labels and "NAME ddhhmm" (the end of the valid time), included flights in
-the same color, Playbook / CDR / preferred-route / typed routes drawn solid, and restriction
-markers.
+their own color with fix labels and "NAME ddhhmm" (the end of the valid time) and included flights
+in the same color. Restrictions and TMI-delay coloring were taken off the TSD on 2026-12-20 (in
+neither the TSD manual nor vTSD; owner's choice).
+
+**Playbook, CDRs and preferred routes live in the Route Management Tool** (`/tfm/rmt`,
+`wwwroot/rmt/`, workstation TFMS > Route Management Tool), laid out after the RMT 1.50 User's
+Guide: CDR / NFDC / PLAYBOOK tabs (ROG and AD HOC grayed), the guide's query fields with `*` and `?`
+wildcards (`RmtQuery`, `RmtQueryTests`; `/api/tfm/cdr` and `/api/tfm/prefroutes` take one query
+parameter per field), a results table, Save to File, and Send to Map. The **RMT Map**
+(`/tfm/rmt/map`) is the TSD page with no flights (`RMT_MAP` in `tsd.js`, settings under `rmtmap.`);
+the RMT writes the routes to `localStorage['rmt.map.v1']` and the map redraws on the storage
+event. Ledger: `docs/fidelity/rmt.md`.
 
 ## Airport demand vs capacity (`/tfm/demand`)
 

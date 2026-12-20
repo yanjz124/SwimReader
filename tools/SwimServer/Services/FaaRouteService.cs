@@ -331,29 +331,17 @@ sealed class FaaRouteService
         };
     }
 
-    static bool Like(string field, string? want)
+    /// <summary>CDRs by the RMT CDR Tool's query fields (see <see cref="RmtQuery"/>).</summary>
+    public object SearchCdrs(Func<string, string?> q, int limit)
     {
-        if (string.IsNullOrWhiteSpace(want)) return true;
-        want = want.Trim().ToUpperInvariant();
-        var f = field.ToUpperInvariant();
-        if (f == want) return true;
-        // KATL and ATL are the same airport, in either direction.
-        if (want.Length == 4 && want[0] == 'K' && f == want[1..]) return true;
-        if (f.Length == 4 && f[0] == 'K' && f[1..] == want) return true;
-        return false;
-    }
-
-    public object SearchCdrs(string? orig, string? dest, string? q, int limit)
-    {
-        var rows = _cdrs.Where(r => Like(r.Orig, orig) && Like(r.Dest, dest)
-                && (string.IsNullOrWhiteSpace(q) || r.Code.Contains(q, StringComparison.OrdinalIgnoreCase)
-                    || r.Route.Contains(q, StringComparison.OrdinalIgnoreCase)))
-            .Take(Math.Clamp(limit, 1, 500)).ToList();
+        var all = _cdrs.Where(r => RmtQuery.Cdr(r, q)).ToList();
+        var rows = all.Take(Math.Clamp(limit, 1, 2000)).ToList();
         return new
         {
             source = Base + "/rmt/data_file/codedswap_db.csv",
             updated = _cdrAt == default ? null : _cdrAt.ToString("o"),
             total = _cdrs.Count,
+            matched = all.Count,
             rows = rows.Select(r => new
             {
                 code = r.Code, orig = r.Orig, dest = r.Dest, depFix = r.DepFix, route = r.Route,
@@ -366,14 +354,17 @@ sealed class FaaRouteService
     public IReadOnlyList<PrefRouteRow> PrefRows => _prefs;
     public DateTime PrefsUpdated => _prefAt;
 
-    public object SearchPrefRoutes(string? orig, string? dest, int limit)
+    /// <summary>Preferred routes by the RMT NFDC Tool's PrefRoutes query fields.</summary>
+    public object SearchPrefRoutes(Func<string, string?> q, int limit)
     {
-        var rows = _prefs.Where(r => Like(r.Orig, orig) && Like(r.Dest, dest)).Take(Math.Clamp(limit, 1, 500)).ToList();
+        var all = _prefs.Where(r => RmtQuery.Pref(r, q)).ToList();
+        var rows = all.Take(Math.Clamp(limit, 1, 2000)).ToList();
         return new
         {
             source = Base + "/rmt/data_file/prefroutes_db.csv",
             updated = _prefAt == default ? null : _prefAt.ToString("o"),
             total = _prefs.Count,
+            matched = all.Count,
             rows = rows.Select(r => new
             {
                 orig = r.Orig, route = r.Route, dest = r.Dest, hours = r.Hours, type = r.Type, area = r.Area,

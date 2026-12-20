@@ -52,6 +52,7 @@ The test reads this table: every replica page must be listed, and every ledger m
 | Page | Route | Ledger | Audit state |
 |---|---|---|---|
 | `tsd/index.html` | `/tfm/tsd`, `/tfm/sectors` | [tsd.md](tsd.md) | Menus, dialogs list and quick keys checked against TSD-C RM 9.6 (2026-12-20) |
+| `rmt/index.html` | `/tfm/rmt`, `/tfm/rmt/map` | [rmt.md](rmt.md) | Layout, tabs, query fields and result columns checked against RMT 1.50 User's Guide (2026-12-20) |
 | `tfmws/index.html` | `/tfm/ws` | [tfmws.md](tfmws.md) | Seeded |
 | `stars/scope.html` | `/stars/{artcc}/{fac}` | [stars.md](stars.md) | Seeded; detail in KNOWN-DEVIATIONS |
 | `eram/scope.html` | `/eram` | [eram.md](eram.md) | Seeded |

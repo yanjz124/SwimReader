@@ -25,14 +25,18 @@ const store = {
 const PATH = location.pathname.replace(/\/+$/, '');
 const SECTORS_PAGE = /^\/tfm\/sectors$/i.test(PATH);
 const APT = (/^\/tfm\/tsd\/([A-Za-z0-9]+)$/i.exec(PATH) || [])[1]?.toUpperCase() || '';
-const KEY = APT ? 'tsd2apt.' : 'tsd2.';
+// /tfm/rmt/map is the RMT Map: the Route Management Tool's own map window (RMT 1.50 User's
+// Guide, "The RMT Map"). It reuses this scope with no flights; routes arrive from the RMT window.
+const RMT_MAP = /^\/tfm\/rmt\/map$/i.test(PATH);
+const KEY = RMT_MAP ? 'rmtmap.' : APT ? 'tsd2apt.' : 'tsd2.';
+if (RMT_MAP) document.title = 'RMT Map';
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 const DEFAULT_COLORS = {
     background: '#000000', boundary: '#7FFF00', artcc: '#D60000', sector: '#00CCFF',
     airport: '#0000FF', vor: '#FF9900', fix: '#FFFFFF', jet: '#FF0000', victor: '#800080',
     dataBlock: '#00CCFF', mapLabel: '#00CCFF', ring: '#888888', flight: '#FFFFFF',
-    found: '#FFFF00', fca: '#4F94CD', fea: '#C0C0C0', restriction: '#FF66FF',
+    found: '#FFFF00', fca: '#4F94CD', fea: '#C0C0C0',
 };
 const DEFAULTS = {
     view: null,                       // {lat, lon, k}
@@ -40,7 +44,7 @@ const DEFAULTS = {
     fonts: { block: 10, label: 9 },
     ov: { states: true, countries: true, artcc: true, jet: false, victor: false,
           airports: false, aptClass: 'BC', vors: false, sectors: [], strata: 'HIGH',
-          fca: false, fea: false, restr: false },
+          fca: false, fea: false },
     lbl: { artcc: false, airports: true, vors: true, sectors: false, jet: false, victor: false, fca: true, fea: true },
     flights: true,
     fd: { dataBlocks: false, orgDest: false, routeText: false, drawRoutes: false,
@@ -50,7 +54,6 @@ const DEFAULTS = {
     items: [],                        // Show Map Item entries
     rings: [],                        // Range rings
     wx: { on: false, layer: 'mrms_a2m', opacity: 0.6 },
-    delayColor: false,
     rr: { on: false, labels: true, fixes: true, colorFlights: true, hidden: [], colors: {} },
     alerts: { on: false, map: 18, bin: -1, artccs: [], fill: true, apts: true },
     aptStatus: false,
@@ -582,30 +585,12 @@ function visibleFlights() {
     return out;
 }
 
-// TMI delay coloring (TBFM hold or EDCT), polled only while on.
-let delays = {};
-async function loadDelays() {
-    if (!S.delayColor) return;
-    try { delays = (await fetch('/api/nas/delays').then(r => r.json())).flights || {}; dirty = true; } catch { /* keep last */ }
-}
-setInterval(loadDelays, 15000);
-const DELAY_BANDS = [
-    ['EDCT', '#00CCFF'], ['metered < 1 min', '#00FF00'], ['1-5 min', '#FFFF00'],
-    ['5-15 min', '#FF9900'], ['15+ min', '#FF0000'],
-];
-function delayColor(cs) {
-    const d = delays[cs]; if (!d) return null;
-    if (d.h != null && d.h >= 0) return d.h < 1 ? DELAY_BANDS[1][1] : d.h < 5 ? DELAY_BANDS[2][1] : d.h < 15 ? DELAY_BANDS[3][1] : DELAY_BANDS[4][1];
-    if (d.e) return DELAY_BANDS[0][1];
-    return null;
-}
 let foundCs = null;
 function flightColor(f) {
     if (foundCs === f.cs) return S.colors.found;
     const p = perFlight.get(f.cs);
     if (p?.color) return p.color;
     const rc = rrFlights.get(f.cs); if (rc) return rc;
-    if (S.delayColor) { const c = delayColor(f.cs); if (c) return c; }
     return f.row?.color || S.colors.flight;
 }
 
@@ -793,7 +778,6 @@ function draw() {
     drawAlerts();
     drawFca();
     drawReroutes();
-    drawRestrictions();
     drawOverlayPoints();
     drawRings();
     drawItems();
@@ -872,7 +856,6 @@ function ensureOverlays() {
     loadSectorsInView();
     loadFca();
     loadReroutes();
-    loadRestrictions();
 }
 // A sparse dot pattern (one dot per 6 px) in the given color, cached per color.
 const stipples = new Map();
@@ -947,6 +930,7 @@ function drawItems() {
 }
 function statusMid() {
     $('sbMid').textContent = SECTORS_PAGE ? 'NAS Monitor'
+        : RMT_MAP ? `${drawnRoutes.length} route${drawnRoutes.length === 1 ? '' : 's'} on the map · range ${Math.round(rangeNm())} nm`
         : `${onScreenN.toLocaleString()} flights displayed` + (truncated ? ' (stream capped)' : '')
           + ` · range ${Math.round(rangeNm())} nm`;
 }
@@ -955,7 +939,7 @@ function frame() { if (dirty) draw(); requestAnimationFrame(frame); }
 // ── Stream ────────────────────────────────────────────────────────────────────
 let ws = null, wsRetry = null, lastMsg = 0;
 function connect() {
-    if (SECTORS_PAGE) return;
+    if (SECTORS_PAGE || RMT_MAP) return;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     ws = new WebSocket(`${proto}//${location.host}/nas/ws`);
     ws.onopen = () => { setFeed('SWIM live', false); sendView(true); };
@@ -1068,7 +1052,23 @@ const okApplyCancel = (w, apply) => foot(w, [['OK', () => { apply(); w.close(); 
 
 // ── Menus ─────────────────────────────────────────────────────────────────────
 // [label, action | submenu[], {check: () => bool, key, dis}] ; '-' is a separator.
-const MENUS = () => [
+// The RMT Map's menus (RMT 1.50 User's Guide, "The RMT Map": View > Clear Routes, Settings >
+// Display Options, range rings, reset). Overlays and range rings reuse the TSD's dialogs.
+const RMT_MENUS = () => [
+    ['View', [
+        ['Clear Routes', clearDrawn],
+        ['Reset Map', () => { fitConus(); S.view = null; save(); dirty = true; sendView(true); }],
+        ['Move/Zoom...', openMoveZoom],
+        ['Show Map Item...', openMapItems],
+    ]],
+    ['Settings', [
+        ['Display Options...', openOverlays],
+        ['Range Rings...', openRings],
+        ['Save Settings', null, { dis: true }],
+    ]],
+];
+const MENUS = () => RMT_MAP ? RMT_MENUS() : TSD_MENUS();
+const TSD_MENUS = () => [
     // Menu order and items follow TSD-C Reference Manual 9.6 ch. 4 (TSD Menu Structures).
     // Every deviation is listed in docs/fidelity/tsd.md with its reason.
     ['Display', [
@@ -1080,7 +1080,9 @@ const MENUS = () => [
             ['Initialize', () => { if (confirm('Restore default colors and fonts?')) { S.colors = { ...DEFAULT_COLORS }; S.fonts = { block: 10, label: 9 }; save(); dirty = true; } }],
             ['Change Colors and Fonts...', openAdapt],
         ]],
-        ['Filters', [['Save', () => saveFilterSet(currentSet)], ['Save As...', () => saveFilterSet(null)], ['Load...', openLoadFilters]]],
+        // Profiles and Filters follow vTSD's Display menu (not in RM 9.6; docs/fidelity/tsd.md).
+        ['Profiles', [['Save', () => saveSet('profile', current.profile)], ['Save As...', () => saveSet('profile', null)], ['Load...', () => openLoadSets('profile')]]],
+        ['Filters', [['Save', () => saveSet('filter', current.filter)], ['Save As...', () => saveSet('filter', null)], ['Load...', () => openLoadSets('filter')]]],
         ['Redraw', redraw, { key: 'D' }],
         ['Legend', openLegend],
         ['RVSM', null, { dis: true }],
@@ -1106,7 +1108,6 @@ const MENUS = () => [
         ['Customize', [
             ['Flight Display...', openFlightDisplay],
             ['Altitude Filter...', openAltFilter],
-            ['Color by TMI Delay', () => { S.delayColor = !S.delayColor; save(); loadDelays(); dirty = true; }, { check: () => S.delayColor }],
         ]],
         ['Restore Hidden Flights', () => { for (const p of perFlight.values()) p.hidden = false; dirty = true; }],
     ]],
@@ -1146,17 +1147,6 @@ const MENUS = () => [
         ['Monitor All Reroutes...', openExamineReroutes],
         ['Create Reroute', null, { dis: true }],
         ['Preferences...', null, { dis: true }],
-        '-',
-        // Not on the real Reroute menu: in TFMS these come from the Route Management Tool
-        // (RMT). Kept here, below the separator, until an RMT window exists (docs/fidelity/tsd.md).
-        ['Playbook...', openPlaybook],
-        ['Coded Departure Routes...', openCdrs],
-        ['Preferred Routes...', openPrefRoutes],
-        ['Draw Route...', openDrawRoute],
-        ['Clear Drawn Routes', clearDrawn],
-        '-',
-        ['Show Restrictions', () => { S.ov.restr = !S.ov.restr; save(); loadRestrictions(); dirty = true; }, { check: () => S.ov.restr }],
-        ['Restrictions...', openRestrictions],
     ]],
     ['FEA/FCA', [
         ['Show FEA/FCAs', () => { const on = !(S.ov.fca || S.ov.fea); S.ov.fca = on; S.ov.fea = on; save(); loadFca(); dirty = true; }, { check: () => S.ov.fca || S.ov.fea }],
@@ -1928,7 +1918,7 @@ function openAdapt() {
         const c = { ...S.colors }, fn = { ...S.fonts };
         const names = { background: 'Background', boundary: 'State/Country', artcc: 'ARTCC', sector: 'Sectors', airport: 'Airports',
             vor: 'VORs', fix: 'Fixes', jet: 'Jet Routes', victor: 'Victor Routes', dataBlock: 'Data Blocks', mapLabel: 'Map Labels',
-            ring: 'Range Rings', flight: 'Flights (default)', found: 'Found Flight', fca: 'FCAs', fea: 'FEAs', restriction: 'Restrictions' };
+            ring: 'Range Rings', flight: 'Flights (default)', found: 'Found Flight', fca: 'FCAs', fea: 'FEAs' };
         w.body.innerHTML = `<table class="grid"><tr><th>Item</th><th>Color</th></tr>
             ${Object.entries(names).map(([k2, n]) => `<tr><td class="l">${n}</td><td><input type="color" data-c="${k2}" value="${esc(c[k2])}"></td></tr>`).join('')}</table>
           <div class="row"><span class="lbl">Data block font:</span><input type="number" id="adB" value="${fn.block}" min="8" max="18"> px</div>
@@ -1947,11 +1937,11 @@ function openLegend() {
         const sw = (c, t) => `<div class="row"><span style="display:inline-block;width:22px;height:10px;background:${c};border:1px solid #555"></span>${t}</div>`;
         const C = S.colors;
         w.body.innerHTML = `<fieldset><legend>Map</legend>${sw(C.boundary, 'States and countries')}${sw(C.artcc, 'ARTCC boundaries')}${sw(C.sector, 'ARTCC sectors')}
-            ${sw(C.airport, 'Airports')}${sw(C.vor, 'VORs')}${sw(C.jet, 'Jet routes')}${sw(C.victor, 'Victor routes')}${sw(C.fca, 'FCA')}${sw(C.fea, 'FEA (dashed)')}${sw(C.restriction, 'Restrictions')}</fieldset>
+            ${sw(C.airport, 'Airports')}${sw(C.vor, 'VORs')}${sw(C.jet, 'Jet routes')}${sw(C.victor, 'Victor routes')}${sw(C.fca, 'FCA')}${sw(C.fea, 'FEA (dashed)')}</fieldset>
           ${S.rr.on && reroutes.length ? `<fieldset><legend>Reroutes (dashed)</legend>${reroutes.filter(rrShown).map(r => sw(rrColor(r), esc(r.name))).join('')}</fieldset>` : ''}
           <fieldset><legend>Flights</legend>${sw(C.flight, 'Not selected by a row')}
             ${S.filters.map(r => sw(r.color, `${esc(r.dep || 'any')} to ${esc(r.arr || 'any')}`)).join('')}${sw(C.found, 'Found flight')}</fieldset>
-          ${S.delayColor ? `<fieldset><legend>TMI delay</legend>${DELAY_BANDS.map(([t, c2]) => sw(c2, t)).join('')}</fieldset>` : ''}`;
+`;
         foot(w, [['Close', () => w.close()]]);
     });
 }
@@ -1982,28 +1972,36 @@ function openAbout() {
     });
 }
 
-// Saved filter sets: Select Flights rows plus how they are displayed and where.
-let currentSet = store.get(KEY + 'currentSet', null);
-function setSnapshot() { return { filters: S.filters, fd: S.fd, alt: S.alt, ov: S.ov, lbl: S.lbl, view: S.view, items: S.items, rings: S.rings, delayColor: S.delayColor }; }
-function saveFilterSet(name) {
-    if (!name) { name = prompt('Save filters as:', currentSet || ''); if (!name) return; name = name.trim(); }
-    const sets = store.get(KEY + 'sets', {}); sets[name] = setSnapshot(); store.set(KEY + 'sets', sets);
-    currentSet = name; store.set(KEY + 'currentSet', name);
+
+// Saved sets (vTSD's Display > Profiles and Display > Filters). A filter set is the Select
+// Flights rows plus how they are displayed and where; a profile is every setting.
+const SETS = {
+    filter: { title: 'Filters', key: 'sets', snap: () => ({ filters: S.filters, fd: S.fd, alt: S.alt, ov: S.ov, lbl: S.lbl, view: S.view, items: S.items, rings: S.rings }) },
+    profile: { title: 'Profiles', key: 'profiles', snap: () => { const o = structuredClone(S); return o; } },
+};
+const current = { filter: store.get(KEY + 'currentSet', null), profile: store.get(KEY + 'currentProfile', null) };
+const curKey = kind => KEY + (kind === 'filter' ? 'currentSet' : 'currentProfile');
+function saveSet(kind, name) {
+    const d = SETS[kind];
+    if (!name) { name = prompt(`Save ${d.title.toLowerCase()} as:`, current[kind] || ''); if (!name) return; name = name.trim(); }
+    const sets = store.get(KEY + d.key, {}); sets[name] = d.snap(); store.set(KEY + d.key, sets);
+    current[kind] = name; store.set(curKey(kind), name);
 }
-function openLoadFilters() {
-    win('loadf', 'Load Filters', w => {
+function openLoadSets(kind) {
+    const d = SETS[kind];
+    win('load' + kind, 'Load ' + d.title, w => {
         const render = () => {
-            const sets = store.get(KEY + 'sets', {}); const names = Object.keys(sets).sort();
-            w.body.innerHTML = names.length ? `<table class="grid">${names.map(n => `<tr><td class="l">${esc(n)}${n === currentSet ? ' (current)' : ''}</td>
+            const sets = store.get(KEY + d.key, {}); const names = Object.keys(sets).sort();
+            w.body.innerHTML = names.length ? `<table class="grid">${names.map(n => `<tr><td class="l">${esc(n)}${n === current[kind] ? ' (current)' : ''}</td>
                 <td><button type="button" data-ld="${esc(n)}">Load</button></td><td><button type="button" data-del="${esc(n)}">Delete</button></td></tr>`).join('')}</table>`
-                : '<div class="note">No saved filters. Use Display &gt; Filters &gt; Save As.</div>';
+                : `<div class="note">Nothing saved. Use Display &gt; ${d.title} &gt; Save As.</div>`;
             w.body.querySelectorAll('[data-ld]').forEach(b => b.onclick = () => {
-                const s = store.get(KEY + 'sets', {})[b.dataset.ld]; if (!s) return;
-                Object.assign(S, structuredClone(s)); currentSet = b.dataset.ld; store.set(KEY + 'currentSet', currentSet);
+                const v = store.get(KEY + d.key, {})[b.dataset.ld]; if (!v) return;
+                Object.assign(S, structuredClone(v)); current[kind] = b.dataset.ld; store.set(curKey(kind), current[kind]);
                 save(); applyView(); ensureOverlays(); dirty = true; w.close();
             });
             w.body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-                const sets = store.get(KEY + 'sets', {}); delete sets[b.dataset.del]; store.set(KEY + 'sets', sets); render();
+                const sets = store.get(KEY + d.key, {}); delete sets[b.dataset.del]; store.set(KEY + d.key, sets); render();
             });
         };
         render();
@@ -2032,8 +2030,7 @@ async function openFlightDetail(cs) {
       <div class="sec">TRANSPONDER</div>
       ${kv([['Squawk', sf.squawk], ['Assigned', sf.assignedSquawk]])}
       <div class="sec">TIMES</div>
-      ${kv([['ETD', t(tf.etd)], ['ETA', t(tf.eta)], ['EDCT', d?.edct?.edct ? t(d.edct.edct) : null],
-            ['TMI hold', delays[cs]?.h != null ? delays[cs].h.toFixed(1) + ' min' : null]])}
+      ${kv([['ETD', t(tf.etd)], ['ETA', t(tf.eta)], ['EDCT', d?.edct?.edct ? t(d.edct.edct) : null]])}
       <div class="sec">ROUTE</div><div class="mono">${esc(sf.route || tf.route || 'none on file')}</div>
       ${sf.remarks ? `<div class="sec">REMARKS</div><div class="mono">${esc(sf.remarks)}</div>` : ''}
       <div class="row" style="margin-top:8px">
@@ -2053,7 +2050,7 @@ function snapshot() {
     });
 }
 
-// ── Reroutes, Playbook, CDRs, preferred routes, restrictions ────────────────
+// ── Reroutes, and routes sent from the RMT ─────────────────────────────────
 // Reroutes are the ATCSCC's route advisories (fly.faa.gov), which TFMS's SWIM feed does not
 // carry; the server parses them and resolves each route through NASR. Each reroute draws in its
 // own color, dashed, with its fixes labeled and "NAME ddhhmm" (the end of its valid time) beside
@@ -2061,8 +2058,9 @@ function snapshot() {
 // The first five are the reroute colors on a real TSD screen (X11 orange, dark sea green, light sea
 // green, violet red 1, yellow); the rest only extend the cycle.
 const RR_PALETTE = ['#FFA500', '#8FBC8F', '#20B2AA', '#FF3E96', '#FFFF00', '#FF00FF', '#00FFFF', '#8C8CFF', '#A0FFA0', '#C0C000'];
-let reroutes = [], rrInfo = {}, rrFlights = new Map(), restrictions = [], restrUnplaced = 0;
-const drawnRoutes = [];   // Playbook / CDR / preferred / typed routes the user drew this session
+let reroutes = [], rrInfo = {}, rrFlights = new Map();
+// Routes the RMT window sent to the map (RMT_MAP only; localStorage 'rmt.map.v1').
+const drawnRoutes = [];
 function hashStr(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
 function rrColor(r) { return S.rr.colors[r.id] || RR_PALETTE[hashStr(r.id) % RR_PALETTE.length]; }
 const rrShown = r => !S.rr.hidden.includes(r.id);
@@ -2079,12 +2077,6 @@ async function loadReroutes(force) {
     } catch (e) { console.warn('[TSD] reroutes', e); }
 }
 setInterval(loadReroutes, 60000);
-async function loadRestrictions() {
-    if (!S.ov.restr) return;
-    try { const r = await fetch('/api/tfm/restrictions-geo').then(r => r.json()); restrictions = r.restrictions || []; restrUnplaced = r.unplaced || 0; dirty = true; }
-    catch (e) { console.warn('[TSD] restrictions', e); }
-}
-setInterval(loadRestrictions, 60000);
 const ddhhmm = iso => iso ? iso.slice(8, 10) + iso.slice(11, 13) + iso.slice(14, 16) : '';
 function strokePts(pts, color, width, dash) {
     g.beginPath();
@@ -2127,19 +2119,6 @@ function drawReroutes() {
         if (S.rr.fixes) labelFixes(d.pts, d.color, seen);
         const m = d.pts[Math.floor(d.pts.length / 2)], p = toScreen(m[0], m[1]);
         if (onScreen(p, 0)) label(d.label, p[0] + 6, p[1] + 10, d.color, S.fonts.label);
-    }
-}
-const restrText = r => `${r.value != null ? r.value : ''}${r.category || ''} ${r.element || ''}`.trim();
-function drawRestrictions() {
-    if (!S.ov.restr) return;
-    const col = S.colors.restriction;
-    for (const r of restrictions) {
-        if (!r.pts?.length) continue;
-        if (r.pts.length > 1) strokePts(r.pts, col, 1);
-        const p = toScreen(r.pts[0][0], r.pts[0][1]); if (!onScreen(p, 0)) continue;
-        g.beginPath(); g.moveTo(p[0], p[1] - 5); g.lineTo(p[0] + 4.5, p[1] + 3); g.lineTo(p[0] - 4.5, p[1] + 3); g.closePath();
-        g.strokeStyle = col; g.lineWidth = 1.2; g.stroke();
-        if (k > 900) label(restrText(r), p[0] + 7, p[1], col, S.fonts.label);
     }
 }
 function centerOnPts(pts) {
@@ -2231,96 +2210,6 @@ function openExamineReroutes() {
     });
 }
 
-function openPlaybook() {
-    win('playbook', 'Playbook', w => {
-        let menu = null, play = null;
-        const render = async () => {
-            if (!menu) {
-                w.body.innerHTML = '<div class="note">Loading plays...</div>';
-                menu = await fetch('/api/tfm/playbook').then(r => r.json()).catch(() => ({ plays: [] }));
-            }
-            const cats = [...new Set(menu.plays.map(p => p.cat))];
-            w.body.innerHTML = `<div class="row"><span class="lbl">Category:</span><select id="pbCat"><option value="">All</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select>
-                <input type="text" id="pbQ" placeholder="filter"></div>
-              <div class="row"><select id="pbList" size="12" style="min-width:34ch"></select><div id="pbPlay" style="max-height:50vh;overflow:auto;margin-left:8px"></div></div>
-              <div class="note">The FAA National Playbook (${menu.plays.length} plays${menu.updated ? `, loaded ${t16(menu.updated)}` : ''}).</div>`;
-            const fill = () => {
-                const c = w.body.querySelector('#pbCat').value, q = w.body.querySelector('#pbQ').value.trim().toUpperCase();
-                w.body.querySelector('#pbList').innerHTML = menu.plays.filter(p => (!c || p.cat === c) && (!q || p.name.toUpperCase().includes(q)))
-                    .map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('');
-            };
-            w.body.querySelector('#pbCat').onchange = fill; w.body.querySelector('#pbQ').oninput = fill; fill();
-            w.body.querySelector('#pbList').onchange = async e => {
-                const out = w.body.querySelector('#pbPlay'); out.innerHTML = '<div class="note">Loading...</div>';
-                play = await fetch('/api/tfm/playbook/' + encodeURIComponent(e.target.value)).then(r => r.ok ? r.json() : null).catch(() => null);
-                out.innerHTML = play ? `<div><b>${esc(play.name)}</b></div>${play.impacted ? `<div class="note">${esc(play.impacted)}</div>` : ''}${routeTable(play.routes)}`
-                    : '<div class="note">This play could not be loaded.</div>';
-                fit(w);
-            };
-            fit(w);
-        };
-        w.render = () => {}; render();
-        foot(w, [['Draw Play', () => {
-            if (!play) return;
-            const col = RR_PALETTE[drawnRoutes.length % RR_PALETTE.length]; let all = [];
-            for (const rt of play.routes) if (addDrawn(play.name, rt.pts, col)) all = all.concat(rt.pts);
-            centerOnPts(all);
-        }], ['Clear Drawn', clearDrawn], ['Close', () => w.close()]]);
-    });
-}
-
-async function drawRouteText(lbl, route, orig, dest) {
-    const q = new URLSearchParams({ route, orig: orig || '', dest: dest || '' });
-    const r = await fetch('/api/tfm/route-resolve?' + q).then(r => r.json()).catch(() => null);
-    if (r?.pts && addDrawn(lbl, r.pts)) centerOnPts(r.pts);
-    return r;
-}
-function routeSearch(id, title, url, cols, row) {
-    win(id, title, w => {
-        w.body.innerHTML = `<div class="row"><span class="lbl">Origin:</span><input class="id" type="text" id="rsO">
-            <span class="lbl">Destination:</span><input class="id" type="text" id="rsD">
-            ${id === 'cdr' ? '<span class="lbl">Code/text:</span><input class="id" type="text" id="rsQ">' : ''}
-            <button type="button" id="rsGo">Search</button></div><div id="rsOut"></div>`;
-        const go = async () => {
-            const v = s => w.body.querySelector(s)?.value.trim() || '';
-            const out = w.body.querySelector('#rsOut');
-            if (!v('#rsO') && !v('#rsD') && !v('#rsQ')) { out.innerHTML = '<div class="note">Enter an origin, a destination or both.</div>'; return; }
-            const q = new URLSearchParams({ orig: v('#rsO'), dest: v('#rsD'), q: v('#rsQ'), limit: 200 });
-            const r = await fetch(url + '?' + q).then(r => r.json()).catch(() => null);
-            if (!r) { out.innerHTML = '<div class="note">Search failed.</div>'; return; }
-            out.innerHTML = `<div class="note">${r.rows.length} shown of ${r.total} in the FAA file${r.updated ? ` (loaded ${t16(r.updated)})` : ''}.</div>
-              <div style="max-height:50vh;overflow:auto"><table class="grid"><tr>${cols.map(c => `<th>${c}</th>`).join('')}<th></th></tr>
-              ${r.rows.map((x, i) => `<tr>${row(x).map(c => `<td class="l">${esc(c ?? '')}</td>`).join('')}<td><button type="button" data-d="${i}">Draw</button></td></tr>`).join('')}</table></div>`;
-            out.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
-                const x = r.rows[+b.dataset.d];
-                drawRouteText(x.code || `${x.orig}-${x.dest}`, x.route, x.orig, x.dest);
-            });
-            fit(w);
-        };
-        w.body.querySelector('#rsGo').onclick = go;
-        w.body.querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') go(); });
-        foot(w, [['Clear Drawn', clearDrawn], ['Close', () => w.close()]]);
-    });
-}
-const openCdrs = () => routeSearch('cdr', 'Coded Departure Routes', '/api/tfm/cdr', ['Code', 'Orig', 'Dest', 'Route', 'Coord'],
-    x => [x.code, x.orig, x.dest, x.route, x.coord]);
-const openPrefRoutes = () => routeSearch('pref', 'Preferred Routes', '/api/tfm/prefroutes', ['Orig', 'Route', 'Dest', 'Type', 'Altitude', 'Aircraft'],
-    x => [x.orig, x.route, x.dest, x.type, x.altitude, x.aircraft]);
-function openDrawRoute() {
-    win('drawrt', 'Draw Route', w => {
-        w.body.innerHTML = `<div class="row"><span class="lbl">Origin:</span><input class="id" type="text" id="drO"><span class="lbl">Destination:</span><input class="id" type="text" id="drD"></div>
-          <div class="row"><span class="lbl">Route:</span><input type="text" id="drR" style="width:46ch" placeholder="DCA J149 ESL J8 ..."></div><div id="drOut" class="note"></div>`;
-        const go = async () => {
-            const v = s => w.body.querySelector(s).value.trim().toUpperCase();
-            if (!v('#drR')) return;
-            const r = await drawRouteText(v('#drR').slice(0, 24), v('#drR'), v('#drO'), v('#drD'));
-            w.body.querySelector('#drOut').textContent = !r ? 'Could not resolve the route.'
-                : r.unresolved?.length ? 'Not found: ' + r.unresolved.join(' ') : (r.pts?.length >= 2 ? 'Drawn.' : 'Nothing to draw.');
-        };
-        w.body.querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') go(); });
-        foot(w, [['Draw', go], ['Clear Drawn', clearDrawn], ['Close', () => w.close()]]);
-    });
-}
 // Highlight a callsign and center on it, from the stream if it is in view, else from /api/track.
 async function findCallsign(cs) {
     foundCs = cs; dirty = true;
@@ -2329,24 +2218,17 @@ async function findCallsign(cs) {
     const s0 = (await getTrack(cs))?.sfdps?.[0];
     if (s0?.lat != null) centerOn(s0.lat, s0.lon);
 }
-function clearDrawn() { drawnRoutes.length = 0; dirty = true; }
-
-function openRestrictions() {
-    win('restr', 'Restrictions', w => {
-        const render = async () => {
-            S.ov.restr = true; save(); await loadRestrictions();
-            w.body.innerHTML = `<div style="max-height:60vh;overflow:auto"><table class="grid"><tr><th>Restriction</th><th>Type</th><th>Facility</th><th>Airports</th><th>Reason</th><th>Until</th><th></th></tr>
-              ${restrictions.map((r, i) => `<tr><td class="l">${esc(restrText(r))}</td><td>${esc(r.type || '')}</td><td>${esc(r.facility || '')}</td>
-                <td class="l">${esc(r.airports || '')}</td><td class="l">${esc(r.reason || '')}</td><td>${t16(r.stop)}</td>
-                <td><button type="button" data-go="${i}">Center</button></td></tr>`).join('')}</table></div>
-              <div class="note">Active TFMS restrictions placed at their NAS element. ${restrUnplaced} more name an element that is not a point and are not drawn.</div>`;
-            w.body.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const p = restrictions[+b.dataset.go].pts[0]; centerOn(p[0], p[1], 150); });
-            fit(w);
-        };
-        w.render = render; render();
-        foot(w, [['Hide', () => { S.ov.restr = false; save(); dirty = true; w.close(); }], ['Close', () => w.close()]]);
-    });
+function clearDrawn() { drawnRoutes.length = 0; dirty = true; if (RMT_MAP) store.set(RMT_ROUTES, []); }
+// The RMT window writes the routes it sends to the map here; the map redraws on the storage event.
+const RMT_ROUTES = 'rmt.map.v1';
+function loadRmtRoutes(fitNew) {
+    const list = store.get(RMT_ROUTES, []), before = drawnRoutes.length;
+    drawnRoutes.length = 0;
+    for (const r of Array.isArray(list) ? list : []) if (r?.pts?.length >= 2) drawnRoutes.push({ label: r.label || '', pts: r.pts, color: r.color || RR_PALETTE[drawnRoutes.length % RR_PALETTE.length] });
+    if (fitNew && drawnRoutes.length > before) centerOnPts(drawnRoutes.slice(before).flatMap(d => d.pts));
+    dirty = true;
 }
+
 
 // ── Startup ───────────────────────────────────────────────────────────────────
 function applyView() {
@@ -2366,7 +2248,11 @@ if (SECTORS_PAGE) {
     setFeed('TFMS', false);
     TsdMonitor.open({ fill: true });
 } else {
-    loadBase(); loadArtcc(); ensureOverlays(); loadDelays(); refreshWx(); loadAlerts(); loadAptStatus(); connect();
+    loadBase(); loadArtcc(); ensureOverlays(); refreshWx(); loadAlerts(); loadAptStatus(); connect();
+    if (RMT_MAP) {
+        setFeed('RMT Map', false); loadRmtRoutes(true);
+        addEventListener('storage', e => { if (e.key === RMT_ROUTES) loadRmtRoutes(true); });
+    }
     if (APT && !S.view) locate(APT).then(r => { if (r?.lat != null) centerOn(r.lat, r.lon, 180); });
 }
 requestAnimationFrame(frame);

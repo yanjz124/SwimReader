@@ -198,6 +198,45 @@ internal static class FdioStrips
         return Convert.ToHexString(bytes, 0, 8).ToLowerInvariant();
     }
 
+    /// <summary>One TDLS message as <see cref="PdcBeacon"/> reads it.</summary>
+    public sealed record TdlsMsg(string Type, DateTime Time, string? Beacon, string? Body, string? Dest, DateTime? Takeoff);
+
+    /// <summary>How far back a PDC may be to give a departure strip its code.</summary>
+    public const int PdcMaxAgeMin = 6 * 60;
+
+    private static readonly Regex PdcHead = new(@"^\s*\d{3}\s+(\S+)\s+([0-7]{4})\b", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The beacon code a departure was given in its TDLS clearance (PDC/DCL), for a flight SFDPS
+    /// has no code for yet. Measured 2026-12-20 over 11,367 departures: ERAM assigns the code
+    /// about 30 min before the proposed time (the PDC carries it, same code 98.5% of the time)
+    /// but SFDPS publishes it only once the flight departs. Takes the newest clearance within
+    /// <see cref="PdcMaxAgeMin"/> whose destination does not contradict the flight's and that no
+    /// later takeoff used up (that was an earlier leg under the same callsign). The code is the
+    /// message's beaconCode, else the third token of the clearance body (<c>001 ASA1158 3607</c>).
+    /// </summary>
+    public static string? PdcBeacon(IEnumerable<TdlsMsg> msgs, string callsign, string? dest, DateTime now)
+    {
+        var list = msgs.ToList();
+        var takeoffs = list.Where(m => m.Type == "DEPART")
+            .Select(m => m.Takeoff).OfType<DateTime>().ToList();
+        foreach (var m in list.Where(m => m.Type == "CPDLC").OrderByDescending(m => m.Time))
+        {
+            if (m.Time > now.AddMinutes(10) || m.Time < now.AddMinutes(-PdcMaxAgeMin)) continue;
+            if (!string.IsNullOrEmpty(m.Dest) && !string.IsNullOrEmpty(dest) && !SameAirport(m.Dest, dest)) continue;
+            if (takeoffs.Any(t => t > m.Time && t <= now)) continue;
+            var code = m.Beacon?.Trim();
+            if (code is null || !Regex.IsMatch(code, "^[0-7]{4}$"))
+            {
+                var h = m.Body is null ? null : PdcHead.Match(m.Body);
+                code = h is { Success: true } && string.Equals(h.Groups[1].Value, callsign, StringComparison.OrdinalIgnoreCase)
+                    ? h.Groups[2].Value : null;
+            }
+            if (code is not null) return code;
+        }
+        return null;
+    }
+
     public static string Lid(string? a)
     {
         var u = (a ?? "").Trim().ToUpperInvariant();

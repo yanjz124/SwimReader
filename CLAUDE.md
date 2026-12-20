@@ -5078,9 +5078,13 @@ and answered as not available, since there is no host to send them to.
   falls back to Consolas and draws the slashed zero and circle itself (`stripFont` in fdio.js).
   Shantell Sans (OFL) loads from Google Fonts. vfsp-alpha's ZPL templates (203 x 1624 dots, 1 x 8
   in at 203 dpi) are a second layout reference; they print no barcode.
-- **A departure strip can have no beacon code**: the strip takes SFDPS's assigned code, else TFMS's,
-  and neither has one until ERAM assigns it. The box stays blank rather than invented. When ERAM
-  assigns codes relative to the proposed time has not been measured on the feed.
+- **A departure strip's beacon code comes from its PDC until SFDPS has one.** Measured 2026-12-20
+  over 11,367 departures: ERAM assigns the code about 30 min before the proposed time (the TDLS PDC
+  carries the same code 98.5% of the time, median 29.9 min before P-time), but SFDPS publishes it
+  only when the flight departs (median 0.5 min after takeoff). So the strip takes SFDPS's assigned
+  code, else TFMS's, else the newest TDLS clearance's (`FdioStrips.PdcBeacon`: within 6 h, same
+  destination, not used up by a later takeoff). At an airport without PDC the box stays blank until
+  departure rather than invented.
 - A click or tap anywhere on the terminal focuses its command line (in the tap handler, so iOS
   raises the keyboard), unless text is selected; the input is 16px on touch so iOS does not zoom.
 - The CRT look and the exact response wording (`ACCEPT`, `REJECT - FLID NOT STORED`,

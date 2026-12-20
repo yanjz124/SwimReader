@@ -133,4 +133,33 @@ public class FdioStripsTests
     [InlineData(null, "DCA", false)]
     public void SameAirport_strips_only_a_leading_K(string? a, string b, bool same) =>
         Assert.Equal(same, FdioStrips.SameAirport(a, b));
+
+    private static FdioStrips.TdlsMsg Pdc(DateTime t, string? bcn, string? body = null, string? dest = "KMKE") =>
+        new("CPDLC", t, bcn, body, dest, null);
+
+    [Fact]
+    public void PdcBeacon_takes_the_newest_clearance_code()
+    {
+        var msgs = new[] { Pdc(T0.AddMinutes(-90), "1111"), Pdc(T0.AddMinutes(-20), "5315") };
+        Assert.Equal("5315", FdioStrips.PdcBeacon(msgs, "SKW5196", "KMKE", T0));
+    }
+
+    [Fact]
+    public void PdcBeacon_reads_the_body_when_the_element_is_missing()
+    {
+        var msgs = new[] { Pdc(T0.AddMinutes(-20), null, "001 SKW5196 5315 KMKE E75L/L P1145 ...") };
+        Assert.Equal("5315", FdioStrips.PdcBeacon(msgs, "SKW5196", "KMKE", T0));
+        Assert.Null(FdioStrips.PdcBeacon(msgs, "SKW9999", "KMKE", T0));
+    }
+
+    [Fact]
+    public void PdcBeacon_skips_other_legs_and_old_clearances()
+    {
+        // Wrong destination, too old, or followed by a takeoff (an earlier leg's clearance).
+        Assert.Null(FdioStrips.PdcBeacon(new[] { Pdc(T0.AddMinutes(-20), "5315", dest: "KORD") }, "SKW5196", "KMKE", T0));
+        Assert.Null(FdioStrips.PdcBeacon(new[] { Pdc(T0.AddHours(-7), "5315") }, "SKW5196", "KMKE", T0));
+        var used = new[] { Pdc(T0.AddMinutes(-120), "5315"), new FdioStrips.TdlsMsg("DEPART", T0.AddMinutes(-80), null, null, null, T0.AddMinutes(-85)) };
+        Assert.Null(FdioStrips.PdcBeacon(used, "SKW5196", "KMKE", T0));
+        Assert.Equal("5315", FdioStrips.PdcBeacon(new[] { Pdc(T0.AddMinutes(-20), "5315", dest: "MKE") }, "SKW5196", "KMKE", T0));
+    }
 }

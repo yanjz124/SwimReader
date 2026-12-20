@@ -241,6 +241,7 @@ static class ApiDocs
         ["/api/tbfm/center/{center}"] = "Returns one center's TBFM meter-point board built from its own live schedules; 404 if the center is unknown.",
         ["/api/tbfm/centers"] = "One row per TBFM center system: heartbeat and message age, schedule count, delay totals, TRACONs, adaptation size and acceptance rates.",
         ["/api/tbfm/debug"] = "Returns TBFM feed diagnostics: message and record counts, unknown message kinds with samples, element name counts and recent raw samples.",
+        ["/api/tfm/compliance"] = "RT-FSA style EDCT compliance over recorded controlled flights: departure minus the CTD held at departure, inside ?early=/?late= minutes (default 5/5), by departure center, origin, carrier, element and CTD hour, plus the non-compliant list and flights still on the ground past their window. ?days= (1-90, default 1), ?apt=, ?dep=, ?dctr=, ?carrier=.",
         ["/api/tbfm/report"] = "Recorded TBFM metering outcomes per airport over ?days= (1-90, default 7): flights, metered, hold hours, mean/p90/max hold, share frozen.",
         ["/api/tbfm/report/{apt}"] = "One airport's recorded metering report over ?days=: hold by local hour and day, distribution, where the hold sat, structure, STA accuracy vs TFMS landing, EDCT compliance, longest holds.",
         ["/api/tbfm/eram"] = "Returns compact live TBFM metering records (point, runway, STAs/ETAs, arcs, meter points, flags) used by the ERAM scope's STA/DELAY RDBs.",

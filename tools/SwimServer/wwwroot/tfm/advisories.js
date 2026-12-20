@@ -70,7 +70,7 @@
     function render(d) {
         // Programs in force.
         const strip = $('active');
-        strip.replaceChildren(el('span', 'k', 'IN FORCE'));
+        strip.replaceChildren(el('span', 'k', 'Programs in effect:'));
         if (!d.active.length) strip.appendChild(el('span', null, 'no GDP, ground stop, AFP or CTOP known to be in force'));
         for (const a of d.active) {
             const b = el('button', a.status === 'PROPOSED' ? 'prop' : null);
@@ -110,8 +110,8 @@
     async function load(push) {
         if (push) { saveUrl(); seen = null; }
         const apt = $('apt').value.trim().toUpperCase();
-        AptNav.render(apt, 'advzy');
-        $('title').textContent = apt ? apt + ' ADVISORIES' : 'ADVISORIES';
+        $('title').textContent = apt ? apt + ' Advisories' : 'ATCSCC Advisories';
+        document.title = $('title').textContent;
         $('aptname').textContent = '';
         if (apt && window.AirportNames) AirportNames.lookup([apt]).then(() => {
             $('aptname').textContent = AirportNames.get(apt, null) || '';
@@ -133,5 +133,6 @@
 
     $('form').addEventListener('submit', ev => { ev.preventDefault(); load(true); });
     for (const id of ['program', 'hours', 'all']) $(id).addEventListener('change', () => load(true));
+    $('helpLink').addEventListener('click', ev => { ev.preventDefault(); $('help').hidden = !$('help').hidden; });
     load(false);
 })();

@@ -1,44 +1,50 @@
-/* ATCSCC advisories (/tfm/advisories). Same dark theme as the demand page. */
-body.av-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier New', monospace; margin: 0; }
-.av-page a { color: #cccc44; }
+/* ATCSCC advisories (/tfm/advisories): a plain advisory database web page. White page, a
+   search form, then each advisory as the monospaced text it is issued as. Built for reading
+   advisory text, not as our dark site page. */
+body.av-page { background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; margin: 0; }
+.av-page a { color: #0000cc; }
+.av-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 12px 18px 4px; border-bottom: 2px solid #1c3f7a; }
+.av-top h1 { margin: 0; font: bold 22px Arial, Helvetica, sans-serif; color: #1c3f7a; letter-spacing: 0; }
+.av-apt { font-size: 14px; color: #333; }
+.av-status { margin-left: auto; font-size: 12px; color: #555; }
+.av-helpl { font-size: 13px; }
 
-.av-bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 18px;
-          border-bottom: 1px solid #222; background: #060606; font-size: 11px; color: #888; }
-.av-bar label { display: flex; gap: 6px; align-items: center; letter-spacing: 1px; }
-.av-bar label.chk { letter-spacing: 0; }
-.av-bar input, .av-bar select, .av-bar button { background: #111; color: #ddd; border: 1px solid #333; font: inherit; padding: 2px 5px; }
-.av-bar #apt { width: 70px; text-transform: uppercase; font-size: 14px; color: #cccc44; }
-.av-bar button { color: #cccc44; border-color: #888835; cursor: pointer; letter-spacing: 1px; }
+.av-bar { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 10px 18px;
+          background: #eef2f8; border-bottom: 1px solid #c8d2e0; font-size: 13px; color: #000; }
+.av-bar label { display: flex; gap: 6px; align-items: center; font-weight: bold; }
+.av-bar label.chk { font-weight: normal; }
+.av-bar input, .av-bar select { font: 13px Arial, sans-serif; background: #fff; color: #000; border: 1px solid #888; padding: 1px 3px; }
+.av-bar #apt { width: 70px; text-transform: uppercase; }
+.av-bar button { font: 13px Arial, sans-serif; color: #000; background: #e4e4e4; border: 1px solid #888; padding: 2px 12px; cursor: pointer; }
+.av-help { padding: 10px 18px; font-size: 13px; line-height: 1.5; max-width: 800px; background: #fffff0; border-bottom: 1px solid #ddd; }
+.av-help[hidden] { display: none; }
 
-.av-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 18px; border-bottom: 1px solid #222; background: #060606;
-            font-size: 11px; color: #777; align-items: center; }
-.av-strip .k { letter-spacing: 1px; margin-right: 6px; }
-.av-strip button { background: #0d0d0d; border: 1px solid #333; color: #ddd; font: inherit; padding: 3px 8px; cursor: pointer; }
-.av-strip button .p { color: #cccc44; margin-right: 6px; }
-.av-strip button.prop { border-style: dashed; }
+.av-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 18px; font-size: 13px; color: #000; align-items: center;
+            border-bottom: 1px solid #ddd; }
+.av-strip .k { font-weight: bold; margin-right: 4px; }
+.av-strip button { background: none; border: none; color: #0000cc; text-decoration: underline; font: 13px Arial, sans-serif; padding: 0 6px 0 0; cursor: pointer; }
+.av-strip button .p { font-weight: bold; margin-right: 4px; }
+.av-strip button.prop { font-style: italic; }
 
-.av-list { padding: 6px 18px 10px; }
-.av-empty { color: #777; font-size: 12px; padding: 16px 0; line-height: 1.6; max-width: 760px; }
-.adv { border: 1px solid #222; background: #050505; margin: 10px 0; max-width: 760px; }
-.adv.flash { border-color: #888835; }
-.adv-h { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 5px 10px; border-bottom: 1px solid #1a1a1a;
-         font-size: 10px; color: #888; letter-spacing: 1px; align-items: center; }
-.adv-h .prog { color: #cccc44; font-size: 11px; }
-.adv-h .tag { border: 1px solid #333; padding: 0 5px; }
-.adv-h .tag.issued { color: #7fd17f; border-color: #2f5a2f; }
-.adv-h .tag.composed { color: #8fb4ff; border-color: #2c3f66; }
-.adv-h .tag.cnx { color: #ff7777; border-color: #663030; }
-.adv-h .tag.prop { color: #ffbf5f; border-color: #66502a; }
-.adv-h .when { margin-left: auto; letter-spacing: 0; }
-.adv pre { margin: 0; padding: 8px 10px; font: 12px/1.45 'Consolas', 'Courier New', monospace; color: #e6e6e6;
+.av-list { padding: 4px 18px 16px; }
+.av-empty { color: #333; font-size: 13px; padding: 16px 0; line-height: 1.6; max-width: 760px; }
+.adv { margin: 14px 0; max-width: 760px; border-top: 1px solid #bbb; padding-top: 6px; }
+.adv.flash .adv-h .prog { background: #ffff99; }
+.adv-h { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: #333; align-items: center; }
+.adv-h .prog { font-weight: bold; color: #000; }
+.adv-h .tag { font-size: 11px; color: #555; }
+.adv-h .tag.issued::before, .adv-h .tag.composed::before { content: '['; } .adv-h .tag.issued::after, .adv-h .tag.composed::after { content: ']'; }
+.adv-h .tag.composed { color: #555; font-style: italic; }
+.adv-h .tag.cnx { color: #b00000; font-weight: bold; }
+.adv-h .tag.prop { color: #8a5a00; font-weight: bold; }
+.adv-h .when { margin-left: auto; }
+.adv pre { margin: 6px 0 0; padding: 0; font: 13px/1.35 'Courier New', Courier, monospace; color: #000;
            white-space: pre-wrap; overflow-wrap: anywhere; }
-.adv .sub { border-top: 1px dashed #222; }
-.adv .sub summary { cursor: pointer; padding: 4px 10px; font-size: 10px; color: #8fb4ff; letter-spacing: 1px; }
-.av-note { padding: 8px 18px 16px; font-size: 10px; color: #666; line-height: 1.6; max-width: 760px; }
+.adv .sub { margin-top: 6px; }
+.adv .sub summary { cursor: pointer; font-size: 12px; color: #0000cc; }
 
 @media (max-width: 760px) {
-    .av-bar { padding: 6px 10px; gap: 6px 10px; }
+    .av-bar, .av-top, .av-list, .av-strip { padding-left: 8px; padding-right: 8px; }
     .av-bar #apt { font-size: 16px; }
-    .av-list, .av-strip { padding-left: 8px; padding-right: 8px; }
-    .adv pre { font-size: 11px; }
+    .adv pre { font-size: 12px; }
 }

@@ -3,55 +3,114 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TBFM Departure Release</title>
-<link rel="stylesheet" href="/shared/common.css?v=2">
-<link rel="stylesheet" href="/tbfm/tbfm.css?v=3">
+<title>IDST</title>
 <link rel="stylesheet" href="/shared/frame.css?v=4">
-<link rel="stylesheet" href="/shared/aptnav.css">
-<style>
-.pane { padding: 0 12px 20px; }
-.pane h2 { font-size: 12px; color: #cccc44; letter-spacing: 1px; margin: 14px 0 6px; font-weight: normal; }
-.pane h2 small { color: #888; margin-left: 8px; }
-.st { color: #cccc44; font-weight: bold; }
-.cf-in { color: #44aa44; } .cf-early { color: #ff9944; } .cf-late { color: #ff5555; } .cf-none { color: #666; }
-.filterbar input, .filterbar select { background: #000; color: #ccc; border: 1px solid #333; font: inherit; font-size: 11px; padding: 2px 4px; }
-.filterbar input { width: 48px; }
-</style>
+<link rel="stylesheet" href="/tbfm/idst.css">
 </head>
-<body class="has-up">
-<header>
-    <a class="nav-home" href="/">&larr; HOME</a>
-    <h1 id="title">DEPARTURE RELEASE</h1>
-    <span class="header-label" id="aptname"></span>
-    <span id="status">loading…</span>
-</header>
-<nav class="aptnav" id="aptnav" hidden></nav>
-
-<div class="filterbar">
-    <label for="ahead">SHOW ETD WITHIN</label>
-    <select id="ahead"><option>30</option><option>60</option><option selected>90</option><option>180</option></select> min
-    <label for="early">WINDOW</label>
-    -<input id="early" type="number" min="0" max="60" step="1" value="2"> /
-    +<input id="late" type="number" min="0" max="60" step="1" value="1"> min
-    <span class="count" id="summary"></span>
+<body>
+<!-- Laid out after the IDST window, TI 6480.10G Figure 4-1 and ch. 4. -->
+<div id="ix">
+  <div class="ix-menubar">
+    <span class="ix-mb" data-menu="idst">IDST</span>
+    <span class="ix-mb" data-menu="view">View</span>
+    <span class="ix-mb" data-menu="help">Help</span>
+    <span class="ix-title" id="ix-title">IDST</span>
+    <span class="ix-notify">
+      <span class="ix-alert" id="ix-alert" title="Notification Center"><span id="ix-alert-text"></span><span class="ix-caret">&#9662;</span></span>
+      <span class="ix-count" id="ix-count" title="Acknowledge all"></span>
+      <span class="ix-clock" id="ix-clock">--:--:--</span>
+    </span>
+  </div>
+  <div class="ix-body">
+    <div class="ix-left" id="ix-left">
+      <div class="ix-tools">
+        <input id="ix-search" class="ix-field" placeholder="Flight Search" autocomplete="off" spellcheck="false">
+        <span class="ix-kbd" title="On-screen keyboard (not available)">&#9000;</span>
+        <label>Sort By:</label>
+        <select id="ix-sort" class="ix-field">
+          <option value="dest">Destination</option><option value="acid">ACID</option><option value="etd">ETD</option>
+          <option value="csp">CSP</option><option value="type">Aircraft Type</option>
+        </select>
+      </div>
+      <div class="ix-tools">
+        <label class="ix-rwylab">Departure Runway:</label>
+        <select id="ix-rwy" class="ix-field" disabled title="Set by the TGUI's departure configuration"><option></option></select>
+      </div>
+      <div class="ix-sec" id="sec-unsch">
+        <div class="ix-sechead">&#9662;Unscheduled Flights</div>
+        <div class="ix-unsch" id="ix-unsch"></div>
+      </div>
+      <div class="ix-sec" id="sec-sch">
+        <div class="ix-sechead">&#9662;Scheduled Flights</div>
+        <div class="ix-schwrap">
+          <table class="ix-sch"><thead><tr>
+            <th>Status</th><th>ACID</th><th>Dest</th><th>CSP</th><th>Type</th><th>Sch Dep</th><th>STA CSP</th>
+          </tr></thead><tbody id="ix-sch"></tbody></table>
+        </div>
+      </div>
+      <div class="ix-fp">
+        <div class="ix-fplab" id="ix-fplab">Flight Plan Data</div>
+        <div class="ix-fpbox" id="ix-fpbox"></div>
+        <div class="ix-ssc"><label>Super Stream Class</label><span class="ix-fpbox" id="ix-ssc"></span></div>
+      </div>
+    </div>
+    <div class="ix-tl"><canvas id="ix-canvas"></canvas></div>
+  </div>
 </div>
 
-<div class="strip" id="strip"></div>
-<div class="pane" id="content"><div class="empty">Loading…</div></div>
+<div class="ix-menu" id="ix-menu" hidden></div>
+<div class="ix-drop" id="ix-drop" hidden></div>
 
-<div class="note">
-    Laid out after the TBFM IDST's Flights to Work pane (TI 6480.10G, 4.6). <b>Scheduled</b> flights
-    carry TBFM's scheduled departure time (its release time, <code>std</code>) and the meter point
-    the departure was scheduled to (the CSP) with its STA. <b>Unscheduled</b> flights depart this
-    field on a TBFM schedule but have no release time yet. TBFM publishes the outcome, not the
-    negotiation, so the only status shown is SCHD: SENT, ACK and SWAP, and the approval mode
-    (Automatic, Semi Automatic, Call For Release), happen between IDST and TGUI and are not in the
-    feed. <b>Departed</b> flights are checked against their release time in whole minutes; the
-    default window (2 early, 1 late) is the TMA Departure Window from the FAA de-icing CDM brief.
-    Actual departure times come from TFMS.
+<div class="ix-dlg" id="dlg-cfg" hidden>
+  <div class="ix-dlgtitle">IDST Configuration<span class="ix-x" data-close>&times;</span></div>
+  <div class="ix-cfgbar">Configuration &ndash; Default</div>
+  <div class="ix-tabs"><span class="ix-tab on" data-tab="gen">General</span><span class="ix-tab" data-tab="tl">Timelines Setup</span></div>
+  <div class="ix-pane" data-pane="gen">
+    <div class="ix-row"><label>Font Size</label><select id="cfg-font" class="ix-field"><option value="11">Small</option><option value="12" selected>Medium</option><option value="14">Large</option></select></div>
+    <div class="ix-row off"><label>Display Mode</label><select class="ix-field" disabled><option>Night</option></select></div>
+    <div class="ix-row off"><label>Display Delay</label><select class="ix-field" disabled><option>Off</option></select></div>
+    <div class="ix-row off"><label>Timeline ACID Dwell</label><select class="ix-field" disabled><option>Off</option></select></div>
+    <div class="ix-row off"><label>Alert Volume</label><input type="range" disabled></div>
+    <div class="ix-row"><label>Flights to Work window (min)</label><select id="cfg-ahead" class="ix-field"><option>30</option><option>60</option><option selected>90</option><option>180</option></select></div>
+    <div class="ix-row"><label>Departure conformance window (min)</label><span>-<input id="cfg-early" class="ix-field ix-num" type="number" min="0" max="60" value="2"> / +<input id="cfg-late" class="ix-field ix-num" type="number" min="0" max="60" value="1"></span></div>
+  </div>
+  <div class="ix-pane" data-pane="tl" hidden>
+    <div class="ix-row"><label>Timeline Length (min)</label><select id="cfg-len" class="ix-field"><option>15</option><option selected>30</option><option>45</option><option>60</option></select></div>
+    <div class="ix-row"><label>Timeline Offset (min)</label><select id="cfg-off" class="ix-field"><option selected>0</option><option>-5</option><option>-10</option></select></div>
+  </div>
+  <div class="ix-btns"><button class="ix-btn" id="cfg-apply">Apply</button><button class="ix-btn" data-close>Cancel</button></div>
 </div>
 
-<script src="/shared/aptnav.js"></script>
+<div class="ix-dlg" id="dlg-info" hidden>
+  <div class="ix-dlgtitle">IDST Info<span class="ix-x" data-close>&times;</span></div>
+  <div class="ix-info" id="ix-info"></div>
+  <div class="ix-btns"><button class="ix-btn" data-close>Close</button></div>
+</div>
+
+<div class="ix-dlg ix-help" id="dlg-help" hidden>
+  <div class="ix-dlgtitle">IDST Help<span class="ix-x" data-close>&times;</span></div>
+  <div class="ix-info">
+    <p>Laid out after the TBFM IDST window (TI 6480.10G, ch. 4). Read only: nothing here is sent
+    to TBFM, so drag-and-drop scheduling, Update a Flight, swaps and acknowledgment are not available.</p>
+    <p><b>Scheduled Flights</b> carry TBFM's scheduled departure time (its release time,
+    <code>std</code>) and the meter point the departure was scheduled to (the CSP) with its STA.
+    <b>Unscheduled Flights</b> depart this field on a TBFM schedule but have no release time yet.
+    TBFM publishes the outcome, not the negotiation, so the only status is SCHD: SENT, ACK and SWAP,
+    and the approval mode colors (Automatic blue, Semi Automatic white, Call For Release violet),
+    happen between IDST and TGUI and are not in the feed. Every flight is drawn white.</p>
+    <p><b>Notification Center</b>: a departure is checked against its release time in whole minutes
+    (actual departure from TFMS). The default window, 2 early and 1 late, is the TMA Departure Window
+    from the FAA de-icing CDM brief, and can be changed under IDST Configuration. Click an alert to
+    acknowledge it, or the red counter for all.</p>
+    <p><b>Timelines</b>: the left one is the selected flight's CSP, with every departure from this
+    field scheduled to the same point; the right one is every departure from this field. ETDs are
+    green on the left, scheduled departure times yellow on the right. TBFM's red and green constraint
+    bars need its internal schedule and are not drawn.</p>
+    <p>Keys: <b>/</b> Flight Search, <b>Esc</b> close, <b>F1</b> this help.</p>
+  </div>
+  <div class="ix-btns"><button class="ix-btn" data-close>Close</button></div>
+</div>
+
 <script src="/tbfm/idst.js"></script>
 <script src="/idle-timer.js?v=3"></script>
 <script src="/shared/frame.js?v=4"></script>

@@ -3,97 +3,136 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TBFM Center</title>
+<title>PGUI</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>&#9201;</text></svg>">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="/shared/common.css?v=2">
 <link rel="stylesheet" href="/tbfm/tbfm.css?v=3">
+<link rel="stylesheet" href="/tbfm/tgui.css?v=1">
 <link rel="stylesheet" href="/shared/frame.css?v=4">
 </head>
-<body class="has-up">
-<header>
-    <a class="nav-home" href="/">&larr; HOME</a>
-    <h1 id="title">TBFM</h1>
-    <span class="header-label" id="tracons"></span>
-    <span id="status">connecting…</span>
-</header>
-
-<div class="strip" id="strip"></div>
-<div class="sub" id="info"></div>
-
-<h2 class="sec">ADAPTATION &mdash; METER POINTS AND ARCS</h2>
-<div class="mapwrap" id="mapwrap">
-<div class="mapbar">
-    <label><input type="checkbox" id="tf-traffic" checked> METERED TRAFFIC</label>
-    <label for="tf-vec">VECTOR
-        <select id="tf-vec">
-            <option value="0">off</option>
-            <option value="1">1 min</option>
-            <option value="2">2 min</option>
-            <option value="4">4 min</option>
-            <option value="8">8 min</option>
-        </select>
-    </label>
-    <label for="tf-leader">LEADER
-        <select id="tf-leader">
-            <option value="0">off</option>
-            <option value="20">20 nm</option>
-            <option value="40">40 nm</option>
-            <option value="80">80 nm</option>
-            <option value="Infinity">to the point</option>
-        </select>
-    </label>
-    <label><input type="checkbox" id="tf-links"> LEADER ON EVERY FLIGHT</label>
-    <span style="margin-left:auto"></span>
-    <button type="button" class="mapbtn" id="tf-expand">EXPAND</button>
-    <button type="button" class="mapbtn" id="tf-full">FULL SCREEN</button>
-</div>
-<div id="map"></div>
-<div class="maplegend" id="tlegend"></div>
-<div class="maplegend" id="legend"></div>
+<body class="pgui-page">
+<!-- The PGUI per TI 6480.10G ch. 3: one Map Window filling the screen, a scratch pad and a data
+     line under it, and the Display Option Panels on the F keys. Our tables live in panels too. -->
+<div class="mapwrap pgui-wrap" id="mapwrap">
+    <div id="map"></div>
+    <div class="pgui-sp" id="pgui-sp">
+        <input type="text" id="sp-left" disabled aria-label="Scratch pad (unused)">
+        <input type="text" id="sp-right" disabled aria-label="Sector handoff (development sims only)">
+        <span class="pgui-x" id="pgui-x" hidden></span>
+        <div class="pgui-dl" id="status">connecting…</div>
+    </div>
 </div>
 
-<h2 class="sec">METER POINTS IN USE</h2>
-<div class="filterbar">
-    <label for="q">FILTER</label>
-    <input type="text" id="q" placeholder="point, gate, TRACON, airport…" autocomplete="off">
-    <label><input type="checkbox" id="onlydly"> holding only</label>
-    <span class="count" id="count"></span>
-</div>
-<div class="tablewrap">
-    <table class="rows" id="ptbl">
-        <thead><tr id="phdr"></tr></thead>
-        <tbody id="pbody"><tr><td class="empty" colspan="12">Loading…</td></tr></tbody>
-    </table>
+<!-- F2 General Setup -->
+<div class="mo-win" id="w-gen" hidden>
+    <div class="mo-title">General Setup</div>
+    <div class="mo-body">
+        <fieldset class="mo-grp"><legend>Data Tag Features</legend>
+            <label for="tf-vec">Velocity vector
+                <select id="tf-vec">
+                    <option value="0">Off</option><option value="1">1 min</option>
+                    <option value="2">2 min</option><option value="4">4 min</option>
+                    <option value="8">8 min</option>
+                </select></label>
+            <label for="tf-leader">Leader to scheduled point
+                <select id="tf-leader">
+                    <option value="0">Off</option><option value="20">20 nm</option>
+                    <option value="40">40 nm</option><option value="80">80 nm</option>
+                    <option value="Infinity">To the point</option>
+                </select></label>
+            <label><span>Leader on every flight</span><input type="checkbox" id="tf-links"></label>
+        </fieldset>
+        <fieldset class="mo-grp"><legend>Map Display Features</legend>
+            <label><span>Metered traffic</span><input type="checkbox" id="tf-traffic" checked></label>
+            <label><span>Full screen</span><button type="button" class="mo-btn" id="tf-full">FULL SCREEN</button></label>
+        </fieldset>
+    </div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
 </div>
 
-<h2 class="sec">ACCEPTANCE RATES</h2>
-<div class="tablewrap">
-    <table class="rows">
+<!-- F3 Map Options: the key to what is drawn -->
+<div class="mo-win" id="w-map" hidden>
+    <div class="mo-title">Map Options</div>
+    <div class="mo-body pgui-key">
+        <fieldset class="mo-grp"><legend>Meter Reference Points</legend><div id="legend"></div></fieldset>
+        <fieldset class="mo-grp"><legend>Traffic</legend><div id="tlegend"></div></fieldset>
+    </div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+
+<!-- F8 TRACON Connection Status -->
+<div class="mo-win" id="w-conn" hidden>
+    <div class="mo-title">TRACON Connection Status</div>
+    <div class="mo-body">
+        <table class="mo-kv" id="strip"></table>
+        <div class="mo-foot" id="info"></div>
+        <div class="mo-foot">TRACONs: <span id="tracons"></span></div>
+    </div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+
+<!-- Meter Points (General Menu) -->
+<div class="mo-win pgui-list" id="w-pts" hidden>
+    <div class="mo-title">Meter Points</div>
+    <div class="mo-body">
+        <label>Filter <input type="text" id="q" placeholder="point, gate, TRACON, airport" autocomplete="off"></label>
+        <label><span>Holding only</span><input type="checkbox" id="onlydly"></label>
+        <div class="mo-foot" id="count"></div>
+        <div class="pgui-tbl"><table class="rows" id="ptbl">
+            <thead><tr id="phdr"></tr></thead>
+            <tbody id="pbody"><tr><td class="empty" colspan="12">Loading…</td></tr></tbody>
+        </table></div>
+    </div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+
+<!-- Acceptance Rates (General Menu) -->
+<div class="mo-win pgui-list" id="w-rates" hidden>
+    <div class="mo-title">Acceptance Rates</div>
+    <div class="mo-body"><div class="pgui-tbl"><table class="rows">
         <thead><tr><th>KIND</th><th>ID</th><th>TRACON</th><th class="num">RATE /HR</th>
             <th>TYPE</th><th>EFFECTIVE</th></tr></thead>
         <tbody id="rbody"></tbody>
-    </table>
+    </table></div></div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
 </div>
 
-<h2 class="sec">AIRPORTS IN ADAPTATION</h2>
-<div class="filterbar">
-    <label><input type="checkbox" id="allapts"> show adapted-but-idle</label>
-    <span class="count" id="aptnote"></span>
-</div>
-<div class="tablewrap">
-    <table class="rows">
-        <thead><tr><th>APT</th><th>TRACON</th><th class="num">METERED</th>
-            <th>RUNWAYS</th><th>CONFIGS</th></tr></thead>
-        <tbody id="abody"></tbody>
-    </table>
+<!-- Adapted Airports (General Menu) -->
+<div class="mo-win pgui-list" id="w-apts" hidden>
+    <div class="mo-title">Adapted Airports</div>
+    <div class="mo-body">
+        <label><span>Show adapted but idle</span><input type="checkbox" id="allapts"></label>
+        <div class="mo-foot" id="aptnote"></div>
+        <div class="pgui-tbl"><table class="rows">
+            <thead><tr><th>APT</th><th>TRACON</th><th class="num">METERED</th>
+                <th>RUNWAYS</th><th>CONFIGS</th></tr></thead>
+            <tbody id="abody"></tbody>
+        </table></div>
+    </div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
 </div>
 
-<div class="note" id="note"></div>
+<!-- F12 Help -->
+<div class="mo-win mo-help" id="w-help" hidden>
+    <div class="mo-title">PGUI Help</div>
+    <div class="mo-body">
+        <p><b>Keys.</b> F2 General Setup, F3 Map Options, F8 TRACON Connection Status, F12 Help,
+            Esc closes the top panel. Right-click the map (off a target) for the General Menu:
+            meter points, acceptance rates, adapted airports, undo zoom and moving the scratch pad.</p>
+        <p><b>Not available here:</b> F4 Load Display Files, F5 Select Weather, F6 Winds/Temperature,
+            F7 Sequence List Options and F10 Timeline Options need data TBFM MIS does not carry.
+            The scratch pad is drawn but takes no entries: this display is read only.</p>
+        <div id="note"></div>
+    </div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+
+<div class="mo-menu" id="pgui-menu" hidden></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/tbfm/map.js?v=3"></script>
-<script src="/tbfm/center.js?v=6"></script>
+<script src="/tbfm/center.js?v=7"></script>
 <script src="/idle-timer.js?v=3"></script>
 <script src="/shared/frame.js?v=4"></script>
 <script src="/shared/disclaimer.js?v=2"></script>

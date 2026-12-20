@@ -169,3 +169,55 @@ body.dm-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
 .gdp-flts .gdp-tbl { background: #fff; border: 1px solid #666; }
 .gdp-adv pre { background: #fff; color: #000; border: 1px solid #666; font: 12px 'Courier New', monospace; padding: 6px 8px; }
 .pre-ours { font-style: italic; color: #555; }
+
+/* ── FSM desktop: menu bars, pull-down menus, dialogs, status line (Java Metal) ──
+   The page is the FSM client, not a web page: a gray desktop, windows with menu bars
+   (File View Bar Graph Display Help, as on the refresher's Bar Graph window), and the page's
+   own settings in dialogs off those menus. */
+body.dm-page { background: #6f7f8f; }
+.fsm-mb { display: flex; gap: 0; background: #cccccc; border-bottom: 1px solid #999; padding: 1px 2px; }
+.fsm-mi { background: none; border: 1px solid transparent; font: 12px Dialog, 'DejaVu Sans', Arial, sans-serif;
+          color: #000; padding: 2px 8px; cursor: default; }
+.fsm-mi:hover, .fsm-mi.on { background: #a3b8cc; border-color: #63829c; }
+.fsm-menu { position: absolute; z-index: 60; min-width: 170px; background: #eeeeee; border: 1px solid #333;
+            box-shadow: 2px 2px 0 rgba(0,0,0,.35); padding: 1px 0; }
+.fsm-menu button { display: block; width: 100%; text-align: left; background: none; border: none;
+                   font: 12px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #000; padding: 3px 18px; cursor: default; }
+.fsm-menu button:hover { background: #a3b8cc; }
+.fsm-menu hr { border: none; border-top: 1px solid #999; border-bottom: 1px solid #fff; margin: 2px 0; }
+.fsm-dlg { position: fixed; z-index: 50; min-width: 300px; max-width: min(560px, 94vw); background: #cccccc; color: #000;
+           border: 1px solid #000; box-shadow: 3px 3px 0 rgba(0,0,0,.35), inset 1px 1px 0 #fff;
+           font: 12px Dialog, 'DejaVu Sans', Arial, sans-serif; }
+.fsm-dlg[hidden] { display: none; }
+.fsm-dlg .fsm-wt { cursor: move; user-select: none; touch-action: none; }
+.fsm-dbody { padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.fsm-dbody label { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-weight: bold; }
+.fsm-dbody label.whatif[hidden] { display: none; }
+.fsm-dbody input, .fsm-dbody select { background: #fff; color: #000; border: 1px solid #7a8a99; font: 12px Dialog, 'DejaVu Sans', Arial, sans-serif; padding: 2px 3px; }
+.fsm-dbody #apt { width: 80px; text-transform: uppercase; }
+.fsm-dbody input[type=number] { width: 60px; }
+.fsm-dbtns { display: flex; justify-content: flex-end; gap: 6px; padding-top: 4px; }
+.fsm-dbtns button { background: linear-gradient(#fff, #ddd); border: 1px solid #666; font: bold 11px Dialog, Arial, sans-serif; color: #000;
+                    padding: 3px 14px; cursor: pointer; }
+.fsm-help { max-width: min(640px, 94vw); }
+.fsm-dlg .dm-note { color: #000; padding: 0; font: 11px Dialog, 'DejaVu Sans', Arial, sans-serif; line-height: 1.5; margin: 0; }
+.fsm-dlg .dm-strip, .dm-strip#gStats { background: #cccccc; border: 1px solid #999; }
+.fsm-dlg .dm-strip .cell, #gStats .cell { border-right: 1px solid #aaa; padding: 4px 10px; }
+.fsm-dlg .dm-strip .k, #gStats .k { color: #333; font: bold 9px Dialog, Arial, sans-serif; }
+.fsm-dlg .dm-strip .v, #gStats .v { color: #000; font: bold 14px Dialog, Arial, sans-serif; }
+.fsm-dlg .dm-strip .v.sm, #gStats .v.sm { color: #000; font-size: 12px; }
+.fsm-dlg .dm-strip .v small, #gStats .v small { color: #333; }
+.fsm-dlg .dm-strip .dim, #gStats .dim { color: #666; }
+.fsm-dlg .dm-strip .v.warn, #gStats .v.warn { color: #b00000; }
+#gStats { margin: 10px 12px 0; }
+.fsm-status { border-top: 1px solid #999; background: #cccccc; padding: 2px 8px; white-space: pre;
+              font: 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #000; overflow: hidden; text-overflow: ellipsis; }
+.fsm-status.bad { color: #b00000; font-weight: bold; }
+.gdp-sh { color: #000; background: #cccccc; border: 1px solid #999; padding: 3px 6px; font: bold 11px Dialog, Arial, sans-serif; letter-spacing: 0; }
+.gdp-sh span { color: #333; }
+.gdp-sh button, .gdp-sh select { background: linear-gradient(#fff, #ddd); color: #000; border: 1px solid #666; font: bold 11px Dialog, Arial, sans-serif; }
+.gdp-flts { background: #cccccc; border-color: #000; }
+.gdp-tbl th { color: #000; background: linear-gradient(#eeeeee, #cccccc); }
+.gdp-tbl td { color: #000; border-top-color: #ddd; }
+.gdp-tbl td.bad { color: #c00000; }
+@media print { body.dm-page { background: #fff; } .fsm-mb, .gdp { display: none; } }

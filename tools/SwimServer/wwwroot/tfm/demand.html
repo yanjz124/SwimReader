@@ -11,50 +11,51 @@
 <link rel="stylesheet" href="/shared/aptnav.css">
 </head>
 <body class="dm-page">
-<header>
-    <a class="nav-home" href="/">&larr; HOME</a>
-    <h1 id="title">DEMAND</h1>
-    <span class="header-label" id="aptname"></span>
-    <span id="status">&nbsp;</span>
-</header>
-<nav class="aptnav" id="aptnav" hidden></nav>
-
-<form class="dm-bar" id="form">
-    <label for="apt">AIRPORT <input id="apt" autocomplete="off" spellcheck="false" placeholder="ATL"></label>
-    <label for="hours">AHEAD
-        <select id="hours">
-            <option value="3">3 h</option>
-            <option value="6" selected>6 h</option>
-            <option value="9">9 h</option>
-            <option value="12">12 h</option>
-            <option value="24">24 h</option>
-        </select>
-    </label>
-    <label for="back">BEHIND
-        <select id="back">
-            <option value="0">0 h</option>
-            <option value="1" selected>1 h</option>
-            <option value="2">2 h</option>
-        </select>
-    </label>
-    <label for="src">RATE
+<!-- FSM desktop: the Bar Graph, Flight List and GDT Setup windows (FSM 2012 refresher). Our
+     controls live in the windows' own menus and dialogs. -->
+<div class="fsm-dlg" id="dlgOpen" hidden>
+  <div class="fsm-wt">Open Element</div>
+  <form id="form" class="fsm-dbody">
+    <label for="apt">Airport <input id="apt" autocomplete="off" spellcheck="false" placeholder="ATL"></label>
+    <label for="hours">Hours Ahead
+        <select id="hours"><option value="3">3</option><option value="6" selected>6</option><option value="9">9</option><option value="12">12</option><option value="24">24</option></select></label>
+    <label for="back">Hours Behind
+        <select id="back"><option value="0">0</option><option value="1" selected>1</option><option value="2">2</option></select></label>
+    <div class="fsm-dbtns"><button type="submit">OK</button><button type="button" data-close>Cancel</button></div>
+  </form>
+</div>
+<div class="fsm-dlg" id="dlgRates" hidden>
+  <div class="fsm-wt">Rates</div>
+  <div class="fsm-dbody">
+    <label for="src">Rate Source
         <select id="src">
-            <option value="auto" selected>auto</option>
-            <option value="tfms">TFMS</option>
+            <option value="auto" selected>Auto (TFMS, TFDM, TBFM)</option>
+            <option value="tfms">TFMS airport configuration</option>
             <option value="tfdm">TFDM</option>
             <option value="tbfm">TBFM</option>
-            <option value="custom">what-if</option>
+            <option value="custom">What-if</option>
         </select>
     </label>
     <label class="whatif" id="whatif" hidden>AAR <input id="cAar" type="number" min="1" max="300"> ADR <input id="cAdr" type="number" min="1" max="300"></label>
-    <button type="submit">GO</button>
-</form>
-
-<div class="dm-strip" id="strip"></div>
+    <div class="dm-strip" id="strip"></div>
+    <div class="fsm-dbtns"><button type="button" data-close>Close</button></div>
+  </div>
+</div>
+<div class="fsm-dlg fsm-help" id="dlgHelp" hidden>
+  <div class="fsm-wt">Help</div>
+  <div class="fsm-dbody">
+    <div class="dm-note" id="note"></div>
+    <p class="dm-note">GDT Setup models a GDP by rationing by schedule (simplified) or a ground stop
+    over the same live arrivals. It is a model on SWIM data, not an FSM run, and nothing is sent anywhere.</p>
+    <div class="fsm-dbtns"><button type="button" data-close>Close</button></div>
+  </div>
+</div>
+<div class="fsm-menu" id="fsmMenu" hidden></div>
 
 <!-- One FSM-style bar graph window: toolbar (15/30/60), breakdown tabs, then the graphs. -->
 <section class="fsm-win">
     <div class="fsm-wt" id="fsmWt">Bar Graph</div>
+    <div class="fsm-mb" data-menus="file view bargraph display help"></div>
     <div class="fsm-tb">
         <span class="fsm-bins" id="bins">
             <button type="button" data-min="15">15</button><button type="button" data-min="30">30</button><button type="button" data-min="60">60</button>
@@ -75,6 +76,7 @@
         <div class="fsm-sub" id="depNote"></div>
     </div>
     <div class="dm-legend" id="legend"></div>
+    <div class="fsm-status" id="status">&nbsp;</div>
 </section>
 
 <section class="fsm-win fsm-fl" id="list" hidden></section>
@@ -85,13 +87,14 @@
        Model button, program type, then the Parameters and Scope groups. -->
   <div class="fsm-win gdt-win">
     <div class="fsm-wt" id="gdtWt">GDT Setup</div>
+    <div class="fsm-mb" data-menus="file view help"></div>
     <form id="gdpForm">
     <div class="fsm-tb gdt-tb">
         <button type="submit">Model</button>
         <button type="button" id="gClear">Clear Model</button>
         <label class="gdt-pt" for="gType">Program Type
             <select id="gType"><option value="gdp">GDP - DAS</option><option value="gs">GS</option></select></label>
-        <span class="gdt-sub" id="gSub">rationing by schedule, simplified; modeled on the arrivals above</span>
+        <span class="gdt-sub" id="gSub" hidden></span>
     </div>
     <div class="gdt-body">
       <fieldset><legend>Parameters</legend>
@@ -148,10 +151,7 @@
     </div>
 </section>
 
-<div class="note dm-note" id="note"></div>
-
 <script src="/shared/airport-names.js"></script>
-<script src="/shared/aptnav.js"></script>
 <script src="/tfm/demand.js"></script>
 <script src="/idle-timer.js"></script>
 <script src="/shared/frame.js"></script>

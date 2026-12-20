@@ -70,7 +70,7 @@
   // remarks circle on the euro sign. It is not in the repo; when it is missing the page falls
   // back to Consolas and draws those two itself.
   let stripFont = false;
-  if (document.fonts) document.fonts.load('13px "FdioStrip"').then((f) => { if (f.length) { stripFont = true; renderBays(); } }).catch(() => {});
+  if (document.fonts) document.fonts.load('13px "FdioStrip"').then((f) => { if (f.length) { stripFont = true; renderTray(); renderBays(); } }).catch(() => {});
   const RMK = () => (stripFont ? "\u20ac" : "\u25cb");
   // Code 39 of the CID (start and stop *), where vStrips prints its barcode. Narrow 1px, wide 2px.
   const C39 = { 0: "nnnwwnwnn", 1: "wnnwnnnnw", 2: "nnwwnnnnw", 3: "wnwwnnnnn", 4: "nnnwwnnnw", 5: "wnnwwnnnn", 6: "nnwwwnnnn",

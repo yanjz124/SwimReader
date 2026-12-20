@@ -1509,6 +1509,7 @@ function drawOverlay() {
             if (!bounds.contains(vll)) continue;
 
             const color = isEmergency(f) ? EMRG_COLOR : TRACK_COLOR;
+            ctx.globalAlpha = stcaClassed.has(gufi) && stcaDimPhase() ? 0.4 : 1.0;
 
             const dLat = f.trackVelocityY * vectorMinutes / 3600;
             const dLon = f.trackVelocityX * vectorMinutes / (3600 * Math.cos(vll[0] * Math.PI / 180));
@@ -1522,6 +1523,7 @@ function drawOverlay() {
             ctx.lineTo(endPt.x - topLeft.x, endPt.y - topLeft.y);
             ctx.stroke();
         }
+        ctx.globalAlpha = 1.0;
     }
 
     // ── DRI halos (QP command — 5nm standard or 3nm reduced) ──
@@ -3614,6 +3616,85 @@ function vriText(f) {
     return (r > 0 ? '+' : '-') + h;
 }
 
+// ── Conflict alert (STCA) ──
+// The rules are in eram/stca.js (window.EramStca). This runs a detection pass every 5 s over the
+// tracks on this scope, keeps the pairs, and marks which FDBs blink (TI 6110.100 4.3.10: text array,
+// leader, vector and position symbol, bright/dim). ERAM generates an alert only when one of the pair
+// is owned in your facility, so nothing is computed with no facility selected. A pair suppressed in
+// the CONFLICT ALERT view (11.2, middle-click X) keeps its entry and stops blinking.
+const stcaPairs = new Map();       // pair key (callsigns, sorted) → { key, a, b, ga, gb, startSec, minNm }
+const stcaSuppressed = new Set();  // pair keys suppressed in the Conflict Alert view
+let stcaGufis = new Set();         // gufis in an unsuppressed pair
+let stcaClassed = new Set();       // gufis whose marker currently carries the blink class
+function stcaKey(f) { return f.callsign || f.gufi; }
+function stcaPairKey(a, b) { const x = stcaKey(a), y = stcaKey(b); return x < y ? `${x}|${y}` : `${y}|${x}`; }
+function stcaTrack(gufi, f) {
+    if (f.latitude == null || f.longitude == null || f.reportedAltitude == null) return null;
+    if (f.trackVelocityX == null || f.trackVelocityY == null || isCoasting(f)) return null;
+    const la = localAssignedAlt.get(gufi), li = localInterimAlt.get(gufi);
+    const assigned = la ? la.feet : (f.assignedAltitude ?? null);
+    const interim = li ? li.feet : (f.interimAltitude ?? null);
+    const vfr = la ? (la.rules === 'VFR' || la.rules === 'OTP') : (!!f.assignedVfr || f.flightRules === 'VFR');
+    // Bring every fix to the same instant before projecting it (fixes are up to a scan old).
+    const age = Math.min(effAgeSec(f), 26) / 3600;
+    const cos = Math.cos(f.latitude * Math.PI / 180) || 1;
+    return {
+        key: gufi, callsign: f.callsign || '', modeS: f.modeSCode || '', squawk: f.squawk || '',
+        lat: f.latitude + f.trackVelocityY * age / 60,
+        lon: f.longitude + f.trackVelocityX * age / 60 / cos,
+        alt: f.reportedAltitude, dbAlt: interim ?? assigned, vr: vertRateFpm(f),
+        vx: f.trackVelocityX, vy: f.trackVelocityY, vfr, nonRvsm: f.rvsm === false,
+        own: (f.controllingFacility || '') === myFacility,
+    };
+}
+function stcaPass() {
+    stcaPairs.clear();
+    if (!myFacility || !window.EramStca) { stcaGufis = new Set(); return; }
+    const tracks = [];
+    for (const [gufi, f] of flights) {
+        if (!isVisible(f) || isDedupHidden(gufi, f) || manuallyHidden.has(gufi)) continue;
+        const t = stcaTrack(gufi, f);
+        if (t) tracks.push(t);
+    }
+    const next = new Set();
+    for (const p of window.EramStca.detect(tracks, t => t.own)) {
+        const fa = flights.get(p.a), fb = flights.get(p.b);
+        if (!fa || !fb) continue;
+        const key = stcaPairKey(fa, fb);
+        stcaPairs.set(key, { key, a: stcaKey(fa), b: stcaKey(fb), ga: p.a, gb: p.b, startSec: p.startSec, minNm: p.minNm });
+        if (!stcaSuppressed.has(key)) { next.add(p.a); next.add(p.b); }
+    }
+    // A suppression ends with its conflict.
+    for (const k of stcaSuppressed) if (!stcaPairs.has(k)) stcaSuppressed.delete(k);
+    stcaGufis = next;
+    applyStcaClasses();
+}
+// FDBs only: the blink is the FDB's (4.3.10), and an LDB partner keeps its LDB.
+function stcaBlinking(gufi) {
+    if (!stcaGufis.has(gufi) || !showFdb || tmuMode) return false;
+    const f = flights.get(gufi);
+    return !!f && shouldShowFdb(gufi, classifyTrack(f));
+}
+function applyStcaClasses() {
+    const next = new Set();
+    for (const g of stcaGufis) if (stcaBlinking(g)) next.add(g);
+    for (const g of stcaClassed) if (!next.has(g)) markers.get(g)?.getElement()?.classList.remove('stca');
+    for (const g of next) markers.get(g)?.getElement()?.classList.add('stca');
+    const changed = next.size !== stcaClassed.size || [...next].some(g => !stcaClassed.has(g));
+    stcaClassed = next;
+    if (changed) drawOverlay();
+}
+// The bright/dim phase shared by the CSS blink and the canvas vectors (1 s cycle).
+function stcaDimPhase() { return Math.floor(Date.now() / 500) % 2 === 1; }
+setInterval(() => { try { stcaPass(); } catch (e) { console.error('[STCA]', e); } }, 5000);
+// Vectors are on the canvas, so they blink only if it is redrawn at the blink rate.
+// One phase for both, toggled on <body> rather than per-element CSS animations so every
+// blinking block is bright or dim together with its vector.
+setInterval(() => {
+    document.body.classList.toggle('stca-dim', stcaClassed.size > 0 && stcaDimPhase());
+    if (stcaClassed.size) drawOverlay();
+}, 500);
+
 // Non-RVSM indicator (4.12.1): a flight whose plan positively lacks RVSM approval, assigned
 // inside RVSM airspace (FL290-FL410). The server sends rvsm=false only when item 10a is present
 // and has no W, so nothing is flagged on a guess.
@@ -4972,6 +5053,9 @@ function doRender() {
             if (el && el.style.display !== 'none') el.style.display = 'none';
         }
     }
+
+    // Conflict alert blink: markers created this frame pick up the class here.
+    if (stcaGufis.size || stcaClassed.size) applyStcaClasses();
 
     // Auto offset: runs after the markers exist so block sizes can be measured
     // from the DOM. Any position change lands on the next render (the new

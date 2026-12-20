@@ -303,54 +303,46 @@
         },
     });
 
-    // CONFLCT ALERT (11.2): conflicting pairs with the other aircraft's control designator. ERAM's
-    // conflict alert is its own radar-based function and is not on SWIM; the pairs here are this
-    // site's conflict probe (the EDST red alerts) that begin within the next two minutes. Middle-click
-    // an entry to suppress it (X); the view opens by itself when an unsuppressed pair appears and
-    // can be suppressed only when it is empty.
-    const CA_LOOKAHEAD_SEC = 120;
+    // CONFLCT ALERT (11.2): conflicting pairs with the other aircraft's control designator, from the
+    // scope's own conflict alert pass (stcaPairs in eram.js, rules in eram/stca.js). Listed when
+    // either aircraft is controlled by one of the selected sectors, or by the facility when no
+    // sector is selected. Middle-click an entry to suppress it (X): it stays listed and its data
+    // blocks stop blinking. The view opens by itself when an unsuppressed pair appears and can be
+    // suppressed only when it is empty.
+    function mine(f) {
+        if (!f || (f.controllingFacility || '') !== myFacility) return false;
+        return !mySectors.size || mySectors.has(f.controllingSector || '');
+    }
     define({
         id: 'ca', title: 'CONFLICT ALERT', label: 'CONFLCT\nALERT', defaultPos: [460, 300], defaults: {},
-        sup: new Set(),
         known: new Set(),
-        async poll() {
-            const sec = firstSector();
-            if (!myFacility || !sec) { this.pairs = []; return; }
-            const r = await fetch(`/api/edst/acl?fac=${encodeURIComponent(myFacility)}&sec=${encodeURIComponent(sec)}&ahead=0`);
-            if (!r.ok) return;
-            const j = await r.json();
-            const pairs = new Map();
-            for (const f of j.flights || []) {
-                if (f.reason !== 'owned') continue;
-                for (const c of (f.probe && f.probe.list) || []) {
-                    if (c.kind !== 'R' || c.startSec > CA_LOOKAHEAD_SEC) continue;
-                    const key = [f.acid, c.acid].sort().join('|');
-                    if (!pairs.has(key)) pairs.set(key, { key, a: f.acid, b: c.acid });
-                }
-            }
-            this.pairs = [...pairs.values()];
+        poll() {
+            if (!myFacility) { this.pairs = []; return; }
+            this.pairs = [...stcaPairs.values()]
+                .filter(p => mine(flights.get(p.ga)) || mine(flights.get(p.gb)))
+                .sort((p, q) => p.startSec - q.startSec);
             let fresh = false;
-            for (const p of this.pairs) if (!this.known.has(p.key) && !this.sup.has(p.key)) fresh = true;
+            for (const p of this.pairs) if (!this.known.has(p.key) && !stcaSuppressed.has(p.key)) fresh = true;
             this.known = new Set(this.pairs.map(p => p.key));
             if (fresh && !this.open) setOpen('ca', true);
         },
-        canSuppress() { return !(this.pairs || []).some(p => !this.sup.has(p.key)); },
+        canSuppress() { return !(this.pairs || []).some(p => !stcaSuppressed.has(p.key)); },
         render() {
-            const des = cs => { const f = typeof findFlight === 'function' ? findFlight(cs) : null; return f ? ctlDesignator(f.controllingFacility, f.controllingSector) : ''; };
-            return (this.pairs || []).map(p => `<div class="ev-row ev-ca" data-key="${esc(p.key)}"><span class="ev-x">${this.sup.has(p.key) ? 'X' : ''}</span>` +
-                `<span class="ev-aid">${esc(p.a)}${esc(des(p.a))}</span><span class="ev-aid">${esc(p.b)}${esc(des(p.b))}</span></div>`).join('');
+            const des = g => { const f = flights.get(g); return f ? ctlDesignator(f.controllingFacility, f.controllingSector) : ''; };
+            return (this.pairs || []).map(p => `<div class="ev-row ev-ca" data-key="${esc(p.key)}"><span class="ev-x">${stcaSuppressed.has(p.key) ? 'X' : ''}</span>` +
+                `<span class="ev-aid">${esc(p.a)}${esc(des(p.ga))}</span><span class="ev-aid">${esc(p.b)}${esc(des(p.gb))}</span></div>`).join('');
         },
         after() {
             for (const r of this.el.querySelectorAll('.ev-ca')) r.addEventListener('mousedown', e => {
                 if (e.button !== 1) return;
                 e.preventDefault(); e.stopPropagation();
                 const k = r.dataset.key;
-                if (this.sup.has(k)) this.sup.delete(k); else this.sup.add(k);
+                if (stcaSuppressed.has(k)) stcaSuppressed.delete(k); else stcaSuppressed.add(k);
+                stcaPass();
                 render(this);
             });
         },
         menu(m) { menuItem(m, 'BORDER', false, null); },
-        background: true,   // polls with the view closed, so a new pair can open it
     });
 
     // CFR (ch. 8): up to ten continuously updated flight plan readouts. QF sends readouts here while
@@ -459,15 +451,17 @@
         syncButtons();
     }
 
-    // Data polls: server-backed views every 20 s while open; the conflict view always while a
-    // sector is selected (it has to be able to open itself). Hold and MRP read eram.js's own polls.
+    // Data polls: server-backed views every 20 s while open. Hold and MRP read eram.js's own polls.
     setInterval(() => {
-        for (const v of Object.values(VIEWS)) {
-            if (v.open || (v.background && typeof mySectors !== 'undefined' && mySectors.size)) refresh(v);
-        }
+        for (const v of Object.values(VIEWS)) if (v.open && v.id !== 'ca') refresh(v);
     }, 20000);
     // Local-state views redraw more often so CFR stays continuous and hold/MRP follow their polls.
-    setInterval(() => { for (const id of ['hold', 'mrp', 'cfr']) if (VIEWS[id].open) refresh(VIEWS[id]); }, 5000);
+    // The conflict view follows the 5 s conflict alert pass, even closed while a facility is
+    // selected, since it has to be able to open itself.
+    setInterval(() => {
+        for (const id of ['hold', 'mrp', 'cfr']) if (VIEWS[id].open) refresh(VIEWS[id]);
+        if (VIEWS.ca.open || (typeof myFacility !== 'undefined' && myFacility)) refresh(VIEWS.ca);
+    }, 5000);
 
     window.EramViews = {
         isOpen: id => !!(VIEWS[id] && VIEWS[id].open),

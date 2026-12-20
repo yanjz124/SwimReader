@@ -1420,8 +1420,23 @@ SWIM lacks the data, all on purpose:
 - **MRP** is `/api/tbfm/eram` records for the selected center, sublist per airport + scheduled
   point, DCT = STA - ETA in SEC or MIN per sublist; title gets `OLD -` when TBFM is over 60 s old.
   Opening it keeps `pollTbfm` running. SPEED and RESEQ are grayed (no TBFM speed advisories).
-- **CONFLICT ALERT** is our own probe's red pairs starting within 2 min on owned flights (ERAM's CA
-  is not on SWIM); it opens itself on a new pair, middle-click toggles the X suppression.
+- **CONFLICT ALERT** lists the scope's own STCA pairs (below) that involve a flight the selected
+  center controls (and sector, when sectors are selected); it opens itself on a new pair,
+  middle-click toggles the X suppression, which also stops that pair blinking.
+
+### Conflict alert (STCA) on the scope (TI 6110.100 4.3.10, 11.2; CRC ERAM docs)
+`eram/stca.js` (`window.EramStca`, pure, loads in node) runs every 5 s over the visible tracks
+(position, Mode C and velocity required, coasting skipped), 4 minutes ahead in 5 s steps: 5 NM,
+or 3 NM when both are at or below FL230, and 1,000 ft (2,000 above FL410, or at FL290 and above
+for a non-RVSM flight). Altitude follows the data block: a climbing or descending track levels at
+its interim, else assigned altitude; a level track may be anywhere between its altitude and that
+one (CRC's two level-off examples). Only pairs with one flight controlled by the selected center
+alert. Alerted FDBs blink bright/dim (text, leader, symbol and vector) every 500 ms.
+Ours, because ERAM's adaptation is not published: the 3,000 ft floor, VFR pairs at 2 NM (the
+manual's example value), the vertical rate from the client's Mode C slope, the same-aircraft skip
+(same callsign / Mode S / co-located squawk), and no LOA transitional criteria. Not built: Mode C
+intruder conflict data blocks (SFDPS carries no uncorrelated targets) and E-MSAW (no public
+minimum-altitude data).
 - **CFR**: while it is open `QF <FLID>` posts the plan there (`QF R <FLID>` still goes to the RA).
   FIX is the origin until departure and TIM is blank: SWIM has no coordination fix/time.
 AUTO HO INHIB, CPDLC ADV/HIST/TOC SET, FLIGHT EVENT, GROUP SUP, SSA FILTER and UA are grayed.

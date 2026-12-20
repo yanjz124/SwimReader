@@ -339,4 +339,17 @@ shape.
   adaptation) and the significant point (*F), plus the other AR functions in Table D-1
   (automatic runway assignment, system messages).
 
-(Phase implementations will append G25+ as discovered.)
+### G25 — Quick look, requested altitude and F I * follow TI 6191.409 (2026-12-20)
+- **Manual:** `F Q` Enter / `F Q +` Enter disable quick look (§6.13.15); `F Q ALL[+]` Enter
+  sets ALL or ALL+ and reads out "QL ALL" / "QL ALL+" (§6.13.14; it is not a toggle);
+  `F R A [E|I]` Enter / slew shows or removes the requested altitude in Full data blocks
+  (§6.13.23-24); `F I *` Enter clears the Preview area (§4.9.2).
+- **Ours:** requested altitude is shown by default (the manual does not give the default),
+  and a per-track choice wins over the position-wide one. The cursor home commands
+  (`F I H S`, `F I N C`, `F I N H`) answer ILL FNCT, since a mouse has no home position.
+- **Key layout:** the manual's PC key table (Appendix D) is the RPO keyboard, which differs
+  from CRC's F-key layout on nearly every key (F1 IC, F2 RP, F3 SU, F5 HD, F6 DA, F9 VP,
+  F11 CA, Page Up MAP, Page Down RANGE...). Only F12 (AR) and Insert (SIGN ON) follow it
+  so far; F1-F11 keep the CRC / DGScope layout.
+
+(Phase implementations will append G26+ as discovered.)

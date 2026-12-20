@@ -209,6 +209,16 @@ function refreshSsa() {
   // METARs are loaded; we use the same fallback instead of "00.00" so the
   // SSA never shows a value that's outside the realistic 28-31 inHg range.
   const altInHg = (SSA.altimeter != null) ? SSA.altimeter : 29.92;
+  // Weather level status, TI 6191.409 Table 2-15 field D (cyan): the levels the radar is reporting,
+  // those enabled for display in parentheses, e.g. "1 (2) (3) 5 6". Shown once NEXRAD has a volume.
+  const avail = window.Nexrad?.availableLevels?.() | 0;
+  if (avail) {
+    const on = window.starsState?.wxLevels || [];
+    const txt = [1, 2, 3, 4, 5, 6].filter(n => avail & (1 << (n - 1)))
+      .map(n => on[n - 1] ? `(${n})` : `${n}`).join(" ");
+    const b = (prefSet.Brightness.Lists ?? 100) / 100;
+    lines.push({ html: `<span style="color:rgb(0,${(255 * b) | 0},${(255 * b) | 0})">${escapeHtml(txt)}</span>` });
+  }
   lines.push(`${hhmm}/${ss}${syncInd}${altInHg.toFixed(2)}`);
 
   // Line 2..N — ATIS

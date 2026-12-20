@@ -3496,6 +3496,11 @@ function handleWxToggle(n) {
   _afterPrefChange();
 }
 
+// Keyboard WX command (preview.js cmdWeather, TI 6191.409 §4.6): set every level at once, through
+// handleWxToggle so the DCB buttons, prefSet.Nexrad and the overlay's lazy start stay in one place.
+window.setWxLevels = (levels) => {
+  for (let i = 0; i < 6; i++) if (!!levels[i] !== !!starsState.wxLevels[i]) handleWxToggle(i + 1);
+};
 window.afterPrefChange = () => _afterPrefChange();   // preview.js .center / .rings persist through this
 function _afterPrefChange() {
   if (window.pushUrlState) window.pushUrlState();

@@ -33,7 +33,10 @@ features and points there; it does not repeat it.
 | ATPA volumes, CRDA | 409 | GRAYED | No published volumes (G19) |
 | MinSep | 409 | APPROX | Now-snapshot, no projection (G20) |
 | SITE submenu (only FUSED) | 409 | APPROX | Scope is always fused; ERAM ASR list is the wrong data (CLAUDE.md) |
-| Dot commands .find / .center / .rings | CRC Table 39 | CRC | `.autotrack` not ported (OPEN) |
-| Significant point (*F) | 409 | OPEN | Not built |
-| NEXRAD levels and colors | 409 / CRC | OPEN | Not compared line by line |
+| Dot commands .find / .center / .rings | CRC Table 39 | CRC | |
+| .autotrack | CRC Table 39 | GRAYED | Answers ILL FNCT: it takes track control, and ownership is the live facility's (G32) |
+| Significant point readout (*F) | 409 §6.18, Fig 6-20 | APPROX | NASR fixes, navaids and airports stand in for the adapted points (G32) |
+| Weather levels: two colors, three stipples, behind everything | 409 §4.6, Fig 4-6 | REAL | RGB from DGScope, the manual names the colors only (G32) |
+| Weather keyboard command WX 1-6 / E / I / A / C | 409 §4.6 | REAL | G32 |
+| SSA weather level status line | 409 Table 2-15 field D | APPROX | Levels present in the NEXRAD volume; no SSA FILTER (G32) |
 | DCB menus and buttons, item by item | 409 ch. 3 | OPEN | Not compared line by line |

@@ -21,6 +21,7 @@ const PA = {
   f7Initiated: false,  // true if current F prefix came from F7 key (not typed)
   caInitiated: false,  // true if the current "CA" came from the CA key (Ctrl+F11), not typed letters
   textReadout: null,   // emergency airport / bearing-range readout (§7.1-7.2), until Enter / CLR
+  sigFirst: null,      // *F first slew point {lat, lon}, waiting for the second (§6.18)
 };
 
 // STARS F-key prefixes — real STARS keyboards have dedicated function keys for
@@ -244,7 +245,7 @@ function onKeyDown(e) {
     if (prefix) {
       window.StarsRestrict?.cancel();
       PA.fpReadout = null;      // selecting a function key clears the readout (§6.28 Results)
-      PA.textReadout = null; window.StarsEmergency?.reset();
+      PA.textReadout = null; PA.sigFirst = null; window.StarsEmergency?.reset();
       // DGScope GeneratePreviewString emits "<prefix>\r\n" — the readout sits on
       // its own line and the typed value goes on the next (e.g. "SIGN ON" then
       // "1N"). EXCEPT F7 multifunction, whose subcommand concatenates into one
@@ -352,7 +353,7 @@ function clearPreviewAndTools() {
   PA.buffer = "";
   PA.response = "";
   PA.fpReadout = null;
-  PA.textReadout = null;
+  PA.textReadout = null; PA.sigFirst = null;
   PA.f7Initiated = false; PA.caInitiated = false;
   PA.clickedPlane = null;
   window.StarsEmergency?.clearMarkers();
@@ -545,7 +546,9 @@ function executeCommand(line, opts = {}) {
       });
       return;
     }
-    // .autotrack is listed by CRC but needs the VATSIM/CRC tracking model; not ported.
+    // .autotrack (CRC Table 39) starts tracks on departure under your TCP. Track ownership here is the
+    // live facility's, from TAIS, so there is nothing to take control of: answered, not acted on.
+    if (verb === ".AUTOTRACK") { setResponse("ILL FNCT"); return; }
   }
 
   // ── MIN (End key) — minimum separation tool (RadarWindow.cs:2579-2605) ──
@@ -645,7 +648,7 @@ function executeCommand(line, opts = {}) {
 
   // ── KeyCode commands the user can type explicitly ──────────────────────
   if (parts[0] === "RR")       return cmdRangeRings(parts);       // 2528-2541
-  if (parts[0] === "WX")       return cmdWeather(parts);          // 2542-2557
+  if (enter && /^WX/.test(parts[0])) return cmdWeather(parts.join("")); // TI 6191.409 §4.6
   if (parts[0] === "RECENTER") return cmdRecenter(parts);         // 2558-2577
 
   // ── Y[+][text]  scratchpad clear/set on clicked plane — RadarWindow.cs:2420-2480 ──
@@ -771,6 +774,50 @@ function cmdEmergency(em, clicked, clickedplane) {
   return;
 }
 
+// Significant point readout, TI 6191.409 §6.18 / Figure 6-20 (Services/SignificantPoints.cs).
+// First slew is the point of interest and keeps "*F" up. The second slew picks the significant
+// point nearest it, whatever the distance, plus up to five more within 1 nm; or a typed name and
+// Enter picks that point. The readout goes to the Preview area and a square blinks over the point
+// for an adapted time (ours 30 s), in the blinking data block color (drawEmergencyMarkers).
+const SIGPOINT_MS = 30000;
+function cmdSigPoint(k, parts, clicked, clickedplane, enter) {
+  const name = (k.slice(2).join("") + parts.slice(1).join("")).toUpperCase();
+  const show = d => {
+    const rs = d?.results || [];
+    if (!rs.length) { setResponse("FORMAT"); return; }
+    for (const r of rs) window.StarsEmergency?.mark(r.lat, r.lon, "SP:" + r.id, SIGPOINT_MS, true);
+    PA.textReadout = rs.map(r => r.lines.join("\n")).join("\n");
+    refreshPreview();
+  };
+  const ask = q => fetch(`/api/stars/sigpoint?${q}`)
+    .then(r => r.ok ? r.json() : null).then(show).catch(() => setResponse("FORMAT"));
+  if (enter) {
+    const a = PA.sigFirst;
+    PA.sigFirst = null;
+    if (!a || !name) { setResponse("FORMAT"); return; }
+    ask(`id=${encodeURIComponent(name)}&fromLat=${a.lat}&fromLon=${a.lon}`);
+    return;
+  }
+  let p = null;
+  if (clickedplane) {
+    const g = window.displayPos?.(clicked) || clicked.Location;
+    if (g) p = { lat: g.Latitude, lon: g.Longitude };
+  } else {
+    const g = opts_mapGeo();
+    if (g) p = { lat: g.Latitude ?? g.lat, lon: g.Longitude ?? g.lon };
+  }
+  if (!p) return;
+  if (!PA.sigFirst) {
+    if (name) { setResponse("FORMAT"); return; }
+    PA.sigFirst = p;
+    return "keep";
+  }
+  const a = PA.sigFirst;
+  PA.sigFirst = null;
+  if (name) { setResponse("FORMAT"); return; }
+  ask(`lat=${p.lat}&lon=${p.lon}&fromLat=${a.lat}&fromLon=${a.lon}`);
+}
+
 // ── '*' splat command tree (RadarWindow.cs:1636-1893) ─────────────────────
 //   *B [E|I]    — DrawATPAMonitorCones toggle/enable/inhibit
 //   *D+ [E|I]   — TPASize toggle/enable/inhibit (system-wide or per-plane)
@@ -784,6 +831,9 @@ function processSplat(k, parts, clicked, clickedplane, enter) {
   if (em) return cmdEmergency(em, clicked, clickedplane);
   if (k.length < 2) return;
   const sub = k[1];
+  // *F significant point readout, TI 6191.409 §6.18: *F, slew the point of interest, then slew near
+  // a significant point or type its name and Enter. NASR stands in for the adapted points.
+  if (sub === "F") return cmdSigPoint(k, parts, clicked, clickedplane, enter);
   // *B (1641-1651): ATPA monitor cones
   if (sub === "B" && k.length === 3 && enter) {
     if (k[2] === "E") window.starsState.DrawATPAMonitorCones = true;
@@ -1558,17 +1608,30 @@ function cmdRangeRings(parts) {
   if (Number.isFinite(interval)) prefSet.RangeRingSpacing = Math.floor(interval);
 }
 
-// ── KeyCode.WX — RadarWindow.cs:2542-2557 ─────────────────────────────────
-// In real STARS the WX1-WX6 buttons live on the DCB (RadarWindow.cs:3568-3572
-// & DcbWxButtonClick at :3886). Wired in scope.js handleWxToggle().
-// This Preview Area handler exists only because the WPF code path accepts
-// "WX <1-6> ENTER" too — DcbButtonClick / KeyCode.WX both end up at the
-// same LevelsEnabled[i] flip. We forward to the DCB toggle so the buttons
-// stay in sync.
-function cmdWeather(parts) {
-  if (parts.length < 2 || parts[1].length !== 1) return;
-  const level = parseInt(parts[1], 10);
-  if (level >= 1 && level <= 6 && window.handleWxToggle) window.handleWxToggle(level);
+// ── Display / remove weather, TI 6191.409 §4.6 (keyboard form) ──────────────
+//   WX<1-6>       toggle one level            WX<1-6>E / WX<1-6>I  enable / inhibit it
+//   WXA           all levels, or back to the levels enabled before (toggle)
+//   WXC           clear: no levels
+// Errors per §4.6: a digit outside 1-6 is RANGE LIMIT, anything else FORMAT. Works through the
+// same level state as the DCB WX1-WX6 buttons (scope.js setWxLevels).
+function cmdWeather(text) {
+  const r = text.toUpperCase().slice(2);
+  const cur = [...(window.starsState?.wxLevels || [false, false, false, false, false, false])];
+  let next = null;
+  let m;
+  if ((m = /^(\d)([EI]?)$/.exec(r))) {
+    const n = +m[1];
+    if (n < 1 || n > 6) { setResponse("RANGE LIMIT"); return; }
+    next = cur.slice();
+    next[n - 1] = m[2] === "E" ? true : m[2] === "I" ? false : !cur[n - 1];
+  } else if (r === "A") {
+    if (cur.every(Boolean) && PA.wxBeforeAll) { next = PA.wxBeforeAll; PA.wxBeforeAll = null; }
+    else { PA.wxBeforeAll = cur; next = cur.map(() => true); }
+  } else if (r === "C") {
+    next = cur.map(() => false);
+  } else if (/^\d/.test(r)) { setResponse("RANGE LIMIT"); return; }
+  else { setResponse("FORMAT"); return; }
+  window.setWxLevels?.(next);
 }
 
 // ── KeyCode.RecenterEverything  "RECENTER <ICAO>" (RadarWindow.cs:2558-2577)

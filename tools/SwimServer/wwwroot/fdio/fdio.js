@@ -14,6 +14,14 @@
 
   function load(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } }
+  // Strip size: 100% is 8 in by 1 in at CSS's 96 px per inch. Shared by every position.
+  let stripScale = Math.min(200, Math.max(50, +load("fdio.scale", 100) || 100));
+  function applyScale() {
+    document.documentElement.style.setProperty("--sw", (768 * stripScale / 100) + "px");
+    const l = document.getElementById("sizeLbl"); if (l) l.textContent = stripScale + "%";
+  }
+  function setScale(d) { stripScale = Math.min(200, Math.max(50, stripScale + d)); save("fdio.scale", stripScale); applyScale(); }
+  applyScale();
   const posKey = () => setup.mode === "enroute" ? `fdio.v1.${setup.fac}.${setup.sec}` : `fdio.v1.${setup.apts.join(",")}.${setup.pos}`;
   function persist() { if (setup) save(posKey(), st); }
   function fresh() { return { printed: {}, tray: [], bays: {}, notes: {}, amend: {}, local: {}, seq: 0, online: true, queue: [] }; }
@@ -42,7 +50,7 @@
   // Block areas a pen note can go in, per form: [block, x, y].
   const ENR_NOTE = { b13: [19, 40], b14: [19, 56], b14a: [19, 84], b17: [29, 70], b18: [38.5, 70], b20a: [60, 84], b22: [60.5, 52], b23: [65, 66], b26: [70, 84], b28: [90.5, 40], b29: [90.5, 84] };
   const TERM_NOTE = { b8A: [31, 40], b8B: [31, 72], b9A: [62, 72], b9B: [70, 6], b9C: [70, 72] };
-  for (let i = 0; i < 9; i++) TERM_NOTE["b" + (10 + i)] = [82.6 + (i % 3) * 5.6, 4 + Math.floor(i / 3) * 33];
+  for (let i = 0; i < 9; i++) TERM_NOTE["b" + (10 + i)] = [82.6 + (i % 3) * 6.17, 4 + Math.floor(i / 3) * 33];
 
   function enrFrame(s) {
     hline(s, 0); hline(s, 98.9); vline(s, 0); vline(s, 99.8);
@@ -51,7 +59,7 @@
   }
   // Terminal strips are laid out after vNAS vStrips (measured off its departure strip):
   // ID / type / CID, beacon / time / altitude, airports, three route lines, a 3x3 box grid.
-  const T_COL = [21.7, 30.1, 44.1, 81.5, 87.1, 92.7, 98.2];
+  const T_COL = [21.7, 30.1, 44.1, 81.5, 87.67, 93.83, 99.85]; // boxes run to the right edge
   function termFrame(s) {
     for (const x of T_COL) vline(s, x);
     hline(s, 33.3, T_COL[0], T_COL[1]); hline(s, 66.6, T_COL[0], T_COL[1]);
@@ -77,13 +85,13 @@
       const pat = C39[ch]; if (!pat) continue;
       [...pat].forEach((e, i) => {
         const w = e === "w" ? 2 : 1;
-        stops.push(`${i % 2 === 0 ? "#111" : "transparent"} ${x}px ${x + w}px`);
+        stops.push(`${i % 2 === 0 ? "#111" : "transparent"} calc(var(--u) * ${x}) calc(var(--u) * ${x + w})`);
         x += w;
       });
-      stops.push(`transparent ${x}px ${x + 1}px`); x += 1; // inter-character gap
+      stops.push(`transparent calc(var(--u) * ${x}) calc(var(--u) * ${x + 1})`); x += 1; // inter-character gap
     }
     const b = el("i", "bc");
-    b.style.width = x + "px";
+    b.style.width = `calc(var(--u) * ${x})`;
     b.style.background = `linear-gradient(90deg, ${stops.join(", ")})`;
     b.title = "Code 39: " + up(cid);
     return b;
@@ -441,6 +449,9 @@
   });
   $("btnBlank").addEventListener("click", () => print({ kind: "blank", lines: st.online }, { force: true }));
   $("btnDiag").addEventListener("click", () => print({ kind: "diag" }, { force: true }));
+  $("btnSmaller").addEventListener("click", () => setScale(-10));
+  $("btnLarger").addEventListener("click", () => setScale(10));
+  applyScale();
 
   // ── Terminal ───────────────────────────────────────────────────────────────────────────────
   function out(text, cls) {

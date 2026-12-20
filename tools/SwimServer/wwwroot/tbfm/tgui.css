@@ -1,6 +1,20 @@
 /* ── TGUI-style timelines (/tbfm/{apt}/tgui) ──────────────────────────────────
- * Loaded after tbfm.css. Colors are ours, not the real TGUI's (site-adapted, unpublished).
+ * Loaded after tbfm.css. The color roles (green ETA, yellow unfrozen STA, blue frozen STA, orange
+ * untracked, the delay scale) are the TGUI's documented ones; the exact shades are site
+ * adaptation and not published, so these are picked to read like the real screen on black.
  * ──────────────────────────────────────────────────────────────────────────── */
+
+.tgui-page {
+    --tg-eta: #3fdc3f;
+    --tg-unfrz: #f2f24a;
+    --tg-frz: #6ab4ff;
+    --tg-orange: #ff9a1a;
+    --tg-gray: #9a9a9a;
+    --tg-red: #ff4040;
+    --tg-plum: #dda0dd;
+    --tg-line: #d8d8d8;
+}
+.tg-clock { font-family: 'Courier New', 'DejaVu Sans Mono', monospace; font-size: 22px; color: #fff; letter-spacing: 1px; }
 
 
 .tg-bar {
@@ -25,49 +39,51 @@
 .tg-chip.idle { opacity: .5; }
 
 .tg-wrap { display: flex; gap: 0; padding: 6px 8px; overflow-x: auto; min-height: 360px; background: #000; }
-.tg-col { flex: none; background: #000; border: 1px solid #2a2a2a; display: flex; flex-direction: column; }
+.tg-col { flex: none; background: #000; border: 1px solid #1c1c1c; display: flex; flex-direction: column; }
 .tg-col + .tg-col { border-left: none; }
 .tg-head {
-    height: 26px; box-sizing: border-box; padding: 0 10px; display: flex; gap: 10px; align-items: center;
+    height: 22px; box-sizing: border-box; padding: 0 10px; display: flex; gap: 10px; align-items: center;
     border-bottom: 1px solid #1a1a1a; font-size: 11px; color: #777; white-space: nowrap; overflow: hidden;
 }
-.tg-name { color: #cccc44; font-size: 13px; letter-spacing: 1px; }
-.tg-sub { overflow: hidden; text-overflow: ellipsis; }
 .tg-stats { margin-left: auto; }
 .tg-stats b { color: #ccc; font-weight: normal; }
 .tg-empty { color: #666; padding: 40px 18px; font-size: 12px; }
 
-/* The ladder itself: plain sans, white on black, after the way the TMU timeline tools read. */
-.tg-svg { display: block; font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 15px; }
-.tg-rail { stroke: #e6e6e6; stroke-width: 1.5; }
-.tg-tick5 { stroke: #e6e6e6; stroke-width: 1.5; }
-.tg-tick { stroke: #bdbdbd; stroke-width: 1.5; }
-.tg-base { stroke: #e6e6e6; stroke-width: 2.5; }
-.tg-min { fill: #f2f2f2; font-size: 17px; }
-.tg-hr { fill: #8a8a8a; font-size: 10px; letter-spacing: 1px; }
-.tg-ref { fill: #3ddc5a; font-size: 16px; letter-spacing: 1px; }
-.tg-side { fill: #f2f2f2; font-size: 15px; }
-.tg-sidesub { fill: #cfcfcf; font-size: 13px; letter-spacing: 1px; }
+.tg-sidek { color: #9a9a9a; letter-spacing: 1px; }
+.tg-head .tg-stats { margin: 0 auto; }
+
+/* The timeline itself: a fixed-width font, as on the TGUI, on black. */
+.tg-svg {
+    display: block; font-family: 'Courier New', 'DejaVu Sans Mono', 'Liberation Mono', monospace;
+    font-size: 13px;
+}
+.tg-rail { stroke: var(--tg-line); stroke-width: 1; }
+.tg-tick { stroke: var(--tg-line); stroke-width: 1; }
+.tg-refline { stroke: #fff; stroke-width: 2; }
+.tg-min { fill: #fff; font-size: 12px; }
+.tg-hr { fill: #fff; }
+.tg-lbl { fill: #e8e8e8; font-size: 11px; }
+.tg-numbox { fill: none; stroke: #e8e8e8; stroke-width: 1; }
+.tg-reftype { fill: var(--tg-eta); font-size: 11px; }
+.tg-fh { stroke: var(--tg-eta); stroke-width: 3; }
+.tg-fh.prop { stroke-dasharray: 2 2; }
 
 .tg-tag { cursor: pointer; }
-.tg-tag .tg-lead { fill: none; stroke: #555; stroke-width: 1; }
-.tg-tag text { fill: #f2f2f2; font-size: 15px; }
-.tg-tag.unfrz text { fill: #29b6f6; }
-.tg-tag .chev { font-weight: bold; }
-.tg-tag.eta text { opacity: .85; }
-.tg-tag .ty { fill: #8f8f8f; font-size: 12px; }
-.tg-tag .dly { fill: #e0b040; }
-.tg-tag .dly.big { fill: #ff5555; font-weight: bold; }
-.tg-tag .dly.neg { fill: #7fa8f0; }
-.tg-tag .dly.sm { fill: #888; }
-.tg-tag .fl { fill: #ff8c00; }
+.tg-tag .cs { font-size: 13px; }
+.tg-tag .dly { font-size: 13px; }
 .tg-tag.dim { opacity: .25; }
-.tg-tag.hit text .cs { fill: #ffff66; }
-.tg-tag.hov .tg-lead, .tg-tag.pick .tg-lead { stroke: #cccc44; }
-.tg-tag.hov text .cs, .tg-tag.pick text .cs { fill: #ffff66; text-decoration: underline; }
+.tg-tag.hov .cs { text-decoration: underline; }
 
-.frz-k { color: #eee; }
-.unfrz-k { color: #29b6f6; }
+.d-red { fill: var(--tg-red); color: var(--tg-red); }
+.d-orange { fill: var(--tg-orange); color: var(--tg-orange); }
+.d-yellow { fill: var(--tg-unfrz); color: var(--tg-unfrz); }
+.d-green { fill: var(--tg-eta); color: var(--tg-eta); }
+.d-gray { fill: var(--tg-gray); color: var(--tg-gray); }
+.k-eta { color: var(--tg-eta); }
+.k-unfrz { color: var(--tg-unfrz); }
+.k-frz { color: var(--tg-frz); }
+.k-orange { color: var(--tg-orange); }
+.k-fh { color: var(--tg-eta); }
 
 .tg-pop {
     position: fixed; right: 12px; bottom: 12px; z-index: 50; width: 360px; max-width: calc(100vw - 24px);

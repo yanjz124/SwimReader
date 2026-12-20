@@ -106,3 +106,4 @@ memory/
 # Stray build/work tree that collected captured SWIM flight history. Recorded SWIM data is
 # never committed — that would be redistributing FAA data (see the LADD/TOS note in CLAUDE.md).
 tools/SfdpsERAM/
+faa-routes/

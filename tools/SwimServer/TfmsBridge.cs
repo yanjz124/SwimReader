@@ -52,6 +52,11 @@ partial class TfmsBridge
     public long FiCount;
     public bool Connected;
 
+    // GDP / GS / AFP / CTOP / reroute / general advisories, rendered as ATCSCC advisory text.
+    public readonly TmiAdvisories Advisories = new();
+    // Which Flow Information message kinds this queue actually delivers.
+    public readonly FiInventory Inventory = new();
+
     // Raw XML element discovery (for investigating available TFMS fields)
     private readonly ConcurrentDictionary<string, string> _elementPaths = new();
     private int _rawSampleCount = 0;
@@ -886,6 +891,11 @@ partial class TfmsBridge
         var msgType = msg.Attribute("msgType")?.Value;
         var sourceTs = msg.Attribute("sourceTimeStamp")?.Value;
 
+        var fiNow = DateTime.UtcNow;
+        Inventory.Note(msg, fiNow);
+        try { Advisories.Ingest(msg, fiNow); }
+        catch (Exception ex) { Console.WriteLine($"[TFMS] advisory parse failed ({msgType}): {ex.Message}"); }
+
         // Element discovery: capture unique XML paths from first 500 fiMessages.
         // Stored under "fiMessage:<msgType>" raw samples and into _elementPaths.
         if (_rawSampleCount < 500)
@@ -1370,6 +1380,13 @@ partial class TfmsBridge
         };
     }
 
+    /// <summary>The restrictions in force now, as held (the TSD's restriction overlay places them).</summary>
+    public List<TfmsRestriction> ActiveRestrictions()
+    {
+        var now = DateTime.UtcNow;
+        return _restrictions.Values.Where(r => r.ActiveAt(now)).ToList();
+    }
+
     public object GetRestrictions(bool activeOnly = true)
     {
         var now = DateTime.UtcNow;
@@ -1395,6 +1412,21 @@ partial class TfmsBridge
                 _fcas.TryRemove(kv.Key, out _);
         foreach (var kv in _restrictions)
             if ((kv.Value.Stop ?? kv.Value.LastSeen) < cut) _restrictions.TryRemove(kv.Key, out _);
+    }
+
+    /// <summary>
+    /// The FCA (not an FEA: an FEA restricts nothing) whose TMI flight list holds this callsign,
+    /// for telling an AFP's EDCT from an airport program's. Null when none does. The lists are
+    /// keyed by callsign; a handful of FCAs are live at once, so this is a few lookups.
+    /// </summary>
+    public string? FcaFor(string callsign)
+    {
+        if (string.IsNullOrEmpty(callsign)) return null;
+        foreach (var (id, t) in _tmis)
+            if (t.Flights.ContainsKey(callsign)
+                && _fcas.TryGetValue(id, out var f) && string.Equals(f.Type, "FCA", StringComparison.OrdinalIgnoreCase))
+                return id;
+        return null;
     }
 
     public object? GetTmi(string fcaId)

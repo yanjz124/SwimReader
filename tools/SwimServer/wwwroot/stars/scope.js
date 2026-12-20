@@ -1430,39 +1430,34 @@ const ClockPhase = {
 };
 ClockPhase.start();
 
-// buildLineZero — CRC STARS § STCA + § Special Purpose Codes. Returns the
-// space-separated flag strip rendered above the callsign:
-//   - Beacon SPCs from t.Squawk (HJ/RF/EM/MI/LL, Table 13)
-//   - Manual SPCs from t._spc (OD/ME/MF/LN, Table 14)
-//   - CA flag (t._stca), LA flag (t._msaw)
-// {text} is the full strip including unacked items. {solidText} is the strip
-// with only acknowledged items (rendered during the blink-OFF half so unacked
-// blink while acked stay solid). {allAcked} short-circuits the blink when
-// every active flag has been acknowledged.
+// buildLineZero — field 0 of the data block (TI 6191.409 Fig. 2-18/2-20, "Special Conditions
+// and Safety Alerts (in Red) and Cautions (in Yellow)"), drawn on its own line above the ACID:
+//   - LA (MSAW) and CA, red
+//   - primary SPCs from the squawk, red: HJ 7500, RF 7600, EM 7700, LL 7400
+//   - secondary SPCs, yellow: MI 7777 and any other adapted secondary code, which here means the
+//     controller-assigned ones on t._spc (OD/ME/MF/LN)
+// "If multiple indicators apply, they are separated by a virgule ( / )." Each flashes until it is
+// acknowledged and is steady afterwards (TI 6191.409 §2.12, "Data block colors"). CRC documents
+// neither the separator nor the colors, so the manual is what fills them in.
+// Returns [{ text, color: "red"|"yellow", acked }], in display order.
 const BEACON_SPC = { "7500": "HJ", "7600": "RF", "7700": "EM", "7777": "MI", "7400": "LL" };
+const PRIMARY_SPC = new Set(["HJ", "RF", "EM", "LL"]);
+function spcColor(code) { return PRIMARY_SPC.has(code) ? "red" : "yellow"; }
 function buildLineZero(t) {
-  const all = [];
-  const solid = [];
-  // CA — Conflict Alert (line 0 per CRC § STCA). Acknowledge via track click
-  // → t._caAcked. Blinks until acked.
-  if (t._stca) { all.push("CA"); if (t._caAcked) solid.push("CA"); }
-  // LA — Low Altitude / MSAW (line 0 per CRC § MSAW). Detector not yet
-  // wired, but render path is ready.
-  if (t._msaw && !t._msawInhibited && window.starsState?.MSAWActive !== false) {
-    all.push("LA"); if (t._laAcked) solid.push("LA");
-  }
-  // Beacon SPC from current squawk (Table 13). Slewing the track ACKs it.
+  const items = [];
+  // LA — Low Altitude (MSAW); listed first in the manual's field 0 table.
+  if (t._msaw && !t._msawInhibited && window.starsState?.MSAWActive !== false)
+    items.push({ text: "LA", color: "red", acked: !!t._laAcked });
+  // CA — Conflict Alert / MCI. Acknowledged by slewing the track (t._caAcked).
+  if (t._stca) items.push({ text: "CA", color: "red", acked: !!t._caAcked });
+  // SPCs from the current squawk. Slewing the track acknowledges them.
   const beacon = BEACON_SPC[t.Squawk];
-  if (beacon) { all.push(beacon); if (t._spcAcked) solid.push(beacon); }
-  // Manual SPCs (Table 14) — controller-assigned, stored on t._spc as an
-  // array of 2-char IDs. Acked via the same slew-to-ack t._spcAcked flag.
+  if (beacon) items.push({ text: beacon, color: spcColor(beacon), acked: !!t._spcAcked });
+  // Controller-assigned SPCs, same slew-to-ack flag.
   if (Array.isArray(t._spc)) {
-    for (const s of t._spc) { all.push(s); if (t._spcAcked) solid.push(s); }
+    for (const s of t._spc) if (s !== beacon) items.push({ text: s, color: spcColor(s), acked: !!t._spcAcked });
   }
-  const text = all.join(" ");
-  const solidText = solid.join(" ");
-  const allAcked = text.length > 0 && solidText === text;
-  return { text, solidText, allAcked };
+  return items;
 }
 
 // buildDataBlock — 1:1 port of Aircraft.RedrawDataBlock (Aircraft.cs:318-630).
@@ -1475,10 +1470,20 @@ function buildDataBlock(t, fp) {
   // Altitude is rounded to flight-level hundreds; "RDR" when AltitudeType
   // is Unknown (enum value 2) or null.
   let dbAlt = t.Altitude?.Value;
-  const altstring = (dbAlt != null && t.Altitude.AltitudeType !== 2)
+  const modeCAlt = (dbAlt != null && t.Altitude.AltitudeType !== 2)
     ? (() => { if (dbAlt % 100 > 50) dbAlt = ((dbAlt / 100) | 0) * 100 + 100;
                return String((dbAlt / 100) | 0).padStart(3, "0"); })()
     : "RDR";
+  // FDB field 3 / PDB field 1 (TI 6191.409 Fig. 2-18, 2-19): "CST = Coasting track" takes the
+  // altitude's place. The LDB's altitude field lists no CST, so it keeps modeCAlt. Keyed on the
+  // last position report rather than isCoasting()'s last *movement*, so a target parked on the
+  // ground (frozen position, still reporting) doesn't read CST.
+  const altstring = (scopeNow() - (t.lastPosUpdate ?? t.lastUpdate ?? scopeNow())) > 24000 ? "CST" : modeCAlt;
+  // "If a track is in a low altitude or conflict situation, the Mode-C altitude is displayed
+  // instead of any controller-entered or flight plan data" (§2.12, Alternating fields): the
+  // altitude stops time-sharing with the scratchpads while LA or CA is up.
+  const altPinned = !!t._stca ||
+    (!!t._msaw && !t._msawInhibited && window.starsState?.MSAWActive !== false);
   const dbSpeed = t.GroundSpeed ?? 0;
 
   // ── vfrchar / catchar — Aircraft.cs:360-386 ─────────────────────────────
@@ -1505,9 +1510,10 @@ function buildDataBlock(t, fp) {
   else destination = String((dbAlt / 100) | 0).padStart(3, "0");
 
   // ── yscratch / yscratch2 — Aircraft.cs:407-428 ──────────────────────────
-  const yscratch = fp?.Scratchpad1 ? fp.Scratchpad1.padEnd(3) : destination;
+  const yscratch = altPinned ? altstring : (fp?.Scratchpad1 ? fp.Scratchpad1.padEnd(3) : destination);
   let yscratch2;
-  if (fp?.Scratchpad2) yscratch2 = fp.Scratchpad2.padEnd(3) + "+";
+  if (altPinned) yscratch2 = altstring;
+  else if (fp?.Scratchpad2) yscratch2 = fp.Scratchpad2.padEnd(3) + "+";
   else if (fp?.Scratchpad1) yscratch2 = fp.Scratchpad1.padEnd(3);
   else yscratch2 = destination;
 
@@ -1552,6 +1558,9 @@ function buildDataBlock(t, fp) {
     let line1 = "";
     if (fp?.Callsign && !t.ShowCallsignWithNoSquawk) line1 = fp.Callsign;
     else if (t.Squawk) line1 = t.Squawk;
+    // Field 2, right after the ACID: alert inhibit indicators. "*" = MSAW inhibited (Fig. 2-18).
+    // ("Δ" CA inhibited and "+" both are not shown: per-track CA inhibit isn't implemented.)
+    if (line1 && t._msawInhibited) line1 += "*";
     lines.push(line1);
 
     // ── FDB line 2 — Aircraft.cs:511-515 (when FDB), else cs:541-554 ─────
@@ -1580,9 +1589,13 @@ function buildDataBlock(t, fp) {
   } else {
     // ── LDB — Aircraft.cs:581-630 ───────────────────────────────────────
     const isPdb = !t.ShowCallsignWithNoSquawk && !!fp?.Callsign && !!(fp.Owner || t.PositionInd);
+    // LDB line 2 (TI 6191.409 Fig. 2-20): field 3 Mode-C altitude, field 4 two blanks, field 5
+    // ground speed — "2234 / 120 15". The flight-rules and category characters DGScope put
+    // here belong to a flight plan, which an unassociated track does not have.
+    const ldbLine2 = `${modeCAlt}  ${speed10}`;
     if (prefSet.LdbBeaconCodesInhibited && !t.ShowCallsignWithNoSquawk && !isPdb) {
       // BCB inhibited (cs:584-589): altitude line + 2 padding lines.
-      lines.push(`${altstring}${handoffchar}${vfrchar}${catchar}`);
+      lines.push(ldbLine2);
       lines.push("     ");
       lines.push("     ");
     } else if (t.ShowCallsignWithNoSquawk) {
@@ -1596,20 +1609,28 @@ function buildDataBlock(t, fp) {
       // an FDB, altitude and ground speed ("072 28"), the altitude time-sharing
       // with the scratchpads. DGScope has no PDB tier and drew these as an LDB
       // (beacon code over altitude), which is what an UNassociated track looks like.
+      // TI 6191.409 Fig. 2-19: field 1 is "Mode-C altitude or Pilot reported altitude or
+      // Scratchpad #1" (scratchpad 2 is an FDB-only field), field 2 the receiving handoff TCP,
+      // field 3 ground speed followed by "V" for VFR and the aircraft category ("085 H"), and
+      // field 4 "ID" when Ident is received.
       const pads = [altstring];
-      if (fp.Scratchpad1) pads.push(fp.Scratchpad1.padEnd(3));
-      if (fp.Scratchpad2) pads.push(fp.Scratchpad2.padEnd(3).slice(0, 3));
+      if (fp.Scratchpad1 && !altPinned) pads.push(fp.Scratchpad1.padEnd(3));
       const left = pads[ClockPhase.phase % pads.length] ?? altstring;
-      lines.push(prefSet.PdbGroundSpeed !== false
-        ? `${left}${handoffchar}${speed10}`
-        : `${left}${handoffchar}`);
+      const pdbRules = (fp.FlightRules && fp.FlightRules[0] === "V") ? "V" : "";
+      const pdbCat = fp.Category || fp.WakeCategory || "";
+      const f3 = prefSet.PdbGroundSpeed !== false
+        ? `${speed10}${pdbRules || " "}${pdbCat}`
+        : `${pdbRules}${pdbCat}`;
+      lines.push((t.Ident ? `${left}${handoffchar}${f3.padEnd(4)}ID` : `${left}${handoffchar}${f3}`).trimEnd());
     } else {
       // Normal LDB (cs:611-628): squawk + altitude + blank. With no beacon code
       // (often ADS-B-only surface targets) the code line is dropped so the altitude
       // sits at the leader end, as in CRC's altitude-only LDB ("030", Table 9) —
       // an empty first line left the leader pointing at nothing.
-      if (t.Squawk) lines.push(t.Squawk);
-      lines.push(`${altstring}${handoffchar}${vfrchar}${catchar}`);
+      // "ID" follows the beacon code when SPI is received (Fig. 2-20, field 1; the manual has it
+      // flash, drawn steady here like the FDB's ID).
+      if (t.Squawk) lines.push(t.Ident ? `${t.Squawk} ID` : t.Squawk);
+      lines.push(ldbLine2);
       lines.push("     ");
     }
   }
@@ -1894,8 +1915,8 @@ function drawDataBlockAndLeader(t, fp, posNow) {
   // copied it. CRC does not: an SPC is "the associated two-character identifier
   // will be displayed in the first line of the data block", plus an SSA entry and a
   // tone — and CRC's only red data-block item is CA, "blinking red in the top line".
-  // The two-char id IS drawn red below (matching the SSA's red `RF EM` line); the
-  // rest of the block keeps its ownership color.
+  // The two-char id is drawn on line 0 below, red for a primary SPC and yellow for a
+  // secondary one (TI 6191.409 §2.12); the rest of the block keeps its ownership color.
   //
   // This is not pedantry about a shade. White-vs-green is *whose aircraft it is*, and
   // reddening the block threw that away precisely when it matters most — an emergency
@@ -1948,19 +1969,25 @@ function drawDataBlockAndLeader(t, fp, posNow) {
   // horizontally when an annotation appears/blinks (the previous inline-
   // prefix approach jiggled the callsign as CA blinked).
   const line0 = buildLineZero(t);
-  if (line0.text) {
+  if (line0.length) {
     const y = L.baseline1 - charHeight;
-    // Blink — CRC: "blinking red until acknowledged then solid red". Items
-    // with their own acked flag survive the blink test.
-    const blinkPhase = (Date.now() % 1000) < 500;
-    const showAll = line0.allAcked || blinkPhase;
-    if (showAll) {
-      ctx.fillStyle = adjusted(COLORS.Emerg, dbBright);
-      ctx.fillText(line0.text, textX, y);
-    } else if (line0.solidText) {
-      // Mixed: acked items stay solid, unacked blink (currently OFF).
-      ctx.fillStyle = adjusted(COLORS.Emerg, dbBright);
-      ctx.fillText(line0.solidText, textX, y);
+    // Unacknowledged items flash; acknowledged ones are steady. Items are drawn one at a
+    // time so a red alert and a yellow caution can share the line.
+    const blinkOn = (Date.now() % 1000) < 500;
+    const cw = ctx.measureText("0").width;
+    let col = 0;
+    for (let i = 0; i < line0.length; i++) {
+      const it = line0[i];
+      if (i > 0) {
+        ctx.fillStyle = adjusted(line0[i - 1].color === "yellow" ? COLORS.Pointout : COLORS.Emerg, dbBright);
+        ctx.fillText("/", textX + col * cw, y);
+        col += 1;
+      }
+      if (it.acked || blinkOn) {
+        ctx.fillStyle = adjusted(it.color === "yellow" ? COLORS.Pointout : COLORS.Emerg, dbBright);
+        ctx.fillText(it.text, textX + col * cw, y);
+      }
+      col += it.text.length;
     }
   }
   for (let i = 0; i < lines.length; i++) {
@@ -2014,24 +2041,27 @@ function positionSymbolText(t, fp) {
   // t.PositionInd (TAIS track-side).
   const PositionInd = fp?.Owner || t.PositionInd;
   if (PositionInd && PositionInd.length > 0) return PositionInd.slice(-1);
-  // isSquawkSelected — Aircraft.cs:649-659. selectedSquawks list is set
-  // via F B <squawk>; selectedSquawkChar from PrefSet.SelectedBeaconCodeChar
-  // (defaults to ◽ U+25FD).
-  const sel = window.SSA?.selectedBeaconCodes;
-  if (sel && t.Squawk) {
-    for (const s of sel) {
-      if (t.Squawk.startsWith(s)) {
-        const code = prefSet.SelectedBeaconCodeChar;
-        return Number.isFinite(code) ? String.fromCharCode(code) : "□";
-      }
-    }
-  }
-  // VFR 1200 — Aircraft.cs:753-754, between isSquawkSelected and PrimaryOnly.
-  if (t.Squawk === "1200") return "V";
-  // PrimaryOnly — Aircraft.cs:145-151:
-  //   IsNullOrEmpty(Squawk) && ModeSCode == 0 &&
-  //   (Altitude == null || Altitude.AltitudeType == AltitudeType.Unknown)
+  // Unassociated tracks — TI 6191.409 Table 2-11, "Position Symbols for Unassociated Targets":
+  //                       not code-selected   code-selected
+  //   valid Mode C              *                   □
+  //   no valid Mode C           +                   Δ
+  //   squawking 1200            V  (supersedes the categories above)
+  //   primary only              ◇  (hollow diamond)
+  // DGScope used □ for any selected code and * for everything else, and let a selected code
+  // beat 1200; the manual separates Mode C from non-Mode C and puts V first.
+  const altUnknown = (t.Altitude == null) || (t.Altitude.AltitudeType === 2);
+  // PrimaryOnly — Aircraft.cs:145-151.
   if (isPrimaryOnly(t)) return "◇";
+  if (t.Squawk === "1200") return "V";
+  // isSquawkSelected — Aircraft.cs:649-659; selected codes come from F B <squawk>.
+  let selected = false;
+  const sel = window.SSA?.selectedBeaconCodes;
+  if (sel && t.Squawk) selected = sel.some(c => t.Squawk.startsWith(c));
+  if (altUnknown) return selected ? "Δ" : "+";
+  if (selected) {
+    const code = prefSet.SelectedBeaconCodeChar;
+    return Number.isFinite(code) ? String.fromCharCode(code) : "□";
+  }
   return "*";
 }
 

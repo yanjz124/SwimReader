@@ -56,6 +56,94 @@ internal static class DemandChart
         return (plan, etd.Value);
     }
 
+    // ── FSM bar-graph status ────────────────────────────────────────────────
+    // The colors FSM's Status tab uses (from real FSM bar graphs): Arrived black, Flight Active
+    // red, EDCT Issued brown, Departing bright green, Past Dept Time dark green, Irregular yellow.
+    public const string StArrived = "arrived", StActive = "active", StEdct = "edct",
+        StDeparting = "departing", StPastDep = "pastdep", StIrregular = "irregular";
+
+    /// <summary>
+    /// FSM's status for one flight on the arrival or departure graph.
+    /// <list type="bullet">
+    /// <item><b>arrived</b>: a runway arrival time, or COMPLETED.</item>
+    /// <item><b>active</b>: airborne (departed and not yet landed).</item>
+    /// <item><b>irregular</b>: TFMS flags a diversion. FSM's Irregular also covers other cases
+    /// (time-outs, data anomalies) that SWIM does not publish.</item>
+    /// <item><b>edct</b>: not departed, and SFDPS carries a controlled departure time.</item>
+    /// <item><b>pastdep</b>: not departed, no EDCT, and its departure estimate is already behind
+    /// <paramref name="now"/>: a late flight still sitting at its origin.</item>
+    /// <item><b>departing</b>: everything else, i.e. a proposed flight not yet due out.</item>
+    /// </list>
+    /// </summary>
+    public static string FsmStatus(string? status, bool airborne, DateTime? rwyArr, bool diverted,
+                                   DateTime? edct, DateTime? etd, DateTime now)
+    {
+        var s = (status ?? "").Trim().ToUpperInvariant();
+        if (rwyArr.HasValue || s == "COMPLETED") return StArrived;
+        if (airborne) return StActive;
+        if (diverted) return StIrregular;
+        if (edct.HasValue) return StEdct;
+        if (etd.HasValue && etd.Value < now) return StPastDep;
+        return StDeparting;
+    }
+
+    /// <summary>
+    /// ADL user category letter (C air carrier, F freight, G general aviation, M military,
+    /// T air taxi, O other) from TFMS's <c>userCategory</c>, falling back to the callsign's
+    /// shape: an operator callsign (three letters and a digit) reads as C, an N-number as G.
+    /// </summary>
+    public static string UserCategory(string? tfms, string? callsign)
+    {
+        var u = (tfms ?? "").Trim().ToUpperInvariant();
+        if (u.Length > 0)
+        {
+            if (u.Contains("FREIGHT") || u.Contains("CARGO")) return "F";
+            if (u.Contains("MIL")) return "M";
+            if (u.Contains("TAXI")) return "T";
+            if (u.Contains("GENERAL") || u == "GA" || u == "G") return "G";
+            if (u.Contains("CARRIER") || u.Contains("COMMERCIAL") || u == "C") return "C";
+            if (u is "F" or "M" or "T" or "O") return u;
+        }
+        var cs = (callsign ?? "").Trim().ToUpperInvariant();
+        if (cs.Length >= 2 && cs[0] == 'N' && char.IsDigit(cs[1])) return "G";
+        if (cs.Length >= 4 && char.IsLetter(cs[0]) && char.IsLetter(cs[1]) && char.IsLetter(cs[2]) && char.IsDigit(cs[3]))
+            return "C";
+        return "O";
+    }
+
+    /// <summary>ADL aircraft category: J jet, T turboprop, P piston/prop, or null if unknown.</summary>
+    public static string? AircraftCategory(string? engine, string? category)
+    {
+        foreach (var v in new[] { engine, category })
+        {
+            var e = (v ?? "").Trim().ToUpperInvariant();
+            if (e.Length == 0) continue;
+            if (e.StartsWith("JET") || e == "J") return "J";
+            if (e.StartsWith("TURBO") || e == "T") return "T";
+            if (e.StartsWith("PISTON") || e.StartsWith("PROP") || e == "P") return "P";
+        }
+        return null;
+    }
+
+    /// <summary>TFMS's diversion indicator says a diversion. Its negative is <c>NO_DIVERSION</c>,
+    /// so anything blank or starting with NO is not one.</summary>
+    public static bool IsDiverted(string? indicator)
+    {
+        var d = (indicator ?? "").Trim().ToUpperInvariant();
+        return d.Length > 0 && !d.StartsWith("NO") && d != "FALSE";
+    }
+
+    /// <summary>The carrier code: TFMS's airline if it sent one, else an operator callsign's
+    /// three-letter prefix, else null (a GA tail has no carrier).</summary>
+    public static string? Carrier(string? airline, string? callsign)
+    {
+        if (!string.IsNullOrWhiteSpace(airline)) return airline.Trim().ToUpperInvariant();
+        var cs = (callsign ?? "").Trim().ToUpperInvariant();
+        if (cs.Length >= 4 && char.IsLetter(cs[0]) && char.IsLetter(cs[1]) && char.IsLetter(cs[2]) && char.IsDigit(cs[3]))
+            return cs[..3];
+        return null;
+    }
+
     /// <summary>Start of the quarter hour (or <paramref name="binMin"/>) containing t.</summary>
     public static DateTime BinStart(DateTime t, int binMin)
     {
@@ -67,7 +155,28 @@ internal static class DemandChart
 partial class TfmsBridge
 {
     public sealed record DemandFlight(string? Callsign, string? Type, string? Other, DateTime T,
-                                      string Cat, bool Arrival, string? Status);
+                                      string Cat, bool Arrival, string? Status)
+    {
+        /// <summary>The raw callsign, for joining to SFDPS. Never sent to a client (LADD).</summary>
+        public string? RawCallsign { get; init; }
+        public string? DepArpt { get; init; }
+        public string? ArrArpt { get; init; }
+        public string? Carrier { get; init; }
+        public string UserCat { get; init; } = "O";
+        public string? AcCat { get; init; }
+        public string? Afix { get; init; }
+        public string? Dfix { get; init; }
+        /// <summary>First center on the predicted route (the departure center).</summary>
+        public string? DepCenter { get; init; }
+        /// <summary>Last center on the predicted route (the arrival center).</summary>
+        public string? ArrCenter { get; init; }
+        public DateTime? Eta { get; init; }
+        public DateTime? Etd { get; init; }
+        public DateTime? OrigArr { get; init; }
+        public DateTime? RwyArr { get; init; }
+        public bool Airborne { get; init; }
+        public bool Diverted { get; init; }
+    }
 
     /// <summary>
     /// Every TFMS flight arriving at or departing <paramref name="lid"/> (any form: KATL or ATL)
@@ -89,12 +198,38 @@ partial class TfmsBridge
                 var c = DemandChart.Classify(f.FlightStatus, f.Eta, f.Etd, f.RunwayDeparture, f.RunwayArrival,
                     !string.IsNullOrEmpty(f.RouteOfFlight), f.Latitude != 0 || f.Longitude != 0, isArr);
                 if (c is null || c.Value.T < from || c.Value.T >= to) continue;
+                var st = (f.FlightStatus ?? "").Trim().ToUpperInvariant();
+                var centers = f.Centers;
+                string? firstCtr = centers is { Count: > 0 } ? centers[0].Name : null;
+                string? lastCtr = centers is { Count: > 0 } ? centers[^1].Name : null;
                 outp.Add(new DemandFlight(cs, f.AircraftType, isArr ? f.DepArpt : f.ArrArpt,
-                                          c.Value.T, c.Value.Cat, isArr, f.FlightStatus));
+                                          c.Value.T, c.Value.Cat, isArr, f.FlightStatus)
+                {
+                    RawCallsign = f.Callsign,
+                    DepArpt = f.DepArpt,
+                    ArrArpt = f.ArrArpt,
+                    Carrier = DemandChart.Carrier(f.Airline, f.Callsign),
+                    UserCat = DemandChart.UserCategory(f.UserCategory, f.Callsign),
+                    AcCat = DemandChart.AircraftCategory(f.AircraftEngineClass, f.AircraftCategory),
+                    Afix = NullIfBlank(f.ArrivalFix) ?? NullIfBlank(f.StarTransitionFix),
+                    Dfix = NullIfBlank(f.DepartureFix) ?? NullIfBlank(f.DpTransitionFix),
+                    DepCenter = firstCtr,
+                    ArrCenter = lastCtr,
+                    Eta = f.Eta,
+                    Etd = f.Etd,
+                    OrigArr = f.OriginalArrival,
+                    RwyArr = f.RunwayArrival,
+                    Airborne = !f.RunwayArrival.HasValue && st != "COMPLETED"
+                               && (st == "ACTIVE" || f.RunwayDeparture.HasValue
+                                   || (st.Length == 0 && (f.Latitude != 0 || f.Longitude != 0))),
+                    Diverted = DemandChart.IsDiverted(f.DiversionIndicator),
+                });
             }
         }
         return outp;
     }
+
+    static string? NullIfBlank(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 
     /// <summary>This airport's TFMS airport configuration (rates, runways, weather), by LID.</summary>
     public AirportConfig? AirportConfigFor(string lid)

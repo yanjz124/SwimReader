@@ -1,0 +1,340 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace SwimServer;
+
+/// <summary>
+/// One controlled flight as the feeds show it in one sampler pass: every SFDPS copy of the leg
+/// (same callsign, origin and destination) already merged by the caller. <paramref name="Edct"/>
+/// is SFDPS's <c>departure/runwayTime/controlled</c>, the EDCT/CTD a GDP, AFP or ground stop
+/// assigned. <paramref name="Atd"/> is the actual runway departure (SFDPS, else TFMS).
+/// <paramref name="Fca"/> is the FCA whose TMI flight list holds this flight, when there is one
+/// (an AFP); otherwise the controlling element is taken to be the destination.
+/// </summary>
+sealed record CtlSample(string Aid, string Dep, string Apt, string? Type, DateTime Edct,
+                        DateTime? Atd, string? Tmi, string? Status, string? Fca);
+
+/// <summary>
+/// One line of <c>ctl-outcomes/YYYY-MM-DD.jsonl</c>: one flight that carried an EDCT, written once
+/// it has departed and settled or dropped out of SFDPS. <b>Add fields at will; never change a
+/// field's meaning</b>, old days are read with the same type.
+/// </summary>
+sealed class CtlOutcome
+{
+    public string Aid { get; set; } = "";
+    /// <summary>Origin and destination as FAA LIDs where the leading K is dropped.</summary>
+    public string Dep { get; set; } = "";
+    public string Apt { get; set; } = "";
+    public string? Type { get; set; }
+    /// <summary>Departure center (NASR's ARTCC for the origin). Null for an origin NASR does
+    /// not know, which is what <see cref="Intl"/> marks.</summary>
+    public string? Dctr { get; set; }
+    /// <summary>Origin outside NASR: RT-FSA leaves international departures out of compliance,
+    /// and so does the report.</summary>
+    public bool Intl { get; set; }
+
+    public DateTime First { get; set; }
+    public DateTime Last { get; set; }
+    public int Samples { get; set; }
+
+    /// <summary>First EDCT seen, the latest one seen before departure, and how many distinct
+    /// values it took (a revision or a substitution is a new value).</summary>
+    public DateTime? EdctFirst { get; set; }
+    public int Edcts { get; set; }
+
+    /// <summary>The CTD compliance is measured against: the EDCT the flight held when it
+    /// departed (RT-FSA's rule). It is the last EDCT seen in a pass without a departure time,
+    /// or, if the flight was first seen already airborne, the EDCT it carried then.</summary>
+    public DateTime? Ctd { get; set; }
+    /// <summary>False when <see cref="Ctd"/> was only ever seen after departure (we started
+    /// watching late, or the EDCT appeared after takeoff), so a revision just before takeoff
+    /// could have been missed.</summary>
+    public bool CtdPre { get; set; }
+
+    public DateTime? Atd { get; set; }
+    /// <summary>When the departure time first appeared, which starts the settle clock.</summary>
+    public DateTime? AtdSeen { get; set; }
+
+    /// <summary>Raw SFDPS <c>TMI_IDS</c>, kept so the program can be identified later.</summary>
+    public string? Tmi { get; set; }
+    /// <summary>FCA id when the flight sat on an FCA's TMI list (AFP).</summary>
+    public string? Fca { get; set; }
+    public string? Status { get; set; }
+}
+
+/// <summary>
+/// Records the outcome of every flight that carries an EDCT, one JSON line per flight, for the
+/// RT-FSA style compliance report (<see cref="ComplianceReport"/>, <c>/tfm/compliance</c>).
+///
+/// <para><b>Why not the metering recorder:</b> <see cref="FlowOutcomeRecorder"/> sees only flights
+/// TBFM meters, and most EDCT flights are never metered (a GDP into SFO holds them at the origin,
+/// which is the point). So this one samples SFDPS directly: once a minute it takes every flight
+/// with an EDCT, which is a few hundred on a program day and none on a quiet one.</para>
+///
+/// <para><b>Closing:</b> a flight is written <see cref="SettleAfter"/> after its departure time first
+/// appeared, or once no SFDPS copy has carried it for <see cref="SettleAfter"/> (cancelled,
+/// purged, or released from the program before departing), or after <see cref="MaxOpen"/>.
+/// SFDPS keeps a departed flight with its EDCT for up to an hour, so a closed leg is remembered
+/// and its later samples are ignored rather than opening a second record.</para>
+///
+/// <para>LADD flights never reach it: the caller omits them, as every other consumer does.</para>
+/// </summary>
+sealed class CtlOutcomeRecorder
+{
+    public static readonly TimeSpan SettleAfter = TimeSpan.FromMinutes(20);
+    public static readonly TimeSpan MaxOpen = TimeSpan.FromHours(24);
+    private static readonly TimeSpan Remember = TimeSpan.FromHours(12);
+    public const int KeepDays = 365;
+    private const string PendingFile = "ctl-pending.json";
+
+    private readonly string _dir;
+    private readonly Func<string, (string? Artcc, bool Known)>? _origin;
+    private readonly Dictionary<(string, string, string), CtlOutcome> _open = new();
+    private readonly Dictionary<(string, string, string), (DateTime? Atd, DateTime At)> _closed = new();
+    private readonly object _lock = new();
+    private long _written;
+
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    /// <param name="origin">Looks an origin LID up in NASR: its ARTCC, and whether NASR knows it
+    /// at all (an unknown origin is international).</param>
+    public CtlOutcomeRecorder(string dir, Func<string, (string? Artcc, bool Known)>? origin)
+    {
+        _dir = dir;
+        _origin = origin;
+        Directory.CreateDirectory(dir);
+    }
+
+    public string Dir => _dir;
+    public int OpenCount { get { lock (_lock) return _open.Count; } }
+    public long Written => Interlocked.Read(ref _written);
+
+    /// <summary>ICAO to FAA LID the way every TFM page does it: only a leading K is dropped, so
+    /// PANC and PHNL keep all four letters.</summary>
+    public static string Lid(string? a)
+    {
+        a = (a ?? "").Trim().ToUpperInvariant();
+        return a.Length == 4 && a[0] == 'K' ? a[1..] : a;
+    }
+
+    /// <summary>Fold one pass. Pure over its inputs (no I/O).</summary>
+    public void Observe(IEnumerable<CtlSample> samples, DateTime now)
+    {
+        lock (_lock)
+            foreach (var s in samples)
+            {
+                var key = (s.Aid.ToUpperInvariant(), Lid(s.Dep), Lid(s.Apt));
+                if (_closed.TryGetValue(key, out var c) && Echo(c.Atd, s)) continue;
+                if (!_open.TryGetValue(key, out var o))
+                {
+                    _open[key] = o = new CtlOutcome
+                    {
+                        Aid = key.Item1, Dep = key.Item2, Apt = key.Item3, First = now, EdctFirst = s.Edct,
+                    };
+                    if (_origin != null)
+                    {
+                        var (artcc, known) = _origin(o.Dep);
+                        o.Dctr = artcc;
+                        o.Intl = !known;
+                    }
+                }
+                Fold(o, s, now);
+            }
+    }
+
+    /// <summary>A sample of a leg already written: the same departure, or a copy that never got a
+    /// departure time but whose EDCT is no later than shortly after the recorded one.</summary>
+    private static bool Echo(DateTime? closedAtd, CtlSample s)
+    {
+        if (closedAtd is not { } atd) return false;
+        if (s.Atd is { } a) return Math.Abs((a - atd).TotalMinutes) < 30;
+        return s.Edct <= atd.AddHours(2);
+    }
+
+    private static void Fold(CtlOutcome o, CtlSample s, DateTime now)
+    {
+        o.Last = now;
+        o.Samples++;
+        o.Type = s.Type ?? o.Type;
+        o.Tmi = s.Tmi ?? o.Tmi;
+        o.Status = s.Status ?? o.Status;
+        o.Fca = s.Fca ?? o.Fca;
+
+        if (o.Atd is null && s.Atd is null)
+        {
+            // Still on the ground: this is the CTD it would be measured against if it left now.
+            if (o.Ctd != s.Edct) o.Edcts++;
+            o.Ctd = s.Edct;
+            o.CtdPre = true;
+            return;
+        }
+        if (o.Atd is null)
+        {
+            o.Atd = s.Atd;
+            o.AtdSeen = now;
+            if (o.Ctd is null) { o.Ctd = s.Edct; o.CtdPre = false; o.Edcts++; }
+        }
+        // After departure the CTD is frozen: RT-FSA measures against the CTD held at departure,
+        // and a later amendment is not something the flight could have complied with.
+    }
+
+    /// <summary>Close what has settled. Returns them; <see cref="Tick"/> also writes them.</summary>
+    public List<CtlOutcome> TakeSettled(DateTime now)
+    {
+        var done = new List<CtlOutcome>();
+        lock (_lock)
+        {
+            foreach (var o in _open.Values)
+                if ((o.AtdSeen is { } seen && now - seen >= SettleAfter)
+                    || now - o.Last >= SettleAfter
+                    || now - o.First >= MaxOpen)
+                    done.Add(o);
+            foreach (var o in done)
+            {
+                var k = (o.Aid, o.Dep, o.Apt);
+                _open.Remove(k);
+                _closed[k] = (o.Atd, now);
+            }
+            foreach (var k in _closed.Where(kv => now - kv.Value.At > Remember).Select(kv => kv.Key).ToList())
+                _closed.Remove(k);
+        }
+        return done;
+    }
+
+    public void Tick(IEnumerable<CtlSample> samples, DateTime now)
+    {
+        Observe(samples, now);
+        var done = TakeSettled(now);
+        if (done.Count == 0) return;
+        foreach (var g in done.GroupBy(DayOf))
+        {
+            var sb = new StringBuilder();
+            foreach (var o in g) sb.Append(JsonSerializer.Serialize(o, Json)).Append('\n');
+            File.AppendAllText(Path.Combine(_dir, g.Key + ".jsonl"), sb.ToString());
+        }
+        Interlocked.Add(ref _written, done.Count);
+    }
+
+    /// <summary>A flight belongs to the UTC day of its CTD (RT-FSA groups by departure hour).</summary>
+    public static string DayOf(CtlOutcome o) =>
+        (o.Ctd ?? o.EdctFirst ?? o.First).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    // ── reading back ─────────────────────────────────────────────────────────
+
+    public List<string> Days(int days)
+    {
+        if (!Directory.Exists(_dir)) return new();
+        return Directory.GetFiles(_dir, "????-??-??.jsonl")
+            .Select(f => Path.GetFileNameWithoutExtension(f))
+            .OrderByDescending(d => d, StringComparer.Ordinal)
+            .Take(Math.Max(1, days)).ToList();
+    }
+
+    public IEnumerable<CtlOutcome> Read(IEnumerable<string> days)
+    {
+        foreach (var d in days)
+        {
+            var path = Path.Combine(_dir, d + ".jsonl");
+            if (!File.Exists(path)) continue;
+            foreach (var line in File.ReadLines(path))
+            {
+                if (line.Length < 2) continue;
+                CtlOutcome? o = null;
+                try { o = JsonSerializer.Deserialize<CtlOutcome>(line, Json); } catch { }
+                if (o != null) yield return o;
+            }
+        }
+    }
+
+    /// <summary>Flights still open, as copies: the report's live part (overdue, departed but not
+    /// yet settled).</summary>
+    public List<CtlOutcome> OpenSnapshot()
+    {
+        lock (_lock)
+            return _open.Values.Select(o => JsonSerializer.Deserialize<CtlOutcome>(
+                JsonSerializer.Serialize(o, Json), Json)!).ToList();
+    }
+
+    public void Prune(DateTime now)
+    {
+        var cut = now.Date.AddDays(-KeepDays).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        foreach (var d in Days(int.MaxValue))
+            if (string.CompareOrdinal(d, cut) < 0)
+                try { File.Delete(Path.Combine(_dir, d + ".jsonl")); } catch { }
+    }
+
+    // ── restart survival ─────────────────────────────────────────────────────
+
+    public void SavePending(string cacheDir)
+    {
+        List<CtlOutcome> list;
+        lock (_lock) list = _open.Values.ToList();
+        var path = Path.Combine(cacheDir, PendingFile);
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(list, Json));
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    public void LoadPending(string cacheDir)
+    {
+        var path = Path.Combine(cacheDir, PendingFile);
+        if (!File.Exists(path)) return;
+        try
+        {
+            var list = JsonSerializer.Deserialize<List<CtlOutcome>>(File.ReadAllText(path), Json);
+            if (list == null) return;
+            lock (_lock)
+                foreach (var o in list)
+                    if (!string.IsNullOrEmpty(o.Aid)) _open[(o.Aid, o.Dep, o.Apt)] = o;
+            Console.WriteLine($"[CTL] restored {list.Count} in-progress controlled flights");
+        }
+        catch (Exception ex) { Console.WriteLine($"[CTL] pending load failed: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// Builds one pass of samples from SFDPS (plus TFMS for a departure time SFDPS lacks and for
+    /// AFP membership). Copies of a leg are merged: the departure time is the earliest any copy
+    /// has, the EDCT and the rest come from the copy <c>CurrentLegFirst</c> puts first among those
+    /// carrying one. LADD aircraft are omitted.
+    /// </summary>
+    public static List<CtlSample> FromFlights(IEnumerable<FlightState> flights,
+        Func<string, string, DateTime?>? tfmsOff, Func<string, string?>? fcaFor)
+    {
+        var groups = new Dictionary<(string, string, string), List<FlightState>>();
+        foreach (var f in flights)
+        {
+            if (string.IsNullOrEmpty(f.EdctTime) || string.IsNullOrEmpty(f.Callsign)) continue;
+            if (string.IsNullOrEmpty(f.Origin) || string.IsNullOrEmpty(f.Destination)) continue;
+            if (f.FlightStatus is "CANCELLED") continue;
+            if (LaddService.IsBlocked(f.Callsign, f.Registration, f.ModeSCode)) continue;
+            var key = (f.Callsign.ToUpperInvariant(), Lid(f.Origin), Lid(f.Destination));
+            if (!groups.TryGetValue(key, out var l)) groups[key] = l = new();
+            l.Add(f);
+        }
+        var list = new List<CtlSample>(groups.Count);
+        foreach (var ((aid, dep, apt), copies) in groups)
+        {
+            DateTime? edct = null; FlightState? lead = null;
+            foreach (var f in TrackRoutes.CurrentLegFirst(copies))
+                if (ParseIso(f.EdctTime) is { } e) { edct = e; lead = f; break; }
+            if (edct is null || lead is null) continue;
+            DateTime? atd = null;
+            foreach (var f in copies)
+                if (ParseIso(f.ActualDepartureTime) is { } a && (atd is null || a < atd)) atd = a;
+            if (atd is null && tfmsOff != null) atd = tfmsOff(aid, dep);
+            list.Add(new CtlSample(aid, dep, apt, lead.AircraftType, edct.Value, atd,
+                                   lead.TmiIds, lead.FlightStatus, fcaFor?.Invoke(aid)));
+        }
+        return list;
+    }
+
+    public static DateTime? ParseIso(string? s) =>
+        DateTime.TryParse(s, CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t) ? t : null;
+}

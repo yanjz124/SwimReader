@@ -33,7 +33,11 @@ internal static class DepartureQueue
         string Phase, string? Callsign, string? Dest, string? Runway, string? Fix, string? Spot,
         int? Seq, DateTime? MoveArea, DateTime? RunwayEntry, DateTime? EstDep, DateTime? OffBlock,
         DateTime? Clearance, double? DelayMin, double? TfdmTaxiOutMin, double? TfdmElapsedMin,
-        string? Apreq, string? Tmi, DateTime LastSeen);
+        string? Apreq, string? Tmi, DateTime LastSeen,
+        // TTP surface-metering terms (TFDM User Guide 5.1.1); null where TFDM did not send them.
+        // TMAT and TOBT exist only for flights in a surface metering program.
+        DateTime? Eobt = null, DateTime? Tobt = null, DateTime? Tmat = null,
+        double? QueueWaitMin = null, double? MeteringHoldMin = null);
 
     public static DateTime? Time(string? s) =>
         DateTime.TryParse(s, CultureInfo.InvariantCulture,
@@ -94,7 +98,8 @@ internal static class DepartureQueue
             f.DepartureFix, f.ActualSpot ?? f.PredictedSpot, Seq(f.DepSeq),
             mae, rwyEntry, est, obt, Time(f.ClearanceDeliveryTime),
             Minutes(f.DelayActual ?? f.DelayCurrent ?? f.DelayPredicted),
-            Minutes(f.TaxiOutEst), Minutes(f.ElapsedTaxi), f.ApreqReleaseTime, f.TmiType, f.LastSeen);
+            Minutes(f.TaxiOutEst), Minutes(f.ElapsedTaxi), f.ApreqReleaseTime, f.TmiType, f.LastSeen,
+            Time(f.Eobt), Time(f.Tobt), Time(f.Tmat), Minutes(f.QueueWait), Minutes(f.MeteringHold));
     }
 
     /// <summary>Classify every record and keep one per callsign. TFDM can hold one flight under
@@ -131,6 +136,35 @@ internal static class DepartureQueue
         if (e.MoveArea is not { } m || e.RunwayEntry is not { } r) return null;
         var min = (r - m).TotalMinutes;
         return min < 0 || min > MaxMeasuredTaxiMin ? null : min;
+    }
+
+    /// <summary>Minutes the flight entered the movement area after (+) or before (-) its TMAT, or
+    /// null when it has no TMAT or has not entered yet. The compliance window itself is a local
+    /// adaptation parameter that the feed does not carry, so the board shows the number.</summary>
+    public static double? TmatDelta(Entry e) =>
+        e.Tmat is { } t && e.MoveArea is { } m ? (m - t).TotalMinutes : null;
+
+    /// <summary>TFDM's predicted runway schedule binned: flights not yet airborne with an
+    /// estimated takeoff (ETOT) in each <paramref name="binMin"/>-minute bin from now, per runway.
+    /// This is TFDM's own prediction; it is what a recommended surface metering program is
+    /// computed from.</summary>
+    public static List<(DateTime T, Dictionary<string, int> ByRunway)> Schedule(
+        IEnumerable<Entry> entries, DateTime now, int aheadMin, int binMin = 15)
+    {
+        var start = new DateTime(now.Ticks - now.Ticks % TimeSpan.FromMinutes(binMin).Ticks, DateTimeKind.Utc);
+        var bins = new List<(DateTime, Dictionary<string, int>)>();
+        for (var t = start; t < now.AddMinutes(aheadMin); t = t.AddMinutes(binMin))
+            bins.Add((t, new Dictionary<string, int>(StringComparer.Ordinal)));
+        foreach (var e in entries)
+        {
+            if (e.Phase == Departed || e.EstDep is not { } est || est < start) continue;
+            var i = (int)((est - start).TotalMinutes / binMin);
+            if (i < 0 || i >= bins.Count) continue;
+            var r = e.Runway ?? "";
+            var d = bins[i].Item2;
+            d[r] = d.TryGetValue(r, out var c) ? c + 1 : 1;
+        }
+        return bins;
     }
 
     public static double? Median(IReadOnlyList<double> xs)

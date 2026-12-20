@@ -24,25 +24,11 @@ body.dm-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
 .dm-h .bad { color: #ff5555; letter-spacing: 0; }
 .dm-h span { letter-spacing: 0; color: #777; }
 .dm-svg svg { display: block; font-family: inherit; }
-.dm-svg .grid { stroke: #161616; }
-.dm-svg .ax { fill: #666; font-size: 10px; }
-.dm-svg .cnt { fill: #aaa; font-size: 9px; }
-.dm-svg .rate { stroke: #ff5555; stroke-width: 1.5; stroke-dasharray: 6 3; }
-.dm-svg .ratel { fill: #ff7777; font-size: 10px; }
-.dm-svg .now { stroke: #cccc44; stroke-width: 1; stroke-dasharray: 2 3; }
-.dm-svg .fc { fill: none; stroke: #ffffff; stroke-width: 1.2; }
 .dm-svg .bar { cursor: pointer; }
 .dm-svg .bar .hit { fill: transparent; }
-.dm-svg .bar:hover .hit { fill: #111; }
-.dm-svg .bar.pick .hit { fill: #1d1d0c; }
-.dm-svg .bar.past rect:not(.hit) { opacity: .55; }
-.dm-svg .over { fill: none; stroke: #ff5555; stroke-width: 1.5; }
 
 .dm-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 18px; font-size: 10px; color: #999; }
 .dm-legend i, .dm-list td i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
-.dm-legend i.lrate { height: 0; border-top: 2px dashed #ff5555; vertical-align: 3px; }
-.dm-legend i.lover { background: none; border: 1.5px solid #ff5555; }
-.dm-legend i.lfc { border-radius: 50%; border: 1.2px solid #fff; width: 6px; height: 6px; }
 
 .dm-list { margin: 4px 18px 8px; border: 1px solid #333; background: #050505; max-width: 720px; }
 .dm-lh { padding: 5px 8px; color: #cccc44; font-size: 12px; border-bottom: 1px solid #222; display: flex; }
@@ -59,5 +45,73 @@ body.dm-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
     .dm-chart { padding: 6px 4px 0; }
 }
 /* Overlays must not take a click from the bar under them. */
-.dm-svg .fc, .dm-svg .rate, .dm-svg .ratel, .dm-svg .now, .dm-svg .grid, .dm-svg .ax, .dm-svg .cnt { pointer-events: none; }
+.dm-svg .fc, .dm-svg .rate, .dm-svg .ratel, .dm-svg .now, .dm-svg .grid, .dm-svg .ax, .dm-svg .axl, .dm-svg .cnt, .dm-svg .plot { pointer-events: none; }
 .dm-bar label[hidden] { display: none; }
+
+/* ── FSM bar-graph window ───────────────────────────────────────────────────
+   The real FSM graph is a gray Windows panel: light plot, black axis text, bars outlined in
+   black, a white rate line and a gold "now" line. Kept that way inside the dark page so it
+   reads as the tool it imitates. */
+.fsm-win { margin: 10px 12px; background: #c8c8c8; color: #000; border: 1px solid #888;
+           font-family: Tahoma, 'Segoe UI', Arial, sans-serif; }
+.fsm-tb { display: flex; gap: 12px; padding: 4px 6px; border-bottom: 1px solid #999; background: #d8d8d8; }
+.fsm-tb button, .fsm-tabs button { font: 11px Tahoma, 'Segoe UI', Arial, sans-serif; background: #e4e4e4; color: #000;
+           border: 1px solid #888; padding: 2px 7px; cursor: pointer; }
+.fsm-tb button { font-weight: bold; min-width: 30px; }
+.fsm-tb button.on { background: #fff; box-shadow: inset 1px 1px 0 #777; }
+.fsm-tabs { display: flex; flex-wrap: wrap; gap: 0; padding: 4px 6px 0; border-bottom: 1px solid #888; }
+.fsm-tabs button { border-bottom: none; margin-right: 2px; background: #d0d0d0; }
+.fsm-tabs button.on { background: #f0f0f0; font-weight: bold; position: relative; top: 1px; }
+.fsm-graph { padding: 6px 8px 2px; background: #f0f0f0; }
+.fsm-graph[hidden] { display: none; }
+.fsm-title { text-align: center; font-size: 17px; font-weight: bold; letter-spacing: 1px; padding: 2px 0 4px; }
+.fsm-title span { margin-left: 34px; font-weight: bold; }
+.fsm-sub { font-size: 11px; color: #333; padding: 0 0 6px 36px; }
+.fsm-sub.bad { color: #b00000; font-weight: bold; }
+.fsm-win .dm-svg .plot { fill: #d6d6d6; stroke: #000; stroke-width: 1; }
+.fsm-win .dm-svg .grid { stroke: #a8a8a8; stroke-width: 1; }
+.fsm-win .dm-svg .ax { fill: #000; font: bold 10px Tahoma, Arial, sans-serif; }
+.fsm-win .dm-svg .axl { fill: #000; font: bold 11px Tahoma, Arial, sans-serif; }
+.fsm-win .dm-svg .cnt { fill: #000; font: 9px Tahoma, Arial, sans-serif; }
+.fsm-win .dm-svg .seg { stroke: #000; stroke-width: 1; }
+.fsm-win .dm-svg .rate { fill: none; stroke: #fff; stroke-width: 2.5; }
+.fsm-win .dm-svg .ratel { fill: #000; font: bold 10px Tahoma, Arial, sans-serif; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.fsm-win .dm-svg .now { stroke: #f2a900; stroke-width: 3; }
+.fsm-win .dm-svg .fc { fill: #fff; stroke: #000; stroke-width: 1.2; }
+.fsm-win .dm-svg .bar:hover .hit { fill: rgba(0, 0, 0, .06); }
+.fsm-win .dm-svg .bar.pick .hit { fill: rgba(0, 0, 120, .1); }
+.fsm-win .dm-legend { color: #000; background: #e8e8e8; border-top: 1px solid #999; font: 11px Tahoma, Arial, sans-serif; padding: 6px 10px; }
+.fsm-win .dm-legend i { border: 1px solid #000; }
+.fsm-win .dm-legend i.lrate { height: 0; border: none; border-top: 3px solid #fff; outline: 1px solid #777; vertical-align: 3px; width: 18px; }
+.fsm-win .dm-legend i.lnow { height: 10px; width: 3px; background: #f2a900; border: none; }
+.fsm-win .dm-legend i.lfc { border-radius: 50%; background: #fff; width: 7px; height: 7px; }
+
+.dm-list { max-width: 980px; }
+.dm-list td.edct, .gdp td.edct { color: #d88a5a; }
+.gdp-tbl { max-height: 420px; overflow: auto; }
+.gdp-tbl table { border-collapse: collapse; width: 100%; font-size: 11px; }
+.gdp-tbl th { text-align: left; color: #666; font-weight: normal; padding: 3px 8px; position: sticky; top: 0; background: #050505; }
+.gdp-tbl td { padding: 2px 8px; border-top: 1px solid #111; white-space: nowrap; }
+.gdp-tbl td.bad { color: #ff5555; }
+
+/* ── GDP modeler ── */
+.gdp { margin: 14px 0 0; border-top: 2px solid #333; }
+.gdp-h { padding: 10px 18px 4px; color: #cccc44; letter-spacing: 2px; font-size: 13px; }
+.gdp-h span { color: #777; letter-spacing: 0; font-size: 11px; margin-left: 10px; }
+.gdp-form { border-bottom: none; }
+.gdp-form input { width: auto; }
+.gdp-form #gStart, .gdp-form #gEnd { width: 56px; text-transform: uppercase; }
+.gdp-ctrs { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 18px 8px; align-items: center; font-size: 11px; }
+.gdp-ctrs .k { color: #777; letter-spacing: 1px; font-size: 9px; margin-right: 6px; }
+.gdp-ctrs button { background: #111; color: #bbb; border: 1px solid #333; font: inherit; padding: 1px 6px; cursor: pointer; }
+.gdp-ctrs button.on { color: #000; background: #cccc44; border-color: #cccc44; }
+.gdp-ctrs button small { color: #777; }
+.gdp-ctrs button.on small { color: #333; }
+.gdp-cols { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 12px; padding: 0 12px 12px; }
+.gdp-sh { font-size: 11px; letter-spacing: 1px; color: #888835; padding: 4px 2px; display: flex; gap: 8px; align-items: center; }
+.gdp-sh button, .gdp-sh select { margin-left: auto; background: #111; color: #ccc; border: 1px solid #333; font: inherit; padding: 1px 6px; cursor: pointer; }
+.gdp-sh span { color: #777; }
+.gdp-adv pre { background: #050505; border: 1px solid #333; padding: 8px 10px; font-size: 11px; color: #ddd; white-space: pre-wrap; line-height: 1.45; }
+.gdp-flts { border: 1px solid #333; background: #050505; }
+@media (max-width: 900px) { .gdp-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .fsm-win { margin: 8px 4px; } .fsm-title span { margin-left: 14px; } .fsm-title { font-size: 14px; } }

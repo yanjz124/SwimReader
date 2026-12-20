@@ -360,5 +360,5 @@ function open(opts = {}) {
     // so once a minute is plenty. The columns' clock label advances with it.
     clearInterval(timer); timer = setInterval(load, 60000);
 }
-return { open };
+return { open, levels };
 })();

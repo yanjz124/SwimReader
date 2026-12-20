@@ -272,6 +272,22 @@ i.k.tmp { background: var(--t-temp); }
 .metar .mlabel { color: var(--accent); font-size: 13px; letter-spacing: 2px; }
 .metar .mtext { color: var(--ink); font-size: 12px; word-break: break-word; line-height: 1.5; }
 .metar .mage { color: var(--ink-2); font-size: 11px; white-space: nowrap; }
+.datis-panel { margin-top: 12px; }
+.datis + .datis { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.datis.stale { opacity: .6; }
+.datis .dhead { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; color: var(--ink-2); font-size: 11px; }
+.datis .dhead b { color: var(--value); font-size: 13px; letter-spacing: 1px; }
+.dseg { display: grid; grid-template-columns: 110px 1fr; gap: 8px; font-size: 12px; line-height: 1.45; padding: 2px 0; color: var(--ink); }
+.dseg .cat { color: var(--ink-2); font-size: 10px; letter-spacing: 1px; padding-top: 2px; }
+.dseg.notam .cat { color: var(--warn); }
+.dseg.c-rwy-closed .cat, .dseg.c-wx-hazard .cat { color: var(--bad); }
+.dseg.c-rwy-closed, .dseg.c-wx-hazard { color: var(--bad); }
+.dseg.c-general .cat, .dseg.c-procedure .cat { color: var(--accent); }
+.datis details { margin-top: 6px; font-size: 11px; color: var(--ink-2); }
+.datis details summary { cursor: pointer; }
+.datis details div { margin-top: 4px; line-height: 1.45; word-break: break-word; }
+.datis .dold b { color: var(--value); }
+@media (max-width: 560px) { .dseg { grid-template-columns: 1fr; gap: 0; } }
 .note { margin-top: 8px; font-size: 11px; color: var(--ink-2); line-height: 1.6; }
 
 @media (max-width: 1150px) {

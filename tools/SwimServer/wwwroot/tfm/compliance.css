@@ -1,0 +1,31 @@
+/* EDCT compliance (/tfm/compliance). Builds on demand.css (dm-* classes). */
+.cp-page .dm-bar input.id { width: 64px; text-transform: uppercase; color: #cccc44; }
+.cp-page .dm-strip .v.sm { font-size: 11px; }
+.cp-hist svg .ok { fill: #3c8f3c; }
+.cp-hist svg .early { fill: #ff9f43; }
+.cp-hist svg .late { fill: #c94a4a; }
+.cp-hist { overflow-x: auto; }
+
+.cp-grid { display: flex; flex-wrap: wrap; gap: 0 4px; padding: 0 0 4px; }
+.cp-box { max-width: 330px; flex: 1 1 280px; }
+.cp-box table td.key { color: #cccc44; }
+.cp-box table td.pick { cursor: pointer; text-decoration: underline dotted #555; }
+.cp-box table td.pick:hover { color: #fff; }
+.dm-list td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.dm-list td.early { color: #ff9f43; }
+.dm-list td.late { color: #ff7777; }
+.dm-list td.bad { color: #ff5555; }
+.dm-list td.dim { color: #555; }
+
+.cp-flights { max-width: none; }
+.cp-scroll { max-height: 60vh; overflow: auto; }
+.cp-flights th.sort { cursor: pointer; white-space: nowrap; position: sticky; top: 0; background: #050505; }
+.cp-flights tr.early td:last-child { color: #ff9f43; }
+.cp-flights tr.late td:last-child { color: #ff7777; }
+.cp-flights tr.overdue td:last-child { color: #ff5555; }
+.cp-flights td { white-space: nowrap; }
+
+@media (max-width: 760px) {
+    .cp-box { max-width: none; }
+    .cp-page .dm-bar input.id { font-size: 16px; }
+}

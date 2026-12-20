@@ -88,7 +88,7 @@ frontends share the ERAM-yellow dark theme; the home page carries a cover title,
   assigned, runway/point STA vs ETA, the per-center metering chain behind each flight, AAR), and one
   center's meter points with its adaptation drawn on a map (meter fixes as points, MFA/OMA/OOA arcs
   as real arc segments).
-- **Airport Operations** (`/airport`, `/airport/{id}`) — Tower-style field board: wind on a compass rose with NASR runways to scale, head/crosswind per runway end, altimeter/density altitude/RH/ceiling/visibility, 6-hour trend, raw METAR
+- **Airport Operations** (`/airport`, `/airport/{id}`) — Tower-style field board: wind on a compass rose with NASR runways to scale, head/crosswind per runway end, altimeter/density altitude/RH/ceiling/visibility, 6-hour trend, raw METAR, and the D-ATIS split into weather / runways / NOTAMs
 - **Route Finder / Dispatch** (`/dispatch`) — Search persisted flight history by route/airline/aircraft type → real callsign, filed route, cruise, airframe, gate; deep-links each into **SimBrief** (airframe/type/variant picker), **VATSIM prefile** and **FlightAware**. `/api/dispatch/search`.
 - **Airport Research** (`/airports`, `/airports/{code}`) — the airline research index turned around: one airport, every carrier's flying in and out of it. Directory grouped by hub size; per airport a route map, airline and fleet-type filters that apply to every tab, carrier share, fleet mix, and an hour-of-day bank chart in local time. `/api/airports/research[/{code}]`. See Airport research below.
 - **Telegram bot** (`TelegramBridge`, `@swimffbot`) — Follow a flight over inflight "free-messaging" wifi: send a callsign for the same cross-source status the Track page shows; `/sub` pushes updates on meaningful state change. Enabled when `TELEGRAM_BOT_TOKEN` is set. Its TFMS lines (route fallback, status/ETD/ETA, NAS entry fix, centers ahead) are what an inbound international leg shows before SFDPS has it at all — see the Track a Flight section. `GET /api/debug/telegram/{callsign}` returns the exact text the bot would send, so it can be checked without a token.
@@ -1697,7 +1697,7 @@ STDDS Solace queue → AsdexBridge (SMES/* → ASDE-X processing)
                          ↓
                ┌─ TDLSCSPMessage → CPDLC clearance (PDC/DCL)
                ├─ TowerDepartureEventMessage → gate/taxi/takeoff
-               └─ DATISData → ignored (airport-level, not per-aircraft)
+               └─ DATISData → DatisStore (D-ATIS, airport-level; see below)
                          ↓
                    _pending bag (per airport)
                          ↓
@@ -1718,7 +1718,7 @@ STDDS Solace queue → AsdexBridge (SMES/* → ASDE-X processing)
 |---|---|---|
 | `TDLSCSPMessage` | `CPDLC` | time (MMddyyyyHHmmss), airportID, aircraftID, dataHeader, dataBody (clearance text), enhancedData |
 | `TowerDepartureEventMessage` | `DEPART` | eventTime (ISO), departureAirport, aircraftID, parkingGate, clearanceDeliveryTime, taxiStartTime, takeoffTime, takeoffRunway |
-| `DATISData` | — | Ignored (D-ATIS is airport-level, not per-aircraft) |
+| `DATISData` | — | D-ATIS broadcast, handed to `DatisStore` (see D-ATIS below) |
 
 ### CPDLC `dataBody` Format
 
@@ -4197,15 +4197,29 @@ mode, range and which side is ETA live in the URL (`?mode=pt&win=90&tl=27L,28`).
   leader a pushed tag would read as a later time.
 - **"Now" is the server's clock** (`ts` on the response), not the browser's, and the axis moves
   every 2 s between 10 s refreshes.
-- **Colors are ours.** The real TGUI's are site-adapted and unpublished: white = frozen,
-  cyan = can still be rescheduled, delay amber/red/blue. The note on the page says so.
-- **The look follows SimTraffic's TGUI** (from a screenshot; its public repo carries no source):
-  two white rails with the minute numbers between them, each just above its five-minute line, a
-  long tick every five minutes and a short dash every minute on the outside of each rail, the
-  base of the ladder at now (no past), and under it the reference point in green flanked by the
-  side labels (ETA / STA over ALL FLIGHTS, or the FIND filter). Tags are sans, cyan or white,
-  with a chevron pointing at the axis. The column header above it is one line: name, config, and
-  the 15 / 60 min counts.
+- **Tags follow the real TGUI** (TI 6480.10 ch. 4 and the TMA training sheets on tags, timelines
+  and freeze horizons; behavior only, nothing copied). ETA tags green; STA tags yellow while
+  unfrozen and blue once frozen, with **frozen taken from that timeline's own link** (runway:
+  `rwyFrozen || frozen` of the terminal link), not the flight-wide flag, which is true if any center
+  froze it. A size symbol between callsign and leader gives the wake class (filled bar small, `>`
+  large, filled triangle heavy, hollow triangle B757; super is drawn as heavy). TBFM MIS has no
+  wake class, so it comes from an `H/`/`J/` prefix, then type lists, then `eng` (now on
+  `/api/tbfm/airport` flights). Leader and symbol go **orange when `acs` is not TRACKED** (the
+  TGUI's "no radar track"). Delay notation after the STA in its own column, two digits, colored
+  red 15+, orange 11-14, yellow 6-10, green 0.5-5, gray ahead of schedule, `x` for 10+ ahead, `++`
+  over 99. Scheduling symbols: `m` manual, `[ ]` suspended, `?` LOST, `NF` no meter fix. Rules are
+  in `tbfm/tgui-model.js` (pure, `window.TguiModel`, also loadable in node, where it lands on `globalThis.TguiModel`).
+- **Freeze horizons are estimated.** The setting is site adaptation and is not in TBFM MIS. Per
+  timeline and per jet/prop, `estimateHorizon` picks the ETA lead time that best separates frozen
+  from unfrozen STAs, and draws nothing with under two of either or over 15% misclassified.
+- **The look follows TMA_NEW_YORK-style screens**: clock `HHMM:SS` top left, a double rail with the
+  two-digit five-minute numbers between the rails (minutes after the hour) and the hour over its
+  00, short ticks outside each rail, the reference line at now, and two label rows under it
+  (feeding meter fixes either side of the boxed timeline number, then runways and the reference
+  type in green: THD / MFX / arc type). Fixed-width font. ETA/STA and the 15/60 min counts sit in a
+  thin header row. Exact shades are ours; the roles are documented.
+- Not modeled because the feed does not say: priority (`PR`), not broadcast (`!`), EDCT (`e`),
+  plum/red/white internal-departure tags, timeline offsets and load graphs.
 - **Type parsing**: TBFM's `typ` is `A321/L`, sometimes wake-prefixed `H/B763/L`; taking the
   first `/` segment shows "H". `acType()` takes the first segment longer than one character.
 
@@ -4220,10 +4234,77 @@ the pages use — `tcr` (route with per-fix crossing times), `cfx`/`ctm` (coordi
 `GET /api/tbfm/flight/{callsign}` returns them today; the board shows `typ`/`acs`/`bcn`/`tds`/`ara`
 and the filed route (`a10`).
 
+### The metering report (`/tbfm/report`, `/tbfm/{apt}/report`) and the outcome recorder
+
+TBFM, TFMS and TFDM keep **no history**: TBFM is live state only and TFMS/TFDM drop a flight 30
+minutes after its last message. So "how much holding did PHX take last week" had nothing under it.
+`FlowOutcomeRecorder` (`Services/FlowOutcomes.cs`) samples every live metered flight once a minute
+through `TbfmBridge.OutcomeSamples` (the same `GroupFlights` grouping, liveness and chain-maximum
+rule the board uses) and folds it into one accumulator per `(callsign, destination)`: hold at
+first sight, peak (with the center and point holding it), last; each center's own largest delay;
+when the schedule froze and the runway STA then; runway STA/ETA first and last. A flight is closed
+**15 minutes after TBFM stops scheduling it**, joined to TFMS (runway on/off, original times) and
+SFDPS (EDCT), and appended as one line to `flow-outcomes/YYYY-MM-DD.jsonl` (UTC day of landing).
+In-progress accumulators are saved to `flight-cache/flow-pending.json` every 10 min and on
+shutdown. Kept 365 days; a few MB a day. Cost on the Pi: one `GroupFlights` pass a minute (what one
+board request costs) and ~3,000 small appends a day. LADD flights never reach it (`IsLive`), and
+the report masks callsigns again on the way out in case the list grew since.
+
+`FlowReport` (pure, pinned by `FlowOutcomeTests`) builds `/api/tbfm/report?days=` (airports by hold
+hours) and `/api/tbfm/report/{apt}?days=` (by local hour and day, distribution, where the hold sat,
+centers asked to hold, gate/runway/config/origin/type, STA accuracy, EDCT compliance, longest
+holds). Responses are cached 5 min, since a 30-day window is tens of MB of JSON lines.
+
+Rules that render as a plausible number when wrong:
+- **"Metered" is a peak hold of at least 1 minute.** Most schedules carry 0-30 s of sequencing;
+  counting those makes every field look ~90% metered.
+- **Hold totals sum the peak, which is an upper bound** on delay absorbed. What the flight
+  actually flew is not in the feed.
+- **"Centers asked to hold" overlaps by design**: a center whose point carried >= 1 min. TBFM moves
+  a hold upstream, so one flight can count under several. "Where the hold sat" is the one that
+  adds up (one center per flight, the one carrying the peak).
+- **Accuracy is actual minus predicted** (+ = landed later), only for flights TFMS still held with
+  a runway arrival time when TBFM let go; errors over 2 h are dropped as a wrong-leg join. The page
+  says how many it could score.
+- **EDCT compliance** is takeoff minus EDCT inside -5/+5 min.
+
+**Not verified live when written** (no .NET in the container that wrote it): the first day files
+appear ~15 min after deploy, and TFMS's `RunwayArrival` coverage decides how much of the accuracy
+table fills. Check `flow-outcomes/` and the `withLanding` count after a day.
+
+### EDCT compliance (`/tfm/compliance`), RT-FSA style
+
+`CtlOutcomeRecorder` (`Services/EdctCompliance.cs`) records every flight SFDPS gives an EDCT
+(`departure/runwayTime/controlled`), one line per flight in `ctl-outcomes/YYYY-MM-DD.jsonl` (UTC day
+of the CTD); `ComplianceReport` (pure, pinned by `ComplianceTests`) builds
+`GET /api/tfm/compliance?days=&apt=&dep=&dctr=&carrier=&early=&late=`. It is **not** built on the
+metering recorder above: that one sees only flights TBFM meters, and most EDCT flights never are.
+A 60 s pass over SFDPS keeps only flights with an EDCT (a few hundred on a program day), merges the
+copies of a leg by (callsign, origin, destination), and takes the departure time from SFDPS, else
+TFMS `RunwayDeparture`. In-progress flights are saved to `flight-cache/ctl-pending.json`.
+
+The rules follow the RT-FSA User's Guide 8.4 ("Compliance Report", "How RT-FSA Measures Compliance"):
+- **Measured against the CTD held at departure**: the last EDCT seen while still on the ground. A
+  later amendment is ignored. A flight first seen already airborne uses the EDCT it carried then and
+  is flagged (`ctdPre: false`).
+- **Window (-5, +5)**, inclusive, adjustable per query. Early and late are kept apart.
+- **Left out**: international origins (not in NASR), flights that never departed or have no
+  departure time.
+- A flight is written 20 min after its departure time appears, or 20 min after SFDPS stops
+  carrying it. SFDPS keeps a departed flight with its EDCT for up to an hour, so a closed leg is
+  remembered and its echoes are ignored rather than recorded twice.
+- **Element** is the FCA when TFMS's TMI list for an FCA (not an FEA) holds the callsign (an AFP),
+  else the destination.
+
+**Not done: ground stops.** RT-FSA counts a GS flight compliant whenever it departs at or after the
+stop's end. Nothing here separates a GS CTD from a GDP one, so a late GS release reads late. Each
+record keeps SFDPS's raw `TMI_IDS` so this can be split once that format has been looked at live.
+Not verified against the live feed when written (no .NET in the container, no Pi access).
+
 ### The airport tab strip (`shared/aptnav.js`)
 
 The per-airport traffic-management pages are one tab strip apart: **METERING** (`/tbfm/{apt}`),
-**TIMELINE** (`/tbfm/{apt}/tgui`), **DEMAND** (`/tfm/demand?apt=`), **DEP QUEUE**
+**TIMELINE** (`/tbfm/{apt}/tgui`), **REPORT** (`/tbfm/{apt}/report`), **DEMAND** (`/tfm/demand?apt=`), **ADVZY** (`/tfm/advisories?apt=`), **COMPLIANCE** (`/tfm/compliance?apt=`), **DEP QUEUE**
 (`/tfdm/{apt}/queue`), **SURFACE** (`/tfdm/{apt}`) and **TSD** (`/tfm/tsd/{apt}`), the current one
 underlined. Styles live in `shared/aptnav.css`, linked by every page that shows the strip. Each page has an
 empty `<nav class="aptnav" id="aptnav" hidden>` under its header and calls
@@ -4292,6 +4373,65 @@ Rules a full sweep of every control found, each of which looked fine until check
   `resolveIdent` also downloads the NASR airport and navaid lists to name the type, which made a
   first "Go" take seconds.
 
+### Alerts, airport status, Flight Count and views (ported from vatflow)
+
+vatflow (github.com/djbrombizzle/vatflow, by Matt) is a VATSIM TMU suite whose Command Center
+models the same TSD; its author gave permission to reuse its code, and ported code says so in
+place. From it the TSD took:
+
+- **Alerts > Show Alerts (key L), Select Alerts, Examine Alerts.** vatflow's Monitor/Alert rule
+  per 15-minute bin: RED when active (airborne) flights alone exceed the MAP, YELLOW when active
+  plus proposed do. The counts are TFMS's own predicted crossings (`/api/tfms/sector-load`, `air`
+  vs `n - air`), drawn by filling the sector's vNAS FAV footprint (every slab of that sector
+  number, so the stratum chosen in Overlays does not matter). **MAPs are local adaptation and are
+  not in SWIM**: a sector uses the red level set for it, or its center, in the NAS Monitor
+  (`TsdMonitor.levels`), else the default in Select Alerts (18). Terminal sectors (`ZDCMT1`)
+  are listed but have no polygon.
+- **Alerts > Airport Status** and its map overlay: fly.faa.gov's colors and legend
+  (`AirportStatus.cs`, `/api/tfm/airport-status`). Yellow/red from TBFM airborne holding (the
+  average over flights held a minute or more), orange from 3+ EDCTs to the field still on the
+  ground (GDP or AFP, both "delayed at the departure point") or a TFMS ground stop. The ground
+  stop match is loose (`GS`, `GROUND STOP` in type or category) because the live wording is not
+  confirmed. Taxi delays and closures are not inputs: TFDM's taxi-out is not a delay against an
+  unimpeded time, and nothing closes a whole airport.
+- **Flight Count** takes typed filters (`ARR EWR`, `DEP JFK`, `FROM BOS TO DCA`, `PHL`) that
+  become Select Flights rows, and counts Actv (airborne flights held) and Visib (on screen).
+  Centers and MIL are refused with a message: there is no airport-to-center table client-side
+  and no military flag in the feed.
+- **Maps > Views**: preset regions (CONUS, Northeast, Southeast, Midwest, West, Alaska, Hawaii,
+  Caribbean).
+
+### Reroutes, Playbook, CDRs and restrictions on the TSD
+
+**TFMS's SWIM feed carries no reroutes.** Its message kinds were checked on the live feed
+(`/api/tfms/msgtypes`): FXA, RSTR, APTC, the TMI flight lists and flight data, nothing about
+routes. The reroutes a real TSD draws come from the ATCSCC's route advisories, which the FAA
+publishes on fly.faa.gov. `FaaRouteService` (`Services/FaaRouteService.cs`, parsers in
+`FaaRouteParsers.cs`, `FaaRouteParsersTests`) polls them every 5 min:
+
+| data | fly.faa.gov path | refresh |
+|---|---|---|
+| advisories (today + yesterday UTC) | `/adv/adv_list?...` then `/adv/adv_otherdis?adv_date=MMddyyyy&advn=N` | 5 min, only unseen ROUTE / CANCEL ones |
+| Playbook | `/playbook/playbookMenu?active=1`, `/playbook/playbook?playkey=` | daily; plays on demand, cached 24 h |
+| CDRs | `/rmt/data_file/codedswap_db.csv` | daily |
+| preferred routes | `/rmt/data_file/prefroutes_db.csv` | daily |
+
+The files are cached in `faa-routes/` and are replaced only when the new copy parses (those URLs
+answer an error page with a 200). A reroute is keyed by its TMI ID, so a MODIFIED advisory replaces
+the one before it, and a REROUTE CANCELLATION removes it by name or by "CANCELS ADVZY n".
+Flights are matched to a reroute on its INCLUDE TRAFFIC origin and destination (airport, or the
+center NASR puts the airport in) only: not route, altitude or time, so the colored set is a
+superset. Routes resolve through `NasrService.ResolveNamed`, which keeps each fix's name for the
+labels. **The cloud container cannot reach fly.faa.gov or nfdc.faa.gov**; the Pi can.
+
+APIs: `/api/tfm/reroutes`, `/api/tfm/playbook[/{key}]`, `/api/tfm/cdr`, `/api/tfm/prefroutes`,
+`/api/tfm/route-resolve`, `/api/tfm/restrictions-geo` (active TFMS restrictions placed at their
+NAS element; elements that are not points are counted as `unplaced`). On the TSD it is the
+**Reroute** menu (between Weather and FEA/FCA, as on the real menubar; key R): reroutes dashed in
+their own color with fix labels and "NAME ddhhmm" (the end of the valid time), included flights in
+the same color, Playbook / CDR / preferred-route / typed routes drawn solid, and restriction
+markers.
+
 ## Airport demand vs capacity (`/tfm/demand`)
 
 The FSM-style bar graph: one airport's arrivals and departures per quarter hour (or per whole
@@ -4328,6 +4468,28 @@ shows them side by side. Auto takes the first real number per side:
 A what-if AAR/ADR can be typed in (`?rate=custom&aar=`). Hourly bins drop partial hours at the
 window's edges, which would undercount. Clicking a bar lists its flights. LADD callsigns are
 masked as in every other TFMS endpoint.
+
+### FSM breakdowns and the GDP modeler (2026-12-20)
+
+The page is drawn as FSM's bar graph window: 15/30/60 buttons, the tabs **Status, Arr/Dep
+Status, Aircraft Category, User Category, Carrier, Afix, Dfix, Centers, Control Type**, a white
+rate line and a gold now line, on a gray panel. Status uses FSM's legend and colors (from real
+FSM screenshots): Arrived black, Flight Active red, EDCT Issued brown, Irregular yellow,
+Departing green, Past Dept Time dark green (`DemandChart.FsmStatus`). **EDCT comes from SFDPS**
+(`runwayTime/controlled`), joined by callsign + origin + destination: TFMS on our feed carries
+no control times. Irregular is only TFMS's diversion flag (its negative is `NO_DIVERSION`).
+"Arr/Dep Status" here is the older firmness split; what FSM's own tab of that name shows was not
+confirmed. Centers is the first (arrivals) or last (departures) center of TFMS's traversal.
+Open-ended tabs rank keys over both graphs so a key keeps one color.
+
+`GET /api/tfms/gdp/{apt}?start=HHMM&end=&rates=30/30/36&after=&plus=45&ceiling=&centers=|dist=`
+runs `GdpModel`, a simplified RBS++ (FSM v8.4 algorithm appendix): exempt airborne flights,
+flights departing before now+plus, and flights outside the scope; exempt flights take slots
+first by ETA, then the rest by **original** arrival; EDCT = slot minus en route time; a delay
+limit caps delay and leaves the slot free; past the end slots continue at `after` with later
+arrivals served first. No pop-up factor, compression, substitutions or existing EDCTs. The page
+draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
+`GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
 
 ## Sector load (`/tfm/sectors`)
 
@@ -4407,6 +4569,74 @@ centers only (with ZAK, ZWY, ZSU), not the foreign FIRs TFMS also predicts.
 Not verified against the live API in this container (no .NET here): the page was checked against
 a JavaScript port of `SectorLoad` run over 140 real ZDC traversals from `/api/track`.
 
+## ATCSCC advisories (`/tfm/advisories`)
+
+GDP, ground stop, AFP, CTOP, reroute and general advisories as ATCSCC advisory text.
+`Services/TmiAdvisories.cs` (`TmiAdvisories`, `AdvisoryFormat`, `FiInventory`), fed from
+`TfmsBridge.ProcessFiMessage`; `GET /api/tfms/advisories?program=&apt=&hours=&all=`,
+`/api/tfms/programs`, `/api/tfms/fi-inventory`; `TmiAdvisoryTests` pins it.
+
+**The TFMData Flow Information schema carries all of it** (msgType GDP/GS/AFP/CTOP/GADV/REROUTE:
+`gdpAdvisory`, `gdpCancel`, `gdpBlanket`, `gdpCompression`, `gsAdvisory`, `gsCancel`,
+`afpAdvisory`, `afpCancel`, `afpCompression`, `ctopDefinition`, `ctopCancel`, `generalAdvisory`,
+`reroute`), and before this the bridge dropped every one of them. **Whether our queue delivers
+them was not known when this was written**: the raw sampler (`/api/tfms/msgtypes`) only looks at
+the first 500 messages after a restart, and those are all flight lists. `/api/tfms/fi-inventory`
+counts every msgType/first-element pair since start (samples with `?samples=true`, operator only),
+which answers it after a day of traffic. A program is advised a few times a day at most, so an
+empty page on a quiet day is not evidence either way.
+
+Two kinds of text, labeled on the page:
+- **AS ISSUED**: `generalAdvisory/advisoryText` and `reroute/.../advisoryText`, shown verbatim.
+- **COMPOSED**: built from program parameters in the layout of the ATCSCC advisory reference
+  (CSC/TFMM-10/1077 "Advisories and General Messages" v1.3; not in the repo). A line is left out
+  when TFMS sent no value for it, and the number is `###` because program messages carry none.
+  When a general advisory for the same action arrives (same element in its title, same header
+  words, within 10 min) the composed copy takes its number and is hidden behind it unless
+  `?all=true`.
+
+Rules that render as plausible text when wrong:
+- TFMS re-sends programs on refresh (`refresh="RFRS"`); the key is kind + element + status +
+  update time, so a refresh is the same advisory seen again (`seen`), a revision a new one.
+- **The header is never wrapped**: the reference's own proposed-GDP header is 69 characters,
+  one over the 68-character body limit. Body lines wrap at 68.
+- A CTOP cancel names the program only by `ctopName`; the definition is remembered by name to
+  fill in its CTPnnn id and program time. Program time is earliest to latest **controlled** bin.
+- "In force" (`Active`) is the latest composed advisory per program and element that is not a
+  cancel, not PURGED, and not past `pgmExpTime`/valid end. Proposed programs are listed, marked.
+- Kept 36 h, persisted to `flight-cache/tmi-advisories.json` on the TFMS purge timer and at
+  shutdown, because a program is advised once and runs for hours.
+
+## EDST lists (`/eram/edst`)
+
+The ERAM D-side (RA position) Aircraft List and Departure List, laid out after FAA TI 6110.101
+(ERAM RA-Position User Manual, Jan 2017): toolbar, movable views with the cyan focus title bar,
+the ACL and DL menu bars, bookkeeping/alert/hotbox columns, PO column, normal/special/manual
+posting areas, gray removal entries and Clean Up, Plans Display flight plan readouts.
+`GET /api/edst/acl?fac=&sec=&ahead=&add=` and `/api/edst/dep?fac=&apts=&add=`,
+`Routes/EdstRoutes.cs` (joins the feeds), `Services/EdstLists.cs` (the rules, pure, pinned by
+`EdstListsTests`), `TfmsEdst.cs` (TFMS sector entries), page `wwwroot/edst/`. Per-sector UI
+state (checkmarks, free text, scratchpad HDG/SPD, kept entries, view positions) lives in
+`localStorage['edst.v1.{FAC}.{SEC}']`; nothing is written back to the server.
+
+**What posts to the ACL is our rule, not ERAM's.** Real ERAM posts from its own trajectory
+model, which SWIM does not publish. Here a flight posts when SFDPS says the sector controls it,
+a handoff to it is pending (not retracted), a point out names it, or TFMS predicts entry within
+the posting horizon (default 20 min); plus anything added by hand. With live AIXM data the
+position's combined sectors count as ours. The TFMS entry time is also the BOUNDARY TIME sort.
+**Alert boxes stay empty**: conflict probe results are not on SWIM, and the page says so.
+
+**The DL** is proposed SFDPS flights (no actual departure, no position in the last 10 min)
+from airports NASR puts in that center, posted 30 min before TFMS's estimated departure and
+kept 120 min past it. The real removal interval is site adaptation and unknown here.
+
+Choices not verified against a live ERAM: the interim altitude written `110T240`; `J/` for a
+super; the Facilities field built from the centers flights are coming from rather than
+adapted neighbors; RVSM read as `W` in SFDPS's communication+navigation codes and ADS-B as
+B1/B2/U1/U2/V1/V2 in its surveillance code (both null, never flagged, when the plan has none).
+**Not run against live data when written** (no .NET in the container that wrote it): check the
+ACL for a busy ZDC sector after deploy and compare its count with the sector's traffic.
+
 ## Departure queue (`/tfdm/{apt}/queue`)
 
 TFDM's surface picture as a departure tool: one card per runway with the taxi queue in departure
@@ -4449,6 +4679,49 @@ page says why earlier bins in a longer window read empty.
 
 Aircraft type is joined from TFMS by callsign (TFDM carries none), kept only when the TFMS record
 departs this airport. Callsigns are LADD-masked like the other TFM endpoints.
+
+### TFDM terms, metering, and the queue chart
+
+The boards use the TFDM User Guide's own terms (March 2024, Section 5.1), and two old labels were
+wrong: the column shown as **TOBT/OBT was TFDM's initial off-block time** (IOBT, the first EOBT),
+and **TSAT** is a European A-CDM term; what TFDM gives is **ETOT**, the estimated takeoff time.
+EXOT is TFDM's total estimated taxi-out, stand to takeoff. TOBT (target off-block, = TMAT minus
+ramp transit) and TMAT (target movement area entry) exist **only while a Surface Metering Program
+(SMP) is running**, so those columns appear only when some flight carries them.
+
+**The TTP element names for TOBT/TMAT/SMP are not verified.** The JMSDDs are on NSRR behind
+registration, so `TfdmTtp.Collect` keeps every time and duration under `<departure>` by
+lowercase path and `TfdmTtp.Pick` matches terms by rule (e.g. `offblocktime/target...` = TOBT,
+`movementarea` + `target` = TMAT); SMP messages are parsed loosely by name fragments
+(`TfdmSmp.Parse`). `GET /api/tfdm/debug[?cs=&filter=]` (operator-only) is the inventory of
+message roots, element paths and samples that confirms or corrects these rules after deploy;
+`?cs=` shows the raw collected times of one flight. `TfdmTtpTests` pins the rules on synthetic XML.
+
+The queue page's chart joins two halves on one time axis: the **past** is the queue length
+sampled once a minute by this server (`SampleQueues`, kept 6 h, since TFDM publishes no queue
+history), drawn against the SMP target queue and its band; the **future** is TFDM's predicted
+takeoffs per 15 min from ETOT against ADR/4. TMAT delta (movement-area entry minus TMAT) and the
+share within 5 min summarize compliance; the real compliance window is a local parameter not in
+the feed, so 5 min is ours.
+
+## D-ATIS (`DatisStore`, `/api/datis`)
+
+TDES `DATISData` used to be dropped in `TdlsBridge.Apply`. It now goes to `DatisStore`
+(`Services/Datis.cs`), kept per airport and broadcast type (ARR / DEP / COMBINED) with the
+last 8 letters, purged after 6 h. **The element names are not known here** (the TDES spec is on
+NSRR and nothing had read one of these), so `DatisStore.Read` works by shape: the broadcast is the
+longest text leaf, the airport a 3-4 letter value under an airport/station element, else the
+topic, else the header (`DCA ATIS INFO K 2252Z`); type, letter and time likewise from a named
+element first and the header text second. **After deploy, check `/api/debug/stdds/TDES%2FDATISData`
+(first sample) and `/api/datis/{apt}?raw=1` against what was parsed**, and tighten `Read` to the
+real names; `rejected` in `/api/datis` counts messages it could not read. `DatisTests` pins the
+rules on made-up shapes, not the real schema.
+
+The text is split in the browser by `shared/datis-parse.js`, **ported from vatflow** (Matt,
+github.com/djbrombizzle/vatflow, with permission): header, METAR body, runways in use, and each
+NOTAM classified (runway/taxiway closure, weather hazard, runway condition, obstruction, NAVAID,
+construction, wildlife, procedure). The airport board (`/airport/{id}`) shows it under the METAR,
+red for runway closures and wind shear. The board's asset version now includes `shared/`.
 
 ## APDS runway visual range and ISMC link status
 
@@ -5008,7 +5281,33 @@ journalctl -u swimreader-stdds -f
 - **Smart restart**: Only restarts services when `.cs`/`.csproj` files change. Frontend-only changes (`wwwroot/`) take effect immediately without restart (ASP.NET serves static files from disk).
 - **CI**: GitHub Actions workflow (`.github/workflows/ci.yml`) runs build + test on push/PR to master
 
+**Reboot-safe (2026-12-18).** `deploy.sh` used to pull first and build second, and
+`check-deploy.sh` compared HEAD with `origin/master`. A reboot mid-build (2026-12-17, ~20:05Z)
+left HEAD at the new commit with nothing built, every later poll read "up to date", and the Pi
+ran the old binaries until someone rebuilt by hand. The last **completed** deploy is now recorded
+apart from the checkout, in `~/.local/state/swimreader-deploy/` (`deploy/deploy-state.sh`):
+`deployed` (build and restart both finished), `pending` (a deploy in progress; a reboot leaves it
+behind and the next tick resumes with `--no-incremental`, because a killed compiler can leave a
+truncated assembly in `obj/` that is newer than every source), and `failed` (a real compile error,
+retried after 30 min rather than every minute). What to build is the diff from `deployed`, not
+from the pre-pull HEAD. Builds run under `nice -n 15 ionice -c 3`, and `dotnet build-server
+shutdown` frees the resident compiler afterwards.
+
+**The timer was not running these scripts.** Found the same day: `swimreader-deploy.service` ran an
+untracked `/home/JY/SwimReader/check-deploy.sh` (dated Feb 13) that called an untracked root-level
+`deploy.sh`, so every change to `deploy/` in this repo had never reached the deploy that actually
+ran. `deploy/systemd/` holds the reference units; ExecStart must be `deploy/check-deploy.sh`.
+
+**The watchdog's `min-memory` is in pages, and this kernel's pages are 64 KB** (the daemon logs
+"65536 byte pages" at startup). `min-memory = 10000` is therefore **~625 MB**, not ~40 MB, and the
+2026-12-17 23:01 EST reboot was that check firing with 606 MB still available. The 15:08 EST reset
+had no shutdown record and no watchdog error: the box stalled (Kestrel logged 51 s of thread-pool
+starvation, swap nearly full) while the deploy compiled SwimServer, and the hardware timer reset it.
+
 ```bash
+# What is deployed vs checked out
+cat ~/.local/state/swimreader-deploy/{deployed,pending,failed} 2>/dev/null; git -C ~/SwimReader rev-parse HEAD
+
 # Check deploy timer
 systemctl list-timers swimreader-deploy.timer
 

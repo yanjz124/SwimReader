@@ -8,6 +8,42 @@ namespace SwimServer;
 /// </summary>
 static class TfmsRoutes
 {
+    /// <summary>
+    /// Every SFDPS flight carrying an EDCT (the controlled runway departure time), by callsign.
+    /// TFMS's own flight messages carry no control times on our feed, so SFDPS is where an EDCT
+    /// is visible; a few hundred flights at most even in a busy GDP day.
+    /// </summary>
+    static Dictionary<string, List<FlightState>> EdctIndex(ServerContext ctx)
+    {
+        var idx = new Dictionary<string, List<FlightState>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in ctx.Flights.Values)
+        {
+            if (string.IsNullOrEmpty(f.EdctTime) || string.IsNullOrEmpty(f.Callsign)) continue;
+            if (!idx.TryGetValue(f.Callsign, out var l)) idx[f.Callsign] = l = new List<FlightState>();
+            l.Add(f);
+        }
+        return idx;
+    }
+
+    /// <summary>The EDCT for one TFMS flight (same callsign, origin and destination) and the
+    /// control type to show for it: SFDPS's TMI id if it named one, else "EDCT".</summary>
+    static (DateTime? Edct, string? Ctl) EdctFor(Dictionary<string, List<FlightState>> idx, TfmsBridge.DemandFlight f)
+    {
+        if (f.RawCallsign is null || !idx.TryGetValue(f.RawCallsign, out var legs)) return (null, null);
+        foreach (var s in legs)
+        {
+            if (NasRoutes.Lid(s.Origin ?? "") != NasRoutes.Lid(f.DepArpt ?? "")) continue;
+            if (NasRoutes.Lid(s.Destination ?? "") != NasRoutes.Lid(f.ArrArpt ?? "")) continue;
+            var t = FlowOutcomeRecorder.ParseIso(s.EdctTime);
+            if (t is null) continue;
+            var ctl = string.IsNullOrWhiteSpace(s.TmiIds) ? "EDCT"
+                : s.TmiIds.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries)[0];
+            return (t, ctl);
+        }
+        return (null, null);
+    }
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _complianceCache = new();
+
     public static void Register(WebApplication app, ServerContext ctx)
     {
         // TFMS WebSocket — flight stream
@@ -131,6 +167,35 @@ static class TfmsRoutes
         });
         app.MapGet("/api/tfms/msgtypes", () => Results.Json(ctx.Tfms.GetMessageTypes(), ctx.JsonOpts));
 
+        // TMI advisories: GDP / GS / AFP / CTOP / reroute / general, as ATCSCC advisory text.
+        // Issued text (general advisories, reroutes) is shown verbatim; programs are composed from
+        // TFMS program parameters in the ATCSCC format. See TmiAdvisories.
+        app.MapGet("/api/tfms/advisories", (string? program, string? apt, int? hours, bool? all) =>
+        {
+            var now = DateTime.UtcNow;
+            var list = ctx.Tfms.Advisories.List(now, string.IsNullOrWhiteSpace(program) ? null : program,
+                string.IsNullOrWhiteSpace(apt) ? null : apt, hours ?? 24, all ?? false);
+            return Results.Json(new
+            {
+                ts = now,
+                total = ctx.Tfms.Advisories.Count,
+                fiMessages = ctx.Tfms.FiCount,
+                advisories = list.Select(AdvisoryJson),
+                active = ctx.Tfms.Advisories.Active(now).Select(AdvisoryJson),
+            }, ctx.JsonOpts);
+        });
+        app.MapGet("/api/tfms/programs", () =>
+            Results.Json(ctx.Tfms.Advisories.Active(DateTime.UtcNow).Select(AdvisoryJson), ctx.JsonOpts));
+        // Which Flow Information message kinds this queue delivers, with counts. Samples carry
+        // flight lists, so they are operator-only.
+        app.MapGet("/api/tfms/fi-inventory", (HttpContext http, bool? samples) =>
+            Results.Json(new
+            {
+                ts = DateTime.UtcNow,
+                fiMessages = ctx.Tfms.FiCount,
+                kinds = ctx.Tfms.Inventory.Snapshot(samples == true && LaddService.OperatorView(http)),
+            }, ctx.JsonOpts));
+
         // Demand vs capacity for one airport (the FSM-style bar chart at /tfm/demand).
         // Demand is TFMS ETA/ETD in quarter-hour bins split by firmness; capacity comes from
         // whichever source has a real rate, and all three are returned so the page can show
@@ -141,8 +206,9 @@ static class TfmsRoutes
             var lid = NasRoutes.Lid(apt);
             var now = DateTime.UtcNow;
             var from = DemandChart.BinStart(now.AddHours(-Math.Clamp(back ?? 2, 0, 6)), bin);
-            var to = DemandChart.BinStart(now.AddHours(Math.Clamp(hours ?? 6, 1, 12)), bin).AddMinutes(bin);
+            var to = DemandChart.BinStart(now.AddHours(Math.Clamp(hours ?? 6, 1, 24)), bin).AddMinutes(bin);
             var flights = ctx.Tfms.DemandFlights(lid, from, to, LaddService.Reveal(http));
+            var edcts = EdctIndex(ctx);
 
             var cats = new[] { DemandChart.Done, DemandChart.Active, DemandChart.Proposed, DemandChart.Scheduled };
             var bins = new List<object>();
@@ -199,11 +265,116 @@ static class TfmsRoutes
                     tbfm,
                 },
                 statuses = flights.GroupBy(f => f.Status ?? "(none)").ToDictionary(g => g.Key, g => g.Count()),
-                flights = flights.OrderBy(f => f.T).Select(f => new
+                flights = flights.OrderBy(f => f.T).Select(f =>
                 {
-                    cs = f.Callsign, type = f.Type, other = f.Other, t = f.T,
-                    cat = f.Cat, dir = f.Arrival ? "a" : "d",
+                    var (edct, ctl) = EdctFor(edcts, f);
+                    return new
+                    {
+                        cs = f.Callsign, type = f.Type, other = f.Other, t = f.T,
+                        cat = f.Cat, dir = f.Arrival ? "a" : "d",
+                        // FSM breakdowns: status, user and aircraft category, carrier, arrival
+                        // and departure fix, the center at the far end, control type.
+                        st = DemandChart.FsmStatus(f.Status, f.Airborne, f.RwyArr, f.Diverted, edct, f.Etd, now),
+                        car = f.Carrier, uc = f.UserCat, ac = f.AcCat,
+                        afix = f.Afix, dfix = f.Dfix,
+                        ctr = f.Arrival ? f.DepCenter : f.ArrCenter,
+                        etd = f.Etd, eta = f.Eta, edct, ctl,
+                    };
                 }),
+            }, ctx.JsonOpts);
+        });
+
+        // A what-if Ground Delay Program over the same live demand (GdpModel: RBS++ simplified).
+        // start/end are HHMM (UTC) or ISO; rates "30,30,36" per hour; centers "ZNY,ZDC" or dist (nm)
+        // set the departure scope; plus is the exempt-by-departure-time buffer; ceiling caps delay.
+        app.MapGet("/api/tfms/gdp/{apt}", (HttpContext http, string apt, string? start, string? end,
+                                            string? rates, int? after, int? plus, int? ceiling,
+                                            string? centers, double? dist) =>
+        {
+            var lid = NasRoutes.Lid(apt);
+            var now = DateTime.UtcNow;
+            var t0 = GdpModel.ParseTime(start, now) ?? DemandChart.BinStart(now, 60).AddHours(1);
+            var t1 = GdpModel.ParseTime(end, now) ?? t0.AddHours(4);
+            while (t1 <= t0) t1 = t1.AddDays(1);
+            if ((t1 - t0).TotalHours > 24) return Results.BadRequest(new { error = "program longer than 24 h" });
+            var aptc = ctx.Tfms.AirportConfigFor(lid);
+            var tfdm = ctx.Tfdm.InfoFor(lid);
+            int? aar = aptc?.ArrRate is > 0 ? aptc!.ArrRate
+                     : int.TryParse(tfdm?.Aar, out var ta) && ta > 0 ? (int?)ta : null;
+            var rateList = GdpModel.ParseRates(rates);
+            if (rates is not null && rateList is null) return Results.BadRequest(new { error = "rates must be 0-300 per hour, e.g. 30,30,36" });
+            rateList ??= new List<int> { aar ?? 30 };
+            var afterRate = after is > 0 ? after.Value : aar ?? rateList[^1];
+
+            HashSet<string>? scope = null;
+            if (!string.IsNullOrWhiteSpace(centers) && !centers.Trim().Equals("ALL", StringComparison.OrdinalIgnoreCase))
+                scope = centers.Split(new[] { ',', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries)
+                               .Select(c => c.Trim().ToUpperInvariant()).ToHashSet();
+
+            // Demand from the program start to well past its end, so the spill has company.
+            var horizonEnd = t1.AddHours(6);
+            var reveal = LaddService.Reveal(http);
+            var arrivals = ctx.Tfms.DemandFlights(lid, t0.AddHours(-2), horizonEnd, reveal)
+                .Where(f => f.Arrival && f.Eta is not null && f.Cat != DemandChart.Done).ToList();
+
+            // Distance scope: great circle from the origin to this airport, both from NASR.
+            var nasr = ctx.GetNasr();
+            NavPoint? Apt(string? id) => nasr is null || string.IsNullOrEmpty(id) ? null
+                : ctx.LookupAirport(id, nasr) ?? ctx.LookupAirport(NasRoutes.Lid(id), nasr) ?? ctx.LookupAirport("K" + NasRoutes.Lid(id), nasr);
+            var here = dist is not null ? Apt(lid) : null;
+            var distCache = new Dictionary<string, double?>();
+            double? DistFrom(string? orig)
+            {
+                if (here is null || string.IsNullOrEmpty(orig)) return null;
+                if (distCache.TryGetValue(orig, out var d)) return d;
+                var o = Apt(orig);
+                return distCache[orig] = o is null ? null : NasrService.HaversineNm(o.Lat, o.Lon, here.Lat, here.Lon);
+            }
+
+            var keyed = arrivals.Select((f, i) => (key: i.ToString(), f)).ToList();
+            var model = GdpModel.Run(keyed.Select(k => new GdpModel.Flight(
+                    k.key, k.f.Eta!.Value, k.f.Etd, k.f.OrigArr, k.f.Airborne, k.f.DepCenter,
+                    dist is not null ? DistFrom(k.f.DepArpt) : null)),
+                new GdpModel.Params(t0, t1, rateList, afterRate, now, Math.Clamp(plus ?? 45, 0, 240),
+                    ceiling is > 0 ? ceiling : null, scope, dist is > 0 ? dist : null));
+            var byKey = keyed.ToDictionary(k => k.key, k => k.f);
+            var edcts = EdctIndex(ctx);
+
+            // The departure centers in the program, busiest first, to help pick a scope.
+            var depCenters = arrivals.Where(f => f.Eta >= t0 && f.Eta < t1 && f.DepCenter is not null)
+                .GroupBy(f => f.DepCenter!).Select(g => new { id = g.Key, n = g.Count() })
+                .OrderByDescending(g => g.n).ThenBy(g => g.id).ToList();
+
+            // The airport's own center: where its arrivals' routes end. Named in the advisory header.
+            var home = arrivals.Where(f => f.ArrCenter is not null).GroupBy(f => f.ArrCenter!)
+                .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+
+            return Results.Json(new
+            {
+                apt = lid, center = home, ts = now, start = t0, end = t1, rates = rateList, after = afterRate, aar,
+                plus = Math.Clamp(plus ?? 45, 0, 240), ceiling, centers = scope?.OrderBy(c => c).ToArray(), dist,
+                distUnplaced = dist is not null && here is null,
+                summary = new
+                {
+                    included = model.Included, controlled = model.Controlled, delayed = model.Delayed,
+                    totalDelayMin = model.TotalDelayMin, maxDelayMin = model.MaxDelayMin,
+                    avgDelayMin = model.AvgDelayMin, exempt = model.Exempt, pastEnd = model.PastEnd,
+                    lastCta = model.LastCta,
+                },
+                depCenters,
+                flights = model.Flights.Select(a =>
+                {
+                    var f = byKey[a.Key];
+                    var (edctNow, _) = EdctFor(edcts, f);
+                    return new
+                    {
+                        cs = f.Callsign, type = f.Type, orig = f.DepArpt, ctr = f.DepCenter, car = f.Carrier,
+                        uc = f.UserCat, ac = f.AcCat, afix = f.Afix,
+                        st = DemandChart.FsmStatus(f.Status, f.Airborne, f.RwyArr, f.Diverted, edctNow, f.Etd, now),
+                        inc = a.Included, ex = a.Exempt, eta = a.Eta, etd = a.Etd, origArr = f.OrigArr,
+                        cta = a.Cta, edct = a.Edct, delay = a.DelayMin, capped = a.Capped, edctNow,
+                    };
+                }).OrderBy(f => f.cta),
             }, ctx.JsonOpts);
         });
 
@@ -332,6 +503,43 @@ static class TfmsRoutes
 
         // The pages. Stamped like /nas so a returning browser never keeps an old build.
         app.MapGet("/tfm/demand", (HttpContext c) => StampedPage(c, "demand.html"));
+        app.MapGet("/tfm/advisories", (HttpContext c) => StampedPage(c, "advisories.html"));
+        app.MapGet("/tfm/compliance", (HttpContext c) => StampedPage(c, "compliance.html"));
+
+        // RT-FSA style EDCT compliance over recorded controlled flights (CtlOutcomeRecorder) plus
+        // the ones still open. Cached a minute per query: a 30-day window is a few MB of lines.
+        app.MapGet("/api/tfm/compliance", (HttpContext c) =>
+        {
+            if (ctx.Ctl is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            var qs = c.Request.Query;
+            int days = int.TryParse(qs["days"], out var dd) ? Math.Clamp(dd, 1, 90) : 1;
+            int early = int.TryParse(qs["early"], out var e) ? Math.Clamp(e, 0, 120) : ComplianceReport.DefaultEarly;
+            int late = int.TryParse(qs["late"], out var l) ? Math.Clamp(l, 0, 120) : ComplianceReport.DefaultLate;
+            static string? Id(string? v)
+            {
+                v = (v ?? "").Trim().ToUpperInvariant();
+                return v.Length is > 0 and <= 24 && v.All(ch => char.IsLetterOrDigit(ch) || ch is '_' or '/' or '-') ? v : null;
+            }
+            var q = new ComplianceReport.Query(early, late, Id(qs["apt"]), Id(qs["dep"]), Id(qs["dctr"]), Id(qs["carrier"]));
+            bool reveal = LaddService.Reveal(c);
+            var key = $"{days}|{q}|{reveal}";
+            var now = DateTime.UtcNow;
+            if (!_complianceCache.TryGetValue(key, out var hit) || now - hit.At > TimeSpan.FromSeconds(60))
+            {
+                var d = ctx.Ctl.Days(days);
+                var r = ComplianceReport.Build(ctx.Ctl.Read(d), ctx.Ctl.OpenSnapshot(), q, now,
+                    cs => LaddService.MaskCallsign(cs, null, reveal) ?? cs);
+                if (_complianceCache.Count > 100) _complianceCache.Clear();
+                hit = (now, new
+                {
+                    enabled = true, ts = now.ToString("o"), days = d, dayCount = days,
+                    open = ctx.Ctl.OpenCount, query = new { early, late, apt = q.Apt, dep = q.Dep, dctr = q.Dctr, carrier = q.Carrier },
+                    report = r,
+                });
+                _complianceCache[key] = hit;
+            }
+            return Results.Json(hit.Body, ctx.JsonOpts);
+        });
 
         // Roll each ERAM sector up into the position working it, per the AIXM position data, and
         // join each flight's spans inside one combined row so it counts once.
@@ -388,4 +596,13 @@ static class TfmsRoutes
             await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
         }
     }
+
+    static object AdvisoryJson(TmiAdvisories.Advisory a) => new
+    {
+        key = a.Key, program = a.Program, kind = a.Kind, action = a.Action, status = a.Status,
+        element = a.Element, center = a.Center, number = a.Number, issued = a.Issued,
+        validStart = a.ValidStart, validEnd = a.ValidEnd, programEnd = a.ProgramEnd,
+        title = a.Title, text = a.Text, asIssued = a.AsIssued, issuedKey = a.IssuedKey,
+        lastSeen = a.LastSeen, seen = a.Seen,
+    };
 }

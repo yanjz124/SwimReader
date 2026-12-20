@@ -141,7 +141,7 @@ internal static class SectorLoad
             if (Artcc(artcc + "01") != artcc) continue;
             if (!int.TryParse(part[(colon + 1)..eq].Trim(), out var parent) || parent < 0) continue;
             if (!outp.TryGetValue(artcc, out var map)) outp[artcc] = map = new Dictionary<int, int>();
-            var kids = part[(eq + 1)..].Split([',', ' '], StringSplitOptions.RemoveEmptyEntries)
+            var kids = part[(eq + 1)..].Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(k => int.TryParse(k, out var v) ? v : -1).Where(v => v >= 0).Append(parent);
             foreach (var k in kids)
             {

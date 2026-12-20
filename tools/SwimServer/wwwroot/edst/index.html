@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ERAM D-Side</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='black'/><rect x='10' y='18' width='80' height='14' fill='%2300a8a8'/><rect x='10' y='40' width='80' height='6' fill='white'/><rect x='10' y='54' width='80' height='6' fill='white'/><rect x='10' y='68' width='80' height='6' fill='white'/></svg>">
+<link rel="stylesheet" href="/edst/edst.css?v=1">
+</head>
+<body>
+<!--
+  The ERAM D-side (RA-position) Aircraft List and Departure List, from SFDPS. Layout, columns,
+  coding and mouse actions follow FAA TI 6110.101 (ERAM ATM: RA-Position User Manual), chapters
+  2 to 4. What SWIM does not carry (conflict probe, coordination annotations, UTMs, holds) is
+  left out rather than imitated.
+-->
+<nav id="toolbar" class="toolbar"></nav>
+<main id="desk"></main>
+<div id="menu" class="menu" hidden></div>
+<div id="signon" class="signon" hidden>
+  <form id="signonForm" autocomplete="off">
+    <div class="st">ERAM D-SIDE SIGN ON</div>
+    <label>ARTCC <select id="soFac"></select></label>
+    <label>SECTOR <input id="soSec" maxlength="3" size="4" placeholder="07"></label>
+    <label>DEP AIRPORTS <input id="soApts" size="18" placeholder="optional: IAD DCA"></label>
+    <div class="sn">Sector ids are the ERAM numbers SFDPS reports (ZDC/07 is 07). With live AIXM data
+      the list also covers the sectors combined into that position.</div>
+    <button type="submit">SIGN ON</button>
+    <a class="back" href="/eram">ERAM SCOPE</a>
+  </form>
+</div>
+<script src="/shared/disclaimer.js" defer></script>
+<script src="/shared/pwa.js" defer></script>
+<script src="/edst/edst.js?v=1"></script>
+</body>
+</html>

@@ -240,3 +240,27 @@ body { display: flex; flex-direction: column; height: 100dvh; }
     content: ''; position: absolute; inset: 2px; border-radius: 50%; background: #000;
 }
 .win input[type=checkbox]:disabled, .win input[type=radio]:disabled { opacity: .5; }
+
+/* NAS Monitor menus, selection, Turn Green, and its Bar Chart / Time in Sector windows (RM 9.6) */
+.mon-menubar { display: flex; gap: 2px; margin: 0 0 4px; flex: none; }
+.mon-menubar button { font: 11px Arial, sans-serif; background: var(--panel); border: 1px solid transparent; padding: 1px 6px; }
+.mon-menubar button:hover { border-color: var(--top) var(--bot) var(--bot) var(--top); }
+.mon td.sel { outline: 2px solid #000; outline-offset: -3px; }
+.mon td.lbl.sel { background: #000080 !important; color: #fff !important; }
+/* Turn Green: green with a stripe in the color of the alert it replaced (RM "Alerted Element Colors") */
+.mon td.gy { background: linear-gradient(to bottom, #00aa00 38%, #ffff00 38%, #ffff00 62%, #00aa00 62%); }
+.mon td.gr { background: linear-gradient(to bottom, #00aa00 38%, #ff0000 38%, #ff0000 62%, #00aa00 62%); }
+.mon-menu .mi .key { margin-left: auto; padding-left: 18px; }
+.mon-menu .mi { display: flex; }
+.win.bar-win .win-body, .win.tis-win .win-body { padding: 4px 8px; font: 11px Arial, sans-serif; }
+.bar-win canvas, .tis-win canvas { display: block; border: 1px solid var(--bot); background: #fff; }
+.bar-opts { margin: 0 0 4px; }
+.bar-legend { margin-top: 4px; display: flex; gap: 6px; align-items: center; }
+.bar-legend .lg { display: inline-block; width: 14px; height: 10px; border: 1px solid #000; }
+.bar-legend .lg.act { background: #ff0000; }
+.bar-legend .lg.pro { background: #ffff00; }
+.bar-legend .lg.on { background: #000; height: 3px; border: 0; }
+.bar-legend .lg.off { background: #ff0000; height: 1px; border: 0; }
+.tis-wrap { max-height: 360px; overflow: auto; }
+.tis-nav { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
+.tis-nav .tis-when { min-width: 80px; text-align: center; font-weight: bold; }

@@ -282,6 +282,7 @@ function refreshSsa() {
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
 
   const below = renderCoastList(renderLaCaMciList(el) || el);
+  window.StarsRestrict?.renderLists();     // GEO RESTRICTIONS list + workstation notes (§6.6, §6.15)
 
   // Keep the preview (MCA) pinned just below the SSA so it follows when the SSA
   // grows/shrinks (e.g. signing on adds a TCP line) — otherwise the SSA grows

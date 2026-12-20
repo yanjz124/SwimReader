@@ -37,7 +37,8 @@ const PA = {
 //   F6  — VFR PLAN   → "VP"  (VP=15=F6)
 //   F7  — MULTI FUNC → "F"   (MultiFunc=16=F7)
 //   F9  — FLT DATA   → "FD"  (FltData=18=F9)
-//   F12 — SIGN ON    → "SIGN ON" (SignOn=21=F12; handler is the typed equivalent)
+//   F12 — AR         → "AR" (TI 6191.409 Table D-1: restriction areas, workstation notes)
+//   Insert — SIGN ON → "SIGN ON" (Table D-2; DGScope put SIGN ON on F12)
 // F2 (plain) and F11 are NOT STARS preview prefixes (no GeneratePreviewString case).
 //
 // NOTE: previous ERAM-style mappings (QF, QP, QX, QZ, QU, QL, QQ, QB, QS) were
@@ -49,7 +50,8 @@ const FKEY_PREFIX = {
   F6:  "VP",   // was "FD" — corrected (VP=15=F6)
   F7:  "F",
   F9:  "FD",   // was "VP" — corrected (FltData=18=F9)
-  F12: "SIGN ON",   // SignOn=21=F12 — readout "SIGN ON", TCP typed on next line
+  F12: "AR",        // TI 6191.409 Table D-1: F12 is AR (restriction areas, workstation notes)
+  Insert: "SIGN ON", // Table D-2: SIGN ON is the Insert key; TCP typed on the next line
 };
 
 // Ctrl+F-key bindings per CRC docs.
@@ -190,9 +192,9 @@ function onKeyDown(e) {
   if (e.key === "F11") return;
 
   // STARS F-key handling per CRC docs / RadarWindow.cs Window_KeyDown.
-  if (e.key && /^F\d+$/.test(e.key)) {
+  if (e.key && /^(F\d+|Insert)$/.test(e.key)) {
     e.preventDefault();
-    const k = e.key.toUpperCase();
+    const k = e.key === "Insert" ? "Insert" : e.key.toUpperCase();
     // Ctrl+F-keys are scope-control shortcuts, not preview prefixes.
     if (e.ctrlKey) {
       // Ctrl+Shift+F1 → RECENTER prompt (cs:3591); Ctrl+F9 → range-ring entry (cs:3604-3606).
@@ -228,6 +230,7 @@ function onKeyDown(e) {
     // Other F-keys insert the STARS preview text from the KeyCode table.
     const prefix = FKEY_PREFIX[k];
     if (prefix) {
+      window.StarsRestrict?.cancel();
       PA.fpReadout = null;      // selecting a function key clears the readout (§6.28 Results)
       // DGScope GeneratePreviewString emits "<prefix>\r\n" — the readout sits on
       // its own line and the typed value goes on the next (e.g. "SIGN ON" then
@@ -248,9 +251,8 @@ function onKeyDown(e) {
     // Enter never carries a slewed track: DGScope's enter path runs ProcessCommand
     // with clickedplane = false. Passing the last-clicked plane here turned every
     // "clear all" form (*T, MIN, **J …) into a per-track action on a stale target.
-    executeCommand(PA.buffer.trim(), { clickedPlane: null, enter: true });
-    PA.buffer = "";
-    PA.f7Initiated = false;
+    const r = executeCommand(PA.buffer.trim(), { clickedPlane: null, enter: true });
+    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; }
     refreshPreview();
     return;
   }
@@ -329,6 +331,7 @@ function clearPreviewAndTools() {
   PA.f7Initiated = false;
   PA.clickedPlane = null;
   cancelPendingTools();
+  window.StarsRestrict?.cancel();
   if (window.starsState) window.starsState.findMarker = null;   // Esc also drops a .find highlight
   refreshPreview();
 }
@@ -414,6 +417,14 @@ function executeCommand(line, opts = {}) {
     return processImplied(clicked);
   }
   if (!line) return;
+
+  // AR (F12): restriction areas and workstation notes, TI 6191.409 §6.6 and §6.15. The text
+  // after the AR readout line goes to restrict.js whole, line breaks included.
+  if (/^AR(\n|$)/.test(line)) {
+    return window.StarsRestrict?.command(line.slice(2), {
+      clicked, enter, geo: (!enter && !clickedplane) ? opts_mapGeo() : null,
+    });
+  }
 
   // Parse: WPF splits on space char. Each `keys[i]` is a token; keys[0] is
   // the verb. RadarWindow.cs:1453-1481.
@@ -1082,7 +1093,17 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
   //   F T <list> Enter           hide / show (the Coast/Suspend and LA/CA/MCI lists cannot be hidden)
   if (sub === "T") {
     const list = k.slice(2).join("");
-    const LOC = { C: "CoastListLocation", M: "LaCaMciListLocation" };
+    const LOC = { C: "CoastListLocation", M: "LaCaMciListLocation", RA: "RestrictListLocation" };
+    if (list === "RA") {                                            // GEO RESTRICTIONS list (§6.6.9)
+      if (!enter) {
+        const m = window.mouseScreen?.();
+        if (m) prefSet.RestrictListLocation = { X: m.x, Y: m.y };
+        prefSet.ShowRestrictList = true;                            // a hidden list reappears (§6.6.11)
+      } else if (parts.length > 1) { setResponse("FORMAT"); return; }
+      else prefSet.ShowRestrictList = !(window.StarsRestrict?.listShown?.() ?? false);
+      window.refreshSsa?.();
+      return;
+    }
     if (list.length > 1) { setResponse("FORMAT"); return; }
     if (!LOC[list]) { setResponse("ILL FNCT"); return; }
     if (!enter) {
@@ -1467,4 +1488,5 @@ window.previewMapClick = (geo) => {
   return true;
 };
 window.previewClearAll = clearPreviewAndTools;
+window.refreshPreviewArea = refreshPreview;
 window.mountPreview = mountPreview;

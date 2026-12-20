@@ -165,11 +165,14 @@ public class ComplianceTests
     // ── report ───────────────────────────────────────────────────────────────
 
     private static CtlOutcome O(string aid, double? diffMin, string dep = "ATL", string apt = "SFO", string? dctr = "ZTL",
-                                bool intl = false, string? fca = null, bool pre = true) => new()
+                                bool intl = false, string? fca = null, bool pre = true)
     {
-        Aid = aid, Dep = dep, Apt = apt, Dctr = dctr, Intl = intl, Fca = fca, CtdPre = pre,
-        Ctd = T0, Atd = diffMin is { } d ? T0.AddMinutes(d) : null, First = T0.AddHours(-2), Last = T0,
-    };
+        return new CtlOutcome
+        {
+            Aid = aid, Dep = dep, Apt = apt, Dctr = dctr, Intl = intl, Fca = fca, CtdPre = pre,
+            Ctd = T0, Atd = diffMin is { } d ? T0.AddMinutes(d) : null, First = T0.AddHours(-2), Last = T0,
+        };
+    }
 
     [Fact]
     public void Window_IsTwoSidedAndInclusive()

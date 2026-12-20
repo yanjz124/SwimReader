@@ -234,8 +234,12 @@ function refreshSsa() {
     }).join(" ") });
   }
 
-  // System off indicators — field J ("MSAW CA ZONE"). Only MSAW can be inhibited system-wide here.
-  if (window.starsState?.MSAWActive === false) lines.push("MSAW");
+  // System off indicators — field J ("MSAW CA ZONE"): MSAW (F V M I), CA and MCI (<CA> A I,
+  // <CA> M I, §8.1-8.2), and "CA INHIB <TCP>" at this position after <CA> C (§7.13).
+  const off = [];
+  if (window.starsState?.MSAWActive === false) off.push("MSAW");
+  off.push(...(window.StarsCaInhibit?.ssaOff((window.ownTcp?.() || "").trim().toUpperCase()) || []));
+  if (off.length) lines.push(off.join(" "));
 
   // Range + PTL — format from RadarWindow.cs:2967 ((int) cast truncates toward zero).
   lines.push(`${Math.trunc(prefSet.Range)}NM PTL: ${prefSet.PTLLength.toFixed(1)}`);
@@ -287,7 +291,8 @@ function refreshSsa() {
   el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
 
-  const below = renderCoastList(renderLaCaMciList(el) || el);
+  const caList = renderLaCaMciList(el) || el;
+  const below = renderCoastList(renderMciSuppList(caList) || caList);
   window.StarsRestrict?.renderLists();     // GEO RESTRICTIONS list + workstation notes (§6.6, §6.15)
 
   // Keep the preview (MCA) pinned just below the SSA so it follows when the SSA
@@ -389,6 +394,37 @@ function renderLaCaMciList(ssaEl) {
   el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
   return placeList(el, "LaCaMciListLocation", ssaEl) ? null : el;
+}
+
+// MCI Suppression list — TI 6191.409 §7.17-7.19, Figure 7-4. One line per owned track whose MCI
+// alerts are suppressed with <CA> M: ACID, its own beacon code, the suppressed code.
+//   MCI SUPPRESSION
+//   LOBO34 2234 0477
+// Hidden when empty; F7 T Q Enter hides / shows it, F7 T Q + slew moves it.
+function renderMciSuppList(aboveEl) {
+  let el = document.getElementById("mcisupp");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "mcisupp";
+    el.style.cssText = "position:fixed;background:transparent;font-family:FixedDemiBold, ui-monospace, monospace;" +
+      "white-space:pre;line-height:1.3;padding:4px 8px;z-index:17;pointer-events:none;";
+    document.body.appendChild(el);
+  }
+  const rows = [];
+  const tracks = window.tracks;
+  for (const [g, code] of (window.StarsCaInhibit?.state.mci || [])) {
+    const t = tracks?.get(g);
+    if (!t) continue;
+    const bcn = t.Squawk ? String(t.Squawk).padStart(4, "0") : "    ";
+    rows.push(`${lacamciId(t).padEnd(7)} ${bcn} ${code}`);
+  }
+  if (!rows.length || prefSet.ShowMciSuppList === false) { el.style.display = "none"; return null; }
+  el.style.display = "";
+  el.innerHTML = ["MCI SUPPRESSION", ...rows].map(escapeHtml).join("<br>");
+  const b = prefSet.Brightness.Lists / 100;
+  el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
+  el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
+  return placeList(el, "MciSuppListLocation", aboveEl) ? null : el;
 }
 
 // A list moved with F7 T (§4.9.6) keeps its top-left corner in prefSet[locKey] (screen px) and

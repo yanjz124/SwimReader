@@ -199,9 +199,15 @@ static class FdioRoutes
     {
         var mask = LaddService.ShouldMask(fl.Callsign, fl.Registration, reveal, fl.ModeSCode);
         var tas = fl.RequestedSpeed is double rs ? (int)Math.Round(rs) : tf?.FiledTrueAirSpeed;
-        // SFDPS publishes a departure's code only once it is airborne; before that the PDC has it.
-        var beacon = fl.AssignedSquawk ?? tf?.AssignedBeaconCode
-            ?? FdioStrips.PdcBeacon(ctx.Tdls.MessagesFor(fl.Origin, fl.Callsign), fl.Callsign!, fl.Destination, DateTime.UtcNow);
+        // SFDPS publishes a departure's code only once it is airborne; before that the PDC has it,
+        // and at an ASDE-X airport the taxiing aircraft's transponder does. TFMS was measured to
+        // carry no beacon code on our subscription (2026-12-20), so it is not asked.
+        var now = DateTime.UtcNow;
+        var beacon = fl.AssignedSquawk
+            ?? FdioStrips.PdcBeacon(ctx.Tdls.MessagesFor(fl.Origin, fl.Callsign), fl.Callsign!, fl.Destination, now)
+            ?? (kind is "dep" or "edep" && !string.IsNullOrEmpty(fl.Origin)
+                ? FdioStrips.SurfaceBeacon(ctx.Asdex.RawTracks(fl.Origin, fl.Callsign!).Select(t => (t.Squawk, t.LastSeen)), now)
+                : null);
         var req = FdioStrips.Hundreds(fl.RequestedAltitude ?? tf?.RequestedAltitude);
         var vfr = fl.AssignedVfr || string.Equals(fl.FlightRules, "VFR", StringComparison.OrdinalIgnoreCase);
         var alt = EdstLists.AltField(fl.AssignedAltitude, fl.AssignedVfr, fl.BlockFloor, fl.BlockCeiling, fl.InterimAltitude);
@@ -209,7 +215,7 @@ static class FdioRoutes
         var route = FdioStrips.PrintRoute(fl.Route ?? tf?.RouteOfFlight, fl.Origin, keepOrigin);
         var remarks = mask ? null : fl.Remarks;
         var key = FdioStrips.KeyOf(kind, fl.Callsign, fl.Origin, fl.Destination);
-        var rev = FdioStrips.Revision(key, FdioStrips.Signature(type, beacon, tas, req, alt, route, remarks), DateTime.UtcNow);
+        var rev = FdioStrips.Revision(key, FdioStrips.Signature(type, beacon, tas, req, alt, route, remarks), now);
         return new FdioStrips.Strip
         {
             Key = key,

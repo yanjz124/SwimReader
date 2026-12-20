@@ -209,6 +209,8 @@
       put(s, "", "*** SIM PRINTER ***", 34, 68);
     } else {
       // Paper: drawn as printed. An amendment prints a new strip; it never changes this one.
+      // A beacon code that arrives late is written in (d.lateBcn), not reprinted: the real FDIO
+      // prints with the code already assigned, and ours is blank only because the feed is late.
       s = setup.mode === "enroute" ? drawEnroute(d) : drawTerminal(d);
     }
     // Pen notes the controller wrote on this strip.
@@ -218,6 +220,8 @@
       const p = map[blk]; if (!p) continue;
       const n = el("span", "n", txt); n.style.left = p[0] + "%"; n.style.top = p[1] + "%"; s.appendChild(n);
     }
+    // Crossed out by hand on a real strip; here automatically once the flight is gone (see ingest).
+    if (d.xo) s.appendChild(el("i", "xo"));
     s.dataset.id = d.id;
     return s;
   }
@@ -245,19 +249,55 @@
     renderTray(p.id);
   }
 
+  // Every printed copy of a flight's strip, wherever it is: tray, bays or held off line.
+  function copiesOf(key) {
+    const out = [...st.tray, ...st.queue];
+    for (const l of Object.values(st.bays)) out.push(...l);
+    return out.filter((d) => d.key === key && !["blank", "test", "diag", "advzy"].includes(d.kind));
+  }
+
+  // A strip whose flight the server no longer lists (departed, landed, cancelled, or an hour past
+  // its time) is crossed out after XO_MIN, as a controller strikes a strip that is done with.
+  const XO_MIN = 2;
+  // Only a flight the server has listed can drop off its list, so a strip SR printed for a flight
+  // this position never had (another field, a sector it never enters) is not crossed out.
+  function crossOut(keys, now) {
+    st.seen ||= {};
+    for (const k of keys) st.seen[k] = now;
+    let changed = false;
+    const all = [...st.tray, ...st.queue];
+    for (const l of Object.values(st.bays)) all.push(...l);
+    for (const d of all) {
+      if (!d.key || ["blank", "test", "diag", "advzy"].includes(d.kind)) continue;
+      if (keys.has(d.key)) { if (d.xo === "auto") { delete d.xo; changed = true; } continue; }
+      const seen = st.seen[d.key];
+      if (setup.xo !== false && !d.xo && seen && now - seen >= XO_MIN * 60000) { d.xo = "auto"; changed = true; }
+    }
+    for (const k of Object.keys(st.seen)) if (now - st.seen[k] > 24 * 3600000) delete st.seen[k];
+    return changed;
+  }
+
   function ingest(strips) {
     last = strips;
+    let redraw = false;
     for (const s of strips) {
       if (!s.due) continue;
       if ((s.kind === "dep" && setup.pDep === false) || (s.kind === "arr" && setup.pArr === false)) continue;
       const rev = s.rev + (st.amend[s.key]?.n || 0);
-      if (st.printed[s.key] === rev) continue;
+      if (st.printed[s.key] === rev) {
+        // Same revision: a code that has arrived since printing is written into the printed strip.
+        if (s.beacon && !st.amend[s.key]?.f?.beacon)
+          for (const d of copiesOf(s.key)) if (!d.beacon) { d.beacon = s.beacon; d.lateBcn = true; redraw = true; }
+        continue;
+      }
       st.printed[s.key] = rev;
       print({ ...s, baseRev: s.rev });
     }
     // Keep the printed record to strips the server still knows, plus a day of the rest.
     const keys = new Set(strips.map((s) => s.key));
     for (const k of Object.keys(st.printed)) if (!keys.has(k) && !k.startsWith("adv:") && Object.keys(st.printed).length > 3000) delete st.printed[k];
+    if (crossOut(keys, Date.now())) redraw = true;
+    if (redraw) { renderTray(); renderBays(); }
     persist();
     renderStatus();
   }
@@ -447,6 +487,23 @@
     if (st.online) { const q = st.queue.splice(0); for (const d of q) { st.tray.unshift(d); } renderTray(); }
     persist(); renderStatus();
   });
+  // CLEAR ALL empties the tray and the bays (ours; a real position pulls strips by hand). The
+  // printed record stays, so nothing reprints. One UNDO puts back what was cleared.
+  let cleared = null;
+  $("btnClear").addEventListener("click", () => {
+    if (cleared) {
+      st.tray = [...cleared.tray, ...st.tray];
+      for (const [b, l] of Object.entries(cleared.bays)) st.bays[b] = [...l, ...(st.bays[b] || [])];
+      Object.assign(st.notes, cleared.notes);
+      cleared = null;
+    } else {
+      if (!st.tray.length && !Object.values(st.bays).some((l) => l.length)) return;
+      cleared = { tray: st.tray, bays: st.bays, notes: st.notes };
+      st.tray = []; st.bays = {}; st.notes = {}; selected = null;
+    }
+    $("btnClear").textContent = cleared ? "UNDO CLEAR" : "CLEAR ALL";
+    persist(); renderTray(); renderBays();
+  });
   $("btnBlank").addEventListener("click", () => print({ kind: "blank", lines: st.online }, { force: true }));
   $("btnDiag").addEventListener("click", () => print({ kind: "diag" }, { force: true }));
   $("btnSmaller").addEventListener("click", () => setScale(-10));
@@ -590,6 +647,7 @@
     $("suAdv").checked = s.adv !== false;
     $("suPDep").checked = s.pDep !== false; $("suPArr").checked = s.pArr !== false;
     $("suBc").checked = s.bc !== false;
+    $("suXo").checked = s.xo !== false;
     $("setup").hidden = false;
   }
   $("btnSetup").addEventListener("click", showSetup);
@@ -608,6 +666,7 @@
       adv: $("suAdv").checked,
       pDep: $("suPDep").checked, pArr: $("suPArr").checked,
       bc: $("suBc").checked,
+      xo: $("suXo").checked,
     };
     if (mode === "terminal" && !s.apts.length) return;
     if (mode === "enroute" && (s.fac.length !== 3 || !s.sec)) return;
@@ -617,7 +676,7 @@
   function signOn(s) {
     setup = s; save("fdio.setup", s);
     st = { ...fresh(), ...load(posKey(), {}) };
-    last = []; selected = null;
+    last = []; selected = null; cleared = null; $("btnClear").textContent = "CLEAR ALL";
     $("setup").hidden = true;
     $("pos").textContent = s.mode === "enroute" ? `${s.fac} SECTOR ${s.sec.padStart(2, "0")}` : `${s.apts.join(" ")}${s.pos ? " · POS " + s.pos : ""}`;
     $("crtOut").replaceChildren();

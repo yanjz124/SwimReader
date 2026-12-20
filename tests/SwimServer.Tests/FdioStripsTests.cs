@@ -119,6 +119,31 @@ public class FdioStripsTests
     }
 
     [Fact]
+    public void SurfaceBeacon_takes_a_fresh_discrete_code()
+    {
+        Assert.Equal("4521", FdioStrips.SurfaceBeacon([("4521", T0.AddSeconds(-5))], T0));
+        Assert.Null(FdioStrips.SurfaceBeacon([("4521", T0.AddSeconds(-90))], T0));   // stale
+        Assert.Null(FdioStrips.SurfaceBeacon([("1200", T0)], T0));                    // VFR, not assigned
+        Assert.Null(FdioStrips.SurfaceBeacon([("2000", T0)], T0));                    // non-discrete block code
+        Assert.Null(FdioStrips.SurfaceBeacon([("4529", T0)], T0));                    // not octal
+        Assert.Equal("3312", FdioStrips.SurfaceBeacon([("1200", T0), ("3312", T0.AddSeconds(-20))], T0));
+    }
+
+    [Fact]
+    public void ALateBeaconCodeIsNotANewRevision()
+    {
+        var key = "late-beacon-" + Guid.NewGuid();
+        var blank = FdioStrips.Signature("B738/L", null, 450, "350", "", "JERES SPA KATL", null);
+        var coded = FdioStrips.Signature("B738/L", "2341", 450, "350", "", "JERES SPA KATL", null);
+        var recoded = FdioStrips.Signature("B738/L", "5512", 450, "350", "", "JERES SPA KATL", null);
+        Assert.Equal(1, FdioStrips.Revision(key, blank, T0));
+        Assert.Equal(1, FdioStrips.Revision(key, coded, T0.AddMinutes(1)));    // filled in, same strip
+        Assert.Equal(2, FdioStrips.Revision(key, recoded, T0.AddMinutes(2)));  // a changed code is an amendment
+        Assert.False(FdioStrips.BeaconFilledIn(blank,
+            FdioStrips.Signature("B738/L", "2341", 450, "370", "", "JERES SPA KATL", null)));
+    }
+
+    [Fact]
     public void KeyOf_is_stable_and_case_blind()
     {
         Assert.Equal(FdioStrips.KeyOf("dep", "AAL1", "KDFW"), FdioStrips.KeyOf("DEP", "aal1", "kdfw"));

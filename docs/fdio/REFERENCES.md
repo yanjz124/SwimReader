@@ -22,6 +22,7 @@ The source documents are not in this repo and must not be committed (see
 | S8 | vNAS vStrips documentation and a vStrips screenshot from the owner | Terminal strip look (owner's choice, see D1) |
 | S9 | vFSP (vfsp-alpha) install on the owner's PC: `Printer.ttf`, ZPL templates (203 x 1624 dots) | Strip font and a second layout reference (owner's choice, see D2) |
 | S10 | Measurement on the Pi, 2026-12-20, 11,367 departures | When the beacon code becomes available (D8) |
+| S11 | Second measurement on the Pi, 2026-12-20: TFMS (~14,500 flights x 30 polls), TAIS (69 watched departures, 243 recorded departures at A80/N90/PCT), ASDE-X (31 taxiing departures at ATL/ORD/DFW/CLT/DEN) | Which other feeds carry the code before takeoff (D8, D9, D16) |
 
 TI 6110.111 (FDIO) covers maintenance only and gives nothing for the display.
 
@@ -49,13 +50,16 @@ TI 6110.111 (FDIO) covers maintenance only and gives nothing for the display.
 | D5 | En route strips post at the first TFMS route fix inside the sector (else the last fix before entry), one strip per sector | ERAM's posting fixes are adaptation and not on SWIM | Missing data |
 | D6 | Revision numbers start at 1 after a server restart, and an amendment between two polls counts once | SWIM carries no strip revision; we count changes ourselves | Missing data |
 | D7 | Arrival coordination fix is TFMS's arrival fix, else the destination at ETA | Allowed by S2 TBL 2-3-3 block 8; no other source names the fix | Missing data |
-| D8 | Beacon code order: SFDPS assigned, else TFMS, else the TDLS PDC's code (within 6 h, same destination) | S10: ERAM assigns about 30 min before P-time and the PDC carries it, but SFDPS publishes it only after takeoff. Without a PDC the box stays blank rather than invented | Missing data |
-| D9 | Departures from airports without PDC show no beacon code before takeoff | Same as D8; nothing on our feeds has it earlier (being measured further) | Missing data |
+| D8 | Beacon code order: SFDPS assigned, else the TDLS PDC's code (within 6 h, same destination), else the squawk ASDE-X sees on the taxiing aircraft at its origin (under 60 s old, discrete codes only) | S10: ERAM assigns about 30 min before P-time and the PDC carries it, but SFDPS publishes it only after takeoff. S11: TFMS carries no code on our subscription (dropped from the order), STARS/TAIS publishes a departure only from liftoff, ASDE-X has the reported squawk while taxiing (matched the PDC 27 of 29). Without any of these the box stays blank rather than invented | Missing data |
+| D9 | Departures from airports without PDC show no beacon code until the aircraft taxis (ASDE-X airports) or takes off (elsewhere) | S11: nothing else on our feeds has the code 30 min before P-time | Missing data |
 | D10 | `HM`, `PR`, `RF` answer "NOT AVAILABLE IN THIS SIMULATION" | There is no host computer to send them to | Missing system |
 | D11 | `FP`, `AM`, `DM` change only this browser's strips; nothing is sent back | Read-only feeds | Missing system |
 | D12 | CRT look and reply wording (`ACCEPT`, `REJECT - FLID NOT STORED`, `REJECT - FORMAT`) are approximations | No source gives the exact FDIO CRT text | Missing data |
 | D13 | ATCSCC advisory tickets print on the strip printer for the position's airports or ARTCC | Owner asked for it; the real routing of advisories to an FDIO printer is not documented in our sources | Owner decision |
 | D14 | Overflight strips (TBL 2-3-5) and blocks 29/30 (transfer of control) are not built | Not yet done | Not built |
+| D16 | A beacon code that arrives after the strip printed is written into the printed strip (tray, bays, held strips); it does not print a new strip or bump the revision. A changed code is still an amendment | The real FDIO prints with the code already assigned (S10), so a late code is our feed's delay, not an amendment. Owner's request (2026-12-20) | Missing data, owner decision |
+| D17 | Strips are struck through with a pen line 2 min after the server stops listing their flight (departed, landed, cancelled, or an hour past its time); CROSS OUT DONE STRIPS in POSITION turns it off | Controllers strike strips by hand; SWIM has no strip-done signal. Owner's request (2026-12-20) | Owner decision |
+| D18 | CLEAR ALL (with one UNDO) empties the tray and bays at once | Ours; a real position pulls strips one at a time. Owner's request (2026-12-20) | Owner decision |
 | D15 | A tap anywhere on the terminal focuses its command line; input is 16 px on touch | Usability in a browser on iOS (owner uses the iOS app) | Platform |
 
 When a deviation is removed or a new one is added, update this table in the same change.

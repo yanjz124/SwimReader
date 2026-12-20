@@ -43,7 +43,8 @@
   </section>
   <section class="bays">
     <div id="bays" class="bayrow"></div>
-    <div class="bhint">Drag to reorder. Double-click a block to write in it. Right-click a strip to pull it.</div>
+    <div class="bhint"><button id="btnClear" type="button" title="Pull every strip from the tray and the bays. Printed strips do not reprint. Press again to undo.">CLEAR ALL</button>
+      Drag to reorder. Double-click a block to write in it. Right-click a strip to pull it. A strip is crossed out once its flight has departed, landed or dropped off.</div>
   </section>
   <section class="crt">
     <div id="crtOut" class="crtout" aria-live="polite"></div>
@@ -75,6 +76,7 @@
       <label><input type="checkbox" id="suPArr" checked> ARRIVAL STRIPS</label>
       <label title="ATCSCC advisories that name these airports or this center"><input type="checkbox" id="suAdv" checked> ATCSCC ADVISORIES</label>
       <label title="A Code 39 barcode of the CID beside it on terminal strips, as vStrips prints"><input type="checkbox" id="suBc" checked> CID BARCODE</label>
+      <label title="Strike a strip through once the server no longer lists its flight (departed, landed, cancelled or an hour past its time)"><input type="checkbox" id="suXo" checked> CROSS OUT DONE STRIPS</label>
     </div>
     <div class="sn">How long before the proposed time, coordination fix or posted fix a strip prints
       is site adaptation that the FAA does not publish; 30 minutes is a guess you can change. En route

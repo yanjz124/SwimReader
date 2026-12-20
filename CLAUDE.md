@@ -1604,6 +1604,21 @@ persisted in `localStorage['asdex-auto-offset']`.
 
 Measured at KORD with live traffic: overlapping block pairs 17 → 3, blocks sitting on a target 17 → 9.
 
+### Target symbols, coast and the C/S list follow the ASDE-X manual
+
+`asdex/targets.js` (`window.AsdexTargets`, pure, loads in node) holds the symbols traced from
+the FAA ASDE-X EUIE report (ACT-530, 2001, Figs 2-4; not in the repo): an aircraft silhouette,
+a heavy as the same silhouette with a ring and see-through dot, an unknown as a kite, a vehicle
+as a house that never rotates. Colors: heavy orange `#fd9833`, vehicle magenta `#fb86f1`,
+aircraft and unknown white by day and green `#6ded80` at night. **Only the targets follow the
+manual**: the map and data block colors stay vNAS/CRC (user's decision, 2026-12-20).
+
+A track not heard from for `COAST_SEC` (8 s) draws as a gray circle with a coast number
+(300-999, reused once released), digits yellow by day and white at night, field E reads `CST`,
+and it is listed in the COAST/SUSPEND list (`window.CsList`, bottom right: 5 per page, click the
+header to expand, middle-click it to move). The server still purges at 45 s.
+Unknowns never coast (they come and go too often to number).
+
 ### Directory Page (`asdex.html`)
 
 - Polls `GET /api/asdex` every 5 seconds

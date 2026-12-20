@@ -222,3 +222,14 @@ body { background: #393939; overflow: hidden; height: 100vh; }
 #crosshair .ch { position: absolute; background: #fff; }
 #crosshair .h { width: 21px; height: 2px; left: -10px; top: -1px; }
 #crosshair .v { width: 2px; height: 21px; left: -1px; top: -10px; }
+
+/* ── Coast/Suspend list ── */
+#cs-list {
+    position: fixed; right: 16px; bottom: 40px; z-index: 650;
+    font-family: 'Consolas', monospace; font-size: 13px; line-height: 1.2;
+    color: #00cc00; white-space: pre; user-select: none; cursor: default;
+    min-width: 12ch;
+}
+#cs-list .cs-head { text-align: center; cursor: pointer; }
+#cs-list .cs-body { margin-top: 0.4em; }
+#cs-list .cs-arrow { cursor: pointer; margin-left: 1ch; }

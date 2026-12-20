@@ -14,7 +14,7 @@ let haloPoints = [], haloPointsT = -Infinity;
 
 document.addEventListener('mousemove', e => {
     // Hide crosshair if over status bar, UI panels, or popups
-    const overUI = !!e.target.closest('.nav-home, #statusbar, #flight-list, #holdbar-panel, #replay-panel, #ldr-dir-overlay, #zulu-clock, #cmd-overlay, #fp-popup');
+    const overUI = !!e.target.closest('.nav-home, #statusbar, #flight-list, #holdbar-panel, #replay-panel, #ldr-dir-overlay, #zulu-clock, #cmd-overlay, #fp-popup, #cs-list');
     pendingPointer = { x: e.clientX, y: e.clientY, overUI };
     if (!pointerFrame) pointerFrame = requestAnimationFrame(applyPointer);
 });
@@ -146,6 +146,8 @@ function applyRotation(deg) {
     document.querySelectorAll('.db').forEach(el => {
         el.style.transform = `rotate(${-cssAngle}deg)`;
     });
+    // ...and the numbers on coast/suspend targets.
+    document.querySelectorAll('.cs-num').forEach(el => el.setAttribute('transform', `rotate(${-cssAngle})`));
 }
 rotInput.addEventListener('input', () => applyRotation(parseInt(rotInput.value) || 360));
 
@@ -262,6 +264,10 @@ function wakeToCategory(wake, acType) {
 const dnBtn = document.getElementById('dn-toggle');
 dnBtn.addEventListener('click', () => {
     isNightMode = !isNightMode;
+    // Aircraft, unknowns and the coast digits change color with the palette.
+    for (const tid of Object.keys(hashes)) hashes[tid] = '';
+    for (const t of Object.values(trackData)) applyTrack(t);
+    if (window.CsList) CsList.render();
     asdexColors = isNightMode ? ASDEX_NIGHT : ASDEX_DAY;
     dnBtn.textContent = isNightMode ? 'NIGHT' : 'DAY';
     // Restyle surface polygons
@@ -1330,37 +1336,40 @@ function targetCategory(t) {
     return 'aircraft';
 }
 
-// ── SVG path for airplane (pointing up = heading 0°) ─────────────────────────
-// Aircraft: clean top-down silhouette matching CRC ASDE-X reference
-const PLANE_PATH = 'M 0 -8 L 1.4 -6 L 1.4 -1.5 L 7.5 1.5 L 7.5 3 L 1.4 1 L 1.4 5.5 L 3.5 7 L 3.5 8 L 0 7 L -3.5 8 L -3.5 7 L -1.4 5.5 L -1.4 1 L -7.5 3 L -7.5 1.5 L -1.4 -1.5 L -1.4 -6 Z';
-// Unknown: tall pointed kite/diamond (point at top, wider at bottom half)
-const DIAMOND_PATH = 'M 0 -5.5 L 3 1 L 0 5 L -3 1 Z';
-// Vehicle: small square
-const VEHICLE_PATH = 'M -4 -4 L 4 -4 L 4 4 L -4 4 Z';
+// ── Target symbols ───────────────────────────────────────────────────────────
+// Shapes and colors come from asdex/targets.js (traced from the FAA ASDE-X CHI figures).
+// The heavy's hole is a mask that has to exist once in the document.
+document.body.insertAdjacentHTML('beforeend', AsdexTargets.maskDefs());
+
+// A track with an identity coasts when ASDE-X stops detecting it. ASDE-X updates once a
+// second, so a track this many seconds stale has missed several scans. It stays coasting
+// until it is detected again or the server drops it (45 s).
+const COAST_SEC = 8;
+// Symbols are drawn 1.3x their 16-unit design size: at 1:1 a regular aircraft is a 16 px
+// speck, and the CHI evaluation's top complaint was icons too small to tell apart.
+const SYMBOL_SCALE = 1.3;
+const coastNumbers = new AsdexTargets.CoastNumbers(300, 999);
+function isCoasting(t) {
+    return targetCategory(t) !== 'unknown' && (t.ageSec || 0) > COAST_SEC;
+}
 
 function makeIcon(t) {
     const cat = targetCategory(t);
     const hdg = t.hdg ?? 0;
 
-    let fill, symHtml;
-    if (cat === 'unknown') {
-        fill = '#00ffff';
-        // Rotate kite if heading is available (server derives it from position delta for primaries)
-        const inner = `<path d="${DIAMOND_PATH}" fill="${fill}" fill-opacity="0.9"/>`;
-        symHtml = t.hdg != null ? `<g transform="rotate(${hdg})">${inner}</g>` : inner;
-    } else if (cat === 'vehicle') {
-        fill = '#00cccc';
-        symHtml = `<path d="${VEHICLE_PATH}" fill="${fill}" fill-opacity="0.75"/>`;
-    } else {
-        fill = cat === 'heavy' ? '#ff8c00' : '#ffffff';
-        // rotate inline via SVG transform (faster than CSS for many markers)
-        symHtml = `<g transform="rotate(${hdg})">${'<path d="' + PLANE_PATH + '" fill="' + fill + '" fill-opacity="0.95"/>'}</g>`;
-    }
+    // A coasting track is drawn as a gray circle carrying its coast number; everything else
+    // by category. Unknowns rotate when the server could derive a heading for them.
+    const coastNo = isCoasting(t) ? coastNumbers.get(t.trackId) : null;
+    const symHtml = coastNo != null
+        // Counter-rotated like the data block, so the number stays upright on a rotated map.
+        ? `<g class="cs-num" transform="rotate(${mapRotation})">${AsdexTargets.numbered('coast', coastNo, isNightMode, dbFontSize)}</g>`
+        : `<g transform="scale(${SYMBOL_SCALE})">${AsdexTargets.symbol(cat, cat === 'unknown' ? t.hdg : hdg, isNightMode)}</g>`;
 
     // Data block — skip for targets with no callsign and no squawk
     const cs  = t.callsign || t.squawk || '';
     const alt = (dbShowAlt && t.altFt != null) ? Math.round(t.altFt / 100).toString().padStart(3, '0') : '';
-    const sens = dbShowSens ? (t.ageSec > 8 ? 'CST' : 'FUS') : '';
+    // Field E: a coasted track shows CST even with the field turned off.
+    const sens = coastNo != null ? 'CST' : (dbShowSens ? 'FUS' : '');
     const spd = (dbShowVel && t.spdKts != null) ? Math.round(t.spdKts / 10).toString().padStart(2, '0') : '';
     const typ = dbShowType ? (t.acType || '') : '';
     const catLetter = dbShowCat ? wakeToCategory(t.wake, t.acType) : '';
@@ -1404,13 +1413,14 @@ function makeIcon(t) {
 }
 
 function trackHash(t) {
-    return `${t.lat?.toFixed(5)},${t.lon?.toFixed(5)},${t.callsign||''},${t.altFt||0},${t.spdKts||0},${t.hdg?.toFixed(0)||0},${t.tgtType||''},${t.acType||''},${t.wake||''},${t.gateCode||''},${t.ageSec||0},${dbToggleVer}`;
+    return `${t.lat?.toFixed(5)},${t.lon?.toFixed(5)},${t.callsign||''},${t.altFt||0},${t.spdKts||0},${t.hdg?.toFixed(0)||0},${t.tgtType||''},${t.acType||''},${t.wake||''},${t.gateCode||''},${isCoasting(t) ? 'C' : ''},${isNightMode ? 'N' : 'D'},${dbToggleVer}`;
 }
 
 // ── Apply one track update ───────────────────────────────────────────────────
 function applyTrack(t) {
     if (t.lat == null || t.lon == null) return;
     trackData[t.trackId] = t;
+    if (!isCoasting(t)) coastNumbers.release(t.trackId);
     const ll  = [t.lat, t.lon];
     const h   = trackHash(t);
     const tid = t.trackId;
@@ -1442,6 +1452,7 @@ function removeTrack(trackId) {
     if (markers[trackId]) { map.removeLayer(markers[trackId]); delete markers[trackId]; }
     delete hashes[trackId];
     delete trackData[trackId];
+    coastNumbers.release(trackId);
     delete autoDbPositions[trackId];
     delete autoDbMovedAt[trackId];
 }
@@ -1518,6 +1529,97 @@ let _replayClockTime = null;
             y: parseInt(el.style.top)
         }));
     });
+})();
+
+// ── Coast/Suspend list ──────────────────────────────────────────────────────
+// Header: "COAST/SUSPEND", the Zulu date (MM/DD/YY) and time (HHMM/SS). Then one line per
+// coasted track, `C nnn ID`, by number; ID is the callsign, else the beacon code. Five entries
+// a page with arrows to page; a left-click on the header expands the page to the rest of the
+// display. A middle-click on the header picks the list up; it follows the cursor until a
+// left-click puts it down. (CRC Coast/Suspend List; layout from the ASDE-X CHI figures.)
+window.CsList = (function () {
+    const PAGE = 5;
+    const el = document.createElement('div');
+    el.id = 'cs-list';
+    el.innerHTML = '<div class="cs-head"><div>COAST/SUSPEND</div><div class="cs-date"></div><div class="cs-time"></div></div><div class="cs-body"></div>';
+    document.body.appendChild(el);
+    const head = el.querySelector('.cs-head');
+    const body = el.querySelector('.cs-body');
+    let page = 0, expanded = false, moving = false;
+
+    try {
+        const p = JSON.parse(localStorage.getItem('asdex-cslist-pos') || 'null');
+        if (p) { el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto'; }
+    } catch (_) { /* default position */ }
+
+    function entries() {
+        const out = [];
+        for (const t of Object.values(trackData)) {
+            if (!isCoasting(t)) continue;
+            const n = coastNumbers.get(t.trackId);
+            if (n == null) continue;
+            out.push({ kind: 'C', n, id: t.callsign || t.squawk || '' });
+        }
+        out.sort((a, b) => a.n - b.n);
+        return out;
+    }
+
+    function render() {
+        const now = (typeof _replayClockTime !== 'undefined' && _replayClockTime) ? new Date(_replayClockTime) : new Date();
+        const d = isNaN(now) ? new Date() : now;
+        const p2 = (v) => String(v).padStart(2, '0');
+        el.querySelector('.cs-date').textContent = `${p2(d.getUTCMonth() + 1)}/${p2(d.getUTCDate())}/${p2(d.getUTCFullYear() % 100)}`;
+        el.querySelector('.cs-time').textContent = `${p2(d.getUTCHours())}${p2(d.getUTCMinutes())}/${p2(d.getUTCSeconds())}`;
+        el.style.fontSize = Math.max(10, dbFontSize - 2) + 'px';
+
+        const all = entries();
+        let size = PAGE;
+        if (expanded) {
+            const lineH = el.querySelector('.cs-head').getBoundingClientRect().height / 3 || 14;
+            const room = window.innerHeight - el.getBoundingClientRect().top - 3 * lineH - 40;
+            size = Math.max(PAGE, Math.floor(room / lineH));
+        }
+        const pages = Math.max(1, Math.ceil(all.length / size));
+        if (page >= pages) page = pages - 1;
+        const shown = all.slice(page * size, page * size + size);
+        body.textContent = '';
+        shown.forEach((e, i) => {
+            const row = document.createElement('div');
+            row.className = 'cs-row';
+            row.textContent = `${e.kind} ${e.n} ${e.id}`;
+            if (i === 0 && page > 0) row.appendChild(arrow('\u25B2', -1));
+            if (i === shown.length - 1 && page < pages - 1) row.appendChild(arrow('\u25BC', 1));
+            body.appendChild(row);
+        });
+    }
+
+    function arrow(ch, dir) {
+        const a = document.createElement('span');
+        a.className = 'cs-arrow';
+        a.textContent = ch;
+        a.addEventListener('click', (e) => { e.stopPropagation(); page += dir; render(); });
+        return a;
+    }
+
+    head.addEventListener('mousedown', (e) => {
+        if (e.button === 1) { moving = true; e.preventDefault(); e.stopPropagation(); }
+    });
+    head.addEventListener('click', () => { if (!moving) { expanded = !expanded; page = 0; render(); } });
+    document.addEventListener('mousemove', (e) => {
+        if (!moving) return;
+        el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px';
+        el.style.right = 'auto'; el.style.bottom = 'auto';
+    });
+    document.addEventListener('mousedown', (e) => {
+        if (!moving || e.button !== 0) return;
+        moving = false;
+        e.preventDefault(); e.stopPropagation();
+        localStorage.setItem('asdex-cslist-pos', JSON.stringify({ x: parseInt(el.style.left), y: parseInt(el.style.top) }));
+    }, true);
+
+    render();
+    setInterval(render, 1000);
+    return { render, element: el };
 })();
 
 // ── WebSocket ────────────────────────────────────────────────────────────────

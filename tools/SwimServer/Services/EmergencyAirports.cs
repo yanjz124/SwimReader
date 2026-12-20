@@ -70,8 +70,14 @@ static class EmergencyAirports
         var first = code.Trim().ToUpperInvariant().Split('-', '/', ' ')[0];
         var word = first switch
         {
-            "ASPH" => "ASPHALT", "CONC" => "CONCRETE", "GRVL" => "GRAVEL", "TRTD" => "TREATED",
-            "ROOFTOP" or "ROOF" => "ROOFTOP", "BITU" => "BITUMIN", "MATS" => "MATS", _ => first,
+            "ASPH" => "ASPHALT",
+            "CONC" => "CONCRETE",
+            "GRVL" => "GRAVEL",
+            "TRTD" => "TREATED",
+            "ROOFTOP" or "ROOF" => "ROOFTOP",
+            "BITU" => "BITUMIN",
+            "MATS" => "MATS",
+            _ => first,
         };
         return word.Length > 8 ? word[..8] : word;
     }

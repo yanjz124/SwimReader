@@ -421,6 +421,53 @@ TbfmMap.bindMapSize('mapwrap', () => map);
 renderHeader();
 load();
 setInterval(load, 8000);
+
+// ── holding and landings, seen on radar (ArrivalWatch) ─────────────────────
+// Not TBFM data: TBFM assigns a hold, this is what the aircraft were seen to fly. Holding is a
+// turn through 330 degrees or more within 9 minutes, 25-200 nm out; landings are radar stopping
+// low and close to the field, or SFDPS COMPLETED. Rules ported from vatflow's arrival-track.js
+// (github.com/djbrombizzle/vatflow, by Matt, used with his permission).
+const mins = m => m == null ? '' : (m >= 60 ? Math.floor(m / 60) + 'h' + String(Math.round(m % 60)).padStart(2, '0') : Math.round(m) + 'm');
+function renderArrivals(a) {
+    const L = a.landings, F = a.finals;
+    const since = hhmm(a.watchingSince) + 'Z';
+    const rate = L.perHr != null ? `<b>${L.perHr}</b>/hr` : `<span class="dim">${L.last60} in ${L.covered} min</span>`;
+    const slotMax = Math.max(1, ...L.slots.map(s => s.n));
+    const slots = L.slots.map(s => `<div class="aw-slot${s.covered < 15 ? ' part' : ''}" title="${hhmm(s.start)}Z: ${s.n} landed${s.covered < 15 ? ' (watched ' + s.covered + ' of 15 min)' : ''}">`
+        + `<i style="height:${Math.round(100 * s.n / slotMax)}%"></i><span>${s.n}</span><em>${hhmm(s.start).slice(3)}</em></div>`).join('');
+    const bands = F.bands.map(b => `<span class="aw-band"><span class="k">${b.nm - 10}-${b.nm} nm</span> <b>${b.n}</b></span>`).join('');
+    const hold = a.holding.length
+        ? '<table class="rows aw-t"><thead><tr><th>CALLSIGN</th><th>FOR</th><th>WHERE</th><th>NOW</th><th>ALT</th><th>FROM</th><th>TYPE</th><th>STAR</th></tr></thead><tbody>'
+          + a.holding.map(h => `<tr><td>${esc(h.cs)}</td><td class="num pos">${mins(h.min)}</td><td>${h.nm} nm ${esc(h.dir)}</td>`
+            + `<td class="num">${h.dist} nm</td><td class="num">${h.alt != null ? String(Math.round(h.alt / 100)).padStart(3, '0') : ''}</td>`
+            + `<td>${esc(h.dep || '')}</td><td>${esc(h.type || '')}</td><td>${esc(h.star || '')}</td></tr>`).join('')
+          + '</tbody></table>'
+        : '<div class="dim">Nobody seen holding now.</div>';
+    const past = a.holds.length
+        ? '<div class="aw-past"><span class="k">ENDED (24 H)</span> ' + a.holds.slice(0, 12).map(h =>
+            `<span title="${hhmm(h.start)}-${hhmm(h.end)}Z, ${h.nm} nm ${esc(h.dir)}${h.dep ? ' from ' + esc(h.dep) : ''}">${esc(h.cs)} ${mins(h.min)}</span>`).join(' · ')
+          + (a.holds.length > 12 ? ` <span class="dim">+${a.holds.length - 12}</span>` : '') + '</div>'
+        : '';
+    $('arrw').innerHTML =
+        `<div class="aw-row"><div class="aw-box"><span class="k">HOLDING NOW</span><b class="${a.holding.length ? 'warn' : ''}">${a.holding.length}</b></div>`
+        + `<div class="aw-box"><span class="k">LANDINGS LAST HOUR</span>${rate}</div>`
+        + `<div class="aw-box aw-slots"><span class="k">LANDED PER 15 MIN</span><div class="aw-bars">${slots}</div></div>`
+        + `<div class="aw-box"><span class="k">INBOUND WITHIN ${F.withinNm} NM</span><b>${F.total}</b><div>${bands}</div></div></div>`
+        + hold + past
+        + `<div class="note">Seen on SFDPS radar since ${since}, not TBFM's schedule. Holding is a turn `
+        + 'through 330 degrees or more within 9 minutes while 25-200 nm from the field, which is a racetrack '
+        + 'or a 360 for spacing; it ends after 4 minutes without turning. A landing is a track that stops '
+        + 'within 10 nm and 2,500 ft of the field, or that SFDPS marks COMPLETED. Earlier time is not covered, '
+        + 'and a restart starts over. Rules ported from vatflow (Matt).</div>';
+}
+async function loadArrivals() {
+    try {
+        const r = await fetch('/api/arrivals/' + encodeURIComponent(APT));
+        if (r.ok) renderArrivals(await r.json());
+    } catch { /* the board's own status shows connection trouble */ }
+}
+loadArrivals();
+setInterval(loadArrivals, 15000);
 // Its own timer, matched to SFDPS's ~12 s cadence. Separate from load() on purpose: a position
 // refresh must not re-render the board, the chains and the adaptation just to move a dot.
 traffic.load();

@@ -254,6 +254,8 @@ static class ApiDocs
         ["/api/tbfm/centers"] = "One row per TBFM center system: heartbeat and message age, schedule count, delay totals, TRACONs, adaptation size and acceptance rates.",
         ["/api/tbfm/debug"] = "Returns TBFM feed diagnostics: message and record counts, unknown message kinds with samples, element name counts and recent raw samples.",
         ["/api/tfm/compliance"] = "RT-FSA style EDCT compliance over recorded controlled flights: departure minus the CTD held at departure, inside ?early=/?late= minutes (default 5/5), by departure center, origin, carrier, element and CTD hour, plus the non-compliant list and flights still on the ground past their window. ?days= (1-90, default 1), ?apt=, ?dep=, ?dctr=, ?carrier=.",
+        ["/api/arrivals"] = "Arrival fields with aircraft seen holding now (a 330-degree turn within 9 minutes, 25-200 nm out), from SFDPS radar tracks. Rules ported from vatflow.",
+        ["/api/arrivals/{apt}"] = "One arrival field: who is holding now, holds in the last 24 h, landings per hour and per 15 minutes since the watch began, and inbound count within 40 nm by 10 nm band.",
         ["/api/tbfm/report"] = "Recorded TBFM metering outcomes per airport over ?days= (1-90, default 7): flights, metered, hold hours, mean/p90/max hold, share frozen.",
         ["/api/tbfm/report/{apt}"] = "One airport's recorded metering report over ?days=: hold by local hour and day, distribution, where the hold sat, structure, STA accuracy vs TFMS landing, EDCT compliance, longest holds.",
         ["/api/tbfm/eram"] = "Returns compact live TBFM metering records (point, runway, STAs/ETAs, arcs, meter points, flags) used by the ERAM scope's STA/DELAY RDBs.",

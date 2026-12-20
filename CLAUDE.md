@@ -4272,6 +4272,30 @@ Rules that render as a plausible number when wrong:
 appear ~15 min after deploy, and TFMS's `RunwayArrival` coverage decides how much of the accuracy
 table fills. Check `flow-outcomes/` and the `withLanding` count after a day.
 
+### Holding and landings seen on radar (`ArrivalWatch`, ported from vatflow)
+
+TBFM says how much hold it *assigned*; nothing said what the aircraft *flew*. `ArrivalWatch`
+(`Services/ArrivalWatch.cs`, pinned by `ArrivalWatchTests`) runs vatflow's `shared/arrival-track.js`
+rules (github.com/djbrombizzle/vatflow, by Matt, used with his permission) server-side over every
+positioned SFDPS flight with a destination, every 10 s, so a hold is caught whether or not anyone had
+the page open. `GET /api/arrivals` (fields with holding now) and `/api/arrivals/{apt}`; shown on
+`/tbfm/{apt}` as HOLDING AND LANDINGS.
+
+- **Holding**: turned through 330 degrees or more, all one way, within 9 minutes, while 25-200 nm
+  from the destination (closer in, downwind/base/final is 180-270 degrees). Heading comes from
+  SFDPS's track velocity (`vx` east, `vy` north), else from successive positions. It ends after 4
+  minutes without turning more than 90 degrees. A fix already seen is ignored, and a gap over 2 min
+  clears the turn history, since a gap is not a turn.
+- **Landing**: vatflow's "seen slow on the ground" cannot be used, because SFDPS ground speed goes
+  stale at touchdown. A landing is a track that stops (no fix for 2 min) within 10 nm and 2,500 ft
+  of the field, or one SFDPS marks COMPLETED. Timed at the last fix, counted once per 30 min.
+- **Finals load** is aircraft inbound within 40 nm, by 10 nm band.
+- LADD flights never enter the watch. State is in memory only: a restart starts over, and the
+  response's `watchingSince` and each 15-minute slot's `covered` say how much was seen.
+
+Not checked against live traffic when written (no .NET in the container): after deploy, look at
+`/api/arrivals` during a known metering push and compare landings per hour with TFMS demand.
+
 ### EDCT compliance (`/tfm/compliance`), RT-FSA style
 
 `CtlOutcomeRecorder` (`Services/EdctCompliance.cs`) records every flight SFDPS gives an EDCT

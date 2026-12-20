@@ -40,6 +40,15 @@ static class TbfmRoutes
         app.MapGet("/api/tbfm/airports", () => Results.Json(ctx.Tbfm.AirportsSnapshot(), ctx.JsonOpts));
         app.MapGet("/api/tbfm/airport/{apt}", (string apt) =>
             Results.Json(ctx.Tbfm.AirportBoard(apt), ctx.JsonOpts));
+        // Airborne holding, landings and the finals load, detected from SFDPS radar tracks
+        // (ArrivalWatch; rules ported from vatflow). Not TBFM data: TBFM schedules a hold, this
+        // is what the aircraft were seen to fly. LADD flights never enter the watch.
+        app.MapGet("/api/arrivals", () => ctx.Arrivals is { } w
+            ? Results.Json(new { watchingSince = w.WatchingSince, fields = w.Summary(DateTime.UtcNow) }, ctx.JsonOpts)
+            : Results.NotFound());
+        app.MapGet("/api/arrivals/{apt}", (string apt) => ctx.Arrivals is { } w
+            ? Results.Json(w.Snapshot(apt, DateTime.UtcNow), ctx.JsonOpts)
+            : Results.NotFound());
         app.MapGet("/api/tbfm/center/{center}", (string center) =>
             ctx.Tbfm.CenterBoard(center) is { } b ? Results.Json(b, ctx.JsonOpts) : Results.NotFound());
 

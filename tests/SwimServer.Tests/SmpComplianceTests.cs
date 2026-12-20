@@ -70,8 +70,8 @@ public class SmpComplianceTests
     {
         Assert.Equal((5.0, 5.0, false), SmpCompliance.Window(null));
         Assert.Equal((3.0, 3.0, true), SmpCompliance.Window(new Dictionary<string, string> { ["tmatComplianceWindow"] = "PT3M" }));
-        Assert.Equal((2.0, 7.0, true), SmpCompliance.Window(new Dictionary<string, string>
-            { ["tmatComplianceLowerWindow"] = "2", ["tmatComplianceUpperWindow"] = "PT7M" }));
+        var split = new Dictionary<string, string> { ["tmatComplianceLowerWindow"] = "2", ["tmatComplianceUpperWindow"] = "PT7M" };
+        Assert.Equal((2.0, 7.0, true), SmpCompliance.Window(split));
     }
 
     [Theory]

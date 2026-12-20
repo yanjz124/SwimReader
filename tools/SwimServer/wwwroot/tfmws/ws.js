@@ -1,0 +1,618 @@
+// TMU workstation: a window manager for the TFM tools. Each tool is its existing page in an
+// <iframe>, framed as an X window (TSD-C Reference Manual 9.6, ch. 3 figure: window menu button,
+// title bar, minimize / maximize / close, resize border and corners). The webtop starts the TFMS
+// applications as the Secure Global Desktop webtop does (same manual, ch. 2; Thin Client Quick
+// Start Guide 2015): up to 3 TSDs and 1 FSM per session. Tools from other systems (TBFM, TFDM,
+// ERAM) and the web pages (ATCSCC advisories, RT-FSA) start from the GNOME Applications menu.
+//
+// Framed pages load /shared/ws-embed.js, which finds window.TfmWs here, hides the site's own
+// navigation, reports focus, and hands links back so a click never turns a window into a web page.
+(function () {
+    'use strict';
+    const HOST = 'lxstn02';                     // the node name the manual's TSD title carries
+    const KEY = 'tfmws.v1';
+    const $ = id => document.getElementById(id);
+    const desk = $('desk'), tasks = $('tasks'), shield = $('shield'), pmenuEl = $('pmenu');
+    const qs = new URLSearchParams(location.search);
+
+    const lid = a => { a = String(a || '').trim().toUpperCase(); return a.length === 4 && a[0] === 'K' ? a.slice(1) : a; };
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    // ── Applications ────────────────────────────────────────────────────────
+    // kind 'x' is an X application (its own frame, no browser chrome); 'web' runs in Firefox.
+    // ask: what the launcher must know first (an airport or a center), asked in a GTK dialog.
+    // match: which URLs belong to the application, so a link into it opens the application.
+    const APPS = {
+        webtop: {
+            name: 'Secure Global Desktop', kind: 'web', single: true, w: 760, h: 520,
+            url: () => '/tfmws/webtop.html', match: /^\/tfmws\/webtop\.html/,
+        },
+        tsd: {
+            name: 'Traffic Situation Display - C', kind: 'x', limit: 3, w: 1120, h: 760, tfms: true,
+            url: p => '/tfm/tsd' + (p.apt ? '/' + lid(p.apt).toLowerCase() : ''),
+            title: () => `Traffic Situation Display (Dynamic Projection) (on ${HOST})`,
+            match: /^\/tfm\/tsd(\/|$)|^\/tbfm\/tsd/,
+        },
+        fsm: {
+            name: 'Flight Schedule Monitor', kind: 'x', limit: 1, w: 1000, h: 720, tfms: true,
+            url: p => '/tfm/demand' + (p.apt ? '?apt=' + encodeURIComponent(lid(p.apt)) : ''),
+            title: () => `Flight Schedule Monitor (on ${HOST})`,
+            match: /^\/tfm\/demand/,
+        },
+        monitor: {
+            name: 'NAS Monitor', kind: 'x', w: 980, h: 620,
+            url: () => '/tfm/sectors', title: () => `NAS Monitor (on ${HOST})`, match: /^\/tfm\/sectors/,
+        },
+        tgui: {
+            name: 'TBFM TGUI', kind: 'x', w: 900, h: 760, ask: 'apt',
+            url: p => '/tbfm/' + lid(p.apt).toLowerCase() + '/tgui',
+            title: p => `TGUI - ${lid(p.apt)} (on tma-${lid(p.apt).toLowerCase()})`,
+            match: /^\/tbfm\/[a-z0-9]+\/tgui/i,
+        },
+        pgui: {
+            name: 'TBFM PGUI', kind: 'x', w: 1000, h: 720, ask: 'ctr',
+            url: p => '/tbfm/center/' + String(p.ctr || '').toUpperCase(),
+            title: p => `PGUI - ${String(p.ctr || '').toUpperCase()}`,
+            match: /^\/tbfm\/center\//i,
+        },
+        tbfmboard: {
+            name: 'TBFM Arrival Board', kind: 'x', w: 1000, h: 700, ask: 'apt',
+            url: p => '/tbfm/' + lid(p.apt).toLowerCase(),
+            title: p => `TBFM ${lid(p.apt)} Arrivals`,
+            match: /^\/tbfm\/(?!center|report|tsd)[a-z0-9]{3,4}\/?$/i,
+        },
+        tfdm: {
+            name: 'TFDM Surface Manager', kind: 'x', w: 1200, h: 760, ask: 'apt',
+            url: p => '/tfdm/' + lid(p.apt).toLowerCase() + '/queue',
+            title: p => `Surface Manager :: ${lid(p.apt)}`,
+            match: /^\/tfdm\/[a-z0-9]+\/queue/i,
+        },
+        edst: { name: 'ERAM D-Side (EDST)', kind: 'x', w: 1200, h: 780, url: () => '/eram/edst', title: () => 'ERAM D-Side', match: /^\/eram\/edst/ },
+        fdio: { name: 'FDIO', kind: 'x', w: 1000, h: 720, url: () => '/fdio', title: () => 'FDIO', match: /^\/fdio/ },
+        advzy: { name: 'ATCSCC Advisories', kind: 'web', w: 900, h: 680, url: () => '/tfm/advisories', match: /^\/tfm\/advisories/ },
+        rtfsa: { name: 'RT-FSA', kind: 'web', w: 1000, h: 700, url: () => '/tfm/compliance', match: /^\/tfm\/compliance/ },
+        report: { name: 'Metering Report', kind: 'web', w: 1000, h: 700, url: () => '/tbfm/report', match: /^\/tbfm\/(.+\/)?report/ },
+        prd: { name: 'Preferred Route Check', kind: 'web', w: 980, h: 680, url: () => '/tfm/prd', match: /^\/tfm\/prd/ },
+        firefox: { name: 'Firefox Web Browser', kind: 'web', w: 980, h: 700, url: () => '/tfm/advisories' },
+    };
+
+    // ── Saved session ───────────────────────────────────────────────────────
+    let S;
+    try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
+    const first = !S;
+    S = S || { apt: '', ctr: '', wins: [] };
+    if (qs.get('apt')) S.apt = lid(qs.get('apt'));
+    let saveT = 0;
+    function save() {
+        clearTimeout(saveT);
+        saveT = setTimeout(() => {
+            S.wins = wins.filter(w => !w.transient).map(w => ({
+                app: w.app, p: w.p, url: w.url, x: w.x, y: w.y, w: w.w, h: w.h, max: w.max, min: w.min, z: w.z,
+            }));
+            try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode */ }
+        }, 300);
+    }
+
+    // ── Windows ────────────────────────────────────────────────────────────
+    const wins = [];
+    let zTop = 10, nextId = 1, focused = null;
+    const ICON = {
+        menu: '<svg viewBox="0 0 11 11"><rect x="1.5" y="3.5" width="8" height="4" fill="#fff" stroke="#000"/></svg>',
+        min: '<svg viewBox="0 0 11 11"><rect x="1" y="8" width="8" height="2" fill="#000"/></svg>',
+        max: '<svg viewBox="0 0 11 11"><rect x="1.5" y="1.5" width="8" height="8" fill="none" stroke="#000"/><rect x="1" y="1" width="9" height="2" fill="#000"/></svg>',
+        close: '<svg viewBox="0 0 11 11"><path d="M1.5 1.5 9.5 9.5 M9.5 1.5 1.5 9.5" stroke="#000" stroke-width="2"/></svg>',
+    };
+
+    function area() { return { w: desk.clientWidth, h: desk.clientHeight }; }
+
+    function titleOf(w) {
+        if (w.transient) return w.docTitle;
+        const app = APPS[w.app];
+        if (app.kind === 'web') return (w.docTitle || app.name) + ' - Mozilla Firefox';
+        return app.title ? app.title(w.p) : (w.docTitle || app.name);
+    }
+
+    let lastCreate = 0;
+    function create(appKey, p = {}, geo = null) {
+        lastCreate = Date.now();
+        const app = APPS[appKey];
+        if (!app) return null;
+        const id = nextId++;
+        const a = area();
+        const ww = Math.min(app.w || 900, a.w - 20), hh = Math.min(app.h || 640, a.h - 20);
+        const n = wins.length % 8;
+        const w = {
+            id, app: appKey, p: { ...p }, url: geo?.url || app.url(p), docTitle: '',
+            x: geo?.x ?? Math.max(0, Math.round((a.w - ww) / 2) - 60 + n * 24),
+            y: geo?.y ?? Math.max(0, Math.round((a.h - hh) / 2) - 50 + n * 24),
+            w: geo?.w ?? ww, h: geo?.h ?? hh, max: !!geo?.max, min: !!geo?.min, z: geo?.z ?? ++zTop,
+            transient: !!geo?.transient,
+        };
+        if (geo?.title) w.docTitle = geo.title;
+        zTop = Math.max(zTop, w.z);
+        const el = document.createElement('div');
+        el.className = 'xw' + (app.kind === 'web' && !geo?.html ? ' browser' : '');
+        el.innerHTML =
+            `<div class="xt"><button class="bm" title="Window Menu">${ICON.menu}</button>` +
+            `<div class="xbar"><span></span></div>` +
+            `<button class="bmin" title="Minimize">${ICON.min}</button><button class="bmax" title="Maximize">${ICON.max}</button>` +
+            `<button class="bx" title="Close">${ICON.close}</button></div>` +
+            `<div class="xbody"></div>` +
+            ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(d => `<div class="xh ${d}" data-d="${d}"></div>`).join('');
+        w.el = el;
+        const body = el.querySelector('.xbody');
+        if (geo?.html) {
+            body.innerHTML = geo.html;
+        } else {
+            if (app.kind === 'web') {
+                body.insertAdjacentHTML('beforeend',
+                    '<div class="ffm"><span><u>F</u>ile</span><span><u>E</u>dit</span><span><u>V</u>iew</span><span>Hi<u>s</u>tory</span>' +
+                    '<span><u>B</u>ookmarks</span><span><u>T</u>ools</span><span><u>H</u>elp</span></div>' +
+                    '<div class="ffn"><button class="fb" title="Back">&#9664;</button><button class="ff" title="Forward">&#9654;</button>' +
+                    '<button class="fr" title="Reload">&#8635;</button><button class="fh" title="Home">&#8962;</button>' +
+                    '<input class="fu" spellcheck="false" aria-label="Location"></div>');
+            }
+            const fr = document.createElement('iframe');
+            fr.src = w.url;
+            fr.title = app.name;
+            body.appendChild(fr);
+            w.frame = fr;
+            if (app.kind === 'web') {
+                body.insertAdjacentHTML('beforeend', `<div class="ffs"><span class="fst">Loading...</span><span>${esc(location.host)}</span></div>`);
+                const u = body.querySelector('.fu');
+                body.querySelector('.fb').onclick = () => { try { fr.contentWindow.history.back(); } catch { } };
+                body.querySelector('.ff').onclick = () => { try { fr.contentWindow.history.forward(); } catch { } };
+                body.querySelector('.fr').onclick = () => { try { fr.contentWindow.location.reload(); } catch { fr.src = w.url; } };
+                body.querySelector('.fh').onclick = () => { fr.src = app.url(w.p); };
+                u.addEventListener('keydown', e => {
+                    if (e.key !== 'Enter') return;
+                    let t;
+                    try { t = new URL(u.value.trim(), location.href); } catch { return; }
+                    if (t.origin !== location.origin) { window.open(t.href, '_blank', 'noopener'); return; }
+                    fr.src = t.pathname + t.search + t.hash;
+                });
+            }
+            fr.addEventListener('load', () => {
+                let doc = null;
+                try { doc = fr.contentDocument; } catch { /* other origin */ }
+                if (doc) {
+                    w.url = fr.contentWindow.location.pathname + fr.contentWindow.location.search;
+                    w.docTitle = doc.title || '';
+                    if (app.kind === 'web') {
+                        body.querySelector('.fu').value = fr.contentWindow.location.href;
+                        body.querySelector('.fst').textContent = 'Done';
+                    }
+                }
+                paint(w); save();
+            });
+        }
+        el.addEventListener('pointerdown', () => focus(w), true);
+        el.querySelector('.bmin').onclick = () => minimize(w);
+        el.querySelector('.bmax').onclick = () => toggleMax(w);
+        el.querySelector('.bx').onclick = () => close(w);
+        el.querySelector('.bm').onclick = ev => { ev.stopPropagation(); windowMenu(w, ev.currentTarget); };
+        const bar = el.querySelector('.xbar');
+        bar.addEventListener('dblclick', () => toggleMax(w));
+        bar.addEventListener('pointerdown', ev => startDrag(w, ev, null));
+        el.querySelectorAll('.xh').forEach(h => h.addEventListener('pointerdown', ev => startDrag(w, ev, h.dataset.d)));
+        desk.appendChild(el);
+        wins.push(w);
+        const t = document.createElement('button');
+        t.className = 'task';
+        t.onclick = () => { if (w.min) restore(w); else if (focused === w) minimize(w); else focus(w); };
+        tasks.appendChild(t);
+        w.task = t;
+        place(w); paint(w);
+        if (!w.min) focus(w);
+        save();
+        return w;
+    }
+
+    function place(w) {
+        const s = w.el.style;
+        w.el.hidden = w.min;
+        w.el.classList.toggle('max', w.max);
+        if (w.max) { s.left = '0px'; s.top = '0px'; s.width = '100%'; s.height = '100%'; }
+        else { s.left = w.x + 'px'; s.top = w.y + 'px'; s.width = w.w + 'px'; s.height = w.h + 'px'; }
+        s.zIndex = w.z;
+    }
+    function paint(w) {
+        const t = titleOf(w);
+        w.el.querySelector('.xbar span').textContent = t;
+        w.task.textContent = t;
+        w.task.title = t;
+        w.task.classList.toggle('active', focused === w && !w.min);
+        w.task.classList.toggle('min', w.min);
+        w.el.classList.toggle('focus', focused === w);
+    }
+    function focus(w) {
+        if (!w || w.min) return;
+        if (focused !== w) {
+            const prev = focused;
+            focused = w;
+            if (w.z !== zTop) { w.z = ++zTop; w.el.style.zIndex = w.z; }
+            if (prev) paint(prev);
+            paint(w);
+            save();
+        }
+    }
+    function topmost() {
+        return wins.filter(x => !x.min).sort((a, b) => b.z - a.z)[0] || null;
+    }
+    function minimize(w) {
+        w.min = true; place(w);
+        if (focused === w) { focused = null; focus(topmost()); }
+        paint(w); save();
+    }
+    function restore(w) { w.min = false; place(w); focus(w); paint(w); save(); }
+    function toggleMax(w) { w.max = !w.max; place(w); focus(w); save(); }
+    function lower(w) {
+        const lo = Math.min(...wins.map(x => x.z));
+        w.z = lo - 1; place(w);
+        if (focused === w) { focused = null; focus(topmost()); }
+        paint(w); save();
+    }
+    function close(w) {
+        const i = wins.indexOf(w);
+        if (i < 0) return;
+        wins.splice(i, 1);
+        w.el.remove(); w.task.remove();
+        if (focused === w) { focused = null; focus(topmost()); }
+        save();
+        notifyWebtop();
+    }
+
+    // Move by the title bar, resize by the border or a corner. The shield covers the iframes for
+    // the length of the gesture, or the first frame the pointer crosses would swallow the moves.
+    function startDrag(w, ev, dir) {
+        if (ev.button !== 0) return;
+        if (w.max && dir) return;
+        ev.preventDefault();
+        focus(w);
+        const sx = ev.clientX, sy = ev.clientY;
+        let o = { x: w.x, y: w.y, w: w.w, h: w.h };
+        let moved = false;
+        shield.hidden = false;
+        shield.style.cursor = dir ? getComputedStyle(ev.target).cursor : 'default';
+        const a = area();
+        const mv = e => {
+            const dx = e.clientX - sx, dy = e.clientY - sy;
+            if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+            if (!moved && w.max && !dir) {
+                // dragging a maximized window off the top restores it under the pointer
+                w.max = false;
+                const fx = (sx) / a.w;
+                w.x = Math.round(sx - w.w * fx); w.y = 0;
+                o = { x: w.x, y: w.y, w: w.w, h: w.h };
+            }
+            moved = true;
+            if (!dir) {
+                w.x = Math.min(a.w - 60, Math.max(-w.w + 80, o.x + dx));
+                w.y = Math.min(a.h - 20, Math.max(0, o.y + dy));
+            } else {
+                if (dir.includes('e')) w.w = Math.max(200, o.w + dx);
+                if (dir.includes('s')) w.h = Math.max(100, o.h + dy);
+                if (dir.includes('w')) { const nw = Math.max(200, o.w - dx); w.x = o.x + (o.w - nw); w.w = nw; }
+                if (dir.includes('n')) { const nh = Math.max(100, o.h - dy); w.y = Math.max(0, o.y + (o.h - nh)); w.h = nh; }
+            }
+            place(w);
+        };
+        const up = () => {
+            shield.hidden = true;
+            window.removeEventListener('pointermove', mv);
+            window.removeEventListener('pointerup', up);
+            if (moved) save();
+        };
+        window.addEventListener('pointermove', mv);
+        window.addEventListener('pointerup', up);
+    }
+
+    // ── Menus (GNOME panel menus and the window menu) ───────────────────────
+    let menuOwner = null;
+    function hideMenu() {
+        pmenuEl.hidden = true; pmenuEl.innerHTML = '';
+        document.querySelectorAll('.pmenu.open').forEach(b => b.classList.remove('open'));
+        document.querySelectorAll('.gmenu.subm').forEach(m => m.remove());
+        menuOwner = null;
+    }
+    // items: [label, fn | items[], {dis, acc}] | '-' | ['#', heading]
+    function renderMenu(el, items, x, y) {
+        el.innerHTML = '';
+        for (const it of items) {
+            if (it === '-') { el.insertAdjacentHTML('beforeend', '<div class="gsep"></div>'); continue; }
+            const [label, act, o = {}] = it;
+            if (label === '#') { el.insertAdjacentHTML('beforeend', `<div class="ghead">${esc(act)}</div>`); continue; }
+            const d = document.createElement('div');
+            d.className = 'gi' + (o.dis ? ' dis' : '') + (Array.isArray(act) ? ' sub' : '');
+            d.innerHTML = esc(label) + (o.acc ? `<span class="acc">${esc(o.acc)}</span>` : '');
+            if (!o.dis) {
+                if (Array.isArray(act)) {
+                    d.addEventListener('pointerenter', () => {
+                        el.querySelectorAll(':scope > .gi.open').forEach(g => g.classList.remove('open'));
+                        document.querySelectorAll('.gmenu.subm').forEach(m => { if (m.dataset.depth > (el.dataset.depth || 0)) m.remove(); });
+                        d.classList.add('open');
+                        const r = d.getBoundingClientRect();
+                        const sm = document.createElement('div');
+                        sm.className = 'gmenu subm';
+                        sm.dataset.depth = (+el.dataset.depth || 0) + 1;
+                        document.body.appendChild(sm);
+                        renderMenu(sm, act, r.right - 2, r.top - 3);
+                    });
+                } else {
+                    d.addEventListener('pointerenter', () => {
+                        document.querySelectorAll('.gmenu.subm').forEach(m => { if (m.dataset.depth > (el.dataset.depth || 0)) m.remove(); });
+                    });
+                    d.addEventListener('click', () => { hideMenu(); act(); });
+                }
+            }
+            el.appendChild(d);
+        }
+        el.hidden = false;
+        el.style.left = '0px'; el.style.top = '0px';
+        const r = el.getBoundingClientRect();
+        el.style.left = Math.max(0, Math.min(x, innerWidth - r.width - 2)) + 'px';
+        el.style.top = Math.max(0, Math.min(y, innerHeight - r.height - 2)) + 'px';
+    }
+    function openPanelMenu(btn) {
+        const which = btn.dataset.menu;
+        if (menuOwner === btn) { hideMenu(); return; }
+        hideMenu();
+        menuOwner = btn;
+        btn.classList.add('open');
+        const r = btn.getBoundingClientRect();
+        renderMenu(pmenuEl, PANEL_MENUS[which](), r.left, r.bottom);
+    }
+    function windowMenu(w, btn) {
+        hideMenu();
+        menuOwner = btn;
+        const r = btn.getBoundingClientRect();
+        renderMenu(pmenuEl, [
+            ['Restore', () => { if (w.min) restore(w); else if (w.max) toggleMax(w); }, { dis: !w.max && !w.min }],
+            ['Minimize', () => minimize(w), { acc: 'Alt+F9' }],
+            ['Maximize', () => toggleMax(w), { dis: w.max, acc: 'Alt+F10' }],
+            ['Lower', () => lower(w)],
+            '-',
+            ['Close', () => close(w), { acc: 'Alt+F4' }],
+        ], r.left, r.bottom);
+    }
+    document.querySelectorAll('.pmenu').forEach(b => {
+        b.addEventListener('click', e => { e.stopPropagation(); openPanelMenu(b); });
+        b.addEventListener('pointerenter', () => { if (menuOwner && menuOwner.classList.contains('pmenu') && menuOwner !== b) openPanelMenu(b); });
+    });
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('.gmenu') && !e.target.closest('.pmenu') && !e.target.closest('.bm')) hideMenu(); });
+    window.addEventListener('blur', () => {
+        // a click inside a window's iframe: focus that window and close any open menu
+        setTimeout(() => {
+            const fr = document.activeElement;
+            if (!fr || fr.tagName !== 'IFRAME') return;
+            hideMenu();
+            // Only a fallback for pages without ws-embed: a window the click
+            // just opened (created in the last half second) keeps the focus.
+            if (Date.now() - lastCreate < 500) return;
+            const w = wins.find(x => x.frame === fr); if (w) focus(w);
+        }, 0);
+    });
+
+    const PANEL_MENUS = {
+        apps: () => [
+            ['TFMS', [
+                ['Thin Client Webtop', () => launch('webtop')],
+                '-',
+                ['Traffic Situation Display', () => launch('tsd')],
+                ['Flight Schedule Monitor', () => launch('fsm')],
+            ]],
+            ['TBFM', [
+                ['Timeline GUI (TGUI)...', () => launch('tgui')],
+                ['Planview GUI (PGUI)...', () => launch('pgui')],
+                ['Arrival Board...', () => launch('tbfmboard')],
+            ]],
+            ['TFDM', [['Surface Manager...', () => launch('tfdm')]]],
+            ['ERAM', [['D-Side (EDST)', () => launch('edst')], ['FDIO', () => launch('fdio')]]],
+            ['Internet', [
+                ['Firefox Web Browser', () => launch('firefox')],
+                '-',
+                ['ATCSCC Advisories', () => launch('advzy')],
+                ['RT-FSA', () => launch('rtfsa')],
+                ['Metering Report', () => launch('report')],
+                ['Preferred Route Check', () => launch('prd')],
+            ]],
+        ],
+        places: () => [
+            ['Home Folder', null, { dis: true }], ['Desktop', null, { dis: true }], ['Computer', null, { dis: true }],
+            '-',
+            ['Network Servers', null, { dis: true }],
+        ],
+        system: () => [
+            ['Preferences', [
+                ['Default Airport...', () => askDialog('apt', 'Default airport', p => { S.apt = lid(p.apt); save(); })],
+                ['Default Center...', () => askDialog('ctr', 'Default center', p => { S.ctr = String(p.ctr).toUpperCase(); save(); })],
+            ]],
+            ['Arrange Windows', [
+                ['Minimize All', () => wins.forEach(w => { if (!w.min) minimize(w); })],
+                ['Restore All', () => wins.forEach(w => { if (w.min) restore(w); })],
+            ]],
+            '-',
+            ['About This Workstation', about],
+            '-',
+            ['Log Out...', logout],
+        ],
+    };
+
+    // ── Launching ──────────────────────────────────────────────────────────
+    function running(appKey) { return wins.filter(w => w.app === appKey); }
+    function launch(appKey, p) {
+        const app = APPS[appKey];
+        if (!app) return null;
+        const have = running(appKey);
+        if (app.single && have.length) { const w = have[0]; if (w.min) restore(w); else focus(w); return w; }
+        if (app.limit && have.length >= app.limit) {
+            message('Application Limit', `You may run ${app.limit === 1 ? 'one ' + app.name : 'up to ' + app.limit + ' ' + app.name + 's'} in a session.`);
+            const w = have[have.length - 1]; if (w.min) restore(w); else focus(w);
+            return null;
+        }
+        if (app.ask && !(p && p[app.ask])) {
+            askDialog(app.ask, app.name, q => launch(appKey, { ...(p || {}), ...q }));
+            return null;
+        }
+        const ww = create(appKey, p || {});
+        notifyWebtop();
+        return ww;
+    }
+    // The TSD fills the screen by default, as in the manual's default TSD screen.
+    function launchTsd(p) {
+        const w = launch('tsd', p);
+        if (w && running('tsd').length === 1) { w.max = true; place(w); }
+        return w;
+    }
+
+    // GTK-style dialog windows (the WM's own, not iframes)
+    function dialog(title, html, w = 360, h = 150) {
+        const a = area();
+        const d = create('firefox', {}, {
+            transient: true, title, html, w, h, x: Math.round((a.w - w) / 2), y: Math.round((a.h - h) / 3),
+        });
+        d.el.classList.remove('browser');
+        d.el.querySelector('.bmax').remove();
+        d.task.hidden = true;
+        return d;
+    }
+    function askDialog(kind, appName, done) {
+        const label = kind === 'ctr' ? 'Center (ARTCC):' : 'Airport:';
+        const val = kind === 'ctr' ? (S.ctr || 'ZNY') : (S.apt || '');
+        const d = dialog(appName, `<form class="gdlg"><label>${label}<input name="v" value="${esc(val)}" maxlength="4" autocomplete="off"></label>
+            <div class="note">${kind === 'ctr' ? 'Three-letter ARTCC, e.g. ZNY' : 'FAA or ICAO identifier, e.g. ATL or KATL'}</div>
+            <div class="gbtns"><button type="button" class="c">Cancel</button><button type="submit">OK</button></div></form>`);
+        const f = d.el.querySelector('form'), inp = f.querySelector('input');
+        setTimeout(() => { inp.focus(); inp.select(); }, 0);
+        f.querySelector('.c').onclick = () => close(d);
+        f.addEventListener('keydown', e => { if (e.key === 'Escape') close(d); });
+        f.onsubmit = e => {
+            e.preventDefault();
+            const v = inp.value.trim().toUpperCase();
+            if (!/^[A-Z0-9]{3,4}$/.test(v)) { inp.select(); return; }
+            close(d);
+            if (kind === 'apt') S.apt = lid(v); else S.ctr = v;
+            save();
+            done({ [kind]: kind === 'apt' ? lid(v) : v });
+        };
+    }
+    function message(title, text) {
+        const d = dialog(title, `<div class="gdlg"><div>${esc(text)}</div><div class="gbtns"><button type="button">OK</button></div></div>`, 380, 130);
+        d.el.querySelector('.gbtns button').onclick = () => close(d);
+    }
+    function about() {
+        message('About This Workstation', 'A TMU position built from SwimReader\'s live SWIM data. Applications start from the webtop (TFMS) or the Applications menu (TBFM, TFDM, ERAM, web). Log Out from the webtop or the System menu returns to SwimReader.');
+    }
+    function logout() {
+        const d = dialog('Log Out', `<div class="gdlg"><div><b>Log out of this system now?</b></div>
+            <div class="note">Your open windows are kept and reopen at your next login.</div>
+            <div class="gbtns"><button type="button" class="c">Cancel</button><button type="button" class="o">Log Out</button></div></div>`, 360, 140);
+        d.el.querySelector('.c').onclick = () => close(d);
+        d.el.querySelector('.o').onclick = () => { close(d); save(); setTimeout(() => { location.href = '/'; }, 320); };
+    }
+
+    // ── Bridge for the framed pages (shared/ws-embed.js) ────────────────────
+    function winOf(cw) { return wins.find(w => w.frame && w.frame.contentWindow === cw) || null; }
+    function appFor(path) {
+        for (const [k, a] of Object.entries(APPS)) if (a.match && a.match.test(path)) return k;
+        return null;
+    }
+    function paramsFor(appKey, u) {
+        const p = {};
+        const m = u.pathname.match(/^\/(?:tbfm|tfdm)\/([a-z0-9]{3,4})(?:\/|$)/i) || u.pathname.match(/^\/tfm\/tsd\/([a-z0-9]+)/i);
+        if (m && !/^(center|report|tsd)$/i.test(m[1])) p.apt = lid(m[1]);
+        if (u.searchParams.get('apt')) p.apt = lid(u.searchParams.get('apt'));
+        const c = u.pathname.match(/^\/tbfm\/center\/([a-z0-9]+)/i);
+        if (c) p.ctr = c[1].toUpperCase();
+        return p;
+    }
+    // Open a URL the way the workstation would: a link into an application opens (or focuses)
+    // that application with that page; anything else opens in Firefox.
+    function openUrl(href, fromWin) {
+        let u;
+        try { u = new URL(href, location.href); } catch { return false; }
+        if (u.origin !== location.origin) { window.open(u.href, '_blank', 'noopener'); return true; }
+        if (u.pathname === '/' || u.pathname === '/index.html') { logout(); return true; }
+        const key = appFor(u.pathname) || 'firefox';
+        const app = APPS[key];
+        const target = u.pathname + u.search + u.hash;
+        if (fromWin && fromWin.app === key) { fromWin.frame.src = target; return true; }
+        const have = running(key);
+        if ((app.single || (app.limit && have.length >= app.limit)) && have.length) {
+            const w = have[0];
+            w.frame.src = target;
+            if (w.min) restore(w); else focus(w);
+            return true;
+        }
+        create(key, paramsFor(key, u), { url: target });
+        notifyWebtop();
+        return true;
+    }
+    function notifyWebtop() {
+        for (const w of running('webtop')) {
+            try { w.frame.contentWindow.WebtopRefresh?.(); } catch { /* not loaded yet */ }
+        }
+    }
+    window.TfmWs = {
+        isWs: true,
+        focus(cw) { hideMenu(); const w = winOf(cw); if (w) focus(w); },
+        title(cw, t) { const w = winOf(cw); if (w) { w.docTitle = t || ''; paint(w); } },
+        link(href, cw) { return openUrl(href, winOf(cw)); },
+        close(cw) { const w = winOf(cw); if (w) close(w); },
+        // webtop
+        apps: () => Object.fromEntries(['tsd', 'fsm'].map(k => [k, { name: APPS[k].name, running: running(k).map(w => ({ id: w.id, min: w.min })) }])),
+        launch(k) { return k === 'tsd' ? !!launchTsd({}) : !!launch(k, S.apt ? { apt: S.apt } : {}); },
+        suspend(k) { running(k).forEach(w => { if (!w.min) minimize(w); }); notifyWebtop(); },
+        resume(k) { running(k).forEach(w => { if (w.min) restore(w); }); notifyWebtop(); },
+        end(k) { running(k).slice().forEach(close); notifyWebtop(); },
+        logout,
+        user: () => 'TSD-C',
+    };
+
+    // keyboard: the window manager's own bindings (Alt+F9 minimize, Alt+F10 maximize)
+    window.addEventListener('keydown', e => {
+        if (!focused) return;
+        if (e.altKey && e.key === 'F9') { e.preventDefault(); minimize(focused); }
+        else if (e.altKey && e.key === 'F10') { e.preventDefault(); toggleMax(focused); }
+        else if (e.key === 'Escape') hideMenu();
+    });
+    window.TfmWs.key = (cw, e) => {
+        const w = winOf(cw); if (!w) return false;
+        if (e.altKey && e.key === 'F9') { minimize(w); return true; }
+        if (e.altKey && e.key === 'F10') { toggleMax(w); return true; }
+        return false;
+    };
+
+    $('showDesk').onclick = () => {
+        const vis = wins.filter(w => !w.min);
+        if (vis.length) vis.forEach(minimize); else wins.forEach(restore);
+    };
+
+    // ── Clock (GNOME panel format, local time) ─────────────────────────────
+    function tick() {
+        const d = new Date();
+        const z = String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0') + 'Z';
+        $('clock').textContent = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' +
+            d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '   ' + z;
+    }
+    tick(); setInterval(tick, 10000);
+
+    // ── Start: restore the session, or the first-login layout ───────────────
+    const saved = (S.wins || []).slice().sort((a, b) => (a.z || 0) - (b.z || 0));
+    let any = false;
+    for (const g of saved) {
+        if (!APPS[g.app]) continue;
+        create(g.app, g.p || {}, g);
+        any = true;
+    }
+    if (qs.get('open') && APPS[qs.get('open')]) {
+        launch(qs.get('open'), S.apt ? { apt: S.apt } : {});
+        history.replaceState(null, '', location.pathname);
+    } else if (first || !any) {
+        // first login: the TSD's default screen fills the display, the webtop in front of it
+        launchTsd({});
+        launch('webtop');
+    } else {
+        focus(topmost());
+    }
+})();

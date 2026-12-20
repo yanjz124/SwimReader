@@ -4486,6 +4486,39 @@ is operator only because it writes to disk.
 **Not possible from the feeds:** FCA Arrival Compliance (no CTA anywhere), Cancels That Flew, the
 workbook's CTD-before-PGTD exclusion. Not verified on a live ground stop when written.
 
+### The TMU workstation (`/tfm/ws`)
+
+One full-screen desktop that the TFM tools run inside, the way a TMU position runs them, instead
+of separate web pages with site navigation. `wwwroot/tfmws/` (`index.html`, `ws.css`, `ws.js`,
+`webtop.html`), served by `StampDir(c, "tfmws")` in `NasRoutes`; card on the home page.
+
+- **Sources** (the user's local reference folder, never committed): the TSD-C Reference Manual 9.6
+  Quick Guide ch. 2-3 and the Thin Client Quick Start Guide. TFMS runs through Secure Global
+  Desktop: a webtop in Firefox lists the applications (up to 3 TSDs and 1 FSM per session, each
+  with suspend / resume / end), and each opens as an X window titled like
+  `Traffic Situation Display (Dynamic Projection) (on lxstn02)` with a window-menu button,
+  minimize / maximize / close and resize borders. The screenshots show Red Hat GNOME; panel
+  colors and the blue title bar were measured from them.
+- **Ours**: the GNOME panel menus (Applications groups TFMS, TBFM, TFDM, ERAM and Internet), the
+  host names in titles, and putting non-TFMS tools (TGUI, PGUI, TFDM, EDST, FDIO) on the same
+  desktop. No logos and no login screen, on purpose: a page that imitates the FAA sign-on is what
+  must not be built. Log Out returns to `/`.
+- **Each window is the existing page in an iframe**, so no tool logic moved. `shared/ws-embed.js`
+  (loaded by `frame.js`, and directly by the TSD, EDST and FDIO pages) runs only when
+  `parent.TfmWs` exists: it hides site chrome (`shared/ws-embed.css`), focuses the window on a
+  pointer press, passes Alt+F9 / Alt+F10 to the window manager, reports the document title, and
+  turns same-origin links into windows (`TfmWs.link`, which maps a URL to its app or opens it in
+  a Firefox window). A page that wants to close itself calls `window.WsHost.close(window)` (the
+  TSD's Display > Quit). Outside the desktop nothing changes.
+- **The window layout persists** in `localStorage['tfmws.v1']` (apps, positions, maximized,
+  minimized, z order, the URL each window was on). First run: a maximized TSD with the webtop in
+  front. `?open=<app>` and `?apt=` open a tool on arrival.
+- The parent's `blur` fallback (a click inside an iframe without ws-embed) must not raise the
+  clicked window over one it has just opened: a webtop click that launches the FSM fires both.
+  `lastCreate` guards it.
+- Not yet done: the inner tool windows (TSD dialogs, FSM Bar Graph / Flight List / GDT, TGUI
+  options) are still drawn inside their page rather than as separate desktop windows.
+
 ### The airport tab strip (`shared/aptnav.js`)
 
 The per-airport traffic-management pages are one tab strip apart: **METERING** (`/tbfm/{apt}`),

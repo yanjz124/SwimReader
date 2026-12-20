@@ -1,0 +1,22 @@
+/* A page shown as a window inside the TMU workstation (shared/ws-embed.js). The window frame
+   carries the title, and the workstation is where applications start, so the site's own
+   navigation and the page heading are removed. The header keeps only its live status line. */
+html.ws-embed .nav-home,
+html.ws-embed .nav-cluster,
+html.ws-embed .nav-up,
+html.ws-embed .nav-fontsize,
+html.ws-embed .aptnav,
+html.ws-embed #aptnav,
+html.ws-embed #op-badge,
+html.ws-embed #buildFooter,
+html.ws-embed .appnav,
+html.ws-embed header h1,
+html.ws-embed header .sub,
+html.ws-embed header .header-label { display: none !important; }
+html.ws-embed body,
+html.ws-embed body.has-up { padding-left: 0 !important; padding-bottom: 0 !important; }
+html.ws-embed header {
+    padding: 1px 8px !important; min-height: 0 !important; gap: 8px !important;
+    font-size: 11px !important; border-bottom-width: 1px !important;
+}
+html.ws-embed header:not(:has(#status, .status-bar, .stats, [id$="Status"])) { display: none !important; }

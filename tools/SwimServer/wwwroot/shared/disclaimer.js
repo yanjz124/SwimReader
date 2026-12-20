@@ -83,6 +83,8 @@
 
     function ready() {
         if (hasAck()) return;
+        // Inside the TMU workstation the workstation page itself shows the notice once.
+        try { if (window.parent !== window && window.parent.TfmWs) return; } catch (e) { /* other origin */ }
         build();
     }
 

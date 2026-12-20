@@ -1061,7 +1061,7 @@ const MENUS = () => [
         ['Redraw', redraw, { key: 'D' }],
         ['Legend', openLegend],
         '-',
-        ['Quit', () => { location.href = '/'; }],
+        ['Quit', () => { if (window.WsHost) window.WsHost.close(window); else location.href = '/'; }],
     ]],
     ['Maps', [
         ['Move/Zoom...', openMoveZoom],
@@ -1149,12 +1149,15 @@ const MENUS = () => [
         ['Keyboard Shortcuts', openKeys],
         ['About...', openAbout],
         '-',
-        ['SwimReader Home', () => { location.href = '/'; }],
-        ['Demand vs Capacity', () => { location.href = '/tfm/demand' + (APT ? '?apt=' + APT : ''); }],
-        ['ATCSCC Advisories', () => { location.href = '/tfm/advisories' + (APT ? '?apt=' + APT : ''); }],
-        ['Arrival Metering (TBFM)', () => { location.href = APT ? '/tbfm/' + APT : '/tbfm'; }],
+        ['SwimReader Home', () => go('/')],
+        ['Demand vs Capacity', () => go('/tfm/demand' + (APT ? '?apt=' + APT : ''))],
+        ['ATCSCC Advisories', () => go('/tfm/advisories' + (APT ? '?apt=' + APT : ''))],
+        ['Arrival Metering (TBFM)', () => go(APT ? '/tbfm/' + APT : '/tbfm')],
     ]],
 ];
+// Inside the TMU workstation a link opens that application in its own window (ws-embed.js);
+// on its own the TSD navigates as before.
+function go(url) { if (!(window.WsHost && window.WsHost.link(url, window))) location.href = url; }
 let openMenus = [];
 function closeMenus() { openMenus.forEach(m => m.remove()); openMenus = []; document.querySelectorAll('.menubar > button.open').forEach(b => b.classList.remove('open')); }
 function buildMenu(items, x, y, depth = 0) {

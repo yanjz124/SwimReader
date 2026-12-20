@@ -1615,7 +1615,7 @@ var ctlTimer = new Timer(_ =>
             (cs, dep) => tfms.FindByCallsign(cs, dep) is { } t
                          && string.Equals(CtlOutcomeRecorder.Lid(t.DepArpt), dep, StringComparison.OrdinalIgnoreCase)
                          ? t.RunwayDeparture : null,
-            tfms.FcaFor);
+            tfms.FcaFor, tfms.Advisories.GroundStopFor, tfms.Advisories.GdpInForce, now);
         ctlRecorder.Tick(samples, now);
         if (++ctlTicks % 10 == 0) ctlRecorder.SavePending(cacheDir);
         if (ctlTicks % 1440 == 1) ctlRecorder.Prune(now);

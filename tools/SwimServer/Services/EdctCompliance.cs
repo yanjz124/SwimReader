@@ -12,9 +12,13 @@ namespace SwimServer;
 /// assigned. <paramref name="Atd"/> is the actual runway departure (SFDPS, else TFMS).
 /// <paramref name="Fca"/> is the FCA whose TMI flight list holds this flight, when there is one
 /// (an AFP); otherwise the controlling element is taken to be the destination.
+/// <paramref name="Ctl"/> is the control type this EDCT came from as far as the caller can tell
+/// (GS, AFP or GDP; null when no program explains it), and <paramref name="GsStart"/>/
+/// <paramref name="GsEnd"/> the ground stop's period when it is a ground stop's CTD.
 /// </summary>
 sealed record CtlSample(string Aid, string Dep, string Apt, string? Type, DateTime Edct,
-                        DateTime? Atd, string? Tmi, string? Status, string? Fca);
+                        DateTime? Atd, string? Tmi, string? Status, string? Fca,
+                        string? Ctl = null, DateTime? GsStart = null, DateTime? GsEnd = null);
 
 /// <summary>
 /// One line of <c>ctl-outcomes/YYYY-MM-DD.jsonl</c>: one flight that carried an EDCT, written once
@@ -62,6 +66,20 @@ sealed class CtlOutcome
     /// <summary>FCA id when the flight sat on an FCA's TMI list (AFP).</summary>
     public string? Fca { get; set; }
     public string? Status { get; set; }
+
+    /// <summary>Control type when it departed: GDP, AFP or GS (RT-FSA's Control Action column).
+    /// Null on records written before this field existed; read those as AFP when
+    /// <see cref="Fca"/> is set, else GDP.</summary>
+    public string? Ctl { get; set; }
+    /// <summary>The CTD the ground stop assigned (its end plus one minute), and the stop's period.
+    /// RT-FSA measures a ground-stopped flight against this CTD even after an airline
+    /// substitution moves it, as long as the substituted CTD stays inside the stop.</summary>
+    public DateTime? GsCtd { get; set; }
+    public DateTime? GsStart { get; set; }
+    public DateTime? GsEnd { get; set; }
+    /// <summary>Set when the departure data contradicted itself the way RT-FSA's data anomaly
+    /// checks catch (Appendix B): the departure time changed after it was received. RT-FSA leaves such flights out of the Compliance report.</summary>
+    public string? Anomaly { get; set; }
 }
 
 /// <summary>
@@ -172,16 +190,42 @@ sealed class CtlOutcomeRecorder
             if (o.Ctd != s.Edct) o.Edcts++;
             o.Ctd = s.Edct;
             o.CtdPre = true;
+            Control(o, s);
             return;
         }
         if (o.Atd is null)
         {
             o.Atd = s.Atd;
             o.AtdSeen = now;
-            if (o.Ctd is null) { o.Ctd = s.Edct; o.CtdPre = false; o.Edcts++; }
+            if (o.Ctd is null) { o.Ctd = s.Edct; o.CtdPre = false; o.Edcts++; Control(o, s); }
+            return;
         }
         // After departure the CTD is frozen: RT-FSA measures against the CTD held at departure,
-        // and a later amendment is not something the flight could have complied with.
+        // and a later amendment is not something the flight could have complied with. What is
+        // still checked is the departure time itself (RT-FSA Appendix B: "ETD changes after the
+        // ARTD has been received"). Appendix B's "ARTD disappears" is not applied: one SFDPS copy
+        // dropping out can take the departure time with it while the flight is fine.
+        if (s.Atd is not null && Math.Abs((s.Atd.Value - o.Atd.Value).TotalMinutes) >= AtdTolerance)
+            o.Anomaly ??= "ARTD changed after it was received";
+    }
+
+    /// <summary>Minutes a later departure time may differ from the first before it counts as a
+    /// change. SFDPS and TFMS stamp the same takeoff a little differently, and the first one seen
+    /// may be either.</summary>
+    public const double AtdTolerance = 5;
+
+    // The control type follows the CTD: a ground stop's CTD makes it GS, and a later CTD that no
+    // program explains (an EDCT update, a blanket, a substitution) keeps the GS label, as RT-FSA
+    // does ("If an update is issued for a GS flight, RT-FSA shows the update time").
+    private static void Control(CtlOutcome o, CtlSample s)
+    {
+        if (s.Ctl == "GS" && s.GsEnd is not null)
+        {
+            o.GsCtd = s.Edct;
+            o.GsStart = s.GsStart;
+            o.GsEnd = s.GsEnd;
+        }
+        o.Ctl = s.Ctl ?? (o.Ctl == "GS" ? "GS" : s.Fca != null ? "AFP" : "GDP");
     }
 
     /// <summary>Close what has settled. Returns them; <see cref="Tick"/> also writes them.</summary>
@@ -304,7 +348,9 @@ sealed class CtlOutcomeRecorder
     /// carrying one. LADD aircraft are omitted.
     /// </summary>
     public static List<CtlSample> FromFlights(IEnumerable<FlightState> flights,
-        Func<string, string, DateTime?>? tfmsOff, Func<string, string?>? fcaFor)
+        Func<string, string, DateTime?>? tfmsOff, Func<string, string?>? fcaFor,
+        Func<string, DateTime, (DateTime Start, DateTime End)?>? groundStop = null,
+        Func<string, DateTime, bool>? gdpInForce = null, DateTime? now = null)
     {
         var groups = new Dictionary<(string, string, string), List<FlightState>>();
         foreach (var f in flights)
@@ -328,8 +374,15 @@ sealed class CtlOutcomeRecorder
             foreach (var f in copies)
                 if (ParseIso(f.ActualDepartureTime) is { } a && (atd is null || a < atd)) atd = a;
             if (atd is null && tfmsOff != null) atd = tfmsOff(aid, dep);
+            var fca = fcaFor?.Invoke(aid);
+            var gs = groundStop?.Invoke(apt, edct.Value);
+            // Which program the EDCT came from, in RT-FSA's order of precedence for the Control
+            // Action column: a ground stop's CTD is unmistakable (its end plus one minute), an
+            // AFP is a flight on an FCA's list, and otherwise a GDP in force for the destination.
+            string? ctl = gs is not null ? "GS" : fca is not null ? "AFP"
+                        : gdpInForce?.Invoke(apt, now ?? DateTime.UtcNow) == true ? "GDP" : null;
             list.Add(new CtlSample(aid, dep, apt, lead.AircraftType, edct.Value, atd,
-                                   lead.TmiIds, lead.FlightStatus, fcaFor?.Invoke(aid)));
+                                   lead.TmiIds, lead.FlightStatus, fca, ctl, gs?.Start, gs?.End));
         }
         return list;
     }

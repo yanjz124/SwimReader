@@ -140,6 +140,35 @@ public class TmiAdvisoryTests
     }
 
     [Fact]
+    public void GroundStopsCtdIsItsEndPlusAMinute()
+    {
+        var t = new TmiAdvisories();
+        t.Ingest(Fi("GS", @"<gsAdvisory>
+            <updateTime>2026-12-20T17:40:00Z</updateTime><tmiStatus>ACTUAL</tmiStatus>
+            <airportId>EWR</airportId><center>ZNY</center><elementType>APT</elementType>
+            <groundStopPeriod><startTime>2026-12-20T17:45:00Z</startTime><endTime>2026-12-20T19:00:00Z</endTime></groundStopPeriod>
+            <advisoryValidPeriod><startTime>2026-12-20T17:45:00Z</startTime><endTime>2026-12-20T19:00:00Z</endTime></advisoryValidPeriod>
+            </gsAdvisory>"), Now);
+        var ctd = new DateTime(2026, 12, 20, 19, 1, 0, DateTimeKind.Utc);
+        var gs = t.GroundStopFor("EWR", ctd);
+        Assert.NotNull(gs);
+        Assert.Equal(new DateTime(2026, 12, 20, 17, 45, 0, DateTimeKind.Utc), gs!.Value.Start);
+        Assert.Equal(new DateTime(2026, 12, 20, 19, 0, 0, DateTimeKind.Utc), gs.Value.End);
+        Assert.Null(t.GroundStopFor("EWR", ctd.AddMinutes(20)));   // a GDP-style CTD
+        Assert.Null(t.GroundStopFor("JFK", ctd));
+    }
+
+    [Fact]
+    public void GdpIsInForceUntilCancelledOrExpired()
+    {
+        var t = new TmiAdvisories();
+        t.Ingest(Fi("GDP", Gdp()), Now);
+        Assert.True(t.GdpInForce("ATL", Now.AddHours(1)));
+        Assert.False(t.GdpInForce("SFO", Now.AddHours(1)));
+        Assert.False(t.GdpInForce("ATL", new DateTime(2026, 12, 21, 3, 30, 0, DateTimeKind.Utc)));
+    }
+
+    [Fact]
     public void AfpIsControlledByItsFca()
     {
         var a = new TmiAdvisories().Ingest(Fi("AFP", @"<afpAdvisory>

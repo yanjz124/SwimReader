@@ -179,7 +179,7 @@ public class ComplianceTests
     {
         var r = ComplianceReport.Build(new[]
         {
-            O("A1", -5), O("A2", 5), O("A3", -5.5), O("A4", 5.5), O("A5", 0),
+            O("A1", -5), O("A2", 5), O("A3", -6), O("A4", 6), O("A5", 0),
         }, Array.Empty<CtlOutcome>(), new ComplianceReport.Query(), T0);
         Assert.Equal(5, r.Measured);
         Assert.Equal(3, r.Compliant);
@@ -222,7 +222,9 @@ public class ComplianceTests
         Assert.Equal(2, r.ByCarrier.Single(x => x.Key == "DAL").Measured);
         Assert.Contains(r.ByElement, x => x.Key == "FCA_A08");
         Assert.Equal(1, r.Afp);
-        Assert.Equal(4, r.ByHour[14].Measured);
+        // By departure hour (RT-FSA groups by it): N123AB left at 1351.
+        Assert.Equal(3, r.ByHour[14].Measured);
+        Assert.Equal(1, r.ByHour[13].Measured);
     }
 
     [Fact]
@@ -250,6 +252,161 @@ public class ComplianceTests
         var od = Assert.Single(r.Overdue);
         Assert.Equal("A2", od.Aid);
         Assert.Equal(20.0, od.DiffMin);
+    }
+
+    [Fact]
+    public void Times_AreComparedToTheWholeMinute()
+    {
+        // 1405:30 against a 1400 CTD is +5 (ADL times carry no seconds); 1354:30 is -6.
+        var r = ComplianceReport.Build(new[] { O("A1", 5.5), O("A2", -5.5) }, Array.Empty<CtlOutcome>(),
+            new ComplianceReport.Query(), T0);
+        Assert.Equal(1, r.Compliant);
+        Assert.Equal(1, r.EarlyCount);
+        Assert.Equal(-6.0, Assert.Single(r.Flights).DiffMin);
+    }
+
+    // ── ground stops (RT-FSA 9.0, "How RT-FSA Measures Compliance") ──────────
+
+    private static readonly DateTime GsStart = T0.AddMinutes(-60), GsEnd = T0.AddMinutes(-1);
+
+    /// <summary>A GS flight: the stop ran GsStart..GsEnd and assigned CTD = end + 1 = T0.</summary>
+    private static CtlOutcome Gs(string aid, double diffMin, DateTime? ctd = null)
+    {
+        var o = O(aid, null);
+        o.Ctl = "GS";
+        o.GsCtd = T0;
+        o.GsStart = GsStart;
+        o.GsEnd = GsEnd;
+        o.Ctd = ctd ?? T0;
+        o.Atd = T0.AddMinutes(diffMin);
+        return o;
+    }
+
+    [Fact]
+    public void GroundStop_IsCompliantAtOrAfterItsCtd_WithNoLateBound()
+    {
+        var r = ComplianceReport.Build(new[] { Gs("G1", 0), Gs("G2", 95), Gs("G3", -1) },
+            Array.Empty<CtlOutcome>(), new ComplianceReport.Query(), T0);
+        Assert.Equal(3, r.Gs);
+        Assert.Equal(2, r.Compliant);
+        Assert.Equal(1, r.EarlyCount);
+        Assert.Equal(0, r.LateCount);
+        var f = Assert.Single(r.Flights);
+        Assert.Equal("GS", f.Ctl);
+        Assert.True(f.GsRule);
+    }
+
+    [Fact]
+    public void GroundStop_SubstitutionInsideTheStop_IsStillMeasuredOnTheStopsCtd()
+    {
+        // The airline moved it to a CTD inside the stop; it left 40 min after that, which is still
+        // after the stop's CTD: compliant.
+        var r = ComplianceReport.Build(new[] { Gs("G1", 10, ctd: T0.AddMinutes(-30)) },
+            Array.Empty<CtlOutcome>(), new ComplianceReport.Query(), T0);
+        Assert.Equal(1, r.Compliant);
+    }
+
+    [Fact]
+    public void GroundStop_UpdateOutsideTheStop_IsMeasuredOnTheUpdateWithTheWindow()
+    {
+        // An EDCT update to 1430 (after the stop): measured against 1430 with (-5,5), still shows GS.
+        var r = ComplianceReport.Build(new[] { Gs("G1", 45, ctd: T0.AddMinutes(30)), Gs("G2", 32, ctd: T0.AddMinutes(30)) },
+            Array.Empty<CtlOutcome>(), new ComplianceReport.Query(), T0);
+        Assert.Equal(1, r.Compliant);
+        Assert.Equal(1, r.LateCount);
+        var f = Assert.Single(r.Flights);
+        Assert.Equal("GS", f.Ctl);
+        Assert.False(f.GsRule);
+        Assert.True(f.GsUpdate);
+        Assert.Equal(15.0, f.DiffMin);
+    }
+
+    [Fact]
+    public void GroundStop_FlightsOnTheGround_AreNeverOverdue()
+    {
+        var g = Gs("G1", 0);
+        g.Atd = null;
+        var r = ComplianceReport.Build(Array.Empty<CtlOutcome>(), new[] { g }, new ComplianceReport.Query(), T0.AddHours(3));
+        Assert.Empty(r.Overdue);
+    }
+
+    [Fact]
+    public void Recorder_TakesTheControlTypeFromTheCtdItHeld()
+    {
+        var r = Rec();
+        // Held in a ground stop, then given a later EDCT no program explains (an update): stays GS
+        // and keeps the stop's CTD for the ground stop rule.
+        r.Observe(new[] { S("DAL20", T0) with { Ctl = "GS", GsStart = GsStart, GsEnd = GsEnd } }, T0.AddMinutes(-30));
+        r.Observe(new[] { S("DAL20", T0.AddMinutes(30)) }, T0.AddMinutes(-20));
+        r.Observe(new[] { S("DAL20", T0.AddMinutes(30), T0.AddMinutes(31)) }, T0.AddMinutes(32));
+        var o = r.TakeSettled(T0.AddMinutes(32) + CtlOutcomeRecorder.SettleAfter).Single();
+        Assert.Equal("GS", o.Ctl);
+        Assert.Equal(T0, o.GsCtd);
+        Assert.Equal(T0.AddMinutes(30), o.Ctd);
+        // A flight on an FCA list is AFP, anything else GDP.
+        r.Observe(new[] { S("DAL21", T0, fca: "FCA_A08"), S("DAL22", T0) }, T0);
+        var open = r.OpenSnapshot();
+        Assert.Equal("AFP", open.Single(x => x.Aid == "DAL21").Ctl);
+        Assert.Equal("GDP", open.Single(x => x.Aid == "DAL22").Ctl);
+    }
+
+    [Fact]
+    public void FromFlights_MarksAGroundStopsCtd()
+    {
+        var gsEnd = T0.AddMinutes(-1);
+        var s = CtlOutcomeRecorder.FromFlights(new[] { F("g1", "DAL23", T0.ToString("o"), null) }, null, null,
+            (apt, ctd) => apt == "SFO" && ctd == T0 ? (GsStart, gsEnd) : null);
+        var x = s.Single();
+        Assert.Equal("GS", x.Ctl);
+        Assert.Equal(gsEnd, x.GsEnd);
+    }
+
+    // ── data anomalies (RT-FSA 9.0 Appendix B) ───────────────────────────────
+
+    [Fact]
+    public void DepartureTimeChangedAfterItWasReceived_IsAnAnomaly_AndLeftOut()
+    {
+        var r = Rec();
+        r.Observe(new[] { S("DAL24", T0, T0.AddMinutes(2)) }, T0.AddMinutes(3));
+        r.Observe(new[] { S("DAL24", T0, T0.AddMinutes(3)) }, T0.AddMinutes(4));     // within tolerance
+        var ok = r.OpenSnapshot().Single();
+        Assert.Null(ok.Anomaly);
+        r.Observe(new[] { S("DAL24", T0, T0.AddMinutes(25)) }, T0.AddMinutes(26));
+        var o = r.TakeSettled(T0.AddMinutes(3) + CtlOutcomeRecorder.SettleAfter).Single();
+        Assert.NotNull(o.Anomaly);
+        var rep = ComplianceReport.Build(new[] { o, O("A1", 0) }, Array.Empty<CtlOutcome>(), new ComplianceReport.Query(), T0);
+        Assert.Equal(1, rep.Anomaly);
+        Assert.Equal(1, rep.Measured);
+    }
+
+    // ── non-compliance reasons ───────────────────────────────────────────────
+
+    [Fact]
+    public void Reasons_RequireEveryField_AndTheLastOneShows()
+    {
+        var now = T0;
+        var key = ComplianceReport.ReasonKey(O("DAL1", 20));
+        Assert.NotNull(ComplianceReasons.Validate(key, "Volume", "x", "ZTL", "AB", now).Error);   // 8.x reason, not in 9.0
+        Assert.NotNull(ComplianceReasons.Validate(key, "Weather", "", "ZTL", "AB", now).Error);
+        Assert.NotNull(ComplianceReasons.Validate(key, "Weather", "x", "", "AB", now).Error);
+        Assert.NotNull(ComplianceReasons.Validate(key, "Weather", "x", "ZTL", "", now).Error);
+        Assert.NotNull(ComplianceReasons.Validate("nokey", "Weather", "x", "ZTL", "AB", now).Error);
+
+        var dir = TempDir();
+        var store = new ComplianceReasons(dir);
+        store.Save(ComplianceReasons.Validate(key, "weather", "storms at ATL", "atl", "ab", now).Entry!);
+        store.Save(ComplianceReasons.Validate(key, "Aircraft Operator", "late boarding", "A80", "CD", now.AddMinutes(5)).Entry!);
+        var back = new ComplianceReasons(dir).For(key);
+        Assert.Equal(2, back.Length);
+        Assert.Equal("Weather", back[0].Reason);
+        Assert.Equal("ATL", back[0].Facility);
+
+        var r = ComplianceReport.Build(new[] { O("DAL1", 20) }, Array.Empty<CtlOutcome>(), new ComplianceReport.Query(), T0,
+            reasons: store.For);
+        var f = Assert.Single(r.Flights);
+        Assert.Equal("Aircraft Operator", f.Reason);
+        Assert.Equal("late boarding", f.Comments);
+        Assert.Equal(2, f.Reasons);
     }
 
     [Theory]

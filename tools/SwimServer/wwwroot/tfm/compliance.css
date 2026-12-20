@@ -29,3 +29,19 @@
     .cp-box { max-width: none; }
     .cp-page .dm-bar input.id { font-size: 16px; }
 }
+
+/* RT-FSA report heading, grouping by departure hour, text version and the remarks form. */
+.cp-head { padding: 4px 0 6px; color: #ccc; font-size: 12px; line-height: 1.5; }
+.cp-head .cp-title { color: #cccc44; font-size: 14px; font-weight: bold; }
+.cp-tools { margin-top: 4px; display: flex; gap: 6px; }
+.cp-flights tr.cp-grp td { border-top: 1px solid #444; }
+.cp-flights td.n.early { color: #ff9f43; }
+.cp-flights td.n.late, .cp-flights td.n.overdue { color: #ff7777; }
+.cp-link { color: #8ab4ff; }
+.cp-textbox pre { margin: 6px 0 0; padding: 6px; background: #000; color: #ddd; font-size: 11px; overflow: auto; max-height: 50vh; white-space: pre; }
+.cp-reason { max-width: 720px; }
+.cp-hist-list { color: #aaa; font-size: 11px; padding: 4px 0; white-space: pre-wrap; }
+.cp-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cp-form textarea { flex: 1 1 100%; background: #111; color: #ddd; border: 1px solid #444; font: inherit; }
+.cp-form input { width: 70px; text-transform: uppercase; }
+.cp-msg { color: #ff9f43; font-size: 11px; }

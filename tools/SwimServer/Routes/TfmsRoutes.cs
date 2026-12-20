@@ -269,6 +269,9 @@ static class TfmsRoutes
                 flights = flights.OrderBy(f => f.T).Select(f =>
                 {
                     var (edct, ctl) = EdctFor(edcts, f);
+                    // FSM's ETD/ETA prefixes; *Fed false means worked out here, not sent by TFMS.
+                    var ep = DemandChart.EtdPrefix(f.EtdType, f.RwyDep, f.Airborne || f.RwyArr.HasValue, f.HasRoute);
+                    var ap = DemandChart.EtaPrefix(f.EtaType, f.Status, f.RwyArr, f.Airborne || f.RwyDep.HasValue, edct.HasValue);
                     return new
                     {
                         cs = f.Callsign, type = f.Type, other = f.Other, t = f.T,
@@ -280,6 +283,7 @@ static class TfmsRoutes
                         afix = f.Afix, dfix = f.Dfix,
                         ctr = f.Arrival ? f.DepCenter : f.ArrCenter,
                         etd = f.Etd, eta = f.Eta, edct, ctl,
+                        etdPre = ep.Pre, etdFed = ep.Fed, etaPre = ap.Pre, etaFed = ap.Fed,
                     };
                 }),
             }, ctx.JsonOpts);
@@ -636,6 +640,11 @@ static class TfmsRoutes
         app.MapGet("/tfm/prd", (HttpContext c) => StampedPage(c, "prd.html"));
         app.MapGet("/tfm/diversions", (HttpContext c) => StampedPage(c, "diversions.html"));
         app.MapGet("/tfm/poet", (HttpContext c) => StampedPage(c, "poet.html"));
+
+        // Every type attribute value seen on TFMS etd/eta elements, to settle its vocabulary before
+        // more of it is mapped to FSM's prefixes (DemandChart.EtdPrefix).
+        app.MapGet("/api/tfms/time-types", () => Results.Json(
+            TfmsBridge.TimeTypeValues.OrderByDescending(kv => kv.Value).ToDictionary(kv => kv.Key, kv => kv.Value), ctx.JsonOpts));
 
         // POET-style post-ops history (PostOpsRecorder): grouped planned-vs-actual summaries plus
         // the matching legs. Cached 5 min per query; LADD callsigns are dropped unless revealed.

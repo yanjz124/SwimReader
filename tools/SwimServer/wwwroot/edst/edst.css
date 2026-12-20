@@ -24,8 +24,12 @@ html, body { margin: 0; height: 100%; background: #101010; color: var(--fg); fon
 button { font: inherit; }
 
 /* ── RA-position toolbar ─────────────────────────────────────────────── */
-.toolbar { position: fixed; left: 0; right: 0; top: 0; height: 34px; display: flex; align-items: stretch; gap: 3px;
+.toolbar { position: fixed; left: 0; right: 0; top: 0; display: flex; flex-direction: column; gap: 3px;
   padding: 3px 4px; background: #000; border-bottom: 1px solid #333; z-index: 50; user-select: none; }
+.tbrow { height: 28px; display: flex; align-items: stretch; gap: 3px; }
+/* MORE row sits under the buttons, starting below ACL (TI 6110.101 Figure 2-1). */
+.tbrow.r2 { padding-left: 98px; }
+.tbgap { flex: 1; }
 .toolbar.bottom { top: auto; bottom: 0; border-top: 1px solid #333; border-bottom: 0; }
 .tb { background: #000; color: #fff; border: 1px solid #fff; min-width: 52px; padding: 0 8px; cursor: pointer; white-space: nowrap; line-height: 26px; text-align: center; }
 .tb.shown { background: #555; }
@@ -34,12 +38,19 @@ button { font: inherit; }
 .tb:hover { outline: 1px solid var(--cyanText); }
 .tb.static { cursor: default; border-color: #555; }
 .tb.static:hover { outline: none; }
-.tb.clock { margin-left: auto; min-width: 92px; }
+.tb.clock { min-width: 92px; }
+.tb.two { line-height: 13px; font-size: 12px; padding: 0 5px; display: flex; align-items: center; justify-content: center; text-align: center; }
+.tb.na { color: #6a6a6a; border-color: #444; cursor: not-allowed; }
+.tb.na:hover { outline: none; }
+.tb.empty { color: var(--gray); }
+.tb.ours { border-style: dashed; border-color: #777; }
 .tb.msg { color: var(--gray); }
 .tb.arrow { min-width: 28px; padding: 0 4px; }
 
-#desk { position: absolute; left: 0; right: 0; top: 34px; bottom: 0; }
-body.tb-bottom #desk { top: 0; bottom: 34px; }
+#desk { position: absolute; left: 0; right: 0; top: 35px; bottom: 0; }
+body.tb-bottom #desk { top: 0; bottom: 35px; }
+body.tb-more #desk { top: 66px; }
+body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 
 /* ── Views ───────────────────────────────────────────────────────────── */
 .view { position: absolute; background: var(--bg); border: 1px solid #888; display: flex; flex-direction: column;
@@ -189,3 +200,31 @@ body.tb-bottom #desk { top: 0; bottom: 34px; }
 .ftb { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: #fff; }
 .ftb input { width: 160px; accent-color: #ddd; }
 .ftb span { min-width: 4ch; }
+
+/* ── WX REPORT and ALTIM SET (TI 6110.101 ch. 11-12) ─────────────────── */
+.view.small { min-width: 0; min-height: 0; resize: none; overflow: visible; }
+.view.small .vtitle { gap: 0; }
+.view.small .vmenu, .view.small .vaf, .view.small .vhead { display: none; }
+.vtitle .mm { width: 22px; height: 22px; line-height: 20px; text-align: center; cursor: pointer; color: #000; border-right: 1px solid #333; }
+.view.small .vtitle .min { border-right: 0; border-left: 1px solid #333; }
+.view.small .vtitle .tt { min-width: 120px; padding: 0 8px; }
+.view.small .vbody { flex: none; overflow-y: auto; overflow-x: hidden; padding: 3px 6px; line-height: 1.25; white-space: pre; }
+.view.small .se { cursor: pointer; }
+.view.small .se.sel { background: #ddd; color: #000; }
+.wxv .se + .se { margin-top: 0.6em; }
+.asv .asr { display: flex; gap: 14px; }
+.asv .asc { display: inline-block; min-width: 15ch; }
+.delpop { position: absolute; z-index: 5; background: #707070; color: #ddd; border: 1px solid #aaa; padding: 0 8px;
+  white-space: nowrap; cursor: pointer; min-width: 13ch; text-align: center; }
+.delpop:hover { outline: 1px solid var(--cyanText); }
+.smenu { position: absolute; top: 22px; left: 0; z-index: 6; background: #000; border: 1px solid #aaa; min-width: 150px; outline: none; }
+.smenu .smt { display: flex; justify-content: space-between; background: #555; color: #fff; padding: 0 0 0 8px; }
+.smenu .smt .x { width: 22px; text-align: center; cursor: pointer; border-left: 1px solid #333; }
+.smenu .si { padding: 1px 8px; cursor: pointer; color: #fff; }
+.smenu .si:hover { outline: 1px solid var(--cyanText); }
+.smenu .si.off { color: var(--gray); cursor: default; }
+.smenu .si.off:hover { outline: none; }
+.smenu .sh { padding: 2px 8px 4px; color: var(--dim); font-size: 11px; white-space: normal; }
+.smenu .sin { padding: 4px 8px; }
+.smenu .sin input { width: 9ch; background: #000; color: #fff; border: 1px solid #aaa; font: inherit; text-transform: uppercase; }
+.smenu .bad { color: #ff5050; padding: 0 8px 4px; }

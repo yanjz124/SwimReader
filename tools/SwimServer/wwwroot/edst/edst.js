@@ -75,14 +75,18 @@
             plans: { x: 1020, y: 490, w: 560, h: 300, hidden: true },
             gpd: { x: 260, y: 40, w: 820, h: 620, hidden: true },
             route: { x: 320, y: 120, w: 680, h: 400, hidden: true },
+            wx: { x: 1200, y: 8, w: 0, h: 0, hidden: true },
+            as: { x: 1200, y: 260, w: 0, h: 0, hidden: true },
         },
         gpd: { range: 100, lat: null, lon: null, suppress: false },
-        keepAll: false, nonAdsb: true, tbBottom: false,
+        keepAll: false, nonAdsb: true, tbBottom: false, tbMore: false,
+        wx: { ids: [], lines: 10, font: 2, bright: 80 },
+        as: { slots: [], lines: 5, col: 2, font: 1, bright: 76 },
     };
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
     S = Object.assign(structuredClone(DEF), S || {});
-    for (const k of ['acl', 'dep', 'gpd']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
     let saveT = 0;
     function save() {
@@ -99,27 +103,51 @@
     let letters = {};
     const readouts = [];            // FP readouts in the Plans Display, newest first
 
-    // ── Toolbar ────────────────────────────────────────────────────────────
+    // ── Toolbar (TI 6110.101 2.1, Figures 2-1/2-2) ────────────────────────
+    // Row 1 and the MORE row follow the manual's button order. Buttons whose view needs data SWIM
+    // does not carry (SIGMETs, NOTAMs, GI messages, channel status, outages, winds aloft grid, the
+    // MCA/RA/UA, flight events) are drawn but grayed. The sector id and SIGN OFF are ours, not
+    // ERAM's (a real position signs on at the console), and sit at the end of the MORE row.
     const tb = $('toolbar');
+    const NA = {
+        sig: 'SIGMETs are not on our SWIM feeds', not: 'NOTAMs are not on our SWIM feeds',
+        gi: 'General Information messages are not on our SWIM feeds', ua: 'No Update Area: this page has no MCA',
+        status: 'Channel status is ERAM-internal', outage: 'Service outages are ERAM-internal',
+        wind: 'No winds-aloft grid on our feeds', mca: 'No MCA on this page (use the ERAM scope)',
+        ra: 'No Response Area on this page', fel: 'Flight events are not on our SWIM feeds',
+    };
     function renderToolbar() {
         const aclN = [...aclRows.keys()].filter((g) => !(S.ent[g] || {}).gone).length;
         const depN = [...depRows.keys()].filter((g) => !(S.dent[g] || {}).gone).length;
         const btn = (id, label, cls, title) =>
             `<div class="tb ${cls || ''}" data-tb="${id}"${title ? ` title="${esc(title)}"` : ''}>${label}</div>`;
-        tb.innerHTML =
-            btn('arrow', S.tbBottom ? '&#9650;' : '&#9660;', 'arrow', 'Move the toolbar') +
-            btn('acl', `ACL<span class="n">${aclN}</span>`, S.views.acl.hidden ? '' : 'shown') +
-            btn('dep', `DEP<span class="n">${depN}</span>`, S.views.dep.hidden ? '' : 'shown') +
-            btn('plans', 'PLANS', S.views.plans.hidden ? '' : 'shown') +
-            btn('gpd', 'GPD', S.views.gpd.hidden ? '' : 'shown', 'Graphic Plan Display') +
-            btn('nonadsb', 'NON-ADSB', S.nonAdsb ? 'on' : '', 'Show the coral A for flights whose plan has no ADS-B out') +
-            btn('keepall', 'KEEP ALL', S.keepAll ? 'on' : '') +
-            btn('sector', `${esc(FAC)} ${esc(SEC.padStart(2, '0'))}`, 'static', aclMeta && aclMeta.sectors
+        const na = (id, label, cls) => btn(id, label, 'na ' + (cls || ''), NA[id]);
+        const shown = (id) => S.views[id] && !S.views[id].hidden ? 'shown' : '';
+        const row1 =
+            btn('arrow', S.tbBottom ? '&#8593;' : '&#8595;', 'arrow', 'Move the toolbar') +
+            btn('more', 'MORE', S.tbMore ? 'shown' : '', 'Show or hide the second toolbar row') +
+            btn('acl', `ACL<span class="n">${aclN}</span>`, shown('acl')) +
+            btn('dep', `DEP<span class="n">${depN}</span>`, shown('dep')) +
+            btn('gpd', 'GPD', shown('gpd'), 'Graphic Plan Display') +
+            btn('plans', 'PLANS', shown('plans') + (readouts.length ? '' : ' empty'), 'Plans Display') +
+            btn('wx', 'WX<br>REPORT', 'two ' + shown('wx'), 'Weather Station Report (METARs)') +
+            na('sig', 'SIG') + na('not', 'NOT') + na('gi', 'GI') + na('ua', 'UA') +
+            btn('keepall', 'KEEP<br>ALL', 'two ' + (S.keepAll ? 'on' : '')) +
+            `<div class="tbgap"></div>` +
+            na('status', 'STATUS') + na('outage', 'OUTAGE') +
+            `<div class="tb static clock" id="clock"></div>` +
+            btn('nonadsb', 'NON-<br>ADSB', 'two ' + (S.nonAdsb ? 'on' : ''), 'Show the coral A for flights whose plan has no ADS-B out') +
+            `<div class="tb static two msg">MSG<br>WAIT</div>`;
+        const row2 = !S.tbMore ? '' :
+            na('wind', 'WIND') +
+            btn('as', 'ALTIM<br>SET', 'two ' + shown('as'), 'Altimeter Settings') +
+            na('mca', 'MCA') + na('ra', 'RA') + na('fel', 'FEL') +
+            `<div class="tbgap"></div>` +
+            btn('sector', `${esc(FAC)} ${esc(SEC.padStart(2, '0'))}`, 'static ours', aclMeta && aclMeta.sectors
                 ? `Sectors on this list: ${aclMeta.sectors.join(' ')}` + (aclMeta.aixm ? ` (AIXM ${aclMeta.aixm.slice(11, 16)}Z)` : '')
-                : '') +
-            btn('signoff', 'SIGN OFF', '') +
-            `<div class="tb static msg">MSG WAIT</div>` +
-            `<div class="tb static clock" id="clock"></div>`;
+                : 'Signed-on position') +
+            btn('signoff', 'SIGN OFF', 'ours', 'Not an ERAM toolbar button: pick another position');
+        tb.innerHTML = `<div class="tbrow">${row1}</div>` + (row2 ? `<div class="tbrow r2">${row2}</div>` : '');
         tick();
     }
     function tick() {
@@ -132,10 +160,12 @@
     setInterval(tick, 1000);
     tb.addEventListener('click', (e) => {
         const b = e.target.closest('[data-tb]');
-        if (!b) return;
+        if (!b || b.classList.contains('na') || b.classList.contains('static')) return;
         const id = b.dataset.tb;
         if (id === 'arrow') { S.tbBottom = !S.tbBottom; applyTbPos(); }
+        else if (id === 'more') { S.tbMore = !S.tbMore; applyTbPos(); }
         else if (id === 'acl' || id === 'dep' || id === 'plans' || id === 'gpd') { raiseOrToggle(id); if (id === 'gpd') drawGpd(); }
+        else if (id === 'wx' || id === 'as') { showOrSuppress(id); }
         else if (id === 'nonadsb') { S.nonAdsb = !S.nonAdsb; renderAcl(); renderDep(); }
         else if (id === 'keepall') { S.keepAll = !S.keepAll; renderAcl(); renderDep(); }
         else if (id === 'signoff') { location.search = ''; return; }
@@ -144,6 +174,7 @@
     function applyTbPos() {
         tb.classList.toggle('bottom', S.tbBottom);
         document.body.classList.toggle('tb-bottom', S.tbBottom);
+        document.body.classList.toggle('tb-more', !!S.tbMore);
     }
 
     // ── Views ──────────────────────────────────────────────────────────────
@@ -158,7 +189,9 @@
             `<span class="tt"></span><span class="wm" title="Lower"></span><span class="max" title="Maximize"></span></div>` +
             `<div class="vmenu"></div><div class="vaf"></div><div class="vhead"></div><div class="vbody"></div>`;
         const g = S.views[id];
-        Object.assign(v.style, { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px' });
+        const small = /\bsmall\b/.test(cls || '');
+        Object.assign(v.style, small ? { left: g.x + 'px', top: g.y + 'px' }
+            : { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px' });
         v.hidden = !!g.hidden;
         v.style.zIndex = ++zTop;
         desk.appendChild(v);
@@ -182,7 +215,7 @@
         // Move by the title bar.
         const bar = v.querySelector('.vtitle');
         bar.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0 || e.target.closest('.min,.max,.wm')) return;
+            if (e.button !== 0 || e.target.closest('.min,.max,.wm,.mm')) return;
             const ox = e.clientX - v.offsetLeft, oy = e.clientY - v.offsetTop;
             bar.setPointerCapture(e.pointerId);
             const mv = (m) => {
@@ -194,6 +227,13 @@
             bar.addEventListener('pointerup', up);
         });
         new ResizeObserver(() => remember(id)).observe(v);
+        if (small) {
+            // TI 6110.101 ch. 11-12: these views have M, the title and the minimize pick only.
+            const t = v.querySelector('.vtitle');
+            t.querySelector('.wm').remove(); t.querySelector('.max').remove();
+            t.insertAdjacentHTML('afterbegin', '<span class="mm" title="View menu">M</span>');
+            t.appendChild(t.querySelector('.min'));
+        }
         return v;
     }
     let remT = {};
@@ -848,6 +888,7 @@
         b.innerHTML = readouts.length ? readouts.map((ro, i) =>
             `<div class="ro"><div class="rh"><span>FP READOUT ${esc(ro.t)}</span><button data-del="${i}">Delete</button></div>${esc(ro.text)}</div>`).join('')
             : '<div class="empty">Middle-click a Flight ID or Route, or select an entry and press Show.</div>';
+        renderToolbar();
     }
     plans.querySelector('.vbody').addEventListener('click', (e) => {
         const d = e.target.closest('[data-del]');
@@ -1406,6 +1447,240 @@
             depBusy = false;
         }
     }
+
+    // ── Weather Station Report and Altimeter Settings views (TI 6110.101 ch. 11-12) ──
+    // Fed from live METARs (/api/metars). Real ERAM shows its own weather-station report format;
+    // here the entry is the METAR body after the station and time, which is what SWIM-era
+    // facilities receive. -M- marks a station with no report. Entries are typed into the view
+    // menu (the WR / AR commands need an MCA, which this page does not have).
+    function showOrSuppress(id) {
+        const v = views[id], g = S.views[id];
+        g.hidden = !g.hidden; v.hidden = g.hidden;
+        if (!g.hidden) { v.style.zIndex = ++zTop; pollWx(); }
+    }
+    const wxV = makeView('wx', 'WX', 'small wxv');
+    const asV = makeView('as', 'ALTIM SET', 'small asv');
+    const metars = new Map();       // typed id -> { t: 'HHMM', body, alt: '994' | null }
+    const FONT_PX = [0, 12, 14, 17];
+    const validId = (s) => /^[A-Z0-9]{2,5}$/.test(s);
+    function icaoMatches(id, icao) {
+        if (id === icao) return true;
+        if (id.length !== 3) return false;
+        return icao === 'K' + id || icao === 'P' + id || icao === 'PA' + id.slice(1) || icao === 'PH' + id.slice(1);
+    }
+    function parseMetar(line) {
+        const tok = line.trim().replace(/^(METAR|SPECI)\s+/, '').split(/\s+/);
+        const icao = tok[0];
+        let t = '', i = 1;
+        const tm = /^\d{2}(\d{4})Z$/.exec(tok[1] || '');
+        if (tm) { t = tm[1]; i = 2; }
+        if (tok[i] === 'AUTO' || tok[i] === 'COR') i++;
+        const body = tok.slice(i).join(' ');
+        let alt = null;
+        const a = /\bA(\d{4})\b/.exec(body), q = /\bQ(\d{4})\b/.exec(body);
+        if (a) alt = a[1].slice(1);
+        else if (q) alt = String(Math.round(+q[1] * 2.95300)).padStart(4, '0').slice(-3);
+        return { icao, t, body, alt };
+    }
+    let wxBusy = false;
+    async function pollWx() {
+        const ids = [...new Set([...S.wx.ids, ...S.as.slots.filter(Boolean)])].filter((x) => /^[A-Z0-9]{3,4}$/.test(x));
+        if (wxBusy || !ids.length || (S.views.wx.hidden && S.views.as.hidden)) { renderWx(); renderAs(); return; }
+        wxBusy = true;
+        try {
+            const res = await fetch('/api/metars?ids=' + encodeURIComponent(ids.join(',')), { cache: 'no-store' });
+            if (res.ok) {
+                const parsed = (await res.text()).split('\n').filter((l) => l.trim()).map(parseMetar);
+                for (const id of ids) {
+                    const m = parsed.find((p) => icaoMatches(id, p.icao));
+                    if (m) metars.set(id, m); else metars.delete(id);
+                }
+            }
+        } catch (e) { /* keep the last reports; ERAM keeps showing old data too */ }
+        finally { wxBusy = false; renderWx(); renderAs(); }
+    }
+    setInterval(pollWx, 120000);
+
+    function styleSmall(v, cfg) {
+        const b = v.querySelector('.vbody');
+        b.style.fontSize = FONT_PX[cfg.font] + 'px';
+        b.style.color = `hsl(0 0% ${cfg.bright}%)`;
+        return b;
+    }
+    function wrap25(text) {
+        // 25 characters a row; words wrap whole, a word longer than a row splits by character.
+        const rows = []; let cur = '';
+        for (let w of text.split(' ')) {
+            while (w.length > 25) { if (cur) { rows.push(cur); cur = ''; } rows.push(w.slice(0, 25)); w = w.slice(25); }
+            if (!w) continue;
+            if (!cur) cur = w;
+            else if (cur.length + 1 + w.length <= 25) cur += ' ' + w;
+            else { rows.push(cur); cur = w; }
+        }
+        if (cur) rows.push(cur);
+        return rows;
+    }
+    function renderWx() {
+        const b = styleSmall(wxV, S.wx);
+        const lineH = FONT_PX[S.wx.font] * 1.25;
+        let html = '', n = 0;
+        S.wx.ids.forEach((id, i) => {
+            const m = metars.get(id);
+            const head = `${id} ` + (m && m.t ? `<u>${m.t}</u>` : '');
+            const rows = wrap25(`${id} ${m && m.t ? m.t : ''} ${m ? m.body : '-M-'}`.replace(/\s+/g, ' ').trim());
+            n += rows.length;
+            const first = rows.shift() || '';
+            // Re-apply the underline on the time in the first row.
+            const firstHtml = m && m.t && first.startsWith(id + ' ' + m.t)
+                ? head + esc(first.slice(id.length + 1 + m.t.length)) : esc(first);
+            html += `<div class="se" data-i="${i}">${firstHtml}${rows.map((r) => '<br>' + esc(r)).join('')}</div>`;
+        });
+        b.innerHTML = html;
+        b.style.maxHeight = n ? Math.min(n, S.wx.lines) * lineH + 6 + 'px' : '0px';
+        b.style.width = `calc(${26}ch + 22px)`;
+    }
+    function renderAs() {
+        const b = styleSmall(asV, S.as);
+        const lineH = FONT_PX[S.as.font] * 1.25;
+        const per = 24 / S.as.col;
+        let last = -1;
+        S.as.slots.forEach((id, i) => { if (id) last = Math.max(last, i % per); });
+        const rows = last + 1;
+        let html = '';
+        for (let r = 0; r < rows; r++) {
+            html += '<div class="asr">';
+            for (let c = 0; c < S.as.col; c++) {
+                const i = c * per + r, id = S.as.slots[i];
+                if (!id) { html += '<span class="asc"></span>'; continue; }
+                const m = metars.get(id);
+                html += `<span class="asc se" data-i="${i}">${esc(id.padEnd(5))} ${m && m.t ? m.t : '    '} ${m && m.alt ? m.alt : '-M-'}</span>`;
+            }
+            html += '</div>';
+        }
+        b.innerHTML = html;
+        b.style.maxHeight = rows ? Math.min(rows, S.as.lines) * lineH + 6 + 'px' : '0px';
+    }
+    function toggleStation(kind, id) {
+        if (kind === 'wx') {
+            const i = S.wx.ids.indexOf(id);
+            if (i >= 0) S.wx.ids.splice(i, 1);          // compacts (11.1.2)
+            else S.wx.ids.unshift(id);                   // added to the first position
+        } else {
+            const i = S.as.slots.indexOf(id);
+            if (i >= 0) S.as.slots[i] = null;            // the position stays empty (12.1.2)
+            else {
+                const per = 24 / S.as.col;
+                // First blank: lines top to bottom, columns left to right.
+                let at = -1;
+                for (let r = 0; r < per && at < 0; r++)
+                    for (let c = 0; c < S.as.col; c++) { const k = c * per + r; if (!S.as.slots[k]) { at = k; break; } }
+                if (at < 0) return false;
+                S.as.slots[at] = id;
+            }
+        }
+        save(); pollWx();
+        return true;
+    }
+    function smallMenu(kind) {
+        const v = views[kind], cfg = S[kind];
+        v.querySelector('.smenu')?.remove();
+        const items = kind === 'wx'
+            ? [['lines', 'LINES', 3, 21], ['font', 'FONT', 1, 3], ['bright', 'BRIGHT', 0, 100]]
+            : [['lines', 'LINES', 3, 24], ['col', 'COL', 1, 4], ['font', 'FONT', 1, 3], ['bright', 'BRIGHT', 0, 100]];
+        const m = document.createElement('div');
+        m.className = 'smenu';
+        const draw = (input, bad) => {
+            m.innerHTML = `<div class="smt"><span>${kind === 'wx' ? 'WX' : 'AS'}</span><span class="x" title="Close">X</span></div>` +
+                (input != null
+                    ? `<div class="sin"><input maxlength="5" value="${esc(input)}" spellcheck="false"></div>${bad ? '<div class="bad">INVALID</div>' : ''}`
+                    : items.map(([k, l, lo, hi]) => `<div class="si" data-k="${k}" data-lo="${lo}" data-hi="${hi}"
+                        title="Left click: decrease. Middle click (or Shift+click): increase.">${l} ${cfg[k]}</div>`).join('') +
+                      (kind === 'as' ? '<div class="si off" title="Templates are site adaptation">TEMPLATE</div>' : '') +
+                      '<div class="sh">Type a station id to add or remove it</div>');
+            const inp = m.querySelector('input');
+            if (inp) {
+                inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+                inp.addEventListener('keydown', (e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Escape') m.remove();
+                    if (e.key !== 'Enter') return;
+                    const id = inp.value.trim().toUpperCase();
+                    if (!validId(id) || !toggleStation(kind, id)) draw(inp.value, true);
+                    else m.remove();
+                });
+            }
+        };
+        draw(null);
+        const step = (el, up) => {
+            const k = el.dataset.k, lo = +el.dataset.lo, hi = +el.dataset.hi, d = k === 'bright' ? 2 : 1;
+            const nv = cfg[k] + (up ? d : -d);
+            if (nv < lo || nv > hi) return;
+            if (k === 'col') {
+                // Keep entries in reading order when the grid reshapes.
+                const keep = S.as.slots.filter(Boolean);
+                cfg.col = nv; S.as.slots = [];
+                for (const id of keep) toggleStation('as', id);
+            } else cfg[k] = nv;
+            save(); draw(null); renderWx(); renderAs();
+        };
+        m.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            if (e.target.closest('.x')) { m.remove(); return; }
+            const el = e.target.closest('.si:not(.off)');
+            if (!el) return;
+            e.preventDefault();
+            if (e.button === 0) step(el, e.shiftKey);
+            else if (e.button === 1) step(el, true);
+        });
+        m.tabIndex = 0;
+        m.addEventListener('keydown', (e) => {
+            if (m.querySelector('input')) return;
+            if (e.key === 'Escape') { m.remove(); return; }
+            if (/^[a-zA-Z0-9]$/.test(e.key)) { e.preventDefault(); draw(e.key.toUpperCase()); }
+        });
+        v.appendChild(m);
+        m.focus();
+    }
+    for (const kind of ['wx', 'as']) {
+        const v = views[kind];
+        v.querySelector('.mm').addEventListener('mousedown', (e) => {
+            if (e.button > 1) return;
+            e.stopPropagation(); smallMenu(kind);
+        });
+        v.querySelector('.vbody').addEventListener('mousedown', (e) => {
+            if (e.button > 1) return;
+            v.querySelectorAll('.se.sel').forEach((x) => x.classList.remove('sel'));
+            v.querySelector('.delpop')?.remove();
+            const se = e.target.closest('.se');
+            if (!se) return;
+            e.preventDefault();
+            se.classList.add('sel');
+            const i = +se.dataset.i;
+            const id = kind === 'wx' ? S.wx.ids[i] : S.as.slots[i];
+            const pop = document.createElement('div');
+            pop.className = 'delpop';
+            pop.textContent = 'DELETE ' + id;
+            const r = se.getBoundingClientRect(), vr = v.getBoundingClientRect();
+            pop.style.top = (r.top - vr.top) + 'px';
+            pop.style.left = (r.right - vr.left + 2) + 'px';
+            pop.addEventListener('mousedown', (ev) => {
+                ev.stopPropagation();
+                if (ev.button > 1) return;
+                toggleStation(kind, id); pop.remove();
+            });
+            v.appendChild(pop);
+        });
+    }
+    document.addEventListener('mousedown', (e) => {
+        for (const kind of ['wx', 'as']) {
+            const v = views[kind];
+            if (v.contains(e.target)) continue;
+            v.querySelector('.delpop')?.remove();
+            v.querySelectorAll('.se.sel').forEach((x) => x.classList.remove('sel'));
+        }
+    });
+    renderWx(); renderAs();
+    if (!S.views.wx.hidden || !S.views.as.hidden) pollWx();
 
     fetch('/api/handoff-codes').then((r) => r.json()).then((j) => {
         letters = Object.assign({}, j.default || {}, j[FAC] || {});

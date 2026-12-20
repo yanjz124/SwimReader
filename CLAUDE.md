@@ -4844,6 +4844,19 @@ B1/B2/U1/U2/V1/V2 in its surveillance code (both null, never flagged, when the p
 **Not run against live data when written** (no .NET in the container that wrote it): check the
 ACL for a busy ZDC sector after deploy and compare its count with the sector's traffic.
 
+**Toolbar and the WX / ALTIM SET views (TI 6110.101 2.1, ch. 11-12).** The toolbar is the
+manual's two rows in its order: arrow, MORE, ACL, DEP, GPD, PLANS (gray text when empty), WX
+REPORT, SIG, NOT, GI, UA, KEEP ALL, then STATUS, OUTAGE, the clock, NON-ADSB and MSG WAIT; MORE
+adds WIND, ALTIM SET, MCA, RA and FEL. SIG, NOT, GI, UA, STATUS, OUTAGE, WIND, MCA, RA and FEL are
+grayed: no feed carries their data, and this page has no MCA. The position id and SIGN OFF are
+ours (dashed border) at the end of the MORE row. WX REPORT and ALTIM SET are fed from
+`/api/metars` every 2 min: WX shows the station, the time underlined and the METAR body wrapped
+at 25 characters (ERAM's own report format is not on any feed), ALTIM SET the station, time and
+the last three altimeter digits (Q groups converted), `-M-` when there is no report. Stations are
+typed into the view menu (the WR/AR commands need an MCA); WX adds to the top and compacts on
+delete, ALTIM SET fills the first blank slot (lines, then columns) and leaves a hole. LINES, COL,
+FONT, BRIGHT per the manual's ranges; left click decreases, middle (or Shift) increases.
+
 ## Departure queue / Surface Manager (`/tfdm/{apt}/queue`)
 
 TFDM's surface picture laid out as the real **TFDM Surface Manager** (TFDM User Guide, March 2024,

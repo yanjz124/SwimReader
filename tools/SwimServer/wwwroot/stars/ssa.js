@@ -281,7 +281,7 @@ function refreshSsa() {
   el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
 
-  const below = renderLaCaMciList(el);
+  const below = renderCoastList(renderLaCaMciList(el) || el);
 
   // Keep the preview (MCA) pinned just below the SSA so it follows when the SSA
   // grows/shrinks (e.g. signing on adds a TCP line) — otherwise the SSA grows
@@ -353,6 +353,122 @@ function renderLaCaMciList(ssaEl) {
   el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
   const r = ssaEl.getBoundingClientRect();
+  el.style.left = r.left + "px";
+  el.style.top = (r.bottom + 4) + "px";
+  return el;
+}
+
+// ── Tab line numbers — TI 6191.409 §2.15 General Rules 1-2 ──────────────────────────────────
+// 0-99, shared by every flight list: an aircraft in two lists carries the same number in both.
+// When all 100 are in use a new flight gets none until one frees up, and unnumbered
+// Coast/Suspend entries are served first. Keyed by flight plan guid.
+const TabLines = (function () {
+  const byKey = new Map();    // key -> number
+  const used = new Set();
+  function get(key) {
+    if (byKey.has(key)) return byKey.get(key);
+    for (let n = 0; n < 100; n++) {
+      if (!used.has(n)) { used.add(n); byKey.set(key, n); return n; }
+    }
+    return null;
+  }
+  function release(key) {
+    if (!byKey.has(key)) return;
+    used.delete(byKey.get(key)); byKey.delete(key);
+  }
+  function has(key) { return byKey.has(key); }
+  return { get, release, has };
+})();
+window.TabLines = TabLines;
+
+// ── Coast/Suspend list — TI 6191.409 §2.15.2, Figures 2-26 and 2-27, Table 2-23 ─────────────
+// Coast phase 1 (symbol "#", "CST" for altitude) is drawn by scope.js. Phase 2: once a track has
+// coasted for the total coast VSP (30 s, LOST_TARGET_MS) it leaves the display and, if this
+// position owns it, its ACID and flight data go here. The entry goes away when the flight plan
+// re-associates to a reporting track, or when the flight plan is terminated (deleted by the feed).
+// Sorted by time added, most recent at the bottom. Columns: tab line number, ACID, status
+// (C = coasting; S = suspended, which needs the Suspend Flight Plan command and is not built),
+// beacon code, then altitude in hundreds, or "RDR" for a primary-only track.
+// Our rule, not the manual's: an entry is dropped after COAST_LIST_MAX_MS even if the feed never
+// deletes the flight plan, since TAIS does not always send the termination.
+const COAST_TOTAL_MS = 30000;
+const COAST_LIST_MAX_MS = 30 * 60000;
+const coastEntries = new Map();     // fp guid -> {acid, beacon, alt, primary, trackGuid, added}
+function coastNow() { return typeof window.scopeNow === "function" ? window.scopeNow() : Date.now(); }
+function updateCoastList() {
+  const tracks = window.tracks, t2fp = window.trackToFp, fps = window.flightPlans;
+  const H = window.Handoff;
+  if (!tracks || !t2fp || !H) return;
+  const now = coastNow();
+  const freshCallsigns = new Set();
+  for (const t of tracks.values()) {
+    if (now - (t.lastUpdate ?? t.lastPosUpdate ?? 0) > COAST_TOTAL_MS) continue;
+    const fp = t2fp.get(t.Guid);
+    const cs = (fp?.Callsign || t.Callsign || "").trim().toUpperCase();
+    if (cs) freshCallsigns.add(cs);
+  }
+  // Phase 2 entries.
+  if (H.me()) {
+    for (const t of tracks.values()) {
+      const fp = t2fp.get(t.Guid);
+      if (!fp || !fp.Callsign || coastEntries.has(fp.Guid)) continue;
+      const age = now - (t.lastUpdate ?? t.lastPosUpdate ?? 0);
+      if (age <= COAST_TOTAL_MS) continue;
+      if (t.IsOnGround) continue;
+      if (!H.isOwned(t, fp)) continue;
+      if (freshCallsigns.has(String(fp.Callsign).trim().toUpperCase())) continue;
+      const alt = t.Altitude?.Value;
+      coastEntries.set(fp.Guid, {
+        acid: String(fp.Callsign).trim().toUpperCase(),
+        beacon: t.Squawk ? String(t.Squawk).padStart(4, "0") : (fp.AssignedSquawk || ""),
+        alt: alt != null ? String(Math.max(0, Math.trunc(alt / 100))).padStart(3, "0") : "",
+        primary: !t.Squawk,
+        trackGuid: t.Guid,
+        added: now,
+      });
+      TabLines.get(fp.Guid);
+    }
+  }
+  // Rule 2: unnumbered Coast/Suspend entries get the next free number before any other list.
+  for (const g of coastEntries.keys()) if (!TabLines.has(g)) TabLines.get(g);
+  // Removal: re-associated (the same flight reporting again), flight plan terminated, or aged out.
+  for (const [g, e] of coastEntries) {
+    const t = tracks.get(e.trackGuid);
+    const back = (t && now - (t.lastUpdate ?? t.lastPosUpdate ?? 0) <= COAST_TOTAL_MS)
+              || freshCallsigns.has(e.acid);
+    const gone = fps && !fps.has(g);
+    if (back || gone || now - e.added > COAST_LIST_MAX_MS) {
+      coastEntries.delete(g); TabLines.release(g);
+    }
+  }
+}
+window.coastListEntries = () => [...coastEntries.entries()]
+  .sort((a, b) => a[1].added - b[1].added)
+  .map(([g, e]) => Object.assign({ fpGuid: g, tab: TabLines.has(g) ? TabLines.get(g) : null }, e));
+function renderCoastList(aboveEl) {
+  updateCoastList();
+  let el = document.getElementById("coastlist");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "coastlist";
+    el.style.cssText = "position:fixed;background:transparent;font-family:FixedDemiBold, ui-monospace, monospace;" +
+      "white-space:pre;line-height:1.3;padding:4px 8px;z-index:17;pointer-events:none;";
+    document.body.appendChild(el);
+  }
+  const rows = window.coastListEntries();
+  if (!rows.length || prefSet.ShowCoastList === false) { el.style.display = "none"; return aboveEl; }
+  el.style.display = "";
+  const lines = ["COAST/SUSPEND LIST"];
+  for (const r of rows) {
+    const tab = r.tab == null ? "  " : String(r.tab).padStart(2, " ");
+    const alt = r.primary ? "RDR" : r.alt;
+    lines.push(`${tab} ${r.acid.padEnd(8, " ")} C ${String(r.beacon).padEnd(4, " ")} ${alt}`.trimEnd());
+  }
+  el.innerHTML = lines.map(escapeHtml).join("<br>");
+  const b = prefSet.Brightness.Lists / 100;
+  el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
+  el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
+  const r = aboveEl.getBoundingClientRect();
   el.style.left = r.left + "px";
   el.style.top = (r.bottom + 4) + "px";
   return el;

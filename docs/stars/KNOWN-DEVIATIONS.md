@@ -282,4 +282,18 @@ shape.
   (overstates separation) when they are.
 - **Test:** Phase 11 brings the projection search.
 
-(Phase implementations will append G21+ as discovered.)
+### G21 — Coast/Suspend list follows TI 6191.409, not DGScope (2026-12-20)
+- **What:** DGScope drops a track 30 s after its last message and nothing
+  else. The STARS operator manual (TI 6191.409 §2.15.2, Table 2-23) moves an
+  owned track that has coasted for the total coast VSP (default 30 s) into the
+  COAST/SUSPEND LIST, and keeps a track in a Special Condition on the scope
+  until it reports again or the condition is acknowledged. Both are built
+  (`renderCoastList` in `ssa.js`, `heldBySpecialCondition` in `scope.js`).
+  Tab line numbers 0-99 are shared through `window.TabLines` for the flight
+  lists that follow.
+- **Not built:** status S (Suspend Flight Plan command), the NT/OR/SDBC/ZZ
+  altitude indicators, center-owned tracks in the previous owner's list.
+- **Our rule:** an entry also leaves after 30 minutes if the feed never
+  deletes the flight plan.
+
+(Phase implementations will append G22+ as discovered.)

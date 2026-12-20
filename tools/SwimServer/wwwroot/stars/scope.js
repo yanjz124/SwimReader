@@ -1239,6 +1239,12 @@ function symbolFor(track) {
   if (hasSquawk) return "\\";
   return "+";
 }
+// A coasted-out track stays on the scope while it carries an unacknowledged special purpose code.
+const HOLD_SPC_SQUAWKS = new Set(["7500", "7600", "7700", "7400", "7777"]);
+function heldBySpecialCondition(t) {
+  if (t._spcAcked) return false;
+  return HOLD_SPC_SQUAWKS.has(String(t.Squawk || "")) || (Array.isArray(t._spc) && t._spc.length > 0);
+}
 function isCoasting(t) {
   // Based on the last *position fix*, not the last message — the feed can keep
   // sending messages (or a frozen position) without the target actually moving.
@@ -2826,8 +2832,11 @@ function drawTracks() {
     if (!t.Location) continue;                       // no position fix yet
     if (suppressed.has(t.Guid)) continue;            // sibling of another GUID (port-only)
     if (t.IsOnGround) continue;                      // Radar.cs Scan skips ground
-    // cs:5588 — LastMessageTime > CurrentTime - LostTargetSeconds gate.
-    if (now - (t.lastUpdate ?? t.lastPosUpdate ?? 0) > LOST_TARGET_MS) continue;
+    // cs:5588 — LastMessageTime > CurrentTime - LostTargetSeconds gate (coast phase 2: the track
+    // leaves the display and, if owned, goes to the Coast/Suspend list in ssa.js). TI 6191.409
+    // Table 2-23: a track in a Special Condition keeps its last position symbol and data block
+    // until it reports again or the condition is acknowledged (slewed). DGScope drops it.
+    if (now - (t.lastUpdate ?? t.lastPosUpdate ?? 0) > LOST_TARGET_MS && !heldBySpecialCondition(t)) continue;
     // mergedFp — see PORT-ONLY block above. DGScope reads fp fields off the
     // single Aircraft instance; we merge across sibling GUIDs.
     const fp = mergedFp(t.Guid);

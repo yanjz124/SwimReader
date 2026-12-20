@@ -150,6 +150,11 @@ let vriButtonPressed = false;      // momentary VRI button state — vertical ra
 let fdbLdrDefault = 1;             // FDB LDR: leader length for every FDB without its own (0-3, 4.14)
 let nonRvsmShow = true;            // NON-RVSM: coral box on the last character of Field B (4.12.1)
 let nonAdsbShow = false;           // NONADSB: coral A in the RDB for flights not ADS-B equipped (4.2.5)
+// Radar Filter toolbar (TI 6110.100 4.15, Table 4-6). SWIM carries no Beacon Code Selection List,
+// so PR LDB / UNP LDB treat every code as listed: with ALL LDBS off they bring back the paired
+// (flight plan) or unpaired LDBs. NON MODE-C off drops beacon targets with no Mode C.
+let rfAllLdbs = true, rfPrLdb = false, rfUnpLdb = false, rfNonModeC = true;
+let rdbFontSize = 0;               // FONT > RDB: 0 = follow the FDB font size
 const eldbSet = new Set();         // GUFIs whose LDB is in Enhanced format (click the altitude field, 4.4)
 const holdingNow = new Map();      // 'CALLSIGN|DEST' -> hold info, from the server's radar hold detection
 const activeTearoffs = new Map();  // btnKey → { floatingEl, buttonClone } — toolbar tearoff state
@@ -2666,6 +2671,10 @@ function isVisible(f) {
         }
     }
 
+    // NON MODE-C off: beacon targets without Mode C are not displayed (TI 6110.100 Table 4-6).
+    if (!rfNonModeC && f.reportedAltitude == null && !fdbOverrides.has(f.gufi)
+        && !shouldShowFdb(f.gufi, classifyTrack(f))) return false;
+
     // Auto-revived (post-QX, new moving position arrived) — grant visibility
     // unconditionally so the revive isn't a single-frame blink under
     // facility-only mode or after a handoff out of our facility. Status/age
@@ -3280,7 +3289,7 @@ function buildMarkerHtml(f, cls) {
 
             html += `<div class="ac-rdb" style="left:${cfg.left}px; top:${cfg.top}px;">${rdbText}</div>`;
         }
-    } else if (ldbBrightness > 0) {
+    } else if (ldbBrightness > 0 && radarFilterShowsLdb(f)) {
         // VCI clears when track goes to LDB
         vciActive.delete(f.gufi);
         // Limited Data Block (2-3 lines) — no leader line, right next to target
@@ -3304,6 +3313,16 @@ function buildMarkerHtml(f, cls) {
     // ldbBrightness === 0 for LDB → no data block at all
 
     return html;
+}
+
+// Paired = the track is associated with a flight plan (TI 6110.100 4.15).
+function isPairedTrack(f) {
+    return !!(f.origin || f.destination || f.route || f.aircraftType);
+}
+// Whether the radar filter lets this non-FDB track carry an LDB (target symbol stays either way).
+function radarFilterShowsLdb(f) {
+    if (rfAllLdbs || eldbSet.has(f.gufi)) return true;
+    return isPairedTrack(f) ? rfPrLdb : rfUnpLdb;
 }
 
 function formatDatablock(f, cls) {
@@ -3404,7 +3423,7 @@ function formatFdbHtml(f, cls) {
     html += `${col0Hit}${l1}\n`;
     html += `${showVci ? col0Vci : col0Hit}${l2}\n`;
     html += `${showR ? col0R : col0Sp}${l3}`;
-    if (l4) html += `\n${col0Sp}${l4}`;
+    if (l4) html += `\n${col0Sp}<span class="ac-line4">${l4}</span>`;
     if (showPortalFence && (poInfo || showR)) {
         let fenceColor;
         if (cls === 'emrg') {
@@ -4465,7 +4484,7 @@ function flightHash(f, cls) {
     const coast = isCoasting(f) ? 1 : 0;
     const ais = f._altInitialSide || 0;
     const tbfmH = tbfmRdbText(f);
-    return `${tbfmH}|${f.latitude}|${f.longitude}|${f.callsign}|${f.reportedAltitude}|${f.assignedAltitude}|${f.interimAltitude}|${f.assignedVfr||0}|${f.blockFloor||''}|${f.blockCeiling||''}|${f.squawk}|${f.assignedSquawk||''}|${f.handoffEvent}|${f.handoffReceiving}|${f.controllingFacility}|${f.controllingSector}|${f.groundSpeed}|${f.destination}|${getCid(f)}|${cls}|${useFdb}|${useFdb ? 0 : ldbBrightness}|${hoc}|${rInd}|${dbPos}|${ldrLen}|${vci}|${laH}|${liH}|${lrH}|${line4Mode}|${f.aircraftType||''}|${hsfH}|${hsfS}|${f.clearanceHeading||''}|${f.clearanceSpeed||''}|${f.clearanceText||''}|${poAck}|${f.pointoutOriginatingUnit||''}|${f.pointoutReceivingUnit||''}|${coast}|${f.flightStatus||''}|${ais}|${showPortalFence?1:0}|${fdbLdrDefault}|${nonRvsmEligible(f)?1:0}|${eldbSet.has(f.gufi)?1:0}|${holdInfo(f)?1:0}|${nonAdsbShow && f.adsb === false ? 1 : 0}`;
+    return `${tbfmH}|${f.latitude}|${f.longitude}|${f.callsign}|${f.reportedAltitude}|${f.assignedAltitude}|${f.interimAltitude}|${f.assignedVfr||0}|${f.blockFloor||''}|${f.blockCeiling||''}|${f.squawk}|${f.assignedSquawk||''}|${f.handoffEvent}|${f.handoffReceiving}|${f.controllingFacility}|${f.controllingSector}|${f.groundSpeed}|${f.destination}|${getCid(f)}|${cls}|${useFdb}|${useFdb ? 0 : ldbBrightness}|${hoc}|${rInd}|${dbPos}|${ldrLen}|${vci}|${laH}|${liH}|${lrH}|${line4Mode}|${f.aircraftType||''}|${hsfH}|${hsfS}|${f.clearanceHeading||''}|${f.clearanceSpeed||''}|${f.clearanceText||''}|${poAck}|${f.pointoutOriginatingUnit||''}|${f.pointoutReceivingUnit||''}|${coast}|${f.flightStatus||''}|${ais}|${showPortalFence?1:0}|${fdbLdrDefault}|${nonRvsmEligible(f)?1:0}|${eldbSet.has(f.gufi)?1:0}|${holdInfo(f)?1:0}|${nonAdsbShow && f.adsb === false ? 1 : 0}|${radarFilterShowsLdb(f)?1:0}`;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -5669,11 +5688,49 @@ function updateFdbBrightness() {
             .ac-po-pending, .ac-po-accepted { color: ${fdbColor} !important; }
             .fdb-leader line { stroke: ${fdbColor} !important; }
             .ac-sym-flat-track { border-color: ${fdbColor} !important; }
-            .fdb.dwell { color: #FFFF44 !important; }
-            .fdb.dwell .ac-col0 { color: #FFFF44 !important; }
-            .fdb.dwell .ac-po-pending, .fdb.dwell .ac-po-accepted { color: #FFFF44 !important; }
-            .fdb-leader.dwell line { stroke: #FFFF44 !important; }
-            .ac-sym-flat-track.dwell { border-color: #FFFF44 !important; }
+            .fdb.dwell { color: ${dwellColor()} !important; }
+            .fdb.dwell .ac-col0 { color: ${dwellColor()} !important; }
+            .fdb.dwell .ac-po-pending, .fdb.dwell .ac-po-accepted { color: ${dwellColor()} !important; }
+            .fdb-leader.dwell line { stroke: ${dwellColor()} !important; }
+            .ac-sym-flat-track.dwell { border-color: ${dwellColor()} !important; }
+        `;
+        updateLine4Brightness();
+    } catch (e) {
+        // tbState not yet initialized
+    }
+}
+
+// The yellow data block ramp shared by FDB/LDB: black -> #606038 (0-30) -> #FFFF44 (30-100).
+function dbYellow(brightness) {
+    if (brightness <= 30) return interpolateColor('#606038', brightness / 30);
+    const t = (brightness - 30) / 70;
+    return `rgb(${Math.round(96 + 159 * t)}, ${Math.round(96 + 159 * t)}, ${Math.round(56 + 12 * t)})`;
+}
+
+// DWELL (Table 4-7): brightness of the dwell emphasis. 50 (the default) is full #FFFF44, as before.
+function dwellColor() {
+    try { return dbYellow(Math.min(100, 30 + (tbState.bright.dwell / 50) * 70)); } catch (e) { return '#FFFF44'; }
+}
+
+function updateDwellBrightness() {
+    updateFdbBrightness();
+    updateLdbBrightness();
+    invalidateAllMarkers();
+}
+
+// LINE 4 (Table 4-7): FDB line 4 and the FDB VRI. 50 (the default) matches the FDB.
+function updateLine4Brightness() {
+    try {
+        let styleEl = document.getElementById('dynamic-line4-brightness');
+        if (!styleEl) {
+            styleEl = document.createElement('style');
+            styleEl.id = 'dynamic-line4-brightness';
+            document.head.appendChild(styleEl);
+        }
+        const b = tbState.bright.line4b;
+        styleEl.textContent = b === 50 ? '' : `
+            .fdb .ac-line4, .fdb .ac-vri { color: ${dbYellow(Math.round(tbState.bright.fdb * b / 50))} !important; }
+            .fdb.dwell .ac-line4, .fdb.dwell .ac-vri { color: ${dwellColor()} !important; }
         `;
     } catch (e) {
         // tbState not yet initialized
@@ -5712,7 +5769,7 @@ function updateLdbBrightness() {
 
         styleEl.textContent = `
             .ldb { color: ${ldbColor} !important; }
-            .ldb.dwell { color: #FFFF44 !important; }
+            .ldb.dwell { color: ${dwellColor()} !important; }
         `;
     } catch (e) {
         // tbState not yet initialized
@@ -5913,6 +5970,7 @@ function updateFontSize() {
             font-size: ${fontSize}px !important;
             line-height: ${LINE_H}px !important;
         }
+        ${rdbFontSize ? `.ac-rdb { font-size: ${rdbFontSize}px !important; }` : ''}
     `;
 }
 
@@ -6510,6 +6568,11 @@ function loadSettingsFromLocalStorage() {
         if (Number.isInteger(settings.fdbLdrDefault) && settings.fdbLdrDefault >= 0 && settings.fdbLdrDefault <= 3) fdbLdrDefault = settings.fdbLdrDefault;
         if (settings.nonRvsmShow !== undefined) nonRvsmShow = !!settings.nonRvsmShow;
         if (settings.nonAdsbShow !== undefined) nonAdsbShow = !!settings.nonAdsbShow;
+        if (settings.rfAllLdbs !== undefined) rfAllLdbs = !!settings.rfAllLdbs;
+        if (settings.rfPrLdb !== undefined) rfPrLdb = !!settings.rfPrLdb;
+        if (settings.rfUnpLdb !== undefined) rfUnpLdb = !!settings.rfUnpLdb;
+        if (settings.rfNonModeC !== undefined) rfNonModeC = !!settings.rfNonModeC;
+        if (settings.rdbFontSize !== undefined) rdbFontSize = settings.rdbFontSize | 0;
         if (settings.crrRdbEnabled !== undefined) crrRdbEnabled = settings.crrRdbEnabled;
         if (settings.crrRdbOffset !== undefined) crrRdbOffset = settings.crrRdbOffset;
         if (settings.staRdbEnabled !== undefined) staRdbEnabled = settings.staRdbEnabled;
@@ -6627,7 +6690,7 @@ function saveSettingsToLocalStorage() {
         // DB-fields toggles — user explicitly asked these be persisted so
         // PORTAL FENCE doesn't have to be turned off on every page refresh.
         showPortalFence,
-        fdbLdrDefault, nonRvsmShow, nonAdsbShow,
+        fdbLdrDefault, nonRvsmShow, nonAdsbShow, rfAllLdbs, rfPrLdb, rfUnpLdb, rfNonModeC, rdbFontSize,
         crrRdbEnabled,
         crrRdbOffset,
         staRdbEnabled,
@@ -10419,7 +10482,8 @@ const TB_WEATHER = {
     parentMenu: 'atc-tools',
     rows: [
         [
-            incdec('NX 000', { cls: 'tb-green', getValue: () => '600', formatValue: v => v, onDec: () => {}, onInc: () => {} }),
+            // NEXRAD here is a composite image with no altitude strata (NX ddd ddd).
+            nosim('NX 000\n600'),
             incdec('NX LVL', {
                 cls: 'tb-green',
                 getValue: () => nxlvlLabel(getSelectVal('sel-nxlvl')),
@@ -10439,21 +10503,10 @@ const TB_WEATHER = {
             }),
         ],
         [
-            toggle('WX1', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
-            toggle('WX2', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
-            toggle('WX3', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            // ATC weather (WX1-3) is radar-processor data that SWIM does not publish.
+            nosim('WX1'),
+            nosim('WX2'),
+            nosim('WX3'),
         ],
     ],
 };
@@ -10750,8 +10803,8 @@ const TB_BRIGHT = {
             nosim('PORTAL'),
             nosim('SATCOMM'),
             incdec('ON-FREQ', { cls: 'tb-green', getValue: () => tbState.bright.onFreq, formatValue: v => v, onDec: () => { tbState.bright.onFreq = Math.max(0, tbState.bright.onFreq - 1); updateOnFreqBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.onFreq = Math.min(100, tbState.bright.onFreq + 1); updateOnFreqBrightness(); saveSettingsToLocalStorage(); } }),
-            nosim('LINE 4'),
-            nosim('DWELL'),
+            incdec('LINE 4', { cls: 'tb-green', getValue: () => tbState.bright.line4b, formatValue: v => v, onDec: () => { tbState.bright.line4b = Math.max(0, tbState.bright.line4b - 1); updateLine4Brightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.line4b = Math.min(100, tbState.bright.line4b + 1); updateLine4Brightness(); saveSettingsToLocalStorage(); } }),
+            incdec('DWELL', { cls: 'tb-green', getValue: () => tbState.bright.dwell, formatValue: v => v, onDec: () => { tbState.bright.dwell = Math.max(0, tbState.bright.dwell - 1); updateDwellBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.dwell = Math.min(100, tbState.bright.dwell + 1); updateDwellBrightness(); saveSettingsToLocalStorage(); } }),
             incdec('FENCE', { cls: 'tb-green', getValue: () => tbState.bright.fence, formatValue: v => v, onDec: () => { tbState.bright.fence = Math.max(0, tbState.bright.fence - 10); invalidateAllMarkers(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.fence = Math.min(100, tbState.bright.fence + 10); invalidateAllMarkers(); saveSettingsToLocalStorage(); } }),
             nosim('DBFEL'),
             nosim('OUTAGE'),
@@ -10862,13 +10915,9 @@ const TB_FONT = {
     id: 'font',
     rows: [
         [
-            incdec('LINE 4', {
-                cls: 'tb-green',
-                getValue: () => 10,
-                formatValue: v => v,
-                onDec: () => {},
-                onInc: () => {},
-            }),
+            // Data block lines are laid out on the FDB character grid, so LINE 4 and LDB follow
+            // the FDB size; the toolbar and outage view have fixed layouts here.
+            nosim('LINE 4'),
             incdec('FDB', {
                 cls: 'tb-green',
                 getValue: () => parseInt(getSelectVal('sel-fontsize')),
@@ -10884,34 +10933,16 @@ const TB_FONT = {
                     if (idx < FONT_STEPS.length - 1) setSelectVal('sel-fontsize', FONT_STEPS[idx + 1]);
                 },
             }),
-            incdec('TOOLBAR', {
-                cls: 'tb-green',
-                getValue: () => 10,
-                formatValue: v => v,
-                onDec: () => {},
-                onInc: () => {},
-            }),
-            incdec('LDB', {
-                cls: 'tb-green',
-                getValue: () => 10,
-                formatValue: v => v,
-                onDec: () => {},
-                onInc: () => {},
-            }),
+            nosim('TOOLBAR'),
+            nosim('LDB'),
             incdec('RDB', {
                 cls: 'tb-green',
-                getValue: () => 10,
+                getValue: () => rdbFontSize || fontSize,
                 formatValue: v => v,
-                onDec: () => {},
-                onInc: () => {},
+                onDec: () => { rdbFontSize = Math.max(8, (rdbFontSize || fontSize) - 1); updateFontSize(); saveSettingsToLocalStorage(); },
+                onInc: () => { rdbFontSize = Math.min(24, (rdbFontSize || fontSize) + 1); updateFontSize(); saveSettingsToLocalStorage(); },
             }),
-            incdec('OUTAGE', {
-                cls: 'tb-green',
-                getValue: () => 10,
-                formatValue: v => v,
-                onDec: () => {},
-                onInc: () => {},
-            }),
+            nosim('OUTAGE'),
         ],
     ],
 };
@@ -11055,46 +11086,32 @@ const TB_RADAR_FILTER = {
         [
             toggle('ALL\nLDBS', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => rfAllLdbs,
+                onToggle: (on) => { rfAllLdbs = on; invalidateAllMarkers(); saveSettingsToLocalStorage(); },
             }),
             toggle('PR LDB', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => rfPrLdb,
+                onToggle: (on) => { rfPrLdb = on; invalidateAllMarkers(); saveSettingsToLocalStorage(); },
             }),
             toggle('UNP\nLDB', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => rfUnpLdb,
+                onToggle: (on) => { rfUnpLdb = on; invalidateAllMarkers(); saveSettingsToLocalStorage(); },
             }),
-            toggle('ALL\nPRIM', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            // No primary-only returns in SFDPS (correlation happens inside ERAM).
+            nosim('ALL\nPRIM'),
             toggle('NON\nMODE C', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => rfNonModeC,
+                onToggle: (on) => { rfNonModeC = on; invalidateAllMarkers(); saveSettingsToLocalStorage(); },
             }),
         ],
         [
-            toggle('SELECT\nBEACON', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
-            toggle('PERM\nECHO', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
-            toggle('STROBE\nLINES', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            // No Beacon Code List, permanent echoes or strobes on SWIM.
+            nosim('SELECT\nBEACON'),
+            nosim('PERM\nECHO'),
+            nosim('STROBE\nLINES'),
             incdec('HISTORY', {
                 cls: 'tb-green',
                 getValue: () => parseInt(getSelectVal('sel-histcount')),
@@ -12500,6 +12517,7 @@ updateTextBrightness();  // Initialize text brightness
 updateFdbBrightness();  // Initialize FDB brightness
 updateLdbBrightness();  // Initialize LDB brightness
 updateOnFreqBrightness();  // Initialize ON-FREQ brightness
+updateLine4Brightness();   // Initialize LINE 4 brightness (TI 6110.100 Table 4-7)
 updatePrTgtBrightness();  // Initialize PR TGT brightness
 updatePrHistBrightness();  // Initialize PR HIST brightness
 updateUnpTgtBrightness();  // Initialize UNP TGT brightness

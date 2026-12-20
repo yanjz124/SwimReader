@@ -4245,7 +4245,7 @@ Rules that render as a plausible number when wrong:
 appear ~15 min after deploy, and TFMS's `RunwayArrival` coverage decides how much of the accuracy
 table fills. Check `flow-outcomes/` and the `withLanding` count after a day.
 
-### EDCT compliance (`/tfm/compliance`), RT-FSA style
+### EDCT compliance (`/tfm/compliance`), RT-FSA 9.0 style
 
 `CtlOutcomeRecorder` (`Services/EdctCompliance.cs`) records every flight SFDPS gives an EDCT
 (`departure/runwayTime/controlled`), one line per flight in `ctl-outcomes/YYYY-MM-DD.jsonl` (UTC day
@@ -4256,23 +4256,48 @@ A 60 s pass over SFDPS keeps only flights with an EDCT (a few hundred on a progr
 copies of a leg by (callsign, origin, destination), and takes the departure time from SFDPS, else
 TFMS `RunwayDeparture`. In-progress flights are saved to `flight-cache/ctl-pending.json`.
 
-The rules follow the RT-FSA User's Guide 8.4 ("Compliance Report", "How RT-FSA Measures Compliance"):
-- **Measured against the CTD held at departure**: the last EDCT seen while still on the ground. A
-  later amendment is ignored. A flight first seen already airborne uses the EDCT it carried then and
-  is flagged (`ctdPre: false`).
-- **Window (-5, +5)**, inclusive, adjustable per query. Early and late are kept apart.
+The rules follow the RT-FSA 9.0 User's Guide ("Compliance Report", "Exclusions", "How RT-FSA
+Measures Compliance", Appendix A and B). 9.0 changed nothing in compliance from 8.4; its new
+features are pop-up and compression reports. The guide is not in the repo.
+- **GDP/AFP: measured against the CTD held at departure**, the last EDCT seen while still on the
+  ground; a later amendment is ignored. A flight first seen airborne uses the EDCT it carried then
+  (`ctdPre: false`). Window (-5, +5), inclusive, adjustable per query.
+- **GS: compliant if ARTD >= the stop's CTD**, no late bound. FSM gives every ground-stopped flight
+  a CTD of the stop's end + 1 minute (Appendix A), so `TmiAdvisories.GroundStopFor` marks a CTD as a
+  ground stop's when it is within a minute of an actual TFMS `gsAdvisory` end + 1 for the
+  destination. A substitution that keeps the CTD inside the stop is still measured on the stop's
+  CTD (`GsCtd`); an update, blanket or substitution outside the stop is measured on that CTD with
+  the window, and the flight still shows GS. GS flights are never "overdue".
+- **Control Action** (`Ctl`) is inferred, since SFDPS's `TMI_IDS` format is unread: GS as above,
+  AFP when TFMS lists the flight under an FCA, GDP when an actual TFMS GDP for the destination is in
+  force (`GdpInForce`), else it keeps what it was (GDP by default). TFMS advisories are kept 36 h,
+  so a stop older than that cannot be matched.
+- **Whole minutes**: departure and CTD are truncated to the minute before subtracting, as ADL times
+  are, so ETD-CTD is an integer and 5:30 late is +5.
 - **Left out**: international origins (not in NASR), flights that never departed or have no
-  departure time.
+  departure time, and **data anomalies** (Appendix B; here only "ARTD changed after it was received",
+  a later departure time more than `AtdTolerance` = 5 min from the first). "ARTD disappears" is not
+  applied: one SFDPS copy dropping out can take it away while the flight is fine.
 - A flight is written 20 min after its departure time appears, or 20 min after SFDPS stops
   carrying it. SFDPS keeps a departed flight with its EDCT for up to an hour, so a closed leg is
   remembered and its echoes are ignored rather than recorded twice.
-- **Element** is the FCA when TFMS's TMI list for an FCA (not an FEA) holds the callsign (an AFP),
-  else the destination.
+- **Element** is the FCA for an AFP, else the destination.
 
-**Not done: ground stops.** RT-FSA counts a GS flight compliant whenever it departs at or after the
-stop's end. Nothing here separates a GS CTD from a GDP one, so a late GS release reads late. Each
-record keeps SFDPS's raw `TMI_IDS` so this can be split once that format has been looked at live.
-Not verified against the live feed when written (no .NET in the container, no Pi access).
+The page lays the non-compliant list out as RT-FSA's report: "{ELEMENT} Compliance", the window
+line, "Flight List Generated at HHMMz on MM/DD/YYYY", columns Departure Hour | ACID | ETD
+(`A{dd}/{HHMM}`) | Depart CTD | ETD-CTD | Origin | Dest | DCenter | Non-Compliance Reason |
+Comments | Control Action, grouped by departure hour newest first, any column sortable, a pipe
+separated TEXT VERSION, and a WORKBOOK CSV after the airline compliance workbook's summary sheet
+(GS flights left out). It reloads every 2.5 min, as RT-FSA does.
+
+**Non-compliance reasons** (`ComplianceReasons`, `ctl-outcomes/reasons.jsonl`): RT-FSA 9.0's five
+(Aircraft Operator, Equipment, TMI, Weather, Other) with comments, facility id and initials, all
+required; never edited, a new entry is added and the last one shows. Keyed by
+`ComplianceReport.ReasonKey` (callsign|origin|destination|CTD). `POST /api/tfm/compliance/reason`
+is operator only because it writes to disk.
+
+**Not possible from the feeds:** FCA Arrival Compliance (no CTA anywhere), Cancels That Flew, the
+workbook's CTD-before-PGTD exclusion. Not verified on a live ground stop when written.
 
 ### The airport tab strip (`shared/aptnav.js`)
 

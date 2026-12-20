@@ -506,6 +506,11 @@ static class TfmsRoutes
         app.MapGet("/tfm/advisories", (HttpContext c) => StampedPage(c, "advisories.html"));
         app.MapGet("/tfm/compliance", (HttpContext c) => StampedPage(c, "compliance.html"));
 
+        // Non-compliance reasons (RT-FSA's Compliance Remarks), kept beside the day files.
+        ComplianceReasons? reasons = null;
+        try { if (ctx.Ctl is not null) reasons = new ComplianceReasons(ctx.Ctl.Dir); }
+        catch (Exception ex) { Console.WriteLine($"[CTL] reasons store unavailable: {ex.Message}"); }
+
         // RT-FSA style EDCT compliance over recorded controlled flights (CtlOutcomeRecorder) plus
         // the ones still open. Cached a minute per query: a 30-day window is a few MB of lines.
         app.MapGet("/api/tfm/compliance", (HttpContext c) =>
@@ -528,17 +533,45 @@ static class TfmsRoutes
             {
                 var d = ctx.Ctl.Days(days);
                 var r = ComplianceReport.Build(ctx.Ctl.Read(d), ctx.Ctl.OpenSnapshot(), q, now,
-                    cs => LaddService.MaskCallsign(cs, null, reveal) ?? cs);
+                    cs => LaddService.MaskCallsign(cs, null, reveal) ?? cs,
+                    k => reasons?.For(k) ?? Array.Empty<ComplianceReasons.Entry>());
                 if (_complianceCache.Count > 100) _complianceCache.Clear();
                 hit = (now, new
                 {
                     enabled = true, ts = now.ToString("o"), days = d, dayCount = days,
                     open = ctx.Ctl.OpenCount, query = new { early, late, apt = q.Apt, dep = q.Dep, dctr = q.Dctr, carrier = q.Carrier },
-                    report = r,
+                    report = r, reasons = ComplianceReasons.Allowed,
+                    canRemark = reasons != null,
                 });
                 _complianceCache[key] = hit;
             }
             return Results.Json(hit.Body, ctx.JsonOpts);
+        });
+
+        // Every reason entered for one flight, oldest first (RT-FSA shows the history under the form).
+        app.MapGet("/api/tfm/compliance/reason", (HttpContext c) =>
+        {
+            if (reasons is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            var key = (c.Request.Query["key"].ToString() ?? "").Trim();
+            return Results.Json(new { enabled = true, key, entries = reasons.For(key) }, ctx.JsonOpts);
+        });
+
+        // Enter a non-compliance reason. Reason, comments, facility id and initials are all
+        // required, as in RT-FSA; nothing is edited, a new entry is added. Operator only: it writes
+        // to disk.
+        app.MapPost("/api/tfm/compliance/reason", async (HttpContext c) =>
+        {
+            if (!LaddService.OperatorView(c)) return LaddService.OperatorOnly();
+            if (reasons is null) return Results.Json(new { error = "compliance recorder is off" }, ctx.JsonOpts, statusCode: 503);
+            ReasonPost? body = null;
+            try { body = await System.Text.Json.JsonSerializer.DeserializeAsync<ReasonPost>(c.Request.Body, ctx.JsonOpts); }
+            catch { }
+            if (body is null) return Results.Json(new { error = "bad request" }, ctx.JsonOpts, statusCode: 400);
+            var (err, entry) = ComplianceReasons.Validate(body.Key, body.Reason, body.Comments, body.Facility, body.Initials, DateTime.UtcNow);
+            if (err != null) return Results.Json(new { error = err }, ctx.JsonOpts, statusCode: 400);
+            reasons.Save(entry!);
+            _complianceCache.Clear();
+            return Results.Json(new { ok = true, entry }, ctx.JsonOpts);
         });
 
         // Roll each ERAM sector up into the position working it, per the AIXM position data, and
@@ -606,3 +639,6 @@ static class TfmsRoutes
         lastSeen = a.LastSeen, seen = a.Seen,
     };
 }
+
+/// <summary>Body of <c>POST /api/tfm/compliance/reason</c>.</summary>
+sealed record ReasonPost(string? Key, string? Reason, string? Comments, string? Facility, string? Initials);

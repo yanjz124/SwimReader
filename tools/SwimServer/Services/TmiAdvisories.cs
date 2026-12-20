@@ -50,6 +50,11 @@ sealed class TmiAdvisories
         public DateTime? ValidStart { get; set; }
         public DateTime? ValidEnd { get; set; }
         public DateTime? ProgramEnd { get; set; }
+        /// <summary>Ground stop period (<c>groundStopPeriod</c>), for a GS advisory. FSM gives every
+        /// flight a ground stop holds a CTD of the stop's end plus one minute, which is how the
+        /// compliance recorder tells a ground stop's CTD from a GDP's.</summary>
+        public DateTime? GsStart { get; set; }
+        public DateTime? GsEnd { get; set; }
         public string? Title { get; set; }
         public string Text { get; set; } = "";
         /// <summary>True when Text is what the ATCSCC sent; false when composed from parameters.</summary>
@@ -195,6 +200,47 @@ sealed class TmiAdvisories
         return latest.Where(a => a.Action != "CANCEL" && a.Status != "PURGED"
                                  && (a.ProgramEnd ?? a.ValidEnd ?? DateTime.MaxValue) > now)
             .OrderBy(a => a.Program).ThenBy(a => a.Element).ToList();
+    }
+
+    private static bool SameAirport(string? element, string lid)
+    {
+        if (element is null) return false;
+        var e = element.Trim().ToUpperInvariant();
+        return e == lid || (e.Length == 4 && e[0] == 'K' && e[1..] == lid);
+    }
+
+    /// <summary>
+    /// The ground stop at <paramref name="aptLid"/> that assigned <paramref name="ctd"/>, if one did.
+    /// FSM's ground stop gives every flight it holds a CTD of the stop's end time plus one minute
+    /// (RT-FSA User's Guide 9.0, Appendix A), so a CTD within a minute of that, from an actual (not
+    /// proposed) ground stop for this destination, is that stop's CTD. An extension is a new
+    /// advisory with a later end, and matches the same way.
+    /// </summary>
+    public (DateTime Start, DateTime End)? GroundStopFor(string aptLid, DateTime ctd)
+    {
+        aptLid = aptLid.Trim().ToUpperInvariant();
+        foreach (var a in _byKey.Values)
+        {
+            if (a.Program != "GS" || a.AsIssued || a.Action == "CANCEL" || a.Status == "PROPOSED") continue;
+            if (a.GsEnd is not { } end || !SameAirport(a.Element, aptLid)) continue;
+            if (Math.Abs((ctd - end.AddMinutes(1)).TotalMinutes) > 1) continue;
+            var start = a.GsStart ?? a.ValidStart ?? a.Issued;
+            return (start, end);
+        }
+        return null;
+    }
+
+    /// <summary>Was an actual GDP in force for <paramref name="aptLid"/> at <paramref name="at"/>:
+    /// the latest GDP message for it issued by then is not a cancel, and its program has not
+    /// expired.</summary>
+    public bool GdpInForce(string aptLid, DateTime at)
+    {
+        aptLid = aptLid.Trim().ToUpperInvariant();
+        var last = _byKey.Values
+            .Where(a => a.Program == "GDP" && !a.AsIssued && a.Status != "PROPOSED" && a.Issued <= at && SameAirport(a.Element, aptLid))
+            .OrderByDescending(a => a.Issued).FirstOrDefault();
+        return last is not null && last.Action != "CANCEL" && last.Status != "PURGED"
+               && (last.ProgramEnd ?? last.ValidEnd ?? DateTime.MaxValue) >= at;
     }
 
     public void Purge(DateTime now)
@@ -397,6 +443,12 @@ static class AdvisoryFormat
             ProgramEnd = Time(Str(b, "pgmExpTime")),
         };
         (a.ValidStart, a.ValidEnd) = Period(b, "advisoryValidPeriod");
+        if (program == "GS" && action != "CANCEL")
+        {
+            var gp = Period(b, "groundStopPeriod");
+            a.GsStart = gp.S ?? a.ValidStart;
+            a.GsEnd = gp.E ?? a.ValidEnd;
+        }
         a.Key = $"{kind}|{element}|{status}|{Str(b, "updateTime") ?? Str(b, "adlTime")}";
 
         var ln = new Lines();

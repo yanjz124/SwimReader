@@ -14,7 +14,7 @@ static class EdstRoutes
     private static Dictionary<string, string>? _letters;
     private static DateTime _lettersAt;
 
-    public static void Register(WebApplication app, ServerContext ctx)
+    public static void Register(WebApplication app, ServerContext ctx, FaaRouteService prd)
     {
         app.MapGet("/eram/edst", async (HttpContext c) =>
         {
@@ -86,7 +86,11 @@ static class EdstRoutes
                 l.Add((fl, reason));
             }
 
+            // Conflict probe (see ConflictProbe): every positioned IFR track in the NAS, one per callsign.
+            var (tracks, trackFlights) = ProbeTracks(ctx, now);
+            var aprRows = AprRows(prd);
             var rows = new List<object>();
+            int probed = 0;
             foreach (var (cs, list) in byCs)
             {
                 var pick = EdstLists.PickCopy(list, f, x => x.F.ControllingFacility, x => x.F.ReportingFacility, x => x.F.LastSeen);
@@ -94,12 +98,30 @@ static class EdstRoutes
                 var reason = list.Select(x => x.Reason).OrderBy(Rank).First();
                 var fl = pick.F;
                 DateTime? boundary = predicted.TryGetValue(cs, out var pp) ? pp.In : null;
-                rows.Add(Row(fl, f, secs, reason, boundary, letters, reveal, now));
+                object probe;
+                if (tracks.TryGetValue(cs, out var me2))
+                {
+                    probed++;
+                    var conf = ConflictProbe.Probe(me2, tracks.Values);
+                    probe = new
+                    {
+                        r = conf.Count(c => c.Red), y = conf.Count(c => !c.Red),
+                        list = conf.Select(c => ConflictJson(c, trackFlights, reveal, now)),
+                    };
+                }
+                else probe = new { x = NoProbeReason(fl, now) };
+                rows.Add(Row(fl, f, secs, reason, boundary, letters, reveal, now, null, probe, Apr(ctx, fl, aprRows, now)));
             }
             return Results.Json(new
             {
                 ts = now, fac = f, sec = s, sectors = secs.OrderBy(x => x.Length).ThenBy(x => x).ToArray(),
                 aixm = split?.UpdatedAt, ahead = aheadMin, count = rows.Count, flights = rows,
+                probe = new
+                {
+                    tracks = tracks.Count, probed, horizonMin = ConflictProbe.HorizonSec / 60,
+                    redNm = ConflictProbe.RedNm, yellowNm = ConflictProbe.YellowNm,
+                    vertFpm = ConflictProbe.VertFpm, floorFt = ConflictProbe.FloorFt,
+                },
             }, ctx.JsonOpts);
         });
 
@@ -135,9 +157,11 @@ static class EdstRoutes
                 if (!seen.TryGetValue(fl.Callsign, out var had) || fl.LastSeen > had.F.LastSeen)
                     seen[fl.Callsign] = (fl, pt);
             }
+            var aprRows = AprRows(prd);
             var rows = seen.Values.Select(x =>
             {
-                var r = Row(x.F, f, new HashSet<string>(), "proposed", null, letters, reveal, now, x.P);
+                var r = Row(x.F, f, new HashSet<string>(), "proposed", null, letters, reveal, now, x.P,
+                    null, Apr(ctx, x.F, aprRows, now));
                 return new { pTime = x.P, entry = r };
             }).OrderBy(x => x.pTime).ToList();
             return Results.Json(new
@@ -158,8 +182,11 @@ static class EdstRoutes
     };
 
     private static object Row(FlightState fl, string fac, IReadOnlySet<string> secs, string reason,
-        DateTime? boundary, Dictionary<string, string> letters, bool reveal, DateTime now, DateTime? pTime = null)
+        DateTime? boundary, Dictionary<string, string> letters, bool reveal, DateTime now, DateTime? pTime = null,
+        object? probe = null, object? apr = null)
     {
+        var posOk = fl.Latitude is double && fl.Longitude is double && fl.LastPositionTime != default
+            && (now - fl.LastPositionTime).TotalSeconds <= ProbeMaxAgeSec;
         var mask = LaddService.ShouldMask(fl.Callsign, fl.Registration, reveal, fl.ModeSCode);
         var rvsm = EdstLists.IsRvsm(fl.CommunicationCode, fl.NavigationCode);
         string? cid = fl.ComputerIds.TryGetValue(fac, out var c) ? c : null;
@@ -200,6 +227,120 @@ static class EdstRoutes
             tmi = string.IsNullOrEmpty(fl.TmiIds) ? null : fl.TmiIds,
             status = DroppedStatus.Display(fl, now),
             posAge = fl.LastPositionTime == default ? (int?)null : (int)(now - fl.LastPositionTime).TotalSeconds,
+            // Position and velocity for the Graphic Plan Display (knots east/north, feet).
+            lat = posOk ? Math.Round(fl.Latitude!.Value, 4) : (double?)null,
+            lon = posOk ? Math.Round(fl.Longitude!.Value, 4) : (double?)null,
+            vx = posOk && fl.TrackVelocityX is double vx ? Math.Round(vx) : (double?)null,
+            vy = posOk && fl.TrackVelocityY is double vy ? Math.Round(vy) : (double?)null,
+            rAlt = posOk && fl.ReportedAltitude is double ra ? Math.Round(ra) : (double?)null,
+            cleared = (fl.InterimAltitude ?? fl.AssignedAltitude) is double cl ? Math.Round(cl) : (double?)null,
+            assigned = fl.AssignedAltitude is double asg ? Math.Round(asg) : (double?)null,
+            probe,
+            apr,
+        };
+    }
+
+    /// <summary>A track older than this is not probed (brown X): it has missed several radar updates.</summary>
+    internal const int ProbeMaxAgeSec = 60;
+
+    /// <summary>The probe track for a flight, or null if it cannot be probed.</summary>
+    internal static ConflictProbe.Track? ProbeTrack(FlightState fl, DateTime now)
+    {
+        if (NoProbeReason(fl, now) is not null) return null;
+        var rvsm = EdstLists.IsRvsm(fl.CommunicationCode, fl.NavigationCode);
+        return new ConflictProbe.Track(fl.Callsign!, fl.Latitude!.Value, fl.Longitude!.Value, fl.ReportedAltitude!.Value,
+            fl.InterimAltitude ?? fl.AssignedAltitude, fl.TrackVelocityX!.Value, fl.TrackVelocityY!.Value, rvsm == false);
+    }
+
+    /// <summary>Why a flight is not probed, or null when it is. Shown as the brown X tooltip.</summary>
+    internal static string? NoProbeReason(FlightState fl, DateTime now)
+    {
+        if (string.IsNullOrEmpty(fl.Callsign)) return "no callsign";
+        if (fl.AssignedVfr || string.Equals(fl.FlightRules, "VFR", StringComparison.OrdinalIgnoreCase)) return "VFR";
+        if (fl.Latitude is null || fl.Longitude is null || fl.LastPositionTime == default) return "no radar position";
+        if ((now - fl.LastPositionTime).TotalSeconds > ProbeMaxAgeSec) return "radar position over a minute old";
+        if (fl.ReportedAltitude is null) return "no Mode C";
+        if (fl.TrackVelocityX is null || fl.TrackVelocityY is null) return "no track velocity";
+        return null;
+    }
+
+    // One track per callsign, the freshest position. Several centers publish copies of one flight.
+    private static (Dictionary<string, ConflictProbe.Track>, Dictionary<string, FlightState>) ProbeTracks(ServerContext ctx, DateTime now)
+    {
+        var best = new Dictionary<string, FlightState>(StringComparer.OrdinalIgnoreCase);
+        foreach (var fl in ctx.Flights.Values)
+        {
+            if (NoProbeReason(fl, now) is not null) continue;
+            if (!best.TryGetValue(fl.Callsign!, out var had) || fl.LastPositionTime > had.LastPositionTime)
+                best[fl.Callsign!] = fl;
+        }
+        var tracks = new Dictionary<string, ConflictProbe.Track>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (cs, fl) in best)
+            if (ProbeTrack(fl, now) is { } t) tracks[cs] = t;
+        return (tracks, best);
+    }
+
+    private static object ConflictJson(ConflictProbe.Conflict c, Dictionary<string, FlightState> flights, bool reveal, DateTime now)
+    {
+        flights.TryGetValue(c.Other, out var o);
+        var mask = o is not null && LaddService.ShouldMask(o.Callsign, o.Registration, reveal, o.ModeSCode);
+        return new
+        {
+            acid = mask ? LaddService.Label : c.Other,
+            kind = c.Red ? "R" : "Y",
+            start = now.AddSeconds(c.StartSec), end = now.AddSeconds(c.EndSec),
+            startSec = c.StartSec, minNm = c.MinNm, minAt = now.AddSeconds(c.MinAtSec), vertFt = c.VertFt,
+            at = new[] { c.Lat, c.Lon }, otherAt = new[] { c.OtherLat, c.OtherLon },
+            // The other aircraft now, so the GPD can draw it.
+            other = o is null ? null : new
+            {
+                lat = Math.Round(o.Latitude ?? 0, 4), lon = Math.Round(o.Longitude ?? 0, 4),
+                vx = Math.Round(o.TrackVelocityX ?? 0), vy = Math.Round(o.TrackVelocityY ?? 0),
+                rAlt = Math.Round(o.ReportedAltitude ?? 0),
+                cleared = (o.InterimAltitude ?? o.AssignedAltitude) is double cl ? Math.Round(cl) : (double?)null,
+                dest = o.Destination,
+            },
+        };
+    }
+
+    // Preferred routes grouped by city pair, rebuilt when the file is refreshed.
+    private static Dictionary<(string, string), List<PrefRouteRow>>? _aprRows;
+    private static DateTime _aprAt;
+    private static readonly object _aprLock = new();
+
+    private static Dictionary<(string, string), List<PrefRouteRow>> AprRows(FaaRouteService svc)
+    {
+        lock (_aprLock)
+        {
+            if (_aprRows is null || _aprAt != svc.PrefsUpdated || (_aprRows.Count == 0 && svc.PrefRows.Count > 0))
+            {
+                _aprRows = svc.PrefRows.GroupBy(r => (PrdCheck.ShortApt(r.Orig), PrdCheck.ShortApt(r.Dest)))
+                    .ToDictionary(g => g.Key, g => g.ToList());
+                _aprAt = svc.PrefsUpdated;
+            }
+            return _aprRows;
+        }
+    }
+
+    /// <summary>
+    /// ATC Preferred Route notification (TI 6110.101 3.1.3.x, the blue departure fix): the flight's
+    /// city pair has an eligible National Preferred Route its filed route does not follow. Real
+    /// APRs are facility adaptation; the public National Preferred Routes stand in for them.
+    /// Null when the pair has no preferred route at all.
+    /// </summary>
+    private static object? Apr(ServerContext ctx, FlightState fl, Dictionary<(string, string), List<PrefRouteRow>> rows, DateTime now)
+    {
+        if (string.IsNullOrEmpty(fl.Origin) || string.IsNullOrEmpty(fl.Destination) || string.IsNullOrWhiteSpace(fl.Route)) return null;
+        if (!rows.TryGetValue((PrdCheck.ShortApt(fl.Origin), PrdCheck.ShortApt(fl.Destination)), out var pair)) return null;
+        var t = string.IsNullOrEmpty(fl.Callsign) ? null : ctx.Tfms.FindByCallsign(fl.Callsign, fl.Origin);
+        var r = PrdCheck.Check(fl.Origin, fl.Destination, fl.Route, RerouteRoutes.PrdFlight(fl, t), pair, now);
+        return new
+        {
+            status = r.Status,
+            eligible = r.Prefs.Count(p => p.Eligible),
+            all = r.Prefs.Count,
+            // Blue departure fix: eligible for an APR it is not already on.
+            notify = r.Status is "check" or "flag",
         };
     }
 

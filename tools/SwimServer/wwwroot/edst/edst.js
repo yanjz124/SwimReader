@@ -9,8 +9,16 @@
  *
  * Data: /api/edst/acl and /api/edst/dep. Everything the controller sets here (bookkeeping, free
  * text, scratchpad heading/speed, posting areas, highlight, point out acknowledgement) is local
- * to this browser, per sector, in localStorage. Conflict probe, coordination, holds and UTMs are
- * not on SWIM, so their columns are drawn empty or left out rather than invented.
+ * to this browser, per sector, in localStorage. Coordination, holds and UTMs are not on SWIM, so
+ * their columns are drawn empty or left out rather than invented.
+ *
+ * The red and yellow alert boxes come from our own conflict probe (ConflictProbe.cs): straight-line
+ * projection along each track's velocity to its cleared altitude, 20 minutes ahead, 5 NM red and
+ * 12 NM yellow. ERAM's real probe follows the cleared route and an aircraft performance model, so
+ * ours is an approximation and the page says so. The APR notification (blue departure fix) and the
+ * Route Menu's "Apply ATC Preferred Route" use the National Preferred Routes (PrdCheck.cs, ported
+ * from vatflow by Matt, github.com/djbrombizzle/vatflow) in place of facility-adapted APRs.
+ * ch. 5  the Graphic Plan Display: data blocks, Show / Show All, the 20 minute Future Time Bar.
  */
 (function () {
     'use strict';
@@ -65,13 +73,16 @@
             acl: { x: 8, y: 8, w: 1180, h: 470, hidden: false },
             dep: { x: 8, y: 490, w: 1000, h: 300, hidden: false },
             plans: { x: 1020, y: 490, w: 560, h: 300, hidden: true },
+            gpd: { x: 260, y: 40, w: 820, h: 620, hidden: true },
+            route: { x: 320, y: 120, w: 680, h: 400, hidden: true },
         },
+        gpd: { range: 100, lat: null, lon: null, suppress: false },
         keepAll: false, nonAdsb: true, tbBottom: false,
     };
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
     S = Object.assign(structuredClone(DEF), S || {});
-    for (const k of ['acl', 'dep']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+    for (const k of ['acl', 'dep', 'gpd']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
     let saveT = 0;
     function save() {
@@ -100,6 +111,7 @@
             btn('acl', `ACL<span class="n">${aclN}</span>`, S.views.acl.hidden ? '' : 'shown') +
             btn('dep', `DEP<span class="n">${depN}</span>`, S.views.dep.hidden ? '' : 'shown') +
             btn('plans', 'PLANS', S.views.plans.hidden ? '' : 'shown') +
+            btn('gpd', 'GPD', S.views.gpd.hidden ? '' : 'shown', 'Graphic Plan Display') +
             btn('nonadsb', 'NON-ADSB', S.nonAdsb ? 'on' : '', 'Show the coral A for flights whose plan has no ADS-B out') +
             btn('keepall', 'KEEP ALL', S.keepAll ? 'on' : '') +
             btn('sector', `${esc(FAC)} ${esc(SEC.padStart(2, '0'))}`, 'static', aclMeta && aclMeta.sectors
@@ -123,7 +135,7 @@
         if (!b) return;
         const id = b.dataset.tb;
         if (id === 'arrow') { S.tbBottom = !S.tbBottom; applyTbPos(); }
-        else if (id === 'acl' || id === 'dep' || id === 'plans') raiseOrToggle(id);
+        else if (id === 'acl' || id === 'dep' || id === 'plans' || id === 'gpd') { raiseOrToggle(id); if (id === 'gpd') drawGpd(); }
         else if (id === 'nonadsb') { S.nonAdsb = !S.nonAdsb; renderAcl(); renderDep(); }
         else if (id === 'keepall') { S.keepAll = !S.keepAll; renderAcl(); renderDep(); }
         else if (id === 'signoff') { location.search = ''; return; }
@@ -273,6 +285,15 @@
             switch (sort) {
                 case 'acid': return r.acid || '';
                 case 'dest': return (r.dest || '') + ' ' + (r.acid || '');
+                case 'cstat': {
+                    const p = r.probe || {};
+                    return String(99 - Math.min(99, p.r || 0)).padStart(2, '0') +
+                        String(99 - Math.min(99, p.y || 0)).padStart(2, '0') + (r.acid || '');
+                }
+                case 'ctime': {
+                    const t = ((r.probe || {}).list || []).reduce((m, c) => Math.min(m, c.startSec), 99999);
+                    return String(t).padStart(5, '0') + (r.acid || '');
+                }
                 case 'sector': {
                     const own = ownCtl(r) ? '0' : '1';
                     return own + (r.ctl || '~') + ' ' + (r.acid || '');
@@ -326,10 +347,10 @@
         const m = acl.querySelector('.vmenu');
         const sel = selected && selected.list === 'acl';
         m.innerHTML =
-            `<span class="mb off" title="Amendments are not sent anywhere from here">Plan Options...</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="plan">Plan Options...</span>` +
             `<span class="mb off">Hold...</span>` +
-            `<span class="mb ${sel ? '' : 'off'}" data-a="show" title="Flight plan readout">Show</span>` +
-            `<span class="mb off" title="No conflict probe on SWIM">Show All</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="show" title="Flight plan readout, and its route on the GPD">Show</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="showall" title="Route and every alert on the GPD">Show All</span>` +
             `<span class="mb" data-a="sort">Sort...</span>` +
             `<span class="mb off">Tools...</span>` +
             `<span class="mb" data-a="post">Posting Mode</span>` +
@@ -347,8 +368,8 @@
                 '-',
                 { label: 'ACID', on: S.acl.sort === 'acid', act: set('acid') },
                 { label: 'Boundary Time', on: S.acl.sort === 'boundary', act: set('boundary') },
-                { label: 'Conflict Status', off: true },
-                { label: 'Conflict Time', off: true },
+                { label: 'Conflict Status', on: S.acl.sort === 'cstat', act: set('cstat') },
+                { label: 'Conflict Time', on: S.acl.sort === 'ctime', act: set('ctime') },
                 { label: 'Destination', on: S.acl.sort === 'dest', act: set('dest') },
                 { label: 'Sector-by-Sector', on: S.acl.sort === 'sector', act: set('sector') },
             ]);
@@ -361,6 +382,11 @@
             cleanUp(aclRows, S.ent); renderAcl(); renderToolbar();
         } else if (a === 'show' && selected) {
             readout(aclRows.get(selected.gufi));
+            if (!views.gpd.hidden) { gpdShow(selected.gufi, 'show'); }
+        } else if (a === 'showall' && selected) {
+            openGpd(); gpdShow(selected.gufi, 'all');
+        } else if (a === 'plan' && selected) {
+            planOptions(b, aclRows.get(selected.gufi));
         }
     });
     function aclAddFind() {
@@ -438,7 +464,33 @@
         let route = r.route || '';
         // Leading origin and trailing destination stay: the ACL shows the whole field-10 route.
         if (!route && r.dest) route = r.dest;
-        return `<span class="rt">${esc(route)}</span>`;
+        if (!(r.apr && r.apr.notify)) return `<span class="rt">${esc(route)}</span>`;
+        // APR notification: the departure fix in blue (TI 6110.101 3.1.3).
+        const parts = route.split(/([.\s]+)/);
+        const orig = String(r.orig || '').toUpperCase(), o3 = orig.replace(/^K(?=[A-Z0-9]{3}$)/, '');
+        const i = parts.findIndex((t, k) => k % 2 === 0 && t && t.toUpperCase() !== orig && t.toUpperCase() !== o3);
+        const tip = `Eligible for an ATC Preferred Route (${r.apr.eligible} of ${r.apr.all} National Preferred Routes apply). Left-click for the Route Menu.`;
+        return `<span class="rt">` + parts.map((t, k) => k === i
+            ? `<span class="aprfix" data-k="apr" title="${esc(tip)}">${esc(t)}</span>` : esc(t)).join('') + `</span>`;
+    }
+
+    // Alert boxes: red, yellow, airspace (TI 6110.101 3.1.3.2). A brown X in all three when the
+    // flight is not probed. A number turns white once every conflict of its type is acknowledged.
+    function alertCells(r, e) {
+        const p = r.probe;
+        if (!p) return '<span class="ab"></span><span class="ab"></span><span class="ab"></span>';
+        if (p.x) return `<span class="ab brown" data-k="al" title="Not probed: ${esc(p.x)}">X</span>`.repeat(3);
+        const ack = e.ack || {};
+        const list = p.list || [];
+        const cell = (kind, cls, n) => {
+            if (!n) return `<span class="ab" data-k="al" data-al="${kind}"></span>`;
+            const mine = list.filter((c) => c.kind === kind);
+            const all = mine.every((c) => ack[c.acid + kind]);
+            const tip = mine.map((c) => `${c.acid}  ${hhmm(c.start)}Z (in ${Math.round(c.startSec / 60)} min)  ` +
+                `min ${c.minNm} NM / ${c.vertFt} ft at ${hhmm(c.minAt)}Z${ack[c.acid + kind] ? '  ack' : ''}`).join('\n');
+            return `<span class="ab ${cls} ${all ? 'acked' : ''}" data-k="al" data-al="${kind}" title="${esc(tip)}">${n > 9 ? '+' : n}</span>`;
+        };
+        return cell('R', 'red', p.r) + cell('Y', 'yel', p.y) + '<span class="ab" data-k="al" data-al="A" title="Airspace (SAA) alerts are not on SWIM"></span>';
     }
 
     function aclRowHtml(r) {
@@ -451,9 +503,9 @@
         const cls = ['row', gone ? 'gray' : '', e.hl ? 'hl' : ''].join(' ');
         let html = `<div class="${cls}" data-g="${esc(r.gufi)}" title="${esc(REASON_TIP[r.reason] || '')}${r.ctl ? ' · ' + esc(r.ctl) : ''}${r.boundary ? ' · entry ' + hhmm(r.boundary) + 'Z' : ''}">` +
             `<span class="c c-bk"><span class="bk ${kept ? 'kept' : ''} ${e.freq ? 'freq' : ''}" data-k="bk">${kept && !e.freq ? 'K' : bkTxt}</span></span>` +
-            `<span class="c c-al"><span class="ab"></span><span class="ab"></span><span class="ab"></span></span>` +
+            `<span class="c c-al">${alertCells(r, e)}</span>` +
             (S.nonAdsb ? `<span class="c c-ad">${r.nonAdsb ? 'A' : ''}</span>` : '') +
-            `<span class="c c-id"><span class="id ${sel ? 'sel' : ''}" data-k="id">${esc(pad3(r.cid))} ${esc(r.acid || '')}</span></span>` +
+            `<span class="c c-id"><span class="id ${sel ? 'sel' : ''} ${r.probe && r.probe.x ? 'noprobe' : ''}" data-k="id">${esc(pad3(r.cid))} ${esc(r.acid || '')}</span></span>` +
             `<span class="c c-po ${poCount() ? 'w' + poCount() : ''}">${poCell(r, e)}</span>` +
             `<span class="c c-mv">${e.area === 'special' ? '<span class="mv" data-k="mv" title="Left: up, middle: down">^</span>' : ''}</span>` +
             `<span class="c c-hb"><span class="hb" data-k="hb">${ft ? '*' : ''}</span></span>` +
@@ -504,7 +556,11 @@
         const fe = $('aclFac');
         if (fe) fe.innerHTML = facs.size ? 'Facilities: ' + [...facs].sort().map((x) => `<b>${esc(x)}</b>`).join('') : '';
         const note = $('aclNote');
-        if (note && aclMeta) note.textContent = `posting ${aclMeta.ahead} min ahead · no conflict probe on SWIM`;
+        if (note && aclMeta) {
+            const pr = aclMeta.probe;
+            note.textContent = `posting ${aclMeta.ahead} min ahead` + (pr ? ` · probe: straight-line, ${pr.horizonMin} min, ${pr.redNm}/${pr.yellowNm} NM (ours, not ERAM's)` : '');
+            note.title = pr ? `Conflict probe approximation: each track projected along its SFDPS velocity, climbing or descending to its cleared altitude at ${pr.vertFpm} fpm, against ${pr.tracks} positioned IFR tracks. Conflicts below ${pr.floorFt} ft are not counted. ERAM's own probe follows the cleared route with a performance model and is not published on SWIM.` : '';
+        }
     }
 
     // ── Departure List ─────────────────────────────────────────────────────
@@ -671,6 +727,17 @@
                 } else if (btn === 2) e.hl = !e.hl;
             } else if (k === 'mv') {
                 moveSpecial(ents(), rowsOf(), g, btn === 1 ? 1 : -1);
+            } else if (k === 'al') {
+                const kind = kEl.dataset.al;
+                if (btn === 0) { selected = { list, gufi: g }; if (!views.gpd.hidden) gpdShow(g, 'show', kind); }
+                else if (btn === 1) { selected = { list, gufi: g }; openGpd(); gpdShow(g, 'all'); }
+                else if (btn === 2 && r && r.probe && r.probe.list && (kind === 'R' || kind === 'Y')) {
+                    ackMenu(kEl, r, e, kind);
+                    return;
+                }
+            } else if (k === 'apr') {
+                if (btn === 0 && r) { selected = { list, gufi: g }; openRouteMenu(r); }
+                else if (btn === 1 && r) readout(r);
             } else if (k === 'rmk') {
                 if (btn === 0) { e.rmk = !e.rmk; e.rmkRead = true; }
             } else if (ev.target.closest('[data-hs]')) {
@@ -787,6 +854,486 @@
         if (d) { readouts.splice(+d.dataset.del, 1); renderPlans(); }
     });
 
+    // ── Conflict acknowledge and Plan Options menus ────────────────────────
+    function ackMenu(anchor, r, e, kind) {
+        const mine = (r.probe.list || []).filter((c) => c.kind === kind);
+        e.ack = e.ack || {};
+        const set = (c, v) => { if (v) e.ack[c.acid + kind] = 1; else delete e.ack[c.acid + kind]; save(); renderAcl(); drawGpd(); };
+        openMenu(anchor, `Conflict Acknowledge  ${r.acid || ''}`, [
+            ...mine.map((c) => ({
+                label: `${e.ack[c.acid + kind] ? 'Unack' : 'Ack  '}  ${(c.acid || '').padEnd(8)} ${hhmm(c.start)}Z  ${c.minNm} NM`,
+                act: () => set(c, !e.ack[c.acid + kind]),
+            })),
+            '-',
+            { label: 'Acknowledge All', act: () => { for (const c of mine) e.ack[c.acid + kind] = 1; save(); renderAcl(); drawGpd(); } },
+        ]);
+    }
+
+    // Plan Options (TI 6110.101 3.2.1). Only the Route Menu does anything here: nothing can be
+    // amended from SWIM, which is read only.
+    function planOptions(anchor, r) {
+        if (!r) return;
+        openMenu(anchor, `Plan Options  ${pad3(r.cid)} ${r.acid || ''}`, [
+            { label: 'Altitude...', off: true },
+            { label: 'Speed...', off: true },
+            { label: 'Route...', act: () => openRouteMenu(r) },
+            { label: 'Previous Route...', off: true },
+            { label: 'Stop Probe...', off: true },
+            { label: 'Trial Restrictions...', off: true },
+            { label: 'Plans', act: () => readout(r) },
+            { label: 'Show on GPD', act: () => { openGpd(); gpdShow(r.gufi, 'all'); } },
+        ]);
+    }
+
+    // ── Route Menu: Apply ATC Preferred Route (TI 6110.101 3.2.1.2) ─────────
+    const routeV = makeView('route', 'Route Menu', 'routemenu');
+    routeV.querySelector('.vaf').remove();
+    routeV.querySelector('.vhead').remove();
+    routeV.hidden = true; S.views.route.hidden = true;
+    let routeFor = null, routeTab = 'elig', routeData = null;
+    routeV.querySelector('.vmenu').innerHTML =
+        `<span class="mb" data-a="fd">Flight Data</span>` +
+        `<span class="mb off">Previous Route</span>` +
+        `<span class="mb off" title="No pending TFM reroute on SWIM">TFM Reroute Menu</span>` +
+        `<span class="mb gap" data-a="exit">Exit</span>`;
+    routeV.querySelector('.vmenu').addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-a]');
+        if (!b) return;
+        if (b.dataset.a === 'exit') { routeV.hidden = true; S.views.route.hidden = true; save(); }
+        else if (b.dataset.a === 'fd' && routeFor) readout(routeFor);
+    });
+    function equipSuffix(type) {
+        const m = /\/([A-Z])$/.exec(String(type || '').toUpperCase());
+        return m ? m[1] : '';
+    }
+    async function openRouteMenu(r) {
+        routeFor = r; routeData = null; routeTab = 'elig';
+        routeV.hidden = false; S.views.route.hidden = false; routeV.style.zIndex = ++zTop; save();
+        renderRouteMenu();
+        if (!r.orig || !r.dest) return;
+        const q = new URLSearchParams({ dep: r.orig, arr: r.dest, route: r.route || '' });
+        if (r.assigned) q.set('alt', String(Math.round(r.assigned / 100)));
+        if (r.reqSpd) q.set('tas', String(r.reqSpd));
+        const eq = equipSuffix(r.type);
+        if (eq) q.set('equip', eq);
+        try {
+            const res = await fetch('/api/tfm/prd?' + q, { cache: 'no-store' });
+            const j = await res.json();
+            if (routeFor === r) { routeData = res.ok ? j : { error: j.error || res.status }; renderRouteMenu(); }
+        } catch (err) {
+            if (routeFor === r) { routeData = { error: err.message }; renderRouteMenu(); }
+        }
+    }
+    function renderRouteMenu() {
+        const r = routeFor;
+        const b = routeV.querySelector('.vbody');
+        if (!r) { b.innerHTML = ''; return; }
+        let list = '';
+        if (!routeData) list = '<div class="empty">Loading preferred routes...</div>';
+        else if (routeData.error) list = `<div class="empty">${esc(routeData.error)}</div>`;
+        else {
+            const prefs = (routeData.prefs || []).filter((p) => routeTab === 'all' || p.eligible);
+            list = prefs.length ? prefs.map((p, i) =>
+                `<div class="apr ${p.eligible ? '' : 'inel'}" data-apr="${i}" title="${esc([p.type, p.altitude, p.aircraft, p.hours].filter(Boolean).join(' · '))}">` +
+                `<span class="arw">${p.eligible ? '&rarr;' : ' '}</span>${esc(p.route)}` +
+                (p.eligible ? (p.level === 'match' ? ' <span class="dim">(on it)</span>' : '') : ` <span class="dim">(${esc((p.problems || []).join(', '))})</span>`) +
+                `</div>`).join('')
+                : `<div class="empty">${(routeData.prefs || []).length ? 'No eligible preferred route. See All.' : `No National Preferred Route for ${esc(r.orig)}-${esc(r.dest)}.`}</div>`;
+        }
+        b.innerHTML =
+            `<div class="rmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}   ${esc(r.orig || '')} &rarr; ${esc(r.dest || '')}   ${esc(r.type || '')}  ${esc(r.alt || '')}</div>` +
+            `<div class="rmbox">${esc(r.route || '')}</div>` +
+            `<div class="rmh">Apply ATC Preferred Route</div>` +
+            `<div class="rmtabs"><span data-tab="elig" class="${routeTab === 'elig' ? 'on' : ''}">Eligible</span>` +
+            `<span data-tab="all" class="${routeTab === 'all' ? 'on' : ''}">All</span></div>` +
+            `<div class="rml">${list}</div>` +
+            `<div class="rmn">National Preferred Routes stand in for facility APRs. Selecting one draws it on the GPD as a trial plan; nothing is amended (SWIM is read only).</div>`;
+    }
+    routeV.querySelector('.vbody').addEventListener('click', async (ev) => {
+        const t = ev.target.closest('[data-tab]');
+        if (t) { routeTab = t.dataset.tab; renderRouteMenu(); return; }
+        const a = ev.target.closest('[data-apr]');
+        if (!a || !routeData || !routeFor) return;
+        const prefs = (routeData.prefs || []).filter((p) => routeTab === 'all' || p.eligible);
+        const p = prefs[+a.dataset.apr];
+        if (!p) return;
+        for (const el of routeV.querySelectorAll('.apr.sel')) el.classList.remove('sel');
+        a.classList.add('sel');
+        const r = routeFor;
+        const q = new URLSearchParams({ route: p.route, orig: r.orig || '', dest: r.dest || '' });
+        try {
+            const res = await fetch('/api/tfm/route-resolve?' + q);
+            const j = await res.json();
+            gpd.trial = { gufi: r.gufi, id: `${r.acid}.T1`, route: p.route, pts: (j.pts || []).map((x) => [x[0], x[1], x[2]]) };
+        } catch (err) { gpd.trial = { gufi: r.gufi, id: `${r.acid}.T1`, route: p.route, pts: [] }; }
+        const now = new Date();
+        readouts.unshift({ t: String(now.getUTCHours()).padStart(2, '0') + String(now.getUTCMinutes()).padStart(2, '0'),
+            acid: r.acid, text: `TRIAL PLAN ${r.acid}.T1 (not sent)\n${r.orig}..${p.route}..${r.dest}` });
+        renderPlans();
+        openGpd(); gpdShow(r.gufi, 'show');
+    });
+
+    // ── Graphic Plan Display (TI 6110.101 ch. 5) ───────────────────────────
+    const gpdV = makeView('gpd', 'Graphic Plan Display - Current Time', 'gpd');
+    gpdV.querySelector('.vaf').remove();
+    gpdV.querySelector('.vhead').remove();
+    const gpd = {
+        shows: new Map(),       // gufi -> { mode: 'show'|'all', kind }
+        routes: new Map(),      // gufi -> [[lat, lon], ...]
+        trial: null,
+        future: 0,
+        bnd: null, sectors: null,
+        drag: null,
+    };
+    const RANGES = [25, 50, 75, 100, 150, 200, 300, 400];
+    const gpdBody = gpdV.querySelector('.vbody');
+    gpdBody.classList.add('gpdbody');
+    gpdBody.innerHTML = '<canvas></canvas>';
+    const cv = gpdBody.querySelector('canvas');
+    function gpdMenu() {
+        const sel = selected && selected.list === 'acl' && aclRows.has(selected.gufi);
+        gpdV.querySelector('.vmenu').innerHTML =
+            `<span class="mb ${sel ? '' : 'off'}" data-a="plan">Plan Options...</span>` +
+            `<span class="mb off">Hold...</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="show">Show</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="showall">Show All</span>` +
+            `<span class="mb off">Graphic...</span>` +
+            `<span class="mb" data-a="clean">Clean Up</span>` +
+            `<span class="mb off">Send AM</span><span class="mb off">Send INT</span><span class="mb off">Template...</span>` +
+            `<span class="mb" data-a="recenter">Recenter</span>` +
+            `<span class="mb" data-a="range" title="Left: closer, middle: farther; or the mouse wheel">Range 0-${S.gpd.range}</span>` +
+            `<span class="mb ${S.gpd.suppress ? 'on' : ''}" data-a="supp">${S.gpd.suppress ? 'Restore' : 'Suppress'}</span>` +
+            `<span class="ftb" title="Future Time Bar: project the picture up to 20 minutes ahead">` +
+            `<input type="range" min="0" max="20" step="1" value="${gpd.future}" id="gpdFuture"><span id="gpdFt">${gpd.future ? '+' + gpd.future : 'NOW'}</span></span>`;
+        const f = $('gpdFuture');
+        f.addEventListener('input', () => {
+            gpd.future = +f.value;
+            $('gpdFt').textContent = gpd.future ? '+' + gpd.future : 'NOW';
+            gpdTitle(); drawGpd();
+        });
+    }
+    function gpdTitle() {
+        gpdV.querySelector('.tt').textContent = gpd.future
+            ? `Graphic Plan Display - Future Time +${gpd.future}` : 'Graphic Plan Display - Current Time';
+        gpdV.classList.toggle('future', gpd.future > 0);
+    }
+    gpdV.querySelector('.vmenu').addEventListener('mousedown', (ev) => {
+        const b = ev.target.closest('[data-a]');
+        if (!b || b.classList.contains('off')) return;
+        const a = b.dataset.a;
+        if (a === 'range') {
+            ev.preventDefault();
+            const i = RANGES.indexOf(S.gpd.range);
+            const j = ev.button === 1 ? Math.min(RANGES.length - 1, i + 1) : Math.max(0, i - 1);
+            S.gpd.range = RANGES[j < 0 ? 3 : j];
+        } else if (ev.button !== 0) return;
+        else if (a === 'clean') { gpd.shows.clear(); gpd.trial = null; }
+        else if (a === 'recenter') { S.gpd.lat = null; S.gpd.lon = null; }
+        else if (a === 'supp') S.gpd.suppress = !S.gpd.suppress;
+        else if (a === 'show' && selected) { gpdShow(selected.gufi, 'show'); return; }
+        else if (a === 'showall' && selected) { gpdShow(selected.gufi, 'all'); return; }
+        else if (a === 'plan' && selected) { planOptions(b, aclRows.get(selected.gufi)); return; }
+        save(); gpdMenu(); drawGpd();
+    });
+
+    function openGpd() {
+        if (gpdV.hidden) { gpdV.hidden = false; S.views.gpd.hidden = false; save(); renderToolbar(); }
+        gpdV.style.zIndex = ++zTop;
+        drawGpd();
+    }
+    // Show toggles one flight's route and alerts; a second Show on the same flight removes them.
+    function gpdShow(g, mode, kind) {
+        const had = gpd.shows.get(g);
+        if (had && had.mode === mode && had.kind === kind) gpd.shows.delete(g);
+        else gpd.shows.set(g, { mode, kind });
+        if (!gpd.routes.has(g)) {
+            gpd.routes.set(g, null);
+            fetch('/api/route/' + encodeURIComponent(g)).then((r) => r.json())
+                .then((j) => { gpd.routes.set(g, j.waypoints || []); drawGpd(); })
+                .catch(() => gpd.routes.set(g, []));
+        }
+        gpdMenu(); drawGpd();
+    }
+
+    async function loadMaps() {
+        try {
+            const r = await fetch('/api/airspace/artcc-boundaries');
+            if (r.ok) gpd.bnd = await r.json();
+        } catch (e) { /* the GPD still works without the map */ }
+        drawGpd();
+    }
+    async function loadSectors() {
+        if (gpd.sectors || !aclMeta || !aclMeta.sectors) return;
+        gpd.sectors = [];
+        for (const sec of aclMeta.sectors) {
+            try {
+                const r = await fetch(`/api/airspace/favs/${FAC}?sector=${encodeURIComponent(sec)}`);
+                if (!r.ok) continue;
+                const j = await r.json();
+                for (const f of j.features || []) if (!(f.properties || {}).exclude) gpd.sectors.push(f);
+            } catch (e) { /* no FAV data held for this center */ }
+        }
+        drawGpd();
+    }
+
+    // Straight-line projection along the track velocity, altitude toward the cleared altitude at
+    // the probe's rate. The same model the server's probe uses (ConflictProbe.At).
+    function project(t, sec) {
+        if (t.lat == null || t.lon == null) return null;
+        const h = sec / 3600;
+        const lat = t.lat + (t.vy || 0) * h / 60;
+        const cos = Math.cos(t.lat * Math.PI / 180);
+        const lon = t.lon + (cos > 0.01 ? (t.vx || 0) * h / 60 / cos : 0);
+        let alt = t.rAlt;
+        const fpm = (aclMeta && aclMeta.probe && aclMeta.probe.vertFpm) || 2000;
+        if (alt != null && t.cleared != null && Math.abs(t.cleared - alt) > 1) {
+            const dz = fpm * sec / 60;
+            alt = t.cleared > alt ? Math.min(t.cleared, alt + dz) : Math.max(t.cleared, alt - dz);
+        }
+        return { lat, lon, alt };
+    }
+
+    function drawGpd() {
+        if (!gpdV || gpdV.hidden) return;
+        const w = gpdBody.clientWidth, h = gpdBody.clientHeight;
+        if (w < 10 || h < 10) return;
+        const dpr = window.devicePixelRatio || 1;
+        if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+            cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+            cv.style.width = w + 'px'; cv.style.height = h + 'px';
+        }
+        const g = cv.getContext('2d');
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+        const rows = [...aclRows.values()].filter((r) => !(S.ent[r.gufi] || {}).gone && r.lat != null);
+        // Center: the user's, else the middle of the list's traffic, else the center's boundary.
+        let lat0 = S.gpd.lat, lon0 = S.gpd.lon;
+        if (lat0 == null) {
+            if (rows.length) {
+                lat0 = rows.reduce((a, r) => a + r.lat, 0) / rows.length;
+                lon0 = rows.reduce((a, r) => a + r.lon, 0) / rows.length;
+            } else {
+                const f = gpd.bnd && (gpd.bnd.features || []).find((x) => String((x.properties || {}).id || '').toUpperCase().replace(/^K/, '') === FAC);
+                const ring = f && f.geometry && (f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : (f.geometry.coordinates[0] || [])[0]);
+                if (ring && ring.length) { lat0 = ring.reduce((a, p) => a + p[1], 0) / ring.length; lon0 = ring.reduce((a, p) => a + p[0], 0) / ring.length; }
+                else { lat0 = 39; lon0 = -77; }
+            }
+        }
+        gpd.view = { lat0, lon0 };
+        const scale = Math.min(w, h) / 2 / S.gpd.range;   // px per NM
+        const cosL = Math.cos(lat0 * Math.PI / 180);
+        const P = (lat, lon) => [w / 2 + (lon - lon0) * 60 * cosL * scale, h / 2 - (lat - lat0) * 60 * scale];
+        gpd.P = P; gpd.scale = scale;
+
+        // Map: center boundaries (bold white for ours), sector boundaries (white).
+        g.lineJoin = 'round';
+        const ringPath = (ring) => {
+            g.beginPath();
+            ring.forEach((p, i) => { const [x, y] = P(p[1], p[0]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+            g.stroke();
+        };
+        const rings = (geom) => !geom ? [] : geom.type === 'Polygon' ? geom.coordinates
+            : geom.type === 'MultiPolygon' ? geom.coordinates.flat() : [];
+        if (gpd.bnd) for (const f of gpd.bnd.features || []) {
+            const mine = String((f.properties || {}).id || '').toUpperCase().replace(/^K/, '') === FAC;
+            g.strokeStyle = mine ? '#fff' : '#777'; g.lineWidth = mine ? 2.2 : 1;
+            for (const r of rings(f.geometry)) ringPath(r);
+        }
+        if (gpd.sectors) {
+            g.strokeStyle = '#cfcfcf'; g.lineWidth = 1;
+            for (const f of gpd.sectors) for (const r of rings(f.geometry)) ringPath(r);
+        }
+
+        const t = gpd.future * 60;
+        const ackOf = (r) => (S.ent[r.gufi] || {}).ack || {};
+
+        // Shown routes, the trial plan, and conflict geometry.
+        for (const [gu, sh] of gpd.shows) {
+            const r = aclRows.get(gu);
+            if (!r) continue;
+            const wps = gpd.routes.get(gu);
+            if (wps && wps.length > 1) {
+                g.strokeStyle = '#fff'; g.lineWidth = 1; g.setLineDash([]);
+                g.beginPath();
+                // From the aircraft onward: drop the waypoints already behind it.
+                let start = 0;
+                if (r.lat != null) {
+                    let best = Infinity;
+                    wps.forEach((p, i) => { const d = (p[0] - r.lat) ** 2 + ((p[1] - r.lon) * cosL) ** 2; if (d < best) { best = d; start = i; } });
+                    const [x0, y0] = P(r.lat, r.lon); g.moveTo(x0, y0);
+                    // Skip the nearest point if it lies behind the track.
+                    if (r.vx != null && start + 1 < wps.length) {
+                        const p = wps[start];
+                        const dot = (p[1] - r.lon) * cosL * r.vx + (p[0] - r.lat) * r.vy;
+                        if (dot < 0) start += 1;
+                    }
+                }
+                for (let i = start; i < wps.length; i++) { const [x, y] = P(wps[i][0], wps[i][1]); if (i === start && r.lat == null) g.moveTo(x, y); else g.lineTo(x, y); }
+                g.stroke();
+            }
+            const list = ((r.probe || {}).list || []).filter((c) => sh.mode === 'all' || !sh.kind || c.kind === sh.kind);
+            for (const c of list) {
+                const col = c.kind === 'R' ? '#ff3030' : '#f0f040';
+                const [ax, ay] = P(c.at[0], c.at[1]);
+                const [bx, by] = P(c.otherAt[0], c.otherAt[1]);
+                g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.5; g.setLineDash([4, 3]);
+                g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]);
+                for (const [x, y] of [[ax, ay], [bx, by]]) { g.beginPath(); g.arc(x, y, 4, 0, 2 * Math.PI); g.stroke(); }
+                g.font = '12px ' + getComputedStyle(document.body).fontFamily;
+                g.fillText(`${hhmm(c.start)}`, ax + 6, ay - 6);
+                // The other aircraft, as surrounding traffic.
+                if (c.other) {
+                    const o = project(c.other, t);
+                    if (o) {
+                        const [x, y] = P(o.lat, o.lon);
+                        drawTarget(g, x, y, c.other.vx, c.other.vy, '#bbb');
+                        g.fillStyle = '#bbb';
+                        g.fillText(c.acid || '', x + 8, y - 4);
+                        g.fillText(String(Math.round((o.alt || 0) / 100)).padStart(3, '0'), x + 8, y + 9);
+                    }
+                }
+            }
+        }
+        if (gpd.trial && gpd.trial.pts && gpd.trial.pts.length > 1) {
+            g.strokeStyle = '#00e0e0'; g.lineWidth = 1.5; g.setLineDash([8, 4]);
+            g.beginPath();
+            gpd.trial.pts.forEach((p, i) => { const [x, y] = P(p[0], p[1]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+            g.stroke(); g.setLineDash([]);
+            g.fillStyle = '#00e0e0';
+            g.font = '11px ' + getComputedStyle(document.body).fontFamily;
+            for (const p of gpd.trial.pts) if (p[2]) { const [x, y] = P(p[0], p[1]); g.fillRect(x - 1.5, y - 1.5, 3, 3); g.fillText(p[2], x + 4, y - 3); }
+            const p0 = gpd.trial.pts[Math.floor(gpd.trial.pts.length / 2)];
+            const [tx, ty] = P(p0[0], p0[1]);
+            g.font = '12px ' + getComputedStyle(document.body).fontFamily;
+            g.fillText(gpd.trial.id, tx + 6, ty + 14);
+        }
+
+        // Data blocks (TI 6110.101 5.1): line 0 alerts, ACID, altitude, destination and speed,
+        // and the assigned altitude while climbing under an interim.
+        const fam = getComputedStyle(document.body).fontFamily;
+        g.font = '13px ' + fam;
+        gpd.hits = [];
+        for (const r of rows) {
+            const p = project(r, t);
+            if (!p) continue;
+            const [x, y] = P(p.lat, p.lon);
+            if (x < -60 || y < -60 || x > w + 60 || y > h + 60) continue;
+            const sel = selected && selected.gufi === r.gufi;
+            const shown = gpd.shows.has(r.gufi);
+            drawTarget(g, x, y, r.vx, r.vy, '#fff');
+            gpd.hits.push({ x, y, gufi: r.gufi });
+            if (S.gpd.suppress && !shown && !sel) continue;
+            const lx = x + 18, ly = y - 18;
+            g.strokeStyle = '#fff'; g.lineWidth = 1;
+            g.beginPath(); g.moveTo(x + 4, y - 4); g.lineTo(lx - 2, ly + 2); g.stroke();
+            const lh = 14;
+            let yy = ly - lh * 2 + 4;
+            // Line 0
+            const pr = r.probe || {};
+            const ack = ackOf(r);
+            if (pr.x) { g.fillStyle = '#a0785a'; g.fillText('X X X', lx, yy); }
+            else {
+                const all = (k) => (pr.list || []).filter((c) => c.kind === k).every((c) => ack[c.acid + k]);
+                let cx = lx;
+                if (pr.r) { g.fillStyle = all('R') ? '#fff' : '#ff3030'; g.fillText(String(pr.r), cx, yy); }
+                cx += 16;
+                if (pr.y) { g.fillStyle = all('Y') ? '#fff' : '#f0f040'; g.fillText(String(pr.y), cx, yy); }
+            }
+            yy += lh;
+            g.fillStyle = '#fff';
+            const idw = g.measureText(r.acid || '').width;
+            if (sel) { g.fillRect(lx - 2, yy - 11, idw + 4, 14); g.fillStyle = '#000'; }
+            g.fillText(r.acid || '', lx, yy);
+            if (r.nonAdsb && S.nonAdsb) { g.fillStyle = '#f08070'; g.fillText('A', lx + idw + 8, yy); }
+            g.fillStyle = '#fff';
+            yy += lh; g.fillText(gpdAlt(r, p), lx, yy);
+            const dest = String(r.dest || '').slice(0, 4);
+            const gs = Math.round(Math.hypot(r.vx || 0, r.vy || 0));
+            yy += lh; g.fillText(`${dest.padEnd(4)} ${gs ? String(gs).padStart(3, '0') : ''}`, lx, yy);
+            const l4 = gpdLine4(r, p);
+            if (l4) { yy += lh; g.fillText(l4, lx, yy); }
+        }
+        if (!rows.length) {
+            g.fillStyle = '#8a8a8a'; g.font = '13px ' + fam;
+            g.fillText(aclLoaded ? 'No positioned flights on the Aircraft List.' : 'Loading...', 12, 20);
+        }
+        // Scale, as on the real menu bar's range indicator.
+        const nm = S.gpd.range / 5, px = nm * scale;
+        g.strokeStyle = '#aaa'; g.lineWidth = 1; g.beginPath();
+        g.moveTo(10, h - 12); g.lineTo(10 + px * 5, h - 12);
+        for (let i = 0; i <= 5; i++) { g.moveTo(10 + px * i, h - 16); g.lineTo(10 + px * i, h - 8); }
+        g.stroke();
+        g.fillStyle = '#aaa'; g.font = '11px ' + fam;
+        g.fillText(`0-${S.gpd.range} NM`, 16 + px * 5, h - 8);
+    }
+    function drawTarget(g, x, y, vx, vy, col) {
+        g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.3;
+        g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 4, y); g.lineTo(x, y + 4); g.lineTo(x - 4, y); g.closePath(); g.fill();
+        const sp = Math.hypot(vx || 0, vy || 0);
+        if (sp > 1) {
+            // Direction of flight arrow.
+            const ux = vx / sp, uy = -vy / sp, L = 16;
+            const ex = x + ux * L, ey = y + uy * L;
+            g.beginPath(); g.moveTo(x + ux * 5, y + uy * 5); g.lineTo(ex, ey);
+            g.moveTo(ex, ey); g.lineTo(ex - ux * 5 - uy * 3, ey - uy * 5 + ux * 3);
+            g.moveTo(ex, ey); g.lineTo(ex - ux * 5 + uy * 3, ey - uy * 5 - ux * 3);
+            g.stroke();
+        }
+    }
+    const h3 = (ft) => ft == null ? '' : String(Math.round(ft / 100)).padStart(3, '0');
+    // Line 2: interim T trajectory; climbing or descending: target arrow trajectory; level: C.
+    function gpdAlt(r, p) {
+        const traj = p.alt;
+        if (r.interim && r.cleared != null) return `${h3(r.cleared)}T${h3(traj)}`;
+        if (r.cleared == null) return h3(traj);
+        if (traj == null) return h3(r.cleared);
+        if (Math.abs(traj - r.cleared) <= 200) return `${h3(r.cleared)}C`;
+        return `${h3(r.cleared)}${r.cleared > traj ? '\u2191' : '\u2193'}${h3(traj)}`;
+    }
+    function gpdLine4(r, p) {
+        if (r.interim && r.assigned != null && p.alt != null && r.assigned > p.alt) return h3(r.assigned);
+        return '';
+    }
+
+    // Mouse: left selects, middle Shows, drag pans, wheel changes range.
+    cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    cv.addEventListener('pointerdown', (ev) => {
+        if (ev.button === 1) ev.preventDefault();
+        gpd.drag = { x: ev.clientX, y: ev.clientY, moved: false, btn: ev.button, lat: gpd.view && gpd.view.lat0, lon: gpd.view && gpd.view.lon0 };
+        cv.setPointerCapture(ev.pointerId);
+    });
+    cv.addEventListener('pointermove', (ev) => {
+        const d = gpd.drag;
+        if (!d || d.btn !== 0) return;
+        const dx = ev.clientX - d.x, dy = ev.clientY - d.y;
+        if (!d.moved && Math.hypot(dx, dy) < 4) return;
+        d.moved = true;
+        const cosL = Math.cos(d.lat * Math.PI / 180);
+        S.gpd.lat = d.lat + dy / gpd.scale / 60;
+        S.gpd.lon = d.lon - dx / gpd.scale / 60 / cosL;
+        drawGpd();
+    });
+    cv.addEventListener('pointerup', (ev) => {
+        const d = gpd.drag; gpd.drag = null;
+        if (!d) return;
+        if (d.moved) { save(); return; }
+        const rc = cv.getBoundingClientRect();
+        const mx = ev.clientX - rc.left, my = ev.clientY - rc.top;
+        let hit = null, best = 12 * 12;
+        for (const h of gpd.hits || []) { const dd = (h.x - mx) ** 2 + (h.y - my) ** 2; if (dd < best) { best = dd; hit = h; } }
+        if (!hit) return;
+        if (d.btn === 0) { selected = selected && selected.gufi === hit.gufi ? null : { list: 'acl', gufi: hit.gufi }; renderAcl(); gpdMenu(); drawGpd(); }
+        else if (d.btn === 1) gpdShow(hit.gufi, 'all');
+    });
+    cv.addEventListener('wheel', (ev) => {
+        ev.preventDefault();
+        const i = RANGES.indexOf(S.gpd.range);
+        S.gpd.range = RANGES[Math.max(0, Math.min(RANGES.length - 1, (i < 0 ? 3 : i) + (ev.deltaY > 0 ? 1 : -1)))];
+        save(); gpdMenu(); drawGpd();
+    }, { passive: false });
+    new ResizeObserver(() => drawGpd()).observe(gpdBody);
+    gpdTitle(); gpdMenu(); loadMaps();
+
     // ── Polling ────────────────────────────────────────────────────────────
     function merge(rows, map, ents, loaded, manualMode) {
         const now = Date.now();
@@ -827,6 +1374,8 @@
             aclLoaded = true;
             save();
             renderAcl(); renderToolbar();
+            loadSectors(); gpdMenu(); drawGpd();
+            if (routeFor && aclRows.has(routeFor.gufi)) routeFor = aclRows.get(routeFor.gufi);
         } catch (err) {
             const n = $('aclNote');
             if (n) n.textContent = 'OLD · ' + err.message;

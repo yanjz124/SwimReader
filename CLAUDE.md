@@ -5055,6 +5055,18 @@ band from the SMP configuration. The runway schedule panel is TFDM's predicted t
 min from ETOT against ADR/4. TMAT delta (movement-area entry minus TMAT) and the share within 5
 min summarize compliance; `tmatComplianceWindow` is shown when TFDM publishes it.
 
+**SMP compliance** (`Services/SmpCompliance.cs`, `SmpComplianceTests`; Reporting > MT / MRT
+Compliance by Carrier Group) follows the Surface Working Group guide's scorecard definitions
+(tables I and II and its Terms and Definitions; the guide is not in the repo). **MT** compliant =
+movement-area entry inside [TMAT - lower, TMAT + upper]. **MRT** non-compliant = actual off-block
+(AOBT) after TMAT + upper, or movement-area entry before TMAT - lower; compliant otherwise. **Not
+Metered** = no TMAT, or SMP exempt. The window is TFDM's `tmatComplianceLowerWindow` /
+`tmatComplianceUpperWindow` (or `tmatComplianceWindow`) when published, else the guide's 5-minute
+example. A metered flight still at the stand past its window is non-compliant; one inside its
+window is not counted yet. Counted over what the queue holds (the departed window, taxiing, metered
+gate flights), not history. Carrier groups are ours: mainline plus single-brand regionals, US cargo,
+N-numbers as General Aviation; SkyWest, Republic and foreign carriers are Other.
+
 ### The Surface Manager overhaul: what is the real system and what is ours
 
 The queue page is laid out as the real TFDM Surface Manager. Only **five real screens** are

@@ -155,7 +155,8 @@
     const live = livePrograms().filter((p) => !p.adjustmentType);
     h.push(cell('SMP', live.length ? esc(live.map((p) => title(p.status) + ' ' + (p.constraint || '')).join(', ')) : 'None', live.length ? 'sm warn' : 'sm'));
     const m = d.metering || {};
-    if (m.flights) h.push(cell('Metered', m.flights + ' <small>with TMAT' + (m.entered ? ', ' + Math.round(100 * m.within5 / m.entered) + '% within 5 min' : '') + '</small>'));
+    const ct = d.compliance && d.compliance.mt && d.compliance.mt.total;
+    if (m.flights) h.push(cell('Metered', m.flights + ' <small>with TMAT' + (ct && ct.totalCnc ? ', MT ' + Math.round(100 * ct.c / ct.totalCnc) + '% compliant' : '') + '</small>'));
     if (d.info) {
       h.push(cell('Config', esc(i.config || '--'), 'sm'));
       h.push(cell('AAR / ADR', esc((i.aar || '--') + ' / ' + (i.adr || '--')), 'sm'));
@@ -866,6 +867,27 @@
   // (Appendix B), drawn from what this server holds (the last hour or two). ──
   function openReport(kind) {
     if (!data) return;
+    if (kind === 'rptmt' || kind === 'rptmrt') {
+      const c = data.compliance || {}, mt = kind === 'rptmt';
+      const t = (mt ? c.mt : c.mrt) || { rows: [], total: null };
+      const ab = mt ? 'MT' : 'MRT';
+      const tr = (r, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + esc(r.group) + '</td><td class="n">' + r.c + '</td><td class="n">' + r.nc + '</td><td class="n">' + r.nm +
+        '</td><td class="n">' + r.total + '</td><td class="n">' + r.totalCnc + '</td></tr>';
+      const tot = t.total;
+      const pct = tot && tot.totalCnc ? ' (' + Math.round(100 * tot.c / tot.totalCnc) + '% of metered flights compliant)' : '';
+      dlg('rpt', (mt ? 'I. Metering Time (MT)' : 'II. Metering Ready Time (MRT)') + ' Compliance by Carrier Group',
+        '<table class="dt-t"><tr><th>Carrier Group</th><th>' + ab + ' Compliant</th><th>' + ab + ' Noncompliant</th><th>Not Metered</th><th>Total</th><th>Total (C+NC)</th></tr>' +
+        (t.rows.length ? t.rows.map((r) => tr(r)).join('') + tr(tot, 'tot') : '<tr><td colspan="6">No departures held.</td></tr>') + '</table>' +
+        '<div class="dnote">' + (mt
+          ? 'Compliant: began its final taxi from the metering control point (movement-area entry) within the TMAT window. '
+          : 'Noncompliant: left the gate (AOBT) after the Compliance End Time, or entered the movement area before the Compliance Start Time. ') +
+        'Not Metered: no TMAT, or SMP exempt. TMAT window ' + min(c.lower, c.lower % 1 ? 1 : 0) + ' min before to ' + min(c.upper, c.upper % 1 ? 1 : 0) + ' min after' +
+        (c.published ? ' (TFDM\'s SMP parameters)' : ' (the SWG example; TFDM has published no compliance window)') + pct + '. ' +
+        'Over the flights this server holds: the last ' + data.backMin + ' minutes of departures, everything taxiing, and metered flights still at the stand past their window. ' +
+        'Carrier groups are ours; SkyWest, Republic and foreign carriers fall under Other.</div>',
+        '', '<button type="button" data-close>Close</button>');
+      return;
+    }
     if (kind === 'rptsmp') {
       const ps = ((data.smp && data.smp.programs) || []).filter((p) => !p.adjustmentType);
       const rej = ps.filter((p) => p.status === 'REJECTED').map((p) => p.id);

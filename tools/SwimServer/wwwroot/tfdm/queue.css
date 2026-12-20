@@ -270,6 +270,8 @@ button.mini { font: inherit; font-size: 11px; color: var(--text); background: #4
 .dt-t { border-collapse: collapse; margin: 4px 0; }
 .dt-t th { background: linear-gradient(#847b72, #625e55); font-weight: normal; padding: 2px 6px; border: 1px solid #5f5a53; text-align: left; }
 .dt-t td { background: #65605c; padding: 1px 6px; border: 1px solid #4a4540; }
+.dt-t td.n { text-align: right; }
+.dt-t tr.tot td { font-weight: bold; border-top: 2px solid #4a4540; }
 .dt-t.kv th { min-width: 160px; }
 .lg { display: inline-block; padding: 0 6px; min-width: 60px; text-align: center; }
 .rbars { display: flex; align-items: flex-end; gap: 3px; height: 160px; padding: 4px 0; min-width: 420px; }

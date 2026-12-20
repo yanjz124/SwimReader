@@ -645,6 +645,7 @@
         title(cw, t) { const w = winOf(cw); if (w) { w.docTitle = t || ''; paint(w); } },
         link(href, cw) { return openUrl(href, winOf(cw)); },
         close(cw) { const w = winOf(cw); if (w) close(w); },
+        minimize(cw) { const w = winOf(cw); if (w) minimize(w); },
         child,
         dialogsSeparate,
         // webtop

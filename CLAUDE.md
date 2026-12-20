@@ -22,6 +22,8 @@ frontends share the ERAM-yellow dark theme; the home page carries a cover title,
 
 **Real FAA manuals behind each replica: `docs/real-world-references.md`.** It lists which FAA manual and section each simulated tool follows (STARS, ERAM, EDST, ASDE-X, FDIO, TGUI/PGUI/IDST, FSM, advisories, TSD, RT-FSA, POET, TFDM, the TMU workstation) and where the private searchable reference library lives on the user's PC (`D:\Downloads\TMU\_Reference Library`, start at `INDEX.md` or run `search.py`). Per the user's standing rule, real manuals win over CRC/vatflow where they differ. **Never commit any of that folder's content** (manuals, extracts, screenshots) to this repo; cite by document title and section.
 
+**Every replica feature is traced in `docs/fidelity/`** (one ledger per replica, indexed in its README; FDIO's is `docs/fdio/REFERENCES.md`). Each row names the real source by title and section, or gives the reason it deviates: CRC is newer, the owner chose, the feed lacks the data (gray the real control out rather than hide it), or it is ours. Owner's rule (2026-12-20): nothing invented without a documented reason. **Any change to a replica updates its ledger in the same PR**, and a new replica page (`<html data-sim>` or a scope) needs a ledger row in the index or `FidelityLedgerTests` fails.
+
 **Supplementary ERAM command reference: `docs/eats-computer-commands.md`** (text extraction of `docs/eats-computer-commands.pdf`, the eATS simulator manual). Less authoritative than the CRC reference — CRC governs when they disagree — but very good coverage of classic NAS/ERAM CRD command formats (FP, AM field amendments, QF/QU/QL/QQ/QZ/QP/QD/CO/SR, quick-action keys, field-10 route amendments). Ignore its eATS-only simulation commands (`XX …`). Useful for command forms CRC doesn't document, e.g. `QL <airport>` (Quick Look by destination, additive up to 5) and `QD dddBddd` altitude limits.
 
 ## Architecture Overview
@@ -4709,6 +4711,8 @@ blocks on), centered 180 nm around it. It keeps its own settings (`tsd2apt.*`) a
 national view (`tsd2.*`). The old `/tbfm/tsd` links still 301 here.
 
 Served by `StampDir(c, "tsd")` in `NasRoutes`, stamped over `tsd/` and `shared/`.
+
+**Menus and quick keys follow the TSD-C Reference Manual 9.6 (ch. 4 menus, ch. 7 keys).** Real items with no data are grayed (RAPT, CTOP, Alarms, scheduled SUA, Replay, Database/EDCT commands, Command Line, Report Manager, Script, Reroute Create); items we invented were removed or are listed in `docs/fidelity/tsd.md`. The keys are the manual's (`%` alerts, `@` find, `#` map item, `|` data blocks, `-` route, `_` history, `/` lead lines, H/L/S sectors, J/V airways, Y airports, Z/U/X zoom, Insert/Delete rings, I initialize, Q quit). Display > Minimize asks the workstation (`TfmWs.minimize`).
 
 **Checked against a real TSD screen (2026-12-20).** The menubar order is the real one: Display,
 Maps, Flights, Alerts, Weather, RAPT (grayed), Reroute, FEA/FCA, CTOP, Tools, and Help at the far

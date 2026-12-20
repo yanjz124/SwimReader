@@ -1,0 +1,26 @@
+# ASDE-X scope (`/asdex/{apt}`)
+
+Code: `tools/SwimServer/wwwroot/asdex/`, `AsdexBridge.cs`.
+
+Sources:
+
+- **EUIE**: FAA ACT-530 ASDE-X End-User Interface Evaluation report (2001 prototype, Vol I),
+  Figs 2-4.
+- **CRC**: `docs/crc-asdex-reference.md` (fielded system as vNAS models it).
+
+The EUIE is a 2001 prototype, so CRC is treated as the better reference for the fielded system.
+
+| Feature | Source | Status | Ours / reason |
+|---|---|---|---|
+| Target shapes (aircraft, heavy ring + dot, kite unknown, house vehicle) | EUIE Figs 2-4 | REAL | |
+| Vehicle house rotates, pointy side = travel | owner, 2026-12-20 | OURS | Owner's call |
+| Target colors | CRC | CRC | Owner's choice 2026-12-20, after trying the EUIE colors |
+| Map and data block colors | CRC | CRC | Owner's choice |
+| Coast 15 s, CST, coast numbers, C/S list, no coast symbol | CRC | CRC | 15 s not 1-2 scans: this process may see only part of STDDS |
+| C/S list header is the clock | CRC | CRC | |
+| DCB 14 columns, submenus, keys | CRC `main.png` | CRC | Fielded DCB, not the prototype's |
+| SAFETY LOGIC, TEMP DATA, LOCAL, DB AREA, TRK SUSP, INIT/TERM CNTL, OPER MODE, PREF | CRC | GRAYED | Local-only track control deliberately not built (owner, 2026-12-20) |
+| RANGE in hundreds of feet | CRC | APPROX | Computed from map scale |
+| VECTOR as seconds | CRC gives range only | APPROX | Unit not documented |
+| Auto offset (OFFSET) | none | OURS | Optional aid, off by default |
+| Map rotation (ROT) | CRC | CRC | |

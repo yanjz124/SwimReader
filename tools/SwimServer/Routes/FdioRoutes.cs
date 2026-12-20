@@ -259,7 +259,7 @@ static class FdioRoutes
             pt = now;
         }
         var printAt = FdioStrips.PrintAt(pt, lead);
-        if (!force && !FdioStrips.InWindow(printAt, pt, now)) return null;
+        if (!force && !FdioStrips.InWindow(printAt, pt, now, FdioStrips.DepKeepMin)) return null;
         var tf = ctx.Tfms.FindByCallsign(fl.Callsign!, fl.Origin);
         var b = Base(ctx, fl, tf, "dep", ArtccOf(nasr, fl.Origin), reveal, keepOrigin: false);
         return b with { PTime = "P" + FdioStrips.Hhmm(pt), PrintAt = printAt, EventAt = pt, Due = printAt <= now };

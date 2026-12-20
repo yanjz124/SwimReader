@@ -108,8 +108,15 @@ internal static class FdioStrips
     public static DateTime PrintAt(DateTime at, int leadMin) => at.AddMinutes(-Math.Clamp(leadMin, 0, MaxLeadMin));
 
     /// <summary>Whether a strip belongs in the response: printed already (or about to be) and its event not long past.</summary>
-    public static bool InWindow(DateTime printAt, DateTime eventAt, DateTime now) =>
-        printAt <= now.AddMinutes(UpcomingMin) && eventAt >= now.AddMinutes(-KeepMin);
+    public static bool InWindow(DateTime printAt, DateTime eventAt, DateTime now, int keepMin = KeepMin) =>
+        printAt <= now.AddMinutes(UpcomingMin) && eventAt >= now.AddMinutes(-keepMin);
+
+    /// <summary>
+    /// How long past its proposed time a departure still on the ground keeps its strip listed:
+    /// as long as SwimServer keeps the proposed plan (<see cref="FlightRetention.ProposedKeepHours"/>),
+    /// so a delayed flight's strip still gets its beacon code written in.
+    /// </summary>
+    public const int DepKeepMin = FlightRetention.ProposedKeepHours * 60;
 
     /// <summary>TFMS route fixes with absolute times (seconds from the traversal's ETD).</summary>
     public static List<Fix> RouteFixes(IEnumerable<TfmsRouteFix>? fixes, DateTime? @base)

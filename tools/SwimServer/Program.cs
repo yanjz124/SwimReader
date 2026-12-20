@@ -1332,7 +1332,7 @@ var purgeTimer = new Timer(_ =>
     var poCutoff = DateTime.UtcNow.AddMinutes(-3);
     foreach (var (gufi, f) in flights)
     {
-        if (f.LastSeen < cutoff)
+        if (f.LastSeen < cutoff && !FlightRetention.KeepProposed(f, DateTime.UtcNow))
         {
             flights.TryRemove(gufi, out FlightState? _);
             eramRecorder.RecordRemove(new { gufi }, DateTime.UtcNow);

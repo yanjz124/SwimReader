@@ -5184,8 +5184,8 @@ and answered as not available, since there is no host to send them to.
   Measured 2026-12-20: TFMS carries no beacon code on our subscription (so it left the fallback),
   STARS/TAIS publishes a departure only from liftoff, and ASDE-X has the squawk while the aircraft
   taxis, so the order is SFDPS, PDC, then ASDE-X (`FdioStrips.SurfaceBeacon`, discrete, under 60 s).
-- Strips are crossed out when a higher revision of the same flight prints, and 2 min after the server stops listing a flight it had listed (setting CROSS
-  OUT DONE STRIPS); CLEAR ALL empties tray and bays, with one UNDO.
+- A strip gets the 7110.65 deletion "X" (2-3-1; the .65 has no whole-strip strike, it says to remove strips no longer needed) when a higher revision of the same flight prints, and 2 min after the server stops listing a flight it had listed, except departure strips, which just stay (owner's call). Setting CROSS OUT DONE STRIPS; CLEAR ALL empties tray and bays, with one UNDO.
+- **A proposed plan outlives the 60-minute purge** (`FlightRetention.KeepProposed`): SFDPS sends nothing between filing and takeoff, so a flight filed early or delayed at the gate was purged while still on the ground and its strip lost the late PDC code (JIA5530, PHL, 2026-12-20). Kept until 3 h past the proposed time (8 h idle cap), and the departure strip stays listed as long (`FdioStrips.DepKeepMin`).
 - A click or tap anywhere on the terminal focuses its command line (in the tap handler, so iOS
   raises the keyboard), unless text is selected; the input is 16px on touch so iOS does not zoom.
 - The CRT look and the exact response wording (`ACCEPT`, `REJECT - FLID NOT STORED`,

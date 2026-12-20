@@ -220,7 +220,9 @@
       const p = map[blk]; if (!p) continue;
       const n = el("span", "n", txt); n.style.left = p[0] + "%"; n.style.top = p[1] + "%"; s.appendChild(n);
     }
-    // Crossed out by hand on a real strip; here automatically once the flight is gone (see ingest).
+    // JO 7110.65 2-3-1 defines no mark for a whole strip: strips no longer needed are removed, and
+    // an "X" deletes an item without erasing it. A done or superseded strip here gets that "X",
+    // drawn corner to corner in pencil (see .xo), rather than an invented pen line.
     if (d.xo) s.appendChild(el("i", "xo"));
     s.dataset.id = d.id;
     return s;
@@ -270,8 +272,9 @@
     return out.filter((d) => d.key === key && !["blank", "test", "diag", "advzy"].includes(d.kind));
   }
 
-  // A strip whose flight the server no longer lists (departed, landed, cancelled, or an hour past
-  // its time) is crossed out after XO_MIN, as a controller strikes a strip that is done with.
+  // A strip whose flight the server no longer lists (landed, cancelled, passed out of the sector)
+  // is marked done after XO_MIN. A departure strip is not: a departure simply leaving the list is
+  // the normal end of it (owner's call, 2026-12-20), and the controller pulls it by hand.
   const XO_MIN = 2;
   // Only a flight the server has listed can drop off its list, so a strip SR printed for a flight
   // this position never had (another field, a sector it never enters) is not crossed out.
@@ -283,6 +286,7 @@
     for (const l of Object.values(st.bays)) all.push(...l);
     for (const d of all) {
       if (!d.key || ["blank", "test", "diag", "advzy"].includes(d.kind)) continue;
+      if (d.kind === "dep") { if (d.xo === "auto") { delete d.xo; changed = true; } continue; }
       if (keys.has(d.key)) { if (d.xo === "auto") { delete d.xo; changed = true; } continue; }
       const seen = st.seen[d.key];
       if (setup.xo !== false && !d.xo && seen && now - seen >= XO_MIN * 60000) { d.xo = "auto"; changed = true; }

@@ -310,4 +310,16 @@ shape.
   its heading is magnetic and most fields (sensor history, uncertainty,
   eligibility) are not in the feed.
 
-(Phase implementations will append G23+ as discovered.)
+### G23 — LA/CA/MCI list and list commands follow TI 6191.409 (2026-12-20)
+- **What:** the LA/CA/MCI list is laid out as Figure 2-28 (ACID, altitude or
+  CST, abbreviation last; `A*B` pairs; newest alert on top; only flights whose
+  full data block is shown here; title `CA/MCI` with MSAW inhibited). DGScope
+  printed the abbreviation first. F7 T C / F7 T M + slew move the Coast/Suspend
+  and LA/CA/MCI lists; F7 T C n sizes the Coast/Suspend list, with the
+  `MORE: n/m` line when it overflows (§2.15, §4.9.6, §4.9.15).
+- **Not built:** the VFR and Flight Plan lists (F7 T V, F7 T) answer ILL FNCT:
+  they hold flight plans not yet tracked, which TAIS does not publish. The
+  default Coast/Suspend size is adaptation; ours is 100. Lists are not pushed
+  apart when moved over each other.
+
+(Phase implementations will append G24+ as discovered.)

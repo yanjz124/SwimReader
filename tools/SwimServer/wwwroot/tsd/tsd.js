@@ -282,7 +282,8 @@ function alertLevels(name, artcc) {
     const lv = window.TsdMonitor?.levels?.(name, artcc);
     return lv?.on != null ? lv : { on: S.alerts.map, off: S.alerts.map };
 }
-const ALERT_WORD = { r: 'red', y: 'yellow', g: 'green' };
+// gr / gy: an alert turned green in the NAS Monitor (Turn Green): resolved, so not drawn.
+const ALERT_WORD = { r: 'red', y: 'yellow', g: 'green', gr: 'green', gy: 'green' };
 function computeAlerts() {
     const out = [];
     for (const r of alertLoad?.rows || []) {
@@ -566,10 +567,16 @@ function classify(f) {
     if (anyFilter && !(row && row.filter)) return null;
     return row;
 }
+// Show Examined Flights in the NAS Monitor: the flights of the examined element are drawn even
+// with Show Flights off or a Select Flights filter hiding them (RM "Show/Hide Examined Flights":
+// hiding them does not turn off other flights).
+let examined = null;
 function visibleFlights() {
     const out = [];
-    if (!S.flights) return out;
+    if (!S.flights && !examined) return out;
     for (const f of flights.values()) {
+        const ex = !!examined?.has(f.cs);
+        if (!S.flights && !ex) continue;
         const p = perFlight.get(f.cs);
         if (p?.hidden) continue;
         // The TSD shows airborne traffic; landed arrivals otherwise pile up as a knot of blocks on
@@ -578,7 +585,7 @@ function visibleFlights() {
         if (f.gnd) continue;
         if (S.alt.on && (f.alt == null || f.alt < S.alt.lo * 100 || f.alt > S.alt.hi * 100)) continue;
         const row = classify(f);
-        if (row === null && S.filters.some(r => r.show && r.filter)) continue;
+        if (row === null && !ex && S.filters.some(r => r.show && r.filter)) continue;
         f.row = row;
         out.push(f);
     }
@@ -2236,7 +2243,8 @@ function applyView() {
     else fitConus();
     dirty = true; sendView(true);
 }
-window.TSD = { win, fit, foot, okApplyCancel, esc, store, centerOn, sectorsPage: SECTORS_PAGE, apt: APT };
+window.TSD = { win, fit, foot, okApplyCancel, esc, store, centerOn, sectorsPage: SECTORS_PAGE, apt: APT,
+    examine: set => { examined = set && set.size ? set : null; dirty = true; } };
 buildMenubar();
 new ResizeObserver(resize).observe(cv);
 {

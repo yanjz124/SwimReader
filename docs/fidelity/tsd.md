@@ -98,7 +98,18 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 | System Summary tiers | RM | APPROX | Tier table is adjacent centers, ours (FAA adaptation not published) |
 | Combine sectors from AIXM position data | none | APPROX | Real NAS Monitor uses the facility's own combination; ours from SWIM AIXM |
 | TRACON rows | RM | APPROX | Live STARS counts, not predictions (TFMS has no altitude per crossing) |
-| Functions / Customize menus (Time in Sector, Bar Chart, Alert Report, Turn Green, Sort...) | RM p. 68 | OPEN | Compare item by item |
+| Functions menu (Sector view): Show System Summary, Time in Sector, Bar Chart, Alerts Report, Show/Hide Examined Flights, Turn Green, Close | RM "NAS Monitor Functions Menu" | REAL | Close is disabled on /tfm/sectors, where the monitor is the whole page |
+| Time in Sector | RM "NAS Monitor Functions Menu" (Time in Sector) | APPROX | Entry/Active/ACID/Origin/Destination sorts and the 15/1 minute scroll are real; Center and RVSM sorts and the Truncated/Full Route display are grayed (TFMS sector load carries no route or RVSM flag per flight) |
+| Bar Chart | RM "NAS Monitor Functions Menu" (Bar Chart) | APPROX | Colors and MAP On/Off lines per RM; active vs proposed is our split of TFMS's airborne peak vs total peak; Show Flights grayed |
+| Alerts Report | RM "NAS Monitor Functions Menu" (Alerts Report) | REAL | Airport rows list flights from the demand data |
+| Show/Hide Examined Flights | RM "NAS Monitor Functions Menu" | APPROX | One highlight level; no per-row Show Flights checkbox; not available on /tfm/sectors (no TSD map there) |
+| Turn Green | RM "NAS Monitor Functions Menu", "Alerted Element Colors" | REAL | Green with a yellow or red stripe; kept in this browser only |
+| Customize menu: Show/Hide All Baselines, Relative/Absolute Time Range, Options Panel, Remove Row | RM "NAS Monitor Customize Menu" | REAL | Remove Row only for added airports and TRACONs, as the RM limits it to Select Monitored Elements rows |
+| Customize: Select Elements, Move Row Up/Down, Sort By Area/Manual | RM "NAS Monitor Customize Menu" | GRAYED | Elements come from the feed and the option bar; sort is alphanumeric only |
+| Right-click row menu (Time in Sector, Show/Hide Baseline, Bar Chart, Alerts Report, Remove Row) | RM "NAS Monitor Right-Click Menu" | REAL | Replaced our earlier right-click flight list and right-click removal |
+| System Summary Functions / Customize menus | RM "System Summary" | REAL | Show NAS Monitor Custom and Canadian, and Show Canadian, grayed (no Canadian sector data, no custom monitor) |
+| Title bar (center, Relative/Absolute Time Range) | RM "NAS Monitor Functions Menu" | REAL | |
+| Functions available to the TSD role | RM Appendix C | REAL | Our replica is the full TSD role, so these are built rather than grayed |
 
 ## Weather menu (RM p. 69)
 
@@ -149,5 +160,5 @@ _, /, Insert, Delete, F1, and Ctrl + A/J/V/Y/L/H/S for labels. All REAL to the R
 | Insert range rings | RM | APPROX | At the pointer, 10 NM interval to 50 NM (RM does not give the default) |
 | Q quit | RM | REAL | Confirm dialog; Ctrl+Q is the browser's |
 | O oceanic, P pacing, ^ TRACONs, T radar tops, F2-F8 fixes/NAVAIDs, [ SUA keys, ~ labels | RM | GRAYED | Overlays not built (no data loaded); keys unbound |
-| C, G, R, = (bar chart, turn green, report, examine flights) | RM | OPEN | Need the NAS Monitor timeline functions |
+| C, G, R, = (bar chart, turn green, report, examine flights) | RM ch. 7 and "NAS Monitor Functions Menu" pointer rules | REAL | C/G/R act on the NAS Monitor cell or row under the pointer (inside the selection keeps it); G only on an alerted cell; = toggles while the monitor is open |
 | K recall, ; command line, $ replay, \ delete icon, * last TZ, . lat/lon point, N create reroute, " reconnect | RM | GRAYED | Host functions or not built; keys unbound |

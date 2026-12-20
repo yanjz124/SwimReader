@@ -4922,7 +4922,7 @@ NAS Monitor, filling the screen at `/tfm/sectors`. It is the TSD matrix: a white
 beige time headers, bold Courier counts on green, yellow or red, combined rows in blue (`05+`)
 followed by their member sectors in gray (`(07)`), TRACON rows in teal. Summary view is the US
 centers; Sector view is one ARTCC. Double-click a row label for its alert levels, right-click a
-cell for its flights (a plain-text list, as vTSD shows it), right-click a TRACON label to remove it.
+cell or label for the RM row menu (Time in Sector, Baseline, Bar Chart, Alerts Report, Remove Row). The Functions and Customize menus and the C, G, R and = keys follow the TSD-C RM; `docs/fidelity/tsd.md` says which items are grayed.
 It replaced a page with a control bar, three count modes, sorting and a detail panel,
 which was more than the question needs.
 

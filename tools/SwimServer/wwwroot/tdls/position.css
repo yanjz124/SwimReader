@@ -90,6 +90,7 @@ button:disabled { cursor: default; }
 .fv.bcn { min-width: 5ch; }
 .fv.route { flex: 1; white-space: normal; overflow-wrap: anywhere; }
 .fv.rmk { flex: 1; margin-left: auto; white-space: normal; }
+.caf { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #555; }
 .dd { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #333; }
 .dd select {
     font: 14px var(--mono); background: #f0f0f0; border: 1px solid #888; padding: 1px 2px;
@@ -112,10 +113,10 @@ button:disabled { cursor: default; }
 .fpbtns button:disabled { color: #888; }
 
 /* Footer */
-.foot { display: flex; align-items: center; gap: 12px; background: #000; color: #fff; padding: 3px 6px; height: 32px; flex: none; }
+.foot { display: flex; align-items: center; gap: 12px; background: #fff; color: #000; padding: 3px 6px; height: 32px; flex: none; }
 .ops { background: var(--ops); color: #000; border: none; padding: 3px 10px; }
-.foot .msg { color: #fff; }
-.foot .msg.err { color: #ffd23a; }
+.foot .msg { color: #000; }
+.foot .msg.err { color: #000; }
 .foot .sp { flex: 1; }
 .foot .flags, .foot .clock { white-space: pre; }
 

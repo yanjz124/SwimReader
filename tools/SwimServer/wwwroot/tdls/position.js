@@ -136,7 +136,8 @@
     function geometry(el) {
         const lh = parseFloat(getComputedStyle(el).fontSize) * 1.45;
         const rows = Math.max(1, Math.floor((el.clientHeight - 8) / lh));
-        const colW = parseFloat(getComputedStyle(el).fontSize) * 0.6 * 13 + 2;
+        const chars = el.dataset.list === 'pdc' ? 11 : 15; // DCL and CPDLC rows carry a 4-character prefix
+        const colW = parseFloat(getComputedStyle(el).fontSize) * 0.6 * (chars + 2) + 2;
         const cols = Math.max(1, Math.floor((el.clientWidth - 20) / colW));
         return { rows, per: rows * cols };
     }
@@ -154,11 +155,16 @@
         for (const it of items.slice(pages[name] * g.per, (pages[name] + 1) * g.per)) {
             const d = document.createElement('div');
             d.className = 'it';
-            d.textContent = z(it.acid);
+            // Prefixes as on the real PHL screen (photos, 2017): the open DCL flight is "> [box]",
+            // a CPDLC row is the pilot's response letter (W = WILCO) and a box.
+            let pre = '';
+            if (name === 'dcl') pre = open && open.list === 'dcl' && open.acid === it.acid ? '> \u25A1 ' : '    ';
+            else if (name === 'cpdlc') pre = (it.resp ? it.resp[0] : ' ') + ' \u25A0 ';
+            d.textContent = pre + z(it.acid);
             d.dataset.acid = it.acid;
             if (it.acid === hl[name]) d.classList.add('sel');
             if (it.local) { d.classList.add('local'); d.title = 'PDC composed here (not sent to the aircraft)'; }
-            if (it.resp === 'WILCO' || it.resp === 'ROGER') { d.classList.add('wilco'); d.title = 'Pilot response: ' + it.resp; }
+            if (it.resp === 'WILCO' || it.resp === 'ROGER') { if (name !== 'cpdlc') d.classList.add('wilco'); d.title = 'Pilot response: ' + it.resp; }
             if (it.resp && it.resp !== 'WILCO' && it.resp !== 'ROGER') { d.classList.add('unable'); d.title = 'Pilot response: ' + it.resp; }
             if (it.req) d.title = 'Clearance requested; no flight plan in FDIO yet';
             el.appendChild(d);
@@ -255,7 +261,7 @@
             f = {
                 acid, beacon: p.beacon || pl.beacon || (s.a && s.a.beaconCode) || '', type: p.type || pl.type || '',
                 ptime: p.ptime || (pl.pTime || '').replace(/^P/, ''), cid: p.cid || pl.cid || '', alt: p.alt || pl.reqAlt || '',
-                remarks: pl.remarks || (p.tail ? '/AN ' + p.tail : ''), origin: p.origin || KEY, dest: p.dest || pl.destIcao || '',
+                remarks: pl.remarks || '', tail: p.tail || '', origin: p.origin || KEY, dest: p.dest || pl.destIcao || '',
                 routeToks: p.route ? p.route.replace(/^[A-Z0-9]{3,4}\./, '').split(/[ .]+/).filter(Boolean) : routeParts(pl),
             };
             for (const k of FIELDS) f[k] = p[k] || '';
@@ -294,7 +300,9 @@
         $('fpRoute').textContent = z((f.origin || '') + (rt ? '.' + rt : '') + (f.dest ? '.' + f.dest : ''));
         $('fpType').textContent = z(f.type);
         $('fpPtime').textContent = z(f.ptime ? 'P' + f.ptime : '');
-        $('fpRmk').textContent = z(f.remarks ? 'RMK: ' + f.remarks : '');
+        $('fpRmk').textContent = z('RMK: ' + (f.remarks || ''));
+        const reg = f.tail || ((/(?:^|\s)(?:REG\/|\/AN\s+)([A-Z0-9-]{2,8})/.exec(f.remarks || '') || [])[1]) || '';
+        $('fpReg').textContent = z(reg);
         $('fpCid').textContent = z(f.cid);
         $('fpAlt').textContent = z(f.alt);
         const sidStats = f.sid && L.bySid.get(f.sid);

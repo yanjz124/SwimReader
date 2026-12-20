@@ -7,6 +7,7 @@ Sources:
 - **100**: TI 6110.100 ERAM R-Position User Manual.
 - **CRC**: `docs/crc-eram-reference.md`; governs where 100 is silent.
 - **eATS**: `docs/eats-computer-commands.md`, command forms only, below CRC.
+- **Photos** (owner's folder, `Real World Materials\Pictures`, not in the repo): a center radar scope (`2016-09-02 01.57.07`) and ERAM Data Comm training slides (`IMG_1552`, `IMG_1553`: CPDLC indicators in the data block). Visual reference only; nothing below is drawn from them yet.
 
 | Feature | Source | Status | Ours / reason |
 |---|---|---|---|
@@ -26,5 +27,6 @@ Sources:
 | NEXRAD colors (blue / cyan checker / cyan) | CRC | CRC | |
 | MCA commands | CRC; eATS | CRC | List in CLAUDE.md |
 | Auto VCI, auto offset | none | OURS | Owner-requested aftermarket aids, off by default, labeled as not ERAM |
-| Sector boundaries from KML | vNAS FAVs exist | OPEN | Switch to FAVs (CLAUDE.md) |
+| Sector boundaries | vNAS FAVs (CRC's own airspace data) | CRC | FAV is the default (`eram.js`, `boundarySource`): one volume per sector, altitude slabs with numeric floor/ceiling |
+| KML boundary source (`?bnd=kml`, BND SRC) | none | OURS | Kept as an option only because it covers Approach Control, which the FAVs do not |
 | Toolbar layout and every button | 100 ch. 3 | OPEN | Not compared line by line |

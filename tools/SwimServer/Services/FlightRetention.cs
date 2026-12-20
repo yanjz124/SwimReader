@@ -10,7 +10,7 @@ namespace SwimServer;
 /// A proposed plan is kept until <see cref="ProposedKeepHours"/> past its proposed time. ERAM's
 /// own removal interval for proposed plans is adaptation and not published; this one is ours.
 /// </summary>
-public static class FlightRetention
+internal static class FlightRetention
 {
     /// <summary>Hours past the proposed departure time a plan that has not departed is kept.</summary>
     public const int ProposedKeepHours = 3;

@@ -7,6 +7,10 @@
  *      ↑ TAIS, in addition to ← HOME). Top-level directory pages keep just HOME.
  * Pairs with frame.css. */
 (function () {
+    // A page that simulates a real system (<html data-sim>: the TGUI, FSM, Surface Manager...)
+    // gets none of the site's frame: no HOME, no zoom buttons, no breadcrumbs. frame.css hides
+    // the rest (header, tab strip, notes) so nothing flashes before this runs.
+    const SIM = document.documentElement.hasAttribute('data-sim');
     // Inside the TMU workstation (/tfm/ws) the page is a window's contents: no site navigation.
     (function () { var s = document.createElement('script'); s.src = '/shared/ws-embed.js'; document.head.appendChild(s); })();
     // Install support (manifest + service worker) rides along on every framed page.
@@ -15,19 +19,20 @@
     // ── Universal font-size / UI scale ──────────────────────────────────────
     const SCALE_KEY = 'uiScale';
     const MIN = 0.8, MAX = 1.6, STEP = 0.1;
-    let scale = parseFloat(localStorage.getItem(SCALE_KEY)) || 1;
+    let scale = SIM ? 1 : (parseFloat(localStorage.getItem(SCALE_KEY)) || 1);
     let fsLbl = null;
     function applyScale() {
         scale = Math.min(MAX, Math.max(MIN, Math.round(scale * 10) / 10));
         // zoom scales the whole UI (fonts + layout) uniformly — works even though
         // these pages size text in px. Empty string clears it at 100%.
         document.documentElement.style.zoom = scale === 1 ? '' : String(scale);
-        try { localStorage.setItem(SCALE_KEY, String(scale)); } catch (e) {}
+        if (!SIM) try { localStorage.setItem(SCALE_KEY, String(scale)); } catch (e) {}
         if (fsLbl) fsLbl.textContent = Math.round(scale * 100) + '%';
     }
     applyScale();   // apply the saved scale as early as possible
 
     // Build the A− / % / A+ control and drop it at the right end of the header.
+    if (SIM) return;
     const bar = document.querySelector('header, .topbar');
     if (bar) {
         const fs = document.createElement('div');
@@ -83,6 +88,7 @@
         return document.cookie.split('; ').some(function (r) { return r.indexOf(n + '=') === 0; });
     }
     var signedIn = hasCookie('sv');
+    var sim = document.documentElement.hasAttribute('data-sim');
 
     var css = document.createElement('style');
     css.textContent =
@@ -96,7 +102,7 @@
     if (signedIn) {
         document.documentElement.classList.add('op-signed');
         var mkBadge = function () {
-            if (!document.body || document.getElementById('op-badge')) return;
+            if (sim || !document.body || document.getElementById('op-badge')) return;
             var badge = document.createElement('div');
             badge.id = 'op-badge';
             badge.textContent = '\u25CF exit';

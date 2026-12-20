@@ -9,6 +9,7 @@
     if (!app) return;
     try { if (window.parent !== window && window.parent.TfmWs) return; } catch (e) { /* other origin */ }
     var path = location.pathname.replace(/\/+$/, '') || '/';
+    if (document.documentElement.hasAttribute('data-sim')) return;
     if (/^\/(eram\/scope|starsv2|stars\/[^/]+\/[^/]+|asdex\/[A-Za-z0-9]{3,4}|heatmap|dscope|tfm\/tsd|tfm\/sectors|tfm\/ws)(\/|$)/i.test(path)) return;
 
     var css = document.createElement('link');

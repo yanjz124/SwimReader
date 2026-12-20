@@ -88,3 +88,24 @@ body.has-up .topbar { padding-left: 168px !important; }
     body.has-up header,
     body.has-up .topbar { padding-left: 12px !important; padding-top: 38px !important; }
 }
+
+/* ── Simulated real-world systems (<html data-sim>) ──────────────────────────
+ * The TGUI, FSM, Surface Manager, RT-FSA and the like should look like the system they
+ * model, edge to edge, with none of this site's frame: no HOME, no title bar of ours, no
+ * airport tab strip, no zoom buttons, no explanatory notes (each tool puts its help where
+ * the real one does, e.g. the TGUI's F12). A page that draws the real system's own title
+ * bar in its <header> sets data-sim-header to keep it; HOME is still removed from it. */
+html[data-sim] .nav-home,
+html[data-sim] .nav-cluster,
+html[data-sim] .nav-up,
+html[data-sim] .nav-fontsize,
+html[data-sim] .aptnav,
+html[data-sim] #aptnav,
+html[data-sim] #op-badge,
+html[data-sim] #buildFooter,
+html[data-sim] .appnav,
+html[data-sim] body > .note,
+html[data-sim]:not([data-sim-header]) body > header { display: none !important; }
+html[data-sim] body,
+html[data-sim] body.has-up { padding-left: 0 !important; padding-bottom: 0 !important; }
+html[data-sim][data-sim-header] body > header { padding-left: 10px !important; }

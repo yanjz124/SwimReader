@@ -4552,6 +4552,19 @@ of separate web pages with site navigation. `wwwroot/tfmws/` (`index.html`, `ws.
   `lastCreate` guards it.
 - Not yet done: the inner tool windows (TSD dialogs, FSM Bar Graph / Flight List / GDT, TGUI
   options) are still drawn inside their page rather than as separate desktop windows.
+- **`<html data-sim>` marks a page that simulates a real system** (TGUI, PGUI, IDST, FSM, RT-FSA,
+  advisories, Surface Manager, FDIO). With it `frame.js` adds no HOME/up cluster, font zoom or
+  exit badge, `appnav.js` adds no tab bar, and `frame.css` hides the site header, airport tab
+  strip, notes and build footer, standalone as well as on the desktop. `data-sim-header` keeps a
+  page's own header when that header is the real system's title bar (Surface Manager). A new
+  replica page should carry it; the user finds the site frame on a replica ugly.
+- **The TGUI is one full-screen timeline window plus Motif windows** (TI 6480.10 ch. 2-4): the
+  green button (F1) opens Status and Schedule with the real Control and Display menus, F9
+  Timeline Setup, the number under a timeline its Timeline Controls, `@` Find Aircraft (reverse
+  video for 15 s), a tag or Ctrl+A Aircraft Data, right-click a tag the Scheduling menu, F12
+  help, Esc / Alt+F4 close. Items that would change the schedule are grayed (read only). A
+  yellow / red X on the message line is delayed / failed data (Figs 3-1, 3-2). Window positions
+  are in `localStorage['tgui.win.v1']`.
 
 ### The airport tab strip (`shared/aptnav.js`)
 

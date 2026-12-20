@@ -1565,6 +1565,7 @@ VEHICLE_PATH = 'M -4 -4 L 4 -4 L 4 4 L -4 4 Z'
 - Heavy/B757: orange `#ff8c00`
 - Unknown: cyan `#00ffff`
 - Vehicle: cyan `#00cccc` at 75% opacity
+(Shapes are now the manual's; see "Target shapes follow the ASDE-X manual" below.)
 
 **Rotation:** Aircraft SVG is rotated via `<g transform="rotate(${hdg})">` inline — not CSS, so it works across all browsers and doesn't require marker re-creation.
 
@@ -1650,25 +1651,30 @@ persisted in `localStorage['asdex-auto-offset']`.
 
 Measured at KORD with live traffic: overlapping block pairs 17 → 3, blocks sitting on a target 17 → 9.
 
-### Target symbols, coast and the C/S list follow the ASDE-X manual
+### Target shapes follow the ASDE-X manual; colors stay CRC's
 
 `asdex/targets.js` (`window.AsdexTargets`, pure, loads in node) holds the symbols traced from
 the FAA ASDE-X EUIE report (ACT-530, 2001, Figs 2-4; not in the repo): an aircraft silhouette,
 a heavy as the same silhouette with a ring and see-through dot, an unknown as a kite, a vehicle
-as a house that never rotates. Colors: heavy orange `#fd9833`, vehicle magenta `#fb86f1`,
-aircraft and unknown white by day and green `#6ded80` at night. **Only the targets follow the
-manual**: the map and data block colors stay vNAS/CRC (user's decision, 2026-12-20).
+as a house whose roof points along its heading. **Colors are CRC's, day and night alike**
+(user's decision, 2026-12-20, after trying the manual's): aircraft white `#ffffff`, heavy/B757
+orange `#ff8c00`, unknown cyan `#00ffff`, vehicle `#00cccc` at 75% opacity. Map and data block
+colors are vNAS/CRC too.
 
-A track not heard from for `COAST_SEC` (8 s) draws as a gray circle with a coast number
-(300-999, reused once released), digits yellow by day and white at night, field E reads `CST`,
-and it is listed in the COAST/SUSPEND list (`window.CsList`, bottom right: 5 per page, click the
-header to expand, middle-click it to move). The server still purges at 45 s.
-Unknowns never coast (they come and go too often to number).
+An aircraft track not heard from for `COAST_SEC` (15 s) coasts as CRC describes: it keeps its
+own target symbol (CRC has no coast symbol; the prototype's numbered gray circle was dropped
+2026-12-20 as too big), field E reads `CST`, it gets a coast number (300-999, reused once
+released), and it is listed in the COAST/SUSPEND list (`window.CsList`, top right under the DCB: 5 per page,
+click the header to expand, middle-click it to move). **The list's header is the clock** (date
+and HHMM/SS), as in CRC; `#zulu-clock` is kept for the replay wiring but hidden.
+The server still purges at 45 s. Unknowns and vehicles never coast (CRC coasts aircraft). 15 s,
+not 1-2 scans, because this process may see only a share of the STDDS queue.
 
 ### Display Control Bar, history trails and vectors
 
 `asdex/dcb.js` (`window.AsdexDcb`) draws the DCB as CRC documents the fielded ASDE-X one
-(`docs/crc-asdex-reference.md`, `docs/img/asdex/dcb/`), not the 2001 prototype's: 14 columns of
+(`docs/crc-asdex-reference.md`, `docs/img/asdex/dcb/`; colors measured off `main.png`), not the
+2001 prototype's: 14 columns of
 two rows, with TOOLS, BRITE, CHAR SIZE and DB EDIT submenus. It owns only the buttons and the
 editing state; everything it changes is in `scope.js` behind `window.AsdexScope`. A value button
 (RANGE, ROTATE, VECTOR, LDR LNG, HISTORY, brightness, sizes) is selected by a click, then the wheel

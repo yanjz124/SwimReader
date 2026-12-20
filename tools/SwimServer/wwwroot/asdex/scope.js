@@ -1355,29 +1355,31 @@ function targetCategory(t) {
 // The heavy's hole is a mask that has to exist once in the document.
 document.body.insertAdjacentHTML('beforeend', AsdexTargets.maskDefs());
 
-// A track with an identity coasts when ASDE-X stops detecting it. ASDE-X updates once a
-// second, so a track this many seconds stale has missed several scans. It stays coasting
-// until it is detected again or the server drops it (45 s).
-const COAST_SEC = 8;
+// CRC: an aircraft Track coasts when ASDE-X no longer detects its Target; field E reads CST
+// and it goes on the Coast/Suspend List until it is detected again or dropped (45 s, the
+// server's purge). The Target keeps its own symbol: CRC has no coast symbol (the numbered
+// circle was the 2001 prototype's, and drew a large gray disc on every stale track).
+// ASDE-X reports once a second, but this process can see a share of the STDDS queue, so a
+// few seconds of silence is routine; 15 s is a real loss, not a gap between our messages.
+const COAST_SEC = 15;
 // Symbols are drawn 1.3x their 16-unit design size: at 1:1 a regular aircraft is a 16 px
 // speck, and the CHI evaluation's top complaint was icons too small to tell apart.
 const SYMBOL_SCALE = 1.3;
 const coastNumbers = new AsdexTargets.CoastNumbers(300, 999);
 function isCoasting(t) {
-    return targetCategory(t) !== 'unknown' && (t.ageSec || 0) > COAST_SEC;
+    const cat = targetCategory(t);
+    return cat !== 'unknown' && cat !== 'vehicle' && (t.ageSec || 0) > COAST_SEC;
 }
 
 function makeIcon(t) {
     const cat = targetCategory(t);
     const hdg = t.hdg ?? 0;
 
-    // A coasting track is drawn as a gray circle carrying its coast number; everything else
-    // by category. Unknowns rotate when the server could derive a heading for them.
+    // Every target is drawn by category, coasting or not (CRC); a coasting track only gets a
+    // coast number for the C/S list and CST in field E. Unknowns rotate when the server could
+    // derive a heading for them.
     const coastNo = isCoasting(t) ? coastNumbers.get(t.trackId) : null;
-    const symHtml = coastNo != null
-        // Counter-rotated like the data block, so the number stays upright on a rotated map.
-        ? `<g class="cs-num" transform="rotate(${mapRotation})">${AsdexTargets.numbered('coast', coastNo, isNightMode, dbFontSize)}</g>`
-        : `<g transform="scale(${SYMBOL_SCALE})">${AsdexTargets.symbol(cat, cat === 'unknown' ? t.hdg : hdg, isNightMode)}</g>`;
+    const symHtml = `<g transform="scale(${SYMBOL_SCALE})">${AsdexTargets.symbol(cat, cat === 'unknown' ? t.hdg : hdg, isNightMode)}</g>`;
 
     // Data block — skip for targets with no callsign and no squawk
     const cs  = t.callsign || t.squawk || '';
@@ -1612,7 +1614,6 @@ function recordHistory(t) {
 }
 
 function targetColor(t) {
-    if (isCoasting(t)) return AsdexTargets.PALETTE.day.cs;
     return AsdexTargets.colors(isNightMode)[targetCategory(t)] || '#ffffff';
 }
 
@@ -1845,7 +1846,7 @@ window.CsList = (function () {
     const PAGE = 5;
     const el = document.createElement('div');
     el.id = 'cs-list';
-    el.innerHTML = '<div class="cs-head"><div>COAST/SUSPEND</div><div class="cs-date"></div><div class="cs-time"></div></div><div class="cs-body"></div>';
+    el.innerHTML = '<div class="cs-head"><div class="cs-date"></div><div class="cs-time"></div></div><div class="cs-body"></div>';
     document.body.appendChild(el);
     const head = el.querySelector('.cs-head');
     const body = el.querySelector('.cs-body');
@@ -1879,8 +1880,8 @@ window.CsList = (function () {
         const all = entries();
         let size = PAGE;
         if (expanded) {
-            const lineH = el.querySelector('.cs-head').getBoundingClientRect().height / 3 || 14;
-            const room = window.innerHeight - el.getBoundingClientRect().top - 3 * lineH - 40;
+            const lineH = el.querySelector('.cs-head').getBoundingClientRect().height / 2 || 14;
+            const room = window.innerHeight - el.getBoundingClientRect().top - 2 * lineH - 40;
             size = Math.max(PAGE, Math.floor(room / lineH));
         }
         const pages = Math.max(1, Math.ceil(all.length / size));

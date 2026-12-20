@@ -4431,6 +4431,17 @@ their release time. RELEASE tab on the airport strip.
 - Actual departure is TFMS's runway departure time when its departure airport matches. The
   window defaults to 2 min early / 1 min late (the TMA Departure Window in the FAA de-icing CDM
   brief), compared in whole minutes, inclusive.
+- **The page is the IDST window** of TI 6480.10G Figure 4-1 (`tbfm/idst.*`, `data-sim`): menu bar
+  (IDST / View / Help; Update a Flight, Constraint Information Tables and Airport Default
+  Departure Configuration grayed, read only), the arrival configuration banner (the board's
+  `activeConfigs[0]`), a Notification Center whose alerts are departures outside the window or
+  without a release time (acknowledged per browser, `localStorage['idst.ack.{APT}']`), Flight
+  Search and Sort By, the three-column Unscheduled Flights list, the Scheduled Flights table,
+  Flight Plan Data and Super Stream Class from `/api/tbfm/flight/{acid}` (`flt` typ/bcn/spd/etd/
+  ara/a10, `mrp/scn`, departure runway `flt/drw`), and two canvas timelines: the selected flight's
+  CSP and every departure from the field (ETD green left, SDT yellow right). The constraint bars
+  are not drawn (TBFM internal). Window, conformance limits, font and timeline length are in IDST
+  Configuration (`localStorage['idst.cfg.v1']`); the departed list is in Help > Info Panel.
 
 ### Diversion recovery list (`/tfm/diversions`)
 

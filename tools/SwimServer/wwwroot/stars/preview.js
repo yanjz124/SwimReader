@@ -1074,6 +1074,36 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
     PA.response = "";
     return;
   }
+  // F T — aircraft lists (TI 6191.409 §4.9.6, §4.9.11, §4.9.15). The list letter: C Coast/Suspend,
+  // M LA/CA/MCI, V VFR, none = Flight Plan list. The VFR and Flight Plan lists hold flight plans
+  // not yet tracked, which TAIS does not publish, so they do not exist here (ILL FNCT).
+  //   F T <list> + slew          move the list's top-left corner to the slewed point
+  //   F T <list> <n> Enter       size the list to n lines (1-100)
+  //   F T <list> Enter           hide / show (the Coast/Suspend and LA/CA/MCI lists cannot be hidden)
+  if (sub === "T") {
+    const list = k.slice(2).join("");
+    const LOC = { C: "CoastListLocation", M: "LaCaMciListLocation" };
+    if (list.length > 1) { setResponse("FORMAT"); return; }
+    if (!LOC[list]) { setResponse("ILL FNCT"); return; }
+    if (!enter) {
+      const m = window.mouseScreen?.();
+      if (m) prefSet[LOC[list]] = { X: m.x, Y: m.y };
+      window.refreshSsa?.();
+      return;
+    }
+    if (parts.length === 2) {
+      if (list !== "C") { setResponse("ILL FNCT"); return; }       // LA/CA/MCI size is fixed (§2.15.3)
+      if (!/^\d{1,3}$/.test(parts[1])) { setResponse("FORMAT"); return; }
+      const n = parseInt(parts[1], 10);
+      if (n < 1 || n > 100) { setResponse("ILL PARAM"); return; }
+      prefSet.CoastListLines = n;
+      window.refreshSsa?.();
+      return;
+    }
+    if (parts.length > 2) { setResponse("FORMAT"); return; }
+    setResponse("ILL FNCT");                                        // not subject to hide / show
+    return;
+  }
   // F P  set Preview Area location to clicked screen point (cs:2316-2322 /
   // cs:2338 `PreviewLocation = (PointF)clicked`). DGScope anchors LocationF
   // as BOTTOM-LEFT — the click point becomes the bottom edge of the preview,

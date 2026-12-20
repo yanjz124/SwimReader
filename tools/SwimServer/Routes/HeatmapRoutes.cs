@@ -576,7 +576,7 @@ static class HeatmapRoutes
 
     private static IEnumerable<string> Lines(IEnumerable<string> files)
     {
-        foreach (var f in files.OrderBy(f => f))
+        foreach (var f in ReplayFiles.Chronological(files))
         {
             Stream s;
             try { s = ReplayFiles.OpenRead(f); } catch { continue; }

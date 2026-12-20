@@ -107,7 +107,7 @@ static class FlightPinService
             try
             {
                 Directory.CreateDirectory(_historyDir);
-                File.AppendAllText(PinnedJsonlPath, recordJson.TrimEnd('\r', '\n') + "\n");
+                JsonlFile.Append(PinnedJsonlPath, recordJson.TrimEnd('\r', '\n') + "\n");
             }
             catch (Exception ex) { Console.Error.WriteLine($"[Pin] AppendPinned error: {ex.Message}"); }
 

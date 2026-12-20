@@ -49,7 +49,8 @@ static class FlightCacheService
     public static void Load(
         ConcurrentDictionary<string, FlightState> flights,
         string cacheDir,
-        JsonSerializerOptions cacheJsonOpts)
+        JsonSerializerOptions cacheJsonOpts,
+        Action<FlightState>? archiveStale = null)
     {
         try
         {
@@ -62,7 +63,15 @@ static class FlightCacheService
             var ageMinutes = (DateTime.UtcNow - File.GetLastWriteTimeUtc(cachePath)).TotalMinutes;
             if (ageMinutes > 60)
             {
-                Console.WriteLine($"[Cache] Cache is {ageMinutes:F0} min old, skipping (stale)");
+                // Every flight in it is past the 60-minute purge, so none is loaded. But none of
+                // them was archived either: the purge timer that writes flight history never ran
+                // for them, because the process was down when they expired. Dropping the file
+                // here used to lose the whole last hour before any long outage from history.
+                // In the background: thousands of history appends must not hold up startup, where
+                // every second is queued messages expiring at the broker.
+                Console.WriteLine($"[Cache] Cache is {ageMinutes:F0} min old, not resumed; archiving its flights to history");
+                if (archiveStale != null)
+                    Task.Run(() => Console.WriteLine($"[Cache] {ArchiveStale(cachePath, cacheJsonOpts, archiveStale)} stale flights archived"));
                 return;
             }
             using var fs = File.OpenRead(cachePath);
@@ -91,5 +100,30 @@ static class FlightCacheService
         {
             Console.Error.WriteLine($"[Cache] Load error: {ex.Message}");
         }
+    }
+
+    /// <summary>Hand every flight in a stale cache to <paramref name="archive"/>, once: the file is
+    /// renamed first, so a second restart cannot archive the same flights again and the periodic
+    /// save writing a fresh flights.json meanwhile is never touched.</summary>
+    internal static int ArchiveStale(string cachePath, JsonSerializerOptions cacheJsonOpts, Action<FlightState>? archive)
+    {
+        if (archive == null) return 0;
+        int n = 0;
+        try
+        {
+            var taken = cachePath + ".archived";
+            File.Move(cachePath, taken, overwrite: true);
+            FlightCache? cache;
+            using (var fs = File.OpenRead(taken))
+                cache = JsonSerializer.Deserialize<FlightCache>(fs, cacheJsonOpts);
+            foreach (var snapshot in cache?.Flights ?? new())
+            {
+                if (string.IsNullOrEmpty(snapshot.Gufi)) continue;
+                try { archive(FlightState.FromSnapshot(snapshot)); n++; }
+                catch (Exception ex) { Console.Error.WriteLine($"[Cache] archive {snapshot.Gufi}: {ex.Message}"); }
+            }
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"[Cache] stale archive failed: {ex.Message}"); }
+        return n;
     }
 }

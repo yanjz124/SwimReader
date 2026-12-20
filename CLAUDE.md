@@ -5998,6 +5998,49 @@ list replay files through `ReplayFiles` (`OpenRead`, `List`, `Find`, `Stem`)**, 
 directly, or compacted hours silently disappear from replay. ERAM uses level 3 + long-distance matching (128 MB
 window — its snapshots repeat far apart); STARS/ASDE-X use plain level 9. `REPLAY_COMPACT=0` disables; `REPLAY_ZSTD_LEVEL` overrides.
 
+### What a restart, crash or reboot does to the recorded data (2026-12-20)
+
+The Pi restarts on every backend merge and the watchdog has rebooted it mid-hour, so every
+recorder has to read correctly after being cut off. An audit found eight ways it did not; none
+threw anywhere a person would see.
+
+- **A restart inside an hour writes `{hour}-1.jsonl.gz`, and ordinal order put it first.** `-`
+  (0x2D) sorts before `.` (0x2E), so incident slices and the heatmap read the minutes after a
+  restart before the ones before it. Every replay listing goes through
+  `ReplayFiles.Chronological` / `ForHour` now (hour, then restart number). The player also
+  stopped capping an hour at ten parts.
+- **Seeking into a restart part played it from its start.** The catch-up path returned the
+  start of the file instead of the record it had found.
+- **A file the process never closed (reboot, SIGKILL) throws at the tear.** `ReplayFiles.OpenRead`
+  wraps the decompressor in `TruncationTolerantStream`, which reads that as end of file, so the
+  player keeps going instead of closing the socket.
+- **`Dispose` cancelled the writer before draining it**, dropping up to 4,000 queued records per
+  recorder on every restart, and ~180 recorders closed one after another. Now the queue is
+  written first, all of them close in parallel (`ReplayRecorder.DisposeAll`), and only a
+  recorder past its 2 s budget is abandoned.
+- **A quiet recorder never flushed**: the 30 s flush only ran when the next record arrived. It
+  runs on a timer now. Records are serialized straight to UTF-8 (`WriteRecord`, byte-identical
+  to the old string path, pinned by a test).
+- **`*.partial` files from a compaction cut off by a reboot were never deleted** and sat outside
+  the budget; ones untouched for an hour are removed.
+- **JSONL day files** (flight history, TDLS history, flow/EDCT/post-ops outcomes, compliance
+  reasons, pins, splits) append through `JsonlFile.Append`, which closes a torn last line first,
+  so a crash costs one record rather than gluing the next onto it. A crash between appending a
+  closed outcome and saving the pending file re-closes it on restart; the outcome readers drop
+  the repeat (`JsonlFile.DistinctBy`, first copy wins).
+- **`FlightHistoryIndex` put a line that crossed its 1 MB read buffer at the wrong offset** (too
+  early by the newline's index), so those flights read back as garbage. Fixed
+  (`ContinuedLineOffset`).
+- **A flight cache over 60 min old was discarded**, and its flights never reached flight
+  history, because history is written when a flight is purged from memory. After a long outage
+  the stale cache is now archived to history once (renamed to `flights.json.archived` first).
+
+Playback got cheaper too: the header of each skipped line is read from its first 96 characters
+instead of UTF-8 encoding the whole line, and a recorded line is sent by splicing its `d` bytes
+into the live envelope (`RawEnvelope`) rather than parsing and re-serializing it.
+`ReplayRobustnessTests` and `JsonlRobustnessTests` pin all of it. Written without .NET in the
+container, so CI was the first build.
+
 ### Replay seek, and why "it's slow because it's compressed" is the wrong answer
 
 Reported from outside (chris, via Hunter): STARS replay play/pause flaky, speed changes sluggish,

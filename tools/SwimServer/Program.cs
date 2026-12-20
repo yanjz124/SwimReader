@@ -1000,7 +1000,19 @@ var cacheJsonOpts = new JsonSerializerOptions
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
 };
 
-FlightCacheService.Load(flights, cacheDir, cacheJsonOpts);
+// ── Flight history persistence (save purged flights to daily JSONL files) ─────
+// History budget: keep total disk usage under 85%. Calculated dynamically each cleanup cycle.
+var historyJsonOpts = new JsonSerializerOptions
+{
+    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+};
+
+// A cache too old to resume from still holds flights that were never archived (the purge timer
+// archives a flight when it expires, and these expired while we were down), so they go straight
+// to the history files instead of being dropped.
+FlightCacheService.Load(flights, cacheDir, cacheJsonOpts,
+    archiveStale: f => FlightHistoryService.Save(f, historyDir, historyJsonOpts));
 sectorTracker.Load(cacheDir);
 airspaceBridge.SetCacheDir(cacheDir);
 airspaceBridge.Load(cacheDir);
@@ -1010,14 +1022,6 @@ flowRecorder.LoadPending(cacheDir);   // metered flights still in the air when w
 tfms.Advisories.Load(cacheDir, DateTime.UtcNow);   // TMI advisories: a program is advised once and lasts hours
 ctlRecorder.LoadPending(cacheDir);    // controlled flights not yet departed when we stopped
 postOps.LoadPending(cacheDir);        // legs still open when we stopped
-
-// ── Flight history persistence (save purged flights to daily JSONL files) ─────
-// History budget: keep total disk usage under 85%. Calculated dynamically each cleanup cycle.
-var historyJsonOpts = new JsonSerializerOptions
-{
-    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-};
 
 // Initialize flight pinning (server-side persistence of user-protected flights)
 FlightPinService.Initialize(historyDir, historyJsonOpts);
@@ -1761,8 +1765,8 @@ app.Lifetime.ApplicationStopping.Register(() => GracefulShutdown.Run(
     ("tmi advisories", () => tfms.Advisories.SaveIfDirty(cacheDir)),   // small; no-op when clean
     ("ctl outcomes", () => ctlRecorder.SavePending(cacheDir)),   // tens of KB
     ("post-ops legs", () => postOps.SavePending(cacheDir)),   // a few MB at most
-    ("replay recorders", () => { eramRecorder.Dispose(); asdex.DisposeRecorders(); tais.DisposeRecorders(); }
-), // 1.9s
+    ("replay recorders", () => { SwimServer.ReplayRecorder.DisposeAll(asdex.Recorders.Concat(tais.Recorders).Append(eramRecorder), TimeSpan.FromSeconds(2)); }
+), // all ~180 close in parallel and drain their queues (was 1.9s, one by one)
     ("flight cache", () => FlightCacheService.Save(flights, cacheDir, cacheJsonOpts, backfill: false)),
     // Last on purpose: measured at 5.0s, by far the most expensive step, and it already runs on
     // a 2-minute timer and no-ops when clean. Skipping it costs at most two minutes of last-seen

@@ -70,10 +70,11 @@ static class FlightHistoryService
             long offset;
             lock (historyDir) // serialize writes to same file
             {
-                offset = File.Exists(filePath) ? new FileInfo(filePath).Length : 0;
-                using var fs = new FileStream(filePath, FileMode.Append, FileAccess.Write, FileShare.Read);
-                fs.Write(lineBytes, 0, lineBytes.Length);
-                fs.WriteByte((byte)'\n');
+                // Offset after the newline that closes a torn last line, if a crash left one.
+                var withNl = new byte[lineBytes.Length + 1];
+                lineBytes.CopyTo(withNl, 0);
+                withNl[^1] = (byte)'\n';
+                offset = JsonlFile.Append(filePath, withNl);
             }
             // Index entry — used by /api/history for fast searches.
             FlightHistoryIndex.AppendEntry(historyDir, datePart,

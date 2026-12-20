@@ -217,7 +217,7 @@ sealed class FlowOutcomeRecorder
         {
             var sb = new StringBuilder();
             foreach (var o in g) sb.Append(JsonSerializer.Serialize(o, Json)).Append('\n');
-            File.AppendAllText(Path.Combine(_dir, g.Key + ".jsonl"), sb.ToString());
+            JsonlFile.Append(Path.Combine(_dir, g.Key + ".jsonl"), sb.ToString());
         }
         Interlocked.Add(ref _written, done.Count);
     }
@@ -239,7 +239,13 @@ sealed class FlowOutcomeRecorder
             .Take(Math.Max(1, days)).ToList();
     }
 
-    public IEnumerable<FlowOutcome> Read(IEnumerable<string> days)
+    /// <summary>Every recorded FlowOutcome in the given day files, one per flight: a crash after an
+    /// append but before the pending save closes the same flight twice (see
+    /// <see cref="JsonlFile.DistinctBy"/>).</summary>
+    public IEnumerable<FlowOutcome> Read(IEnumerable<string> days) =>
+        JsonlFile.DistinctBy(ReadAll(days), o => o.Aid + "|" + o.Apt + "|" + o.First.Ticks);
+
+    private IEnumerable<FlowOutcome> ReadAll(IEnumerable<string> days)
     {
         foreach (var d in days)
         {

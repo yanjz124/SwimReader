@@ -200,14 +200,16 @@ static class FlightHistoryIndex
                         if (lineBuf.Length > 0)
                         {
                             // Continuing a line from a previous read
+                            // A line that started in an earlier read and ends at i here (lineStart
+                            // is 0). It began lineLen bytes before this '\n', i.e. at
+                            // fileOffset + i - lineLen. This used to pass fileOffset - lineLen,
+                            // i bytes too early, so every record straddling a 1 MB read boundary
+                            // was indexed at the wrong offset and came back from a search as
+                            // garbage (dropped) whenever the catch-up scan built the index.
                             lineBuf.Write(buf, lineStart, i - lineStart);
                             var bytes = lineBuf.ToArray();
                             var lineLen = (int)lineBuf.Length;
-                            var lineOff = fileOffset + lineStart - lineLen + (i - lineStart);
-                            // (offset accounting is tricky across reads; recompute correctly below)
-                            // Simpler: use lineBuf's bytes, offset = current file position - n + lineStart - prev
-                            // To avoid bugs, fall back to the simple path that handles complete lines within one read.
-                            ProcessLine(bytes, 0, lineLen, fileOffset + lineStart - lineLen, entries, idxAppend, ref added);
+                            ProcessLine(bytes, 0, lineLen, ContinuedLineOffset(fileOffset, i, lineLen), entries, idxAppend, ref added);
                             lineBuf.SetLength(0);
                         }
                         else
@@ -239,6 +241,11 @@ static class FlightHistoryIndex
         }
         catch (Exception ex) { Console.Error.WriteLine($"[HistIdx] Scan {date}: {ex.Message}"); }
     }
+
+    /// <summary>File offset of a line that began in an earlier read buffer and ends at index
+    /// <paramref name="newlineIndex"/> of the buffer read at <paramref name="bufferOffset"/>.</summary>
+    internal static long ContinuedLineOffset(long bufferOffset, int newlineIndex, int lineLen) =>
+        bufferOffset + newlineIndex - lineLen;
 
     // Extract callsign/computerId/origin/destination/registration from a JSON line,
     // using shallow string searches (no full JSON parse — much faster for 600MB scans).

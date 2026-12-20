@@ -380,7 +380,7 @@ public sealed class IncidentArchive
         double mnLa = double.MaxValue, mnLo = double.MaxValue, mxLa = double.MinValue, mxLo = double.MinValue;
         bool any = false;
 
-        foreach (var file in ReplayFiles.List(eramDir).OrderBy(f => f, StringComparer.Ordinal))
+        foreach (var file in ReplayFiles.Chronological(ReplayFiles.List(eramDir)))
         {
             var stem = ReplayFiles.Stem(file);
             var hourStr = stem.Length >= 13 ? stem[..13] : stem;
@@ -467,7 +467,7 @@ public sealed class IncidentArchive
 
         try
         {
-            foreach (var file in ReplayFiles.List(srcDir).OrderBy(f => f, StringComparer.Ordinal))
+            foreach (var file in ReplayFiles.Chronological(ReplayFiles.List(srcDir)))
             {
                 // Skip files whose hour can't overlap the window (allow 1h lead so a seek snapshot is included).
                 var stem = ReplayFiles.Stem(file);

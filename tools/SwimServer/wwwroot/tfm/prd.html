@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Preferred route check</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='90' fill='%23cccc44' font-family='monospace'>P</text></svg>">
+<link rel="stylesheet" href="/shared/common.css">
+<link rel="stylesheet" href="/tfm/demand.css">
+<link rel="stylesheet" href="/tfm/prd.css">
+<link rel="stylesheet" href="/shared/frame.css">
+<link rel="stylesheet" href="/shared/aptnav.css">
+</head>
+<body class="dm-page prd-page">
+<header>
+    <a class="nav-home" href="/">&larr; HOME</a>
+    <h1>PREFERRED ROUTE CHECK</h1>
+    <span id="status">&nbsp;</span>
+</header>
+<nav class="aptnav" id="aptnav" hidden></nav>
+
+<form class="dm-bar" id="form">
+    <label for="apt">DEPARTURES FROM <input id="apt" class="id" autocomplete="off" spellcheck="false" placeholder="ATL"></label>
+    <label for="ahead">NEXT
+        <select id="ahead">
+            <option value="60">60 min</option>
+            <option value="120" selected>2 h</option>
+            <option value="240">4 h</option>
+            <option value="360">6 h</option>
+        </select>
+    </label>
+    <label for="show">SHOW
+        <select id="show">
+            <option value="issues" selected>off the preferred route</option>
+            <option value="pref">with a preferred route</option>
+            <option value="all">all departures</option>
+        </select>
+    </label>
+    <button type="submit">APPLY</button>
+</form>
+
+<div class="dm-strip" id="strip"></div>
+<div id="content"><div class="dm-note">Enter a departure airport.</div></div>
+
+<div class="dm-note">
+    Each proposed departure's filed route is compared with the FAA National Preferred Routes
+    (fly.faa.gov prefroutes_db.csv) for its city pair. <b>OK</b>: it is the best preferred route
+    that applies. <b>CHECK</b>: close (extra fixes, or one fix different). <b>OFF</b>: it does not
+    follow any preferred route that applies. <b>N/A</b>: the pair has preferred routes, but none
+    applies to this flight (altitude, aircraft class, equipment or hours). A SID or STAR the
+    preferred route leaves open is accepted, and procedure version numbers are ignored. Class,
+    equipment, speed and altitude come from the flight plan (SFDPS, else TFMS); when equipment is
+    unknown the RNAV test is skipped. Preferred routes are not mandatory everywhere, and a TMI
+    reroute or a coordinated route beats them, so OFF is a prompt to look, not an error.
+    Rules ported from vatflow (Matt, github.com/djbrombizzle/vatflow), used with his permission.
+    Reloads every minute.
+</div>
+
+<script src="/shared/aptnav.js"></script>
+<script src="/tfm/prd.js"></script>
+<script src="/idle-timer.js?v=3"></script>
+<script src="/shared/frame.js"></script>
+<script src="/shared/disclaimer.js?v=2"></script>
+</body>
+</html>

@@ -4296,6 +4296,33 @@ the page open. `GET /api/arrivals` (fields with holding now) and `/api/arrivals/
 Not checked against live traffic when written (no .NET in the container): after deploy, look at
 `/api/arrivals` during a known metering push and compare landings per hour with TFMS demand.
 
+### Preferred route check (`/tfm/prd`, ported from vatflow)
+
+`PrdCheck` (`Services/PrdCheck.cs`, pinned by `PrdCheckTests`) ports vatflow's `shared/prd-check.js`
+and the eligibility half of `shared/edst-apr.js` (github.com/djbrombizzle/vatflow, by Matt, used
+with his permission). `GET /api/tfm/prd/{apt}?ahead=` checks every proposed departure from the
+field (not departed, no position in 10 min, TFMS ETD from 30 min ago to `ahead` minutes out, or no
+ETD) against the National Preferred Routes `FaaRouteService` already holds (`prefroutes_db.csv`);
+`GET /api/tfm/prd?dep=&arr=&route=...` checks one route by hand. Page `/tfm/prd?apt=`, PRD tab on
+the airport strip.
+
+- **Tokens**: airports, DCT, speed/level groups and `/` suffixes dropped, ERAM dots split, a
+  procedure's version digit dropped (`OZZZI2` = `OZZZI#`), repeats collapsed. Compared by longest
+  common subsequence; a SID first or STAR last that the preferred route leaves open is accepted.
+  match = ok, every preferred token in order plus extras (or one off on a 3+ token route) = check,
+  else flag.
+- **Eligibility** (which preferred routes apply): the Altitude column (ranges, AOA/AOB, TEC class
+  limits like `JM100P080`), else the Type (H/SHD/HPD need FL180+, L/SLD/TEC below), RNAV-only
+  routes need an RNAV suffix, JETS / NON-JETS / PROPS against TFMS's engine class, and Hours (UTC,
+  wrapping midnight) at the departure time. **An unknown equipment suffix skips the RNAV test**
+  rather than failing it; the suffix is SFDPS's, else TFMS's, else "L" when the ICAO plan has PBN
+  codes. Requested altitude and TAS from SFDPS, else TFMS.
+- **na** (the pair has preferred routes, none applies) and **none** (no preferred route) are not
+  flagged. Preferred routes are not mandatory everywhere and a TMI reroute beats them, so a flag is
+  a prompt to look. Real ERAM's APRs are facility adaptation; these are the public stand-in.
+
+Not checked against live departures when written (no .NET in the container).
+
 ### EDCT compliance (`/tfm/compliance`), RT-FSA 9.0 style
 
 `CtlOutcomeRecorder` (`Services/EdctCompliance.cs`) records every flight SFDPS gives an EDCT
@@ -4353,7 +4380,7 @@ workbook's CTD-before-PGTD exclusion. Not verified on a live ground stop when wr
 ### The airport tab strip (`shared/aptnav.js`)
 
 The per-airport traffic-management pages are one tab strip apart: **METERING** (`/tbfm/{apt}`),
-**TIMELINE** (`/tbfm/{apt}/tgui`), **REPORT** (`/tbfm/{apt}/report`), **DEMAND** (`/tfm/demand?apt=`), **ADVZY** (`/tfm/advisories?apt=`), **COMPLIANCE** (`/tfm/compliance?apt=`), **DEP QUEUE**
+**TIMELINE** (`/tbfm/{apt}/tgui`), **REPORT** (`/tbfm/{apt}/report`), **DEMAND** (`/tfm/demand?apt=`), **ADVZY** (`/tfm/advisories?apt=`), **COMPLIANCE** (`/tfm/compliance?apt=`), **PRD** (`/tfm/prd?apt=`), **DEP QUEUE**
 (`/tfdm/{apt}/queue`), **SURFACE** (`/tfdm/{apt}`) and **TSD** (`/tfm/tsd/{apt}`), the current one
 underlined. Styles live in `shared/aptnav.css`, linked by every page that shows the strip. Each page has an
 empty `<nav class="aptnav" id="aptnav" hidden>` under its header and calls

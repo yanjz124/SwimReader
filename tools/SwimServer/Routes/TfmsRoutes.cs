@@ -505,6 +505,7 @@ static class TfmsRoutes
         app.MapGet("/tfm/demand", (HttpContext c) => StampedPage(c, "demand.html"));
         app.MapGet("/tfm/advisories", (HttpContext c) => StampedPage(c, "advisories.html"));
         app.MapGet("/tfm/compliance", (HttpContext c) => StampedPage(c, "compliance.html"));
+        app.MapGet("/tfm/prd", (HttpContext c) => StampedPage(c, "prd.html"));
 
         // Non-compliance reasons (RT-FSA's Compliance Remarks), kept beside the day files.
         ComplianceReasons? reasons = null;

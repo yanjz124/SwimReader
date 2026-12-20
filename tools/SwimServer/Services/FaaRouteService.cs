@@ -362,6 +362,10 @@ sealed class FaaRouteService
         };
     }
 
+    /// <summary>The National Preferred Routes as loaded (empty until the first fetch or cache load).</summary>
+    public IReadOnlyList<PrefRouteRow> PrefRows => _prefs;
+    public DateTime PrefsUpdated => _prefAt;
+
     public object SearchPrefRoutes(string? orig, string? dest, int limit)
     {
         var rows = _prefs.Where(r => Like(r.Orig, orig) && Like(r.Dest, dest)).Take(Math.Clamp(limit, 1, 500)).ToList();

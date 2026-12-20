@@ -86,6 +86,11 @@ public sealed class SwimCorrelationSource
         public double Lat, Lon;
         public int? AltFt;
         public bool HasPosition;
+        public int? Gs, Trk;
+        /// <summary>When the position was true. <see cref="At"/> is when the entry was last
+        /// touched by anything, and a flight plan touches it without moving the target, so
+        /// matching must age the position by this instead.</summary>
+        public DateTime PosAt;
         public DateTime At;
     }
 
@@ -110,7 +115,10 @@ public sealed class SwimCorrelationSource
             e.Lat = track.Position.Latitude;
             e.Lon = track.Position.Longitude;
             e.AltFt = track.AltitudeFeet ?? e.AltFt;
+            e.Gs = track.GroundSpeedKnots;
+            e.Trk = track.GroundTrackDegrees;
             e.HasPosition = true;
+            e.PosAt = track.FixTime ?? track.Timestamp;
             e.At = DateTime.UtcNow;
             if (!string.IsNullOrWhiteSpace(track.Callsign)) e.Callsign = track.Callsign.Trim();
         }
@@ -146,6 +154,10 @@ public sealed class SwimCorrelationSource
         [JsonPropertyName("lon")] public double? Lon { get; set; }
         [JsonPropertyName("alt")] public int? Alt { get; set; }
         [JsonPropertyName("age")] public int Age { get; set; }
+        [JsonPropertyName("fixAge")] public int? FixAge { get; set; }
+        [JsonPropertyName("vx")] public double? Vx { get; set; }
+        [JsonPropertyName("vy")] public double? Vy { get; set; }
+        [JsonPropertyName("gs")] public double? Gs { get; set; }
     }
 
     private sealed class EnrichPayload
@@ -165,6 +177,7 @@ public sealed class SwimCorrelationSource
             var payload = await _http.GetFromJsonAsync<EnrichPayload>(_sfdpsUrl, ct);
             var rows = payload?.Aircraft;
             if (rows is null) return;
+            var fetchedAt = DateTime.UtcNow;
             var outp = new List<AdsbFiAircraft>(rows.Count);
             foreach (var r in rows)
             {
@@ -174,8 +187,17 @@ public sealed class SwimCorrelationSource
                 // match, which has no distance term at all — so it is kept, with its position
                 // stripped so no gate can use it. Dropping it outright would throw away the one
                 // tier that works best.
-                var fresh = r.Age <= SfdpsPositionMaxAgeSec;
+                // Position age, not record age: see fixAge in /api/enrich/aircraft. An older
+                // SwimServer without the field falls back to the record age it always used.
+                var posAge = r.FixAge ?? r.Age;
+                var fresh = posAge <= SfdpsPositionMaxAgeSec;
                 if (!fresh && !hasHex) continue;
+                double? gs = r.Gs, trk = null;
+                if (r.Vx.HasValue && r.Vy.HasValue)
+                {
+                    gs = Math.Sqrt(r.Vx.Value * r.Vx.Value + r.Vy.Value * r.Vy.Value);
+                    trk = (Math.Atan2(r.Vx.Value, r.Vy.Value) * 180 / Math.PI + 360) % 360;
+                }
                 outp.Add(new AdsbFiAircraft
                 {
                     Hex = hasHex ? r.Hex!.Trim().ToUpperInvariant() : null,
@@ -184,6 +206,9 @@ public sealed class SwimCorrelationSource
                     Lat = fresh ? r.Lat : null,
                     Lon = fresh ? r.Lon : null,
                     AltitudeOverrideFeet = fresh ? r.Alt : null,
+                    GroundSpeed = gs,
+                    Track = trk,
+                    PositionTime = fresh ? fetchedAt.AddSeconds(-posAge) : null,
                     SyntheticSource = "sfdps",
                 });
             }
@@ -214,11 +239,13 @@ public sealed class SwimCorrelationSource
         foreach (var kv in _tagged)
         {
             var e = kv.Value;
-            string? cs; string? fac; int? ms; string? sq; double lat, lon; int? alt; bool pos; DateTime at;
+            string? cs; string? fac; int? ms; string? sq; double lat, lon; int? alt; bool pos; DateTime at, posAt;
+            int? gs, trk;
             lock (e)
             {
                 cs = e.Callsign; fac = e.Facility; ms = e.ModeSCode; sq = e.Squawk;
                 lat = e.Lat; lon = e.Lon; alt = e.AltFt; pos = e.HasPosition; at = e.At;
+                posAt = e.PosAt; gs = e.Gs; trk = e.Trk;
             }
             if (at < cutoff) { _tagged.TryRemove(kv.Key, out _); continue; }
             // Only a track that is BOTH identified and located is evidence.
@@ -232,6 +259,9 @@ public sealed class SwimCorrelationSource
                 Lat = lat,
                 Lon = lon,
                 AltitudeOverrideFeet = alt,
+                GroundSpeed = gs,
+                Track = trk,
+                PositionTime = posAt == default ? null : posAt,
                 SyntheticSource = "tais",
                 SyntheticFacility = fac,
             });

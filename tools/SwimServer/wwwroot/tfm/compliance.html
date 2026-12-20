@@ -47,18 +47,24 @@
 <div id="content"><div class="dm-note">Loading…</div></div>
 
 <div class="dm-note">
-    Modeled on RT-FSA's Compliance Report. A flight carrying an EDCT (SFDPS's controlled departure
-    time) complies if it took off within the window of the <b>CTD it held when it departed</b>,
-    default &minus;5/+5 minutes. <b>Early</b> is usually an airport releasing a flight it should have
-    held; <b>late</b> mixes airline delay with local initiatives at the origin (ESP, MIT), so read
-    a carrier's late share with that in mind. Left out, as RT-FSA leaves them out: international
-    departures, and flights that never departed or departed with no departure time.
-    <b>Element</b> is the FCA when TFMS lists the flight under one (an AFP), else the destination.
-    <b>Not yet separated:</b> RT-FSA counts a ground-stopped flight as compliant whenever it leaves
-    at or after the stop's end; nothing here tells a ground stop's CTD from a GDP's, so late GS
-    releases read late. Like RT-FSA, compliance can also read wrong when EDCTs were suspended or a
-    release was approved without an EDCT update. History starts when this recorder was deployed;
-    flights are recorded about 20 minutes after they depart, and today's departed flights show at once.
+    Follows RT-FSA 9.0's Compliance Report (its rules are unchanged from 8.4). A flight under a
+    <b>GDP or AFP</b> complies if it took off within the window of the <b>CTD it held when it
+    departed</b>, default (&minus;5,5) minutes, compared to the whole minute. A flight under a
+    <b>ground stop</b> complies if it took off at or after the CTD the stop gave it (the stop's end
+    plus one minute), with no late bound, even after an airline substitution moved its CTD, as long
+    as the new CTD stayed inside the stop; an EDCT update, blanket or a substitution outside the stop
+    is measured on that CTD with the window and still shows <b>GS</b> under Control Action.
+    Left out, as RT-FSA leaves them out: international departures, flights with a data anomaly (here:
+    the departure time changed after it was received), and flights that never departed or departed
+    with no departure time. <b>Control Action is inferred</b>: GS when the CTD equals the end of a
+    TFMS ground stop advisory for the destination plus a minute, AFP when TFMS lists the flight under
+    an FCA, else GDP. <b>Element</b> is the FCA for an AFP, else the destination.
+    <b>Non-Compliance Reason</b> takes RT-FSA's five reasons with comments, facility id and initials;
+    entries are never edited, the last one entered is shown. Not possible from the feeds: FCA Arrival
+    Compliance (no CTA), Cancels That Flew, and the CTD-before-PGTD check. Early is usually an airport
+    releasing a flight it should have held; late mixes airline delay with local initiatives at the
+    origin. History starts when this recorder was deployed; flights are recorded about 20 minutes
+    after they depart, and today's departed flights show at once. Reloads every 2&frac12; minutes.
 </div>
 
 <script src="/shared/aptnav.js"></script>

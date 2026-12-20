@@ -2017,10 +2017,16 @@ function drawDataBlockAndLeader(t, fp, posNow) {
 //        - else selectedSquawkChar    (SelectedBeaconCodes prefix match)
 //        - else "◇" if PrimaryOnly
 //        - else "*"
-// An untagged target with no beacon code: no flight plan, no callsign readout, and no
+// An untagged target with no beacon code: no flight plan, no callsign, and no
 // transponder code (blank or 0000). Hidden unless prefSet.ShowNoBeaconTargets.
+// A primary-only return is never hidden: DGScope always draws its target and its
+// diamond, and gives it no data block (cs:6657), so it is not the "* 000" clutter this
+// toggle was added for. Holding F1 un-hides the rest only when there is a callsign to
+// reveal (t.Callsign, the ADS-B enrichment).
 function isNoBeaconTarget(t, fp) {
-  if (fp?.Callsign || t.ShowCallsignWithNoSquawk) return false;
+  if (fp?.Callsign) return false;
+  if (isPrimaryOnly(t)) return false;
+  if (t.ShowCallsignWithNoSquawk && t.Callsign) return false;
   const sq = (t.Squawk || "").trim();
   return !sq || sq === "0000";
 }
@@ -2043,11 +2049,9 @@ function positionSymbolText(t, fp) {
   //   primary only              ◇  (hollow diamond)
   // DGScope used □ for any selected code and * for everything else, and let a selected code
   // beat 1200; the manual separates Mode C from non-Mode C and puts V first.
-  const noBeacon   = !t.Squawk || t.Squawk === "0000";
-  const noModeS    = !t.ModeSCode;
   const altUnknown = (t.Altitude == null) || (t.Altitude.AltitudeType === 2);
   // PrimaryOnly — Aircraft.cs:145-151.
-  if (noBeacon && noModeS && altUnknown) return "◇";
+  if (isPrimaryOnly(t)) return "◇";
   if (t.Squawk === "1200") return "V";
   // isSquawkSelected — Aircraft.cs:649-659; selected codes come from F B <squawk>.
   let selected = false;
@@ -2059,6 +2063,15 @@ function positionSymbolText(t, fp) {
     return Number.isFinite(code) ? String.fromCharCode(code) : "□";
   }
   return "*";
+}
+
+// PrimaryOnly — Aircraft.cs:246-252: no beacon code, no Mode S, no valid altitude.
+// (The server sends a TAIS primary's reportedAltitude 0 as no altitude.)
+function isPrimaryOnly(t) {
+  const noBeacon   = !t.Squawk || t.Squawk === "0000";
+  const noModeS    = !t.ModeSCode;
+  const altUnknown = (t.Altitude == null) || (t.Altitude.AltitudeType === 2);
+  return noBeacon && noModeS && altUnknown;
 }
 
 function drawPosition(t, posNow) {
@@ -2832,8 +2845,11 @@ function drawTracks() {
     // cs:5958 — these keep the block regardless of the bracket.
     const _me = (window.ownTcp && window.ownTcp() || "").trim().toUpperCase();
     const isFdb = dataBlockMode(t, fp) === "FDB";
-    const showBlock = inFilter || isFdb || t._owned || t._quickLook || t.ShowCallsignWithNoSquawk
-      || (!!_me && (fp?.PendingHandoff || "").trim().toUpperCase() === _me);
+    const showBlock = (inFilter || isFdb || t._owned || t._quickLook || t.ShowCallsignWithNoSquawk
+      || (!!_me && (fp?.PendingHandoff || "").trim().toUpperCase() === _me))
+      // cs:6657 — a block is drawn only if FDB || Associated || !PrimaryOnly. A primary
+      // return has no code, no Mode C and no callsign, so F1 has nothing to show for it.
+      && (isFdb || (!!fp && Object.keys(fp).length > 0) || !isPrimaryOnly(t));
     // displayPos = SweptLocation equivalent — extrapolated to "now" so the
     // target paints between feed updates. Off-screen cull (cs has no
     // equivalent — canvas is the screen, DGScope's OpenGL viewport culls).

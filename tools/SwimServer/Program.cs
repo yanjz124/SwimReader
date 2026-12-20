@@ -330,6 +330,10 @@ var ctlRecorder = new CtlOutcomeRecorder(Path.Combine(Directory.GetCurrentDirect
         return (null, false);
     });
 
+// Airborne holding, landings and the finals load per arrival field, from SFDPS radar tracks.
+// Rules ported from vatflow (Matt); see ArrivalWatch.
+var arrivalWatch = new ArrivalWatch();
+
 // STARS bridge — vNAS profile cache (no Solace; HTTP fetch from data-api.vnas.vatsim.net)
 var starsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 starsHttp.DefaultRequestHeaders.UserAgent.ParseAdd("SwimReader-STARS/1.0");
@@ -719,6 +723,7 @@ var serverCtx = new ServerContext
     Tbfm = tbfm,
     Flow = tbfm.Configured ? flowRecorder : null,
     Ctl = ctlRecorder,
+    Arrivals = arrivalWatch,
     FindAirport = airportDir.Find,
     Rvr = apdsRvr,
     Datis = datis,
@@ -1498,6 +1503,33 @@ var flightGroupTimer = new Timer(_ =>
     catch (Exception ex) { Console.Error.WriteLine($"[GROUPS] {ex.GetType().Name}: {ex.Message}"); }
 }, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
 
+// Holding and landing detection over every positioned flight with a destination; see ArrivalWatch.
+var arrivalWatchTimer = new Timer(_ =>
+{
+    try
+    {
+        var nasrNow = nasrData;
+        if (nasrNow is null) return;
+        var now = DateTime.UtcNow;
+        var samples = new List<ArrivalWatch.Sample>();
+        foreach (var f in flights.Values)
+        {
+            if (f.Latitude is not { } lat || f.Longitude is not { } lon || string.IsNullOrEmpty(f.Callsign)
+                || string.IsNullOrEmpty(f.Destination) || f.LastPositionTime == default) continue;
+            if (now - f.LastPositionTime > TimeSpan.FromMinutes(20)) continue;
+            if (LaddService.IsBlocked(f.Callsign, f.Registration, f.ModeSCode)) continue;
+            var fix = f.PositionFixTime != default ? f.PositionFixTime : f.LastPositionTime;
+            samples.Add(new ArrivalWatch.Sample(f.Callsign, f.Destination, lat, lon, f.ReportedAltitude,
+                f.GroundSpeed, f.TrackVelocityX, f.TrackVelocityY, fix,
+                string.Equals(f.FlightStatus, "COMPLETED", StringComparison.OrdinalIgnoreCase),
+                f.Origin, f.AircraftType, f.STAR));
+        }
+        arrivalWatch.Update(samples, id => AirportOpsRoutes.Lookup(nasrNow, id) is { } a
+            ? new ArrivalWatch.Field(a.Lat, a.Lon, a.ElevFt ?? 0) : null, now);
+    }
+    catch (Exception ex) { Console.Error.WriteLine($"[ARRWATCH] {ex.GetType().Name}: {ex.Message}"); }
+}, null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(10));
+
 // Per-sector tracker: snapshot every minute so closed sectors still show on
 // the /sectors timeline. Transition counts accrue lazily via ProcessFlight.
 // Persist after each snapshot so the rolling 24h history survives a restart
@@ -1583,7 +1615,7 @@ var ctlTimer = new Timer(_ =>
             (cs, dep) => tfms.FindByCallsign(cs, dep) is { } t
                          && string.Equals(CtlOutcomeRecorder.Lid(t.DepArpt), dep, StringComparison.OrdinalIgnoreCase)
                          ? t.RunwayDeparture : null,
-            tfms.FcaFor);
+            tfms.FcaFor, tfms.Advisories.GroundStopFor, tfms.Advisories.GdpInForce, now);
         ctlRecorder.Tick(samples, now);
         if (++ctlTicks % 10 == 0) ctlRecorder.SavePending(cacheDir);
         if (ctlTicks % 1440 == 1) ctlRecorder.Prune(now);

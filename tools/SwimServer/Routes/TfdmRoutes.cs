@@ -116,8 +116,28 @@ static class TfdmRoutes
             return f.DepArpt == null || NasRoutes.Lid(f.DepArpt) == NasRoutes.Lid(airport) ? f.AircraftType : null;
         }
 
+        // For the taxi sequencer (wwwroot/tfdm/taxi-seq.js): the bearing from the field to each
+        // flight's departure fix sets which departures diverge, and the runway ends set which
+        // runways depend on each other. TFDM names the fix; TFMS's SID transition is the fallback.
+        var nasr = ctx.GetNasr();
+        var field = nasr == null ? null : ctx.LookupAirport(airport.ToUpperInvariant(), nasr);
+        var brgCache = new Dictionary<string, double?>(StringComparer.OrdinalIgnoreCase);
+        double? BearingTo(string? fix)
+        {
+            if (string.IsNullOrEmpty(fix) || field == null || nasr == null) return null;
+            if (brgCache.TryGetValue(fix, out var b)) return b;
+            var pt = ctx.LookupPoint(fix, field, nasr);
+            // A fix name can repeat across the country; one farther than 300 nm is not this field's.
+            b = pt == null || NasrService.HaversineNm(field.Lat, field.Lon, pt.Lat, pt.Lon) > 300
+                ? null : Math.Round(DepartureQueue.Bearing(field.Lat, field.Lon, pt.Lat, pt.Lon), 1);
+            return brgCache[fix] = b;
+        }
+
         object Row(DepartureQueue.Entry e, bool inTrail = false)
         {
+            var tf = string.IsNullOrEmpty(e.Callsign) ? null : ctx.Tfms.FindByCallsign(e.Callsign);
+            if (tf != null && tf.DepArpt != null && NasRoutes.Lid(tf.DepArpt) != NasRoutes.Lid(airport)) tf = null;
+            var seqFix = e.Fix ?? tf?.DpTransitionFix;
             double? taxiMin = e.Phase == DepartureQueue.Departed ? DepartureQueue.MeasuredTaxi(e)
                 : e.MoveArea is { } m ? (now - m).TotalMinutes : null;
             return new
@@ -131,6 +151,7 @@ static class TfdmRoutes
                 queueWait = e.QueueWaitMin, meteringHold = e.MeteringHoldMin,
                 state = e.State, atcState = e.AtcState, exempt = e.Exempt, exemptReason = e.ExemptReason,
                 queueEntry = e.QueueEntry,
+                sid = tf?.DpName, seqFix, brg = BearingTo(seqFix),
             };
         }
 
@@ -192,6 +213,11 @@ static class TfdmRoutes
         return new
         {
             airport = NasRoutes.Lid(airport), key, ts = now, backMin, aheadMin,
+            field = field == null ? null : new { lat = field.Lat, lon = field.Lon },
+            rwyEnds = nasr != null && nasr.Runways.TryGetValue(NasRoutes.Lid(airport), out var rdefs)
+                ? rdefs.SelectMany(r => r.Ends).Where(x => x.Lat != null && x.TrueAlign != null)
+                    .Select(x => new { id = x.Id, lat = x.Lat, lon = x.Lon, hdg = x.TrueAlign })
+                : null,
             smps, smp = smpState?.ToJson(), tmis = ctx.Tfdm.TmisFor(airport), history, schedule,
             // TFDM's own predicted queue per interval (airport and per runway), for the graph.
             predicted = info?.PredictedQueues?.Where(p => p.Start >= now.AddMinutes(-15) && p.Start <= now.AddMinutes(aheadMin))

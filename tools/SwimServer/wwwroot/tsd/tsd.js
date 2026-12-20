@@ -28,10 +28,10 @@ const KEY = APT ? 'tsd2apt.' : 'tsd2.';
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 const DEFAULT_COLORS = {
-    background: '#000000', boundary: '#AAFF00', artcc: '#CC0000', sector: '#00CCFF',
-    airport: '#00CCFF', vor: '#FF9900', fix: '#FFFFFF', jet: '#FF0000', victor: '#800080',
+    background: '#000000', boundary: '#7FFF00', artcc: '#D60000', sector: '#00CCFF',
+    airport: '#0000FF', vor: '#FF9900', fix: '#FFFFFF', jet: '#FF0000', victor: '#800080',
     dataBlock: '#00CCFF', mapLabel: '#00CCFF', ring: '#888888', flight: '#FFFFFF',
-    found: '#FFFF00', fca: '#FFFF00', fea: '#C0C0C0', restriction: '#FF66FF',
+    found: '#FFFF00', fca: '#4F94CD', fea: '#C0C0C0', restriction: '#FF66FF',
 };
 const DEFAULTS = {
     view: null,                       // {lat, lon, k}
@@ -427,6 +427,29 @@ let shownN = 0, totalN = 0, truncated = false;
 const normApt = s => { s = (s || '').toUpperCase(); return s.length === 4 && s[0] === 'K' ? s.slice(1) : s; };
 function pf(cs) { let p = perFlight.get(cs); if (!p) perFlight.set(cs, p = {}); return p; }
 
+// On the ground or flying, decided with a hold so one noisy sample cannot flip it.
+//
+// The TSD shows airborne traffic only, and the first version decided that per sample: under
+// 40 kt hidden, else shown, and the stream was asked for EnRoute + Terminal only, so the server
+// deleted a target the moment ASDE-X called it Surface and re-added it when it didn't. Every
+// input to that test is noisy around the field: STARS ground speed on a slow target near the
+// surface swings across 40 kt from one return to the next, ASDE-X's speed on a high-speed exit
+// does the same (which flips Surface <-> Terminal on the server), and a source with no speed
+// arrives as 0. Each crossing was a delete and an add, so landing, taxiing and departing traffic
+// blinked in and out on the airport view.
+//
+// Now the stream includes Surface and the decision is made here: a flight is on the ground when
+// it is Surface or slower than GND_KTS, and the state only changes after the new answer has held
+// for GND_HOLD_MS. First sight takes the answer as it is, so nothing waits to appear on load.
+const GND_KTS = 40, GND_HOLD_MS = 10000;
+function groundStep(f, now) {
+    const g = f.cls === 'Surface' || (f.gs != null && f.gs < GND_KTS);
+    if (f.gnd === undefined) { f.gnd = g; f.gndSince = null; return; }
+    if (g === f.gnd) { f.gndSince = null; return; }
+    if (f.gndSince == null) f.gndSince = now;
+    if (now - f.gndSince >= GND_HOLD_MS) { f.gnd = g; f.gndSince = null; }
+}
+
 function applyMsg(m) {
     if (m.type === 'snapshot') flights.clear();
     const now = Date.now();
@@ -434,13 +457,18 @@ function applyMsg(m) {
         const [id, lat, lon, alt, trk, gs, cls, cs, type, org, dst] = r;
         if (!cs) continue;
         const prev = flights.get(id);
-        flights.set(id, { id, lat, lon, alt, trk, gs, cls: CLASS_NAMES[cls], cs, type: type || '', org: org || '', dst: dst || '',
-            hist: prev ? prev.hist : [], histT: prev ? prev.histT : 0, t: now });
+        const f = { id, lat, lon, alt, trk, gs, cls: CLASS_NAMES[cls], cs, type: type || '', org: org || '', dst: dst || '',
+            hist: prev ? prev.hist : [], histT: prev ? prev.histT : 0, t: now,
+            gnd: prev ? prev.gnd : undefined, gndSince: prev ? prev.gndSince : null };
+        groundStep(f, now);
+        flights.set(id, f);
     }
     for (const r of m.upd || []) {
-        const [id, lat, lon, alt, trk, gs] = r;
+        const [id, lat, lon, alt, trk, gs, cls] = r;
         const f = flights.get(id); if (!f) continue;
         Object.assign(f, { lat, lon, alt, trk, gs, t: now });
+        if (cls != null) f.cls = CLASS_NAMES[cls];
+        groundStep(f, now);
     }
     for (const id of m.del || []) flights.delete(id);
     if (S.fd.collectHist) {
@@ -486,9 +514,10 @@ function visibleFlights() {
     for (const f of flights.values()) {
         const p = perFlight.get(f.cs);
         if (p?.hidden) continue;
-        // The TSD shows airborne traffic. Under 40 kt is on the surface (the threshold /track and the
-        // NAS index use); landed arrivals otherwise pile up as a knot of blocks on the field.
-        if (f.gs != null && f.gs < 40) continue;
+        // The TSD shows airborne traffic; landed arrivals otherwise pile up as a knot of blocks on
+        // the field. Ground or not is held state (groundStep), never the raw sample, or ground
+        // traffic blinks as its speed crosses the threshold.
+        if (f.gnd) continue;
         if (S.alt.on && (f.alt == null || f.alt < S.alt.lo * 100 || f.alt > S.alt.hi * 100)) continue;
         const row = classify(f);
         if (row === null && S.filters.some(r => r.show && r.filter)) continue;
@@ -790,6 +819,16 @@ function ensureOverlays() {
     loadReroutes();
     loadRestrictions();
 }
+// A sparse dot pattern (one dot per 6 px) in the given color, cached per color.
+const stipples = new Map();
+function stipple(col) {
+    if (!stipples.has(col)) {
+        const c = document.createElement('canvas'); c.width = c.height = 6;
+        const x = c.getContext('2d'); x.fillStyle = col; x.fillRect(2, 2, 1.5, 1.5);
+        stipples.set(col, g.createPattern(c, 'repeat'));
+    }
+    return stipples.get(col);
+}
 function drawFca() {
     if (!S.ov.fca && !S.ov.fea) return;
     for (const a of fcas) {
@@ -800,6 +839,8 @@ function drawFca() {
         g.beginPath();
         a.points.forEach(([la, lo], i) => { const p = toScreen(la, lo); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
         if (a.shape !== 'line') g.closePath();
+        // An FCA area is stippled in its own color, as on the TFMS TSD; an FEA and a flow line are not.
+        if (isFca && a.shape !== 'line') { g.fillStyle = stipple(col); g.fill(); }
         g.strokeStyle = col; g.lineWidth = isFca ? 1.5 : 1; g.setLineDash(isFca ? [] : [6, 4]); g.stroke(); g.setLineDash([]);
         if (S.lbl[isFca ? 'fca' : 'fea']) {
             let la = 0, lo = 0; a.points.forEach(q => { la += q[0]; lo += q[1]; });
@@ -872,7 +913,7 @@ let lastView = '';
 function sendView(force) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     const b = viewBox(), pad = 0.3, dLa = (b.n - b.s) * pad, dLo = (b.e - b.w) * pad;
-    const msg = JSON.stringify({ cmd: 'view', bbox: [b.s - dLa, b.w - dLo, b.n + dLa, b.e + dLo], cap: 10000, dedupe: true, cls: ['EnRoute', 'Terminal'] });
+    const msg = JSON.stringify({ cmd: 'view', bbox: [b.s - dLa, b.w - dLo, b.n + dLa, b.e + dLo], cap: 10000, dedupe: true, cls: ['EnRoute', 'Terminal', 'Surface'] });
     if (!force && msg === lastView) return;
     lastView = msg; ws.send(msg);
 }
@@ -1007,6 +1048,8 @@ const MENUS = () => [
         '-',
         ['WX Report...', openWxReport],
     ]],
+    // RAPT (Route Availability Planning Tool) is on the real menubar, grayed: no RAPT data here.
+    ['RAPT', null, { dis: true }],
     ['Reroute', [
         ['Show Reroutes', () => { S.rr.on = !S.rr.on; save(); rebuildRrFlights(); loadReroutes(true); dirty = true; }, { check: () => S.rr.on, key: 'R' }],
         ['Select Reroutes...', openSelectReroutes],
@@ -1029,6 +1072,12 @@ const MENUS = () => [
         ['Examine FEA/FCA', openExamineFca],
         '-',
         ['Preferences...', null, { dis: true }],
+    ]],
+    // CTOP is on the real menubar. TFMS on our feed carries no CTOP trajectory options, so its
+    // items are shown and grayed, as the real menus gray what a position cannot do.
+    ['CTOP', [
+        ['Show CTOPs', null, { dis: true }], ['Select CTOPs...', null, { dis: true }],
+        ['Examine CTOP...', null, { dis: true }],
     ]],
     ['Tools', [
         ['Snapshot', [['Capture', snapshot], ['View', null, { dis: true }], ['Print', null, { dis: true }]]],
@@ -1085,8 +1134,10 @@ function buildMenu(items, x, y, depth = 0) {
 }
 function buildMenubar() {
     const bar = $('menubar'); bar.innerHTML = '';
-    for (const [name] of MENUS()) {
+    for (const [name, items, o = {}] of MENUS()) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = name;
+        if (name === 'Help') b.classList.add('help');
+        if (o.dis || !items) { b.disabled = true; bar.appendChild(b); continue; }
         const open = () => {
             closeMenus(); hideCtx(); b.classList.add('open');
             const r = b.getBoundingClientRect(); buildMenu(MENUS().find(x => x[0] === name)[1], r.left, r.bottom);
@@ -1399,7 +1450,7 @@ function openSelectFlights() {
         render();
         okApplyCancel(w, () => {
             S.filters = rows.filter(r => r.arr || r.dep).map(r => ({ ...r }));
-            for (const r of S.filters) if (r.drawRoute || r.showRoute) for (const f of flights.values()) if (classify(f) === r) routeWant.add(f.cs);
+            for (const r of S.filters) if (r.drawRoute || r.showRoute) for (const f of flights.values()) if (!f.gnd && classify(f) === r) routeWant.add(f.cs);
             save(); dirty = true;
         });
     });
@@ -1802,7 +1853,9 @@ function snapshot() {
 // carry; the server parses them and resolves each route through NASR. Each reroute draws in its
 // own color, dashed, with its fixes labeled and "NAME ddhhmm" (the end of its valid time) beside
 // it, and the live flights in its INCLUDE TRAFFIC are drawn in the same color.
-const RR_PALETTE = ['#FF00FF', '#00FF00', '#FF8000', '#00FFFF', '#FFFF00', '#FF5050', '#8C8CFF', '#A0FFA0', '#FFB0FF', '#C0C000'];
+// The first five are the reroute colors on a real TSD screen (X11 orange, dark sea green, light sea
+// green, violet red 1, yellow); the rest only extend the cycle.
+const RR_PALETTE = ['#FFA500', '#8FBC8F', '#20B2AA', '#FF3E96', '#FFFF00', '#FF00FF', '#00FFFF', '#8C8CFF', '#A0FFA0', '#C0C000'];
 let reroutes = [], rrInfo = {}, rrFlights = new Map(), restrictions = [], restrUnplaced = 0;
 const drawnRoutes = [];   // Playbook / CDR / preferred / typed routes the user drew this session
 function hashStr(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }

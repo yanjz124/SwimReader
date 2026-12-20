@@ -110,4 +110,15 @@ public class DepartureQueueTests
         Assert.Equal(4, DepartureQueue.Median(new double[] { 9, 1, 4 }));
         Assert.Equal(5, DepartureQueue.Median(new double[] { 9, 1, 4, 6 }));
     }
+
+    [Fact]
+    public void BearingIsTrueAndClockwiseFromNorth()
+    {
+        // The taxi sequencer's course is this bearing; a sign or axis swap would split
+        // departures that fly the same way and trail ones that diverge.
+        Assert.Equal(0, DepartureQueue.Bearing(33.6, -84.4, 34.6, -84.4), 1);
+        Assert.Equal(90, DepartureQueue.Bearing(0, -84.4, 0, -83.4), 1);
+        Assert.Equal(180, DepartureQueue.Bearing(34.6, -84.4, 33.6, -84.4), 1);
+        Assert.Equal(270, DepartureQueue.Bearing(0, -84.4, 0, -85.4), 1);
+    }
 }

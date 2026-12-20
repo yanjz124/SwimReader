@@ -2270,6 +2270,33 @@ healthy, and the scope was correct to show nothing: it was told nothing. The dia
 settled it in one step was dumping `/dstars/{fac}/updates` and counting **track** records carrying a
 callsign — not flight-plan records, which looked fine.
 
+#### Fourth half: every candidate was compared where it USED to be (2026-12-18)
+
+Reported as "not working too well". `/diag` over five minutes: position tier **17% hit rate**
+(1,756 matched, 7,464 no candidate, 848 ambiguous), `pending` **4,781 -> 9,373**. Three causes:
+
+- **No time alignment.** The ADS-B sweep is fetched once and held for the whole refresh
+  interval, SFDPS lags its radar fix, a neighbouring facility's track is kept two minutes; all of
+  them were compared raw against a 1.5 NM gate. At 150 kt, 36 s is 1.5 NM. That both missed real
+  matches and named a non-ADS-B target after whichever aircraft had been on that spot a minute
+  earlier, which the ambiguity rule cannot catch (the real aircraft is no longer in the gate).
+  `EnrichmentGate` now dead-reckons each candidate (`PositionTime`, ground speed, track,
+  vertical rate) to the TRACON track's fix time and refuses one it cannot place (unknown age,
+  over 75 s, or no velocity and over 10 s): `positionCandidatesUnplaceable`. ADS-B times are the
+  response's `now` minus `seen_pos`; `/api/enrich/aircraft` gained `fixAge`, `vx`, `vy`, `gs`,
+  because its `age` was record age (`LastSeen` moves on plan amendments with no position). The
+  altitude-supplement event also stopped moving the target to the candidate's stale lat/lon.
+- **Two of three ADS-B APIs were dead, silently.** airplanes.live answers 403 "Missing or invalid
+  API key"; adsb.lol allows **500 requests per day** (`x-ratelimit-limit: 500;w=86400`), spent in
+  minutes. Both logged at Debug. A 401/403 now takes the source out of rotation for an hour, a 429
+  until `Retry-After` / `x-ratelimit-reset`, with a Warn, and `/diag` -> `adsbSources` shows each
+  one's state. In practice adsb.fi carries everything.
+- **The region refresh blocked matching.** It was awaited in the matching loop and took 44-164 s
+  through one source; it has its own loop now, and per-hex lookups are capped at 15 a pass.
+  The SwimServer fetch timeout went 5 -> 15 s: at load 13 the SFDPS candidates aged to 67 s.
+
+`EnrichmentGateTests` pins the projection, the refusal rules and the backoff parsing.
+
 ### Nothing in the STARS scope could be cleared, and slew commands did nothing
 
 Reported as "it works but I can't clear anything or get out of it". Four separate bugs, all in
@@ -4245,7 +4272,31 @@ Rules that render as a plausible number when wrong:
 appear ~15 min after deploy, and TFMS's `RunwayArrival` coverage decides how much of the accuracy
 table fills. Check `flow-outcomes/` and the `withLanding` count after a day.
 
-### EDCT compliance (`/tfm/compliance`), RT-FSA style
+### Holding and landings seen on radar (`ArrivalWatch`, ported from vatflow)
+
+TBFM says how much hold it *assigned*; nothing said what the aircraft *flew*. `ArrivalWatch`
+(`Services/ArrivalWatch.cs`, pinned by `ArrivalWatchTests`) runs vatflow's `shared/arrival-track.js`
+rules (github.com/djbrombizzle/vatflow, by Matt, used with his permission) server-side over every
+positioned SFDPS flight with a destination, every 10 s, so a hold is caught whether or not anyone had
+the page open. `GET /api/arrivals` (fields with holding now) and `/api/arrivals/{apt}`; shown on
+`/tbfm/{apt}` as HOLDING AND LANDINGS.
+
+- **Holding**: turned through 330 degrees or more, all one way, within 9 minutes, while 25-200 nm
+  from the destination (closer in, downwind/base/final is 180-270 degrees). Heading comes from
+  SFDPS's track velocity (`vx` east, `vy` north), else from successive positions. It ends after 4
+  minutes without turning more than 90 degrees. A fix already seen is ignored, and a gap over 2 min
+  clears the turn history, since a gap is not a turn.
+- **Landing**: vatflow's "seen slow on the ground" cannot be used, because SFDPS ground speed goes
+  stale at touchdown. A landing is a track that stops (no fix for 2 min) within 10 nm and 2,500 ft
+  of the field, or one SFDPS marks COMPLETED. Timed at the last fix, counted once per 30 min.
+- **Finals load** is aircraft inbound within 40 nm, by 10 nm band.
+- LADD flights never enter the watch. State is in memory only: a restart starts over, and the
+  response's `watchingSince` and each 15-minute slot's `covered` say how much was seen.
+
+Not checked against live traffic when written (no .NET in the container): after deploy, look at
+`/api/arrivals` during a known metering push and compare landings per hour with TFMS demand.
+
+### EDCT compliance (`/tfm/compliance`), RT-FSA 9.0 style
 
 `CtlOutcomeRecorder` (`Services/EdctCompliance.cs`) records every flight SFDPS gives an EDCT
 (`departure/runwayTime/controlled`), one line per flight in `ctl-outcomes/YYYY-MM-DD.jsonl` (UTC day
@@ -4256,23 +4307,48 @@ A 60 s pass over SFDPS keeps only flights with an EDCT (a few hundred on a progr
 copies of a leg by (callsign, origin, destination), and takes the departure time from SFDPS, else
 TFMS `RunwayDeparture`. In-progress flights are saved to `flight-cache/ctl-pending.json`.
 
-The rules follow the RT-FSA User's Guide 8.4 ("Compliance Report", "How RT-FSA Measures Compliance"):
-- **Measured against the CTD held at departure**: the last EDCT seen while still on the ground. A
-  later amendment is ignored. A flight first seen already airborne uses the EDCT it carried then and
-  is flagged (`ctdPre: false`).
-- **Window (-5, +5)**, inclusive, adjustable per query. Early and late are kept apart.
+The rules follow the RT-FSA 9.0 User's Guide ("Compliance Report", "Exclusions", "How RT-FSA
+Measures Compliance", Appendix A and B). 9.0 changed nothing in compliance from 8.4; its new
+features are pop-up and compression reports. The guide is not in the repo.
+- **GDP/AFP: measured against the CTD held at departure**, the last EDCT seen while still on the
+  ground; a later amendment is ignored. A flight first seen airborne uses the EDCT it carried then
+  (`ctdPre: false`). Window (-5, +5), inclusive, adjustable per query.
+- **GS: compliant if ARTD >= the stop's CTD**, no late bound. FSM gives every ground-stopped flight
+  a CTD of the stop's end + 1 minute (Appendix A), so `TmiAdvisories.GroundStopFor` marks a CTD as a
+  ground stop's when it is within a minute of an actual TFMS `gsAdvisory` end + 1 for the
+  destination. A substitution that keeps the CTD inside the stop is still measured on the stop's
+  CTD (`GsCtd`); an update, blanket or substitution outside the stop is measured on that CTD with
+  the window, and the flight still shows GS. GS flights are never "overdue".
+- **Control Action** (`Ctl`) is inferred, since SFDPS's `TMI_IDS` format is unread: GS as above,
+  AFP when TFMS lists the flight under an FCA, GDP when an actual TFMS GDP for the destination is in
+  force (`GdpInForce`), else it keeps what it was (GDP by default). TFMS advisories are kept 36 h,
+  so a stop older than that cannot be matched.
+- **Whole minutes**: departure and CTD are truncated to the minute before subtracting, as ADL times
+  are, so ETD-CTD is an integer and 5:30 late is +5.
 - **Left out**: international origins (not in NASR), flights that never departed or have no
-  departure time.
+  departure time, and **data anomalies** (Appendix B; here only "ARTD changed after it was received",
+  a later departure time more than `AtdTolerance` = 5 min from the first). "ARTD disappears" is not
+  applied: one SFDPS copy dropping out can take it away while the flight is fine.
 - A flight is written 20 min after its departure time appears, or 20 min after SFDPS stops
   carrying it. SFDPS keeps a departed flight with its EDCT for up to an hour, so a closed leg is
   remembered and its echoes are ignored rather than recorded twice.
-- **Element** is the FCA when TFMS's TMI list for an FCA (not an FEA) holds the callsign (an AFP),
-  else the destination.
+- **Element** is the FCA for an AFP, else the destination.
 
-**Not done: ground stops.** RT-FSA counts a GS flight compliant whenever it departs at or after the
-stop's end. Nothing here separates a GS CTD from a GDP one, so a late GS release reads late. Each
-record keeps SFDPS's raw `TMI_IDS` so this can be split once that format has been looked at live.
-Not verified against the live feed when written (no .NET in the container, no Pi access).
+The page lays the non-compliant list out as RT-FSA's report: "{ELEMENT} Compliance", the window
+line, "Flight List Generated at HHMMz on MM/DD/YYYY", columns Departure Hour | ACID | ETD
+(`A{dd}/{HHMM}`) | Depart CTD | ETD-CTD | Origin | Dest | DCenter | Non-Compliance Reason |
+Comments | Control Action, grouped by departure hour newest first, any column sortable, a pipe
+separated TEXT VERSION, and a WORKBOOK CSV after the airline compliance workbook's summary sheet
+(GS flights left out). It reloads every 2.5 min, as RT-FSA does.
+
+**Non-compliance reasons** (`ComplianceReasons`, `ctl-outcomes/reasons.jsonl`): RT-FSA 9.0's five
+(Aircraft Operator, Equipment, TMI, Weather, Other) with comments, facility id and initials, all
+required; never edited, a new entry is added and the last one shows. Keyed by
+`ComplianceReport.ReasonKey` (callsign|origin|destination|CTD). `POST /api/tfm/compliance/reason`
+is operator only because it writes to disk.
+
+**Not possible from the feeds:** FCA Arrival Compliance (no CTA anywhere), Cancels That Flew, the
+workbook's CTD-before-PGTD exclusion. Not verified on a live ground stop when written.
 
 ### The airport tab strip (`shared/aptnav.js`)
 
@@ -4326,6 +4402,16 @@ national view (`tsd2.*`). The old `/tbfm/tsd` links still 301 here.
 
 Served by `StampDir(c, "tsd")` in `NasRoutes`, stamped over `tsd/` and `shared/`.
 
+**Checked against a real TSD screen (2026-12-20).** The menubar order is the real one: Display,
+Maps, Flights, Alerts, Weather, RAPT (grayed), Reroute, FEA/FCA, CTOP, Tools, and Help at the far
+right, on light goldenrod yellow (`#FAFAD2`). CTOP's items are grayed: no CTOP data on our feed.
+Default scope colors are the screen's own, which are X11 named colors: state lines chartreuse
+`#7FFF00`, ARTCC lines `#D60000`, airports blue `#0000FF`, an FCA steel blue `#4F94CD` with a
+dot stipple fill, and reroutes cycling orange, dark sea green, light sea green, violet red 1 and
+yellow. A boxed RVSM indicator sits after Tools on the real bar; what it does is not known here,
+so it is not drawn. Saved colors win over the defaults (Display > Adapt > Initialize resets them).
+The reference screenshot is not in the repo and must not be committed.
+
 Rules a full sweep of every control found, each of which looked fine until checked:
 
 - **A Select Flights row with both fields is "from Departure to Arrival"**, as on the TSD (vTSD
@@ -4340,8 +4426,15 @@ Rules a full sweep of every control found, each of which looked fine until check
   there is no precipitation. Drawn as served it covers the map in a gray quilt. Only saturated
   pixels are kept (precipitation is always colored), and the 24x16 warp cells are assembled on
   their own canvas and blended once, since blending each overlapping cell darkens every seam.
-- **Surface traffic (under 40 kt) is not drawn**: landed arrivals otherwise pile up as a knot of
-  data blocks on the field on the airport view.
+- **Surface traffic (under 40 kt, or Surface class) is not drawn**: landed arrivals otherwise pile
+  up as a knot of data blocks on the field on the airport view. **It is held state, not a
+  sample** (`groundStep`, `GND_HOLD_MS` = 10 s). The first version hid any flight whose latest
+  speed was under 40 kt and asked the stream for EnRoute + Terminal only, so the server deleted a
+  target whenever ASDE-X called it Surface. STARS speed on a slow target near the ground, ASDE-X
+  speed on a high-speed exit and a missing speed (sent as 0) all cross 40 kt from one update to
+  the next, so traffic on and around the field blinked. The stream now includes Surface and the
+  page flips a flight between ground and airborne only after the new answer has held 10 s.
+  `TsdGroundContractTests` pins it.
 - Move/Zoom, range rings and the airport view locate an identifier with `/api/nasr/find` alone;
   `resolveIdent` also downloads the NASR airport and navaid lists to name the type, which made a
   first "Go" take seconds.
@@ -4660,6 +4753,25 @@ page says why earlier bins in a longer window read empty.
 
 Aircraft type is joined from TFMS by callsign (TFDM carries none), kept only when the TFMS record
 departs this airport. Callsigns are LADD-masked like the other TFM endpoints.
+
+### Taxi sequencer (`tfdm/taxi-seq.js`, ported from vatflow)
+
+The SEQUENCER switch on the queue page (on by default, `?seq=0` turns it off) suggests an order
+for each runway's taxi queue so successive departures split onto different courses. It is
+vatflow's `shared/taxi-sequencer.js` (github.com/djbrombizzle/vatflow, by Matt, used with his
+permission): JO 7110.65 intervals (1 mile diverging 15 deg or more, 5-8-3a; 3 miles in trail,
+5-5-4; 2/3 min behind a heavy/super, 3-9-6f; ~45 s runway separation, 3-9-6a), runway
+relations (same, parallels under 2,500 ft, independent), and a constrained-position-shifting
+search (nobody moved more than two places from first come, first served) for the least total
+wait. vatflow's ATL departure gates are kept: a gate replaces the fix.
+
+What changed is the input. The server adds `sid` (TFMS), `seqFix` (TFDM's departure fix, else
+TFMS's SID transition) and `brg` (true bearing field to fix from NASR, null past 300 nm) to each
+row, plus `field` and `rwyEnds`. **TFDM has no surface position**, so a flight is taken to reach
+the runway one median measured taxi-out after its movement-area entry (the runway's, else the
+field's, else 6 min). **RNAV SIDs are not detected** (TFMS `DpType` values are unverified), so
+the 10 deg RNAV rule never applies. The page also shows FIX CLOCKS: time until a departure to
+each fix is 3 miles behind the last one to it. Pure module, loads in node as `globalThis.TaxiSeq`.
 
 ### TFDM terms, metering, and the queue chart
 

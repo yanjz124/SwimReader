@@ -110,11 +110,13 @@ builder.Services.AddSingleton<MultiAdsbClient>();
 builder.Services.AddSingleton<AdsbFiCache>();
 
 // SFDPS + cross-facility correlation candidates for the callsign enrichment. Its own HttpClient
-// with a short timeout: the far side is a local process that restarts on every backend deploy,
-// and this must never be what holds up an enrichment pass.
+// and its own refresh loop, so a slow answer never holds up an enrichment pass. 15 s rather than
+// 5: at load 13 on the Pi (2026-12-18) the ~5k-row answer regularly took longer than 5 s, every
+// such fetch was thrown away, and the SFDPS candidates aged to 67 s, past the 60 s rule that
+// strips their positions.
 builder.Services.AddHttpClient("SwimServer", client =>
 {
-    client.Timeout = TimeSpan.FromSeconds(5);
+    client.Timeout = TimeSpan.FromSeconds(15);
 });
 builder.Services.AddSingleton<SwimCorrelationSource>(sp => new SwimCorrelationSource(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("SwimServer"),

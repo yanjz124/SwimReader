@@ -37,6 +37,7 @@
         </select>
     </label>
     <label><input type="checkbox" id="empty"> Show idle runways</label>
+    <label title="suggest a departure order that splits fixes (ported from vatflow)"><input type="checkbox" id="seq" checked> Sequencer</label>
     <button type="submit">Go</button>
     <span class="sm-status" id="status">&nbsp;</span>
 </form>
@@ -60,7 +61,7 @@
     </div>
     <div class="sm-panel">
       <div class="sm-ptab">Departure Queues <span>by runway, in departure order</span></div>
-      <div class="sm-pbody"><div class="sm-rwys" id="rwys"></div><div class="sm-idle" id="idle"></div></div>
+      <div class="sm-pbody"><div class="sm-clocks" id="clocks"></div><div class="sm-rwys" id="rwys"></div><div class="sm-idle" id="idle"></div></div>
     </div>
   </section>
 
@@ -127,6 +128,7 @@
 </nav>
 
 <script src="/shared/aptnav.js"></script>
+<script src="/tfdm/taxi-seq.js"></script>
 <script src="/tfdm/queue.js"></script>
 <script src="/idle-timer.js"></script>
 <script src="/shared/frame.js"></script>

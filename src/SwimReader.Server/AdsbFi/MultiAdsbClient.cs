@@ -74,6 +74,10 @@ public sealed class MultiAdsbClient
         if (start < 0) start += paths.Length;
         paths = Enumerable.Range(0, paths.Length).Select(i => paths[(start + i) % paths.Length]).ToArray();
 
+        // Sources currently refusing us go to the back rather than taking a turn at the front.
+        var now = DateTime.UtcNow;
+        paths = paths.OrderBy(p => _sources.First(s => s.Name == p.Item1).DisabledUntil > now ? 1 : 0).ToArray();
+
         foreach (var (sourceName, path) in paths)
         {
             var source = _sources.First(s => s.Name == sourceName);
@@ -119,6 +123,15 @@ public sealed class MultiAdsbClient
 
     private async Task<AdsbFiResponse?> FetchAsync(AdsbSource source, string path, CancellationToken ct)
     {
+        // A source that has refused us (no API key, daily quota spent) is skipped without
+        // touching its rate limiter. Trying it anyway cost a 1.1 s slot per attempt for a
+        // request certain to fail, ahead of the fallback that then did the real work.
+        if (source.DisabledUntil > DateTime.UtcNow)
+        {
+            Interlocked.Increment(ref source.Skipped);
+            return null;
+        }
+
         await source.RateLimiter.WaitAsync(ct);
         try
         {
@@ -132,13 +145,16 @@ public sealed class MultiAdsbClient
 
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogDebug("{Source} returned {Status} for {Path}",
-                    source.Name, response.StatusCode, path);
+                NoteFailure(source, response, path);
                 return null;
             }
 
             var stream = await response.Content.ReadAsStreamAsync(ct);
-            return await JsonSerializer.DeserializeAsync<AdsbFiResponse>(stream, cancellationToken: ct);
+            var parsed = await JsonSerializer.DeserializeAsync<AdsbFiResponse>(stream, cancellationToken: ct);
+            if (parsed?.Aircraft is { } list)
+                StampPositionTimes(list, parsed.Now, DateTime.UtcNow);
+            Interlocked.Increment(ref source.Ok);
+            return parsed;
         }
         catch (TaskCanceledException) when (ct.IsCancellationRequested)
         {
@@ -146,7 +162,12 @@ public sealed class MultiAdsbClient
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "{Source} request failed for {Path}", source.Name, path);
+            var n = Interlocked.Increment(ref source.Failed);
+            source.LastError = ex.GetType().Name + ": " + ex.Message;
+            source.LastErrorAt = DateTime.UtcNow;
+            if (n == 1 || n % 100 == 0)
+                _logger.LogWarning("ADS-B source {Source} request failed ({Count} so far): {Error}",
+                    source.Name, n, source.LastError);
             return null;
         }
         finally
@@ -154,6 +175,104 @@ public sealed class MultiAdsbClient
             source.RateLimiter.Release();
         }
     }
+
+    /// <summary>
+    /// Give every aircraft the time its position was true: the response's own clock
+    /// (<c>now</c>) minus <c>seen_pos</c>. Matching moves each candidate forward from that time
+    /// to the TRACON track's, which is what lets a 1.5 NM gate work against a sweep that is held
+    /// for a whole refresh interval.
+    ///
+    /// <para><c>now</c> is milliseconds since the epoch in the readsb v2 format all three APIs
+    /// serve; seconds are accepted too. If it is missing or more than five minutes from our own
+    /// clock it is not trusted and our receipt time stands in for it, which only ever makes a
+    /// position look a little fresher than it is.</para>
+    /// </summary>
+    internal static void StampPositionTimes(IEnumerable<AdsbFiAircraft> aircraft, double? now, DateTime receivedUtc)
+    {
+        var serverNow = receivedUtc;
+        if (now is > 0)
+        {
+            var ms = now.Value > 1e11 ? now.Value : now.Value * 1000;
+            var t = DateTime.UnixEpoch.AddMilliseconds(ms);
+            if (Math.Abs((t - receivedUtc).TotalMinutes) <= 5) serverNow = t;
+        }
+        foreach (var ac in aircraft)
+        {
+            if (!ac.Lat.HasValue || !ac.Lon.HasValue) continue;
+            var age = ac.SeenPos ?? ac.Seen ?? 0;
+            if (age < 0) age = 0;
+            ac.PositionTime = serverNow.AddSeconds(-age);
+        }
+    }
+
+    /// <summary>
+    /// Record a non-2xx answer, and take the source out of rotation when it has told us to go
+    /// away. Measured on the Pi (2026-12-18): airplanes.live answers every request with
+    /// 403 "Missing or invalid API key", and adsb.lol enforces 500 requests per DAY
+    /// (<c>x-ratelimit-limit: 500;w=86400</c>), which this service spends in minutes. Both were
+    /// logged at Debug, so the journal showed nothing while two of the three sources were dead and
+    /// every region fetch funnelled through adsb.fi's one 1.1 s gate, stretching the 60 s refresh
+    /// to 44-164 s.
+    /// </summary>
+    private void NoteFailure(AdsbSource source, HttpResponseMessage response, string path)
+    {
+        var n = Interlocked.Increment(ref source.Failed);
+        var code = (int)response.StatusCode;
+        source.LastError = $"HTTP {code}";
+        source.LastErrorAt = DateTime.UtcNow;
+
+        TimeSpan? backoff = code switch
+        {
+            401 or 403 => AuthBackoff,
+            429 => RateLimitBackoff(response),
+            _ => null,
+        };
+        if (backoff is { } b)
+        {
+            var wasDisabled = source.DisabledUntil > DateTime.UtcNow;
+            source.DisabledUntil = DateTime.UtcNow + b;
+            if (!wasDisabled)
+                _logger.LogWarning(
+                    "ADS-B source {Source} returned {Status}; out of rotation for {Minutes:F0} min",
+                    source.Name, code, b.TotalMinutes);
+        }
+        else if (n == 1 || n % 100 == 0)
+        {
+            _logger.LogWarning("ADS-B source {Source} returned {Status} for {Path} ({Count} failures so far)",
+                source.Name, code, path, n);
+        }
+    }
+
+    private static readonly TimeSpan AuthBackoff = TimeSpan.FromHours(1);
+
+    /// <summary>How long a 429 asks us to wait: Retry-After, else the quota reset in
+    /// <c>x-ratelimit-reset</c> (seconds), else five minutes. Capped at a day.</summary>
+    internal static TimeSpan RateLimitBackoff(HttpResponseMessage response)
+    {
+        if (response.Headers.RetryAfter?.Delta is { } d && d > TimeSpan.Zero)
+            return Cap(d);
+        if (response.Headers.RetryAfter?.Date is { } date && date > DateTimeOffset.UtcNow)
+            return Cap(date - DateTimeOffset.UtcNow);
+        if (response.Headers.TryGetValues("x-ratelimit-reset", out var vals) &&
+            double.TryParse(vals.FirstOrDefault(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var secs) && secs > 0)
+            return Cap(TimeSpan.FromSeconds(secs));
+        return TimeSpan.FromMinutes(5);
+
+        static TimeSpan Cap(TimeSpan t) => t > TimeSpan.FromDays(1) ? TimeSpan.FromDays(1) : t;
+    }
+
+    /// <summary>Per-source health for GET /diag.</summary>
+    public object Stats() => _sources.Select(s => new
+    {
+        source = s.Name,
+        ok = Interlocked.Read(ref s.Ok),
+        failed = Interlocked.Read(ref s.Failed),
+        skippedWhileDisabled = Interlocked.Read(ref s.Skipped),
+        disabledUntil = s.DisabledUntil > DateTime.UtcNow ? s.DisabledUntil.ToString("o") : null,
+        lastError = s.LastError,
+        lastErrorAt = s.LastErrorAt == default ? null : s.LastErrorAt.ToString("o"),
+    }).ToList();
 
     private AdsbSource NextSource()
     {
@@ -167,5 +286,9 @@ public sealed class MultiAdsbClient
         public string BaseUrl { get; } = baseUrl;
         public SemaphoreSlim RateLimiter { get; } = new(1, 1);
         public DateTime LastRequest { get; set; } = DateTime.MinValue;
+        public DateTime DisabledUntil;
+        public long Ok, Failed, Skipped;
+        public string? LastError;
+        public DateTime LastErrorAt;
     }
 }

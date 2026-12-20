@@ -446,14 +446,14 @@ function renderGdpCenters() {
     // The departure centers feeding the program window, busiest first: click to toggle scope.
     const list = (gdp && gdp.depCenters) || [];
     if (!list.length) { $('gCtrs').innerHTML = ''; return; }
-    const sel = new Set($('gCtr').value.toUpperCase().split(/[\s,\/]+/).filter(Boolean));
+    const sel = new Set($('gCtr').value.toUpperCase().split(/[\s,/]+/).filter(Boolean));
     $('gCtrs').innerHTML = '<span class="k">DEP CENTERS IN WINDOW</span>' + list.map(c =>
         `<button type="button" data-ctr="${esc(c.id)}" class="${sel.has(c.id) ? 'on' : ''}">${esc(c.id)} <small>${c.n}</small></button>`).join('');
 }
 $('gCtrs').addEventListener('click', e => {
     const b = e.target.closest('button[data-ctr]');
     if (!b) return;
-    const sel = new Set($('gCtr').value.toUpperCase().split(/[\s,\/]+/).filter(Boolean));
+    const sel = new Set($('gCtr').value.toUpperCase().split(/[\s,/]+/).filter(Boolean));
     if (sel.has(b.dataset.ctr)) sel.delete(b.dataset.ctr); else sel.add(b.dataset.ctr);
     $('gCtr').value = [...sel].join(' ');
     $('gScope').value = 'ctr'; gdpScopeUi();

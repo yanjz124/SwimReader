@@ -4383,6 +4383,28 @@ A what-if AAR/ADR can be typed in (`?rate=custom&aar=`). Hourly bins drop partia
 window's edges, which would undercount. Clicking a bar lists its flights. LADD callsigns are
 masked as in every other TFMS endpoint.
 
+### FSM breakdowns and the GDP modeler (2026-12-20)
+
+The page is drawn as FSM's bar graph window: 15/30/60 buttons, the tabs **Status, Arr/Dep
+Status, Aircraft Category, User Category, Carrier, Afix, Dfix, Centers, Control Type**, a white
+rate line and a gold now line, on a gray panel. Status uses FSM's legend and colors (from real
+FSM screenshots): Arrived black, Flight Active red, EDCT Issued brown, Irregular yellow,
+Departing green, Past Dept Time dark green (`DemandChart.FsmStatus`). **EDCT comes from SFDPS**
+(`runwayTime/controlled`), joined by callsign + origin + destination: TFMS on our feed carries
+no control times. Irregular is only TFMS's diversion flag (its negative is `NO_DIVERSION`).
+"Arr/Dep Status" here is the older firmness split; what FSM's own tab of that name shows was not
+confirmed. Centers is the first (arrivals) or last (departures) center of TFMS's traversal.
+Open-ended tabs rank keys over both graphs so a key keeps one color.
+
+`GET /api/tfms/gdp/{apt}?start=HHMM&end=&rates=30/30/36&after=&plus=45&ceiling=&centers=|dist=`
+runs `GdpModel`, a simplified RBS++ (FSM v8.4 algorithm appendix): exempt airborne flights,
+flights departing before now+plus, and flights outside the scope; exempt flights take slots
+first by ETA, then the rest by **original** arrival; EDCT = slot minus en route time; a delay
+limit caps delay and leaves the slot free; past the end slots continue at `after` with later
+arrivals served first. No pop-up factor, compression, substitutions or existing EDCTs. The page
+draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
+`GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
+
 ## Sector load (`/tfm/sectors`)
 
 A Monitor Alert style matrix of TFMS's predicted sector (or center) load: rows are sectors,

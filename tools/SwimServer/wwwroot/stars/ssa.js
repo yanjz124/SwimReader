@@ -222,6 +222,21 @@ function refreshSsa() {
   // Selected beacon codes
   if (SSA.selectedBeaconCodes.length) lines.push(SSA.selectedBeaconCodes.join(" "));
 
+  // Active SPC codes — TI 6191.409 Fig. 2-21 field I, "HJ RF EM LL MI", in red (primary: HJ RF
+  // EM LL) or yellow (secondary: MI and other adapted codes). CRC shows the same line in red
+  // ("The red RF EM line"). One entry per code in effect anywhere on the scope.
+  const spcs = activeSpcCodes();
+  if (spcs.length) {
+    const b = prefSet.Brightness.Lists / 100;
+    lines.push({ html: spcs.map(c => {
+      const rgb = PRIMARY_SPCS.has(c) ? [255, 0, 0] : [255, 255, 0];
+      return `<span style="color:rgb(${rgb.map(v => (v * b) | 0).join(",")})">${escapeHtml(c)}</span>`;
+    }).join(" ") });
+  }
+
+  // System off indicators — field J ("MSAW CA ZONE"). Only MSAW can be inhibited system-wide here.
+  if (window.starsState?.MSAWActive === false) lines.push("MSAW");
+
   // Range + PTL — format from RadarWindow.cs:2967 ((int) cast truncates toward zero).
   lines.push(`${Math.trunc(prefSet.Range)}NM PTL: ${prefSet.PTLLength.toFixed(1)}`);
 
@@ -258,7 +273,7 @@ function refreshSsa() {
   const ql = prefSet.QuickLookedTCPs || [];
   if (ql.length > 0) lines.push("QL: " + ql.join(" "));
 
-  el.innerHTML = lines.map(escapeHtml).join("<br>");
+  el.innerHTML = lines.map(l => (typeof l === "string" ? escapeHtml(l) : l.html)).join("<br>");
   // RadarWindow.cs:2943: StatusArea.ForeColor = AdjustedColor(DataBlockColor,
   // Brightness.Lists). DataBlockColor is the configured green; brightness
   // multiplies linearly. No bold, no shadow.
@@ -279,6 +294,24 @@ function refreshSsa() {
     mca.style.left = r.left + "px";
     mca.style.bottom = "auto";
   }
+}
+
+// SPC codes in effect on any track: from the squawk (7500/7600/7700/7400/7777) and assigned by
+// the controller (t._spc). Primary codes first in the manual's order, then the rest.
+const SPC_BY_SQUAWK = { "7500": "HJ", "7600": "RF", "7700": "EM", "7400": "LL", "7777": "MI" };
+const PRIMARY_SPCS = new Set(["HJ", "RF", "EM", "LL"]);
+const SPC_ORDER = ["HJ", "RF", "EM", "LL", "MI"];
+function activeSpcCodes() {
+  const tracks = window.tracks;
+  if (!tracks) return [];
+  const seen = new Set();
+  for (const t of tracks.values()) {
+    const c = SPC_BY_SQUAWK[t.Squawk];
+    if (c) seen.add(c);
+    if (Array.isArray(t._spc)) for (const s of t._spc) seen.add(s);
+  }
+  const rank = c => { const i = SPC_ORDER.indexOf(c); return i < 0 ? SPC_ORDER.length : i; };
+  return [...seen].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
 // LA/CA/MCI list — DGScope RenderLACAMCIList (RadarWindow.cs:3269-3312) / vSTARS Controller's Guide:

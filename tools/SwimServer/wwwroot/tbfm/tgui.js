@@ -6,8 +6,13 @@
 // UP from "now" at the bottom, a flight's ETA on one side and its STA on the other. The gap between
 // a flight's two tags is its delay, which is the thing the display exists to show at a glance.
 //
-// What this is not: a copy of the real TGUI's look. Its colors and tag fields are site-adapted and
-// not published, so the colors here are our own and say so in the legend.
+// The look and the tag rules follow the TBFM training material and TI 6480.10 (behavior only):
+// green ETA tags on one side, yellow (unfrozen) or blue (frozen) STA tags on the other, a size
+// symbol for the wake class, color-coded delay notation, scheduling symbols (m, [ ], ?, NF),
+// orange leaders for a flight TBFM has no radar track on, freeze horizon marks, two-digit minute
+// numbers in a double-railed timeline, and the reference point under each one. Rules live in
+// tgui-model.js. What the feed cannot say (site colors, the freeze horizon itself, priority,
+// broadcast state) is estimated or left out, and the note under the page says which.
 //
 // Three timeline sources, because TBFM meters a flight at several places at once:
 //   runways      the terminal link's runway STA/ETA (one per flight at most)
@@ -24,8 +29,9 @@ const ms = iso => iso ? Date.parse(iso) : NaN;
 const hhmm = t => new Date(t).toISOString().slice(11, 16);
 const hhmmss = t => new Date(t).toISOString().slice(11, 19);
 const PAST_MIN = 0;           // the base of the ladder is "now"
-const TAG_H = 17;             // one tag line, px
+const TAG_H = 15;             // one tag line, px
 const SVGNS = 'http://www.w3.org/2000/svg';
+const M = window.TguiModel;
 
 let board = null;
 let clockOffset = 0;          // server clock minus ours, so "now" is the feed's now
@@ -51,33 +57,38 @@ function terminalLink(f) {
     return ch.find(l => l.staRwy) || ch[ch.length - 1] || null;
 }
 
-/** key → { key, label, sub, items:[{f, sta, eta}] } for the current mode. */
+/**
+ * key → { key, label, sub, ref, items:[{f, sta, eta, frozen, nf}] } for the current mode.
+ * frozen is THIS timeline's: a flight's runway STA can be frozen while an upstream center's
+ * point is not, so the flight-wide flag would color most tags wrong.
+ */
 function timelines() {
     const out = new Map();
-    const add = (key, label, sub, f, sta, eta) => {
+    const add = (key, label, sub, ref, f, sta, eta, frozen, nf) => {
         if (isNaN(sta) && isNaN(eta)) return;
         let t = out.get(key);
-        if (!t) out.set(key, t = { key, label, sub, items: [] });
-        t.items.push({ f, sta, eta });
+        if (!t) out.set(key, t = { key, label, sub, ref, items: [] });
+        t.items.push({ f, sta, eta, frozen: !!frozen, nf: !!nf });
     };
     for (const f of (board && board.flights) || []) {
         if (state.mode === 'rwy') {
             if (!f.staRwy && !f.etaRwy) continue;
             const r = f.rwy || '?';
-            add(r, 'RWY ' + r, f.cfg || '', f, ms(f.staRwy), ms(f.etaRwy));
+            const tl = (f.chain || []).find(l => l.staRwy) || {};
+            add(r, r, f.cfg || '', 'THD', f, ms(f.staRwy), ms(f.etaRwy), tl.rwyFrozen || tl.frozen, !tl.meterFix);
         } else if (state.mode === 'mfx') {
             const l = terminalLink(f);
             if (!l) continue;
             const name = l.meterFix || l.point || '?';
-            add(name, name, l.point && l.point !== name ? 'scheduled at ' + l.point : (l.ctr || ''),
-                f, ms(l.sta), ms(l.eta));
+            add(name, name, l.point && l.point !== name ? 'sched at ' + l.point : (l.ctr || ''),
+                l.pointType || 'MFX', f, ms(l.sta), ms(l.eta), l.frozen, !l.meterFix);
         } else {
             for (const l of f.chain || []) {
-                if (l.point) add(l.ctr + ' ' + l.point, l.point, l.ctr + (l.pointType ? ' · ' + l.pointType : ''),
-                    f, ms(l.sta), ms(l.eta));
+                if (l.point) add(l.ctr + ' ' + l.point, l.point, l.ctr, l.pointType || 'MFX',
+                    f, ms(l.sta), ms(l.eta), l.frozen, false);
                 for (const [kind, a] of Object.entries(l.arcs || {})) {
                     if (!a || !a.name) continue;
-                    add(l.ctr + ' ' + a.name, a.name, l.ctr + ' · ' + kind.toUpperCase(), f, ms(a.sta), ms(a.eta));
+                    add(l.ctr + ' ' + a.name, a.name, l.ctr, kind.toUpperCase(), f, ms(a.sta), ms(a.eta), l.frozen, false);
                 }
             }
         }
@@ -130,7 +141,7 @@ function renderChips(all, t0, t1) {
     $('tg-chips').innerHTML = rows.length
         ? rows.map(({ t, n }) =>
             `<button type="button" class="tg-chip${sel.has(t.key) ? ' on' : ''}${n ? '' : ' idle'}" data-k="${esc(t.key)}"
-                title="${esc(t.sub)}">${esc(state.mode === 'pt' ? t.key : t.label)} <b>${n}</b></button>`).join('')
+                title="${esc(t.sub)}">${esc(state.mode === 'pt' ? t.key : state.mode === 'rwy' ? 'RWY ' + t.label : t.label)} <b>${n}</b></button>`).join('')
         : '<span class="dim">No schedules for this kind of timeline.</span>';
 }
 
@@ -154,12 +165,6 @@ function el(name, attrs, text) {
     return n;
 }
 
-// TBFM's typ is equipment-suffixed and sometimes wake-prefixed: "A321/L", "H/B763/L". The type
-// is the part that is not a one-letter code.
-function acType(t) {
-    return String(t || '').split('/').find(p => p.length > 1) || '';
-}
-
 function delayOf(it) {
     return (isNaN(it.sta) || isNaN(it.eta)) ? null : (it.sta - it.eta) / 60000;
 }
@@ -170,73 +175,128 @@ function matches(f) {
     return [f.aid, f.type, f.dep].some(v => v && String(v).toUpperCase().includes(q));
 }
 
-/**
- * Place tags on one side. Sorted bottom-up (earliest first, because time runs up), each tag is
- * pushed up past the one below it rather than drawn on top of it; a leader joins the tag to its
- * true time on the axis, so a pushed tag never misstates when the flight arrives.
- */
-function placeTags(list, yOf) {
-    const placed = [];
-    let prev = Infinity;
-    for (const it of list.sort((a, b) => a.t - b.t)) {
-        const y = yOf(it.t);
-        const py = Math.min(y, prev - TAG_H);
-        placed.push({ it, y, py });
-        prev = py;
+// TBFM has radar on a flight only once its track status says TRACKED; anything else
+// (PROPOSED, ACTIVE, LOST) is flight-plan-only as far as this timeline goes, which the
+// real TGUI shows as an orange size symbol and leader.
+const isTracked = f => String(f.status || '').toUpperCase() === 'TRACKED';
+
+const CHAR_W = 7.8;       // 13px monospace
+
+/** The size symbol, pointing toward the timeline (dir +1 = right, -1 = left), its tip at x. */
+function sizeSymbol(cls, x, y, dir, color) {
+    const w = 7, h = 4.5;
+    const back = x - dir * w;
+    if (cls === 'small') {
+        return el('rect', { x: Math.min(x, back), y: y - 2, width: w, height: 4, fill: color });
     }
-    return placed;
+    if (cls === 'large') {
+        return el('polyline', { points: `${back},${y - h} ${x},${y} ${back},${y + h}`,
+            fill: 'none', stroke: color, 'stroke-width': 1.4 });
+    }
+    const hollow = cls === 'b757';
+    return el('polygon', { points: `${back},${y - h} ${x},${y} ${back},${y + h}`,
+        fill: hollow ? 'none' : color, stroke: color, 'stroke-width': hollow ? 1.2 : 0.6 });
 }
 
-function drawColumn(t, W, H, t0, t1, refName, sideSub) {
+/** One flight's tag on one side: leader, size symbol, callsign with scheduling symbols, delay. */
+function drawTag(g, p, key, side, geo, staOnRight) {
+    const { it, y, py } = p;
+    const f = it.f;
+    const tracked = isTracked(f);
+    const color = key === 'eta' ? 'var(--tg-eta)' : it.frozen ? 'var(--tg-frz)' : 'var(--tg-unfrz)';
+    const lead = tracked ? color : 'var(--tg-orange)';
+    const yy = Math.round(y) + 0.5, pp = Math.round(py) + 0.5;
+
+    // Leader: out from the tick at the true time, then to the tag wherever it was stacked.
+    const xT = side < 0 ? geo.railL - 10 : geo.railR + 10;
+    const xB = xT + side * 7;
+    const xS = xT + side * 20;              // tip of the size symbol
+    g.appendChild(el('polyline', { points: `${xT},${yy} ${xB},${yy} ${xS},${pp}`,
+        fill: 'none', stroke: lead, 'stroke-width': 1, class: 'tg-lead' }));
+    const sym = M.sizeClass(f.type, f.eng);
+    g.appendChild(sizeSymbol(sym, xS + side * 2, pp, -side, lead));
+
+    // Callsign with its scheduling symbols: m manual, [ ] suspended, ? stale ETA, NF no meter fix.
+    let cs = f.aid;
+    if (key === 'sta' && f.suspended) cs = '[' + cs + ']';
+    if (key === 'sta' && f.manual) cs = 'm' + cs;
+    if (String(f.status || '').toUpperCase() === 'LOST') cs = '?' + cs;
+    if (key === 'sta' && it.nf) cs += ' NF';
+    const xText = xS + side * 13;
+    const anchor = side < 0 ? 'end' : 'start';
+    const wText = cs.length * CHAR_W;
+    if (state.pick === f.aid) {   // reverse video, the TGUI's highlight for a picked flight
+        g.appendChild(el('rect', { x: side < 0 ? xText - wText - 1 : xText - 1, y: pp - 7,
+            width: wText + 2, height: 14, fill: color, class: 'tg-rev' }));
+    }
+    g.appendChild(el('text', { x: xText, y: pp + 4, 'text-anchor': anchor, fill: state.pick === f.aid ? '#000' : color,
+        class: 'cs' }, cs));
+
+    // Delay notation: its own column at the outside edge of the STA side.
+    if (key === 'sta') {
+        const n = M.delayNote(delayOf(it));
+        if (n) {
+            const xd = staOnRight ? geo.W - 4 : 4;
+            g.appendChild(el('text', { x: xd, y: pp + 4, 'text-anchor': staOnRight ? 'end' : 'start',
+                class: 'dly ' + n.cls }, n.text));
+        }
+    }
+}
+
+function drawColumn(t, idx, W, H, t0, t1) {
     const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'tg-svg' });
-    const compact = W < 430;
-    const top = 12, bot = H - 50;                 // the bottom 50 px carry the timeline's labels
+    const top = 8, bot = H - 40;                  // the bottom 40 px carry the timeline's labels
     const yOf = v => bot - (v - t0) / (t1 - t0) * (bot - top);
     const ax = Math.round(W / 2);
-    const half = compact ? 24 : 38;               // half the width of the minute strip
-    const tick = compact ? 22 : 36;               // how far a five-minute line reaches outward
-    const railL = ax - half + 0.5, railR = ax + half - 0.5;
+    const railL = ax - 11.5, railR = ax + 11.5;
+    const geo = { railL, railR, W };
 
-    // Two rails with the minute strip between them, ticks on the outside of each: a long line
-    // every five minutes, a short dash every minute. Minutes are labeled in the strip.
+    // The timeline: two rails, a short tick outside each every minute and a longer one every five,
+    // the five-minute numbers between the rails (two digits, minutes after the hour, not minutes
+    // to go), and the hour over its 00.
     svg.appendChild(el('line', { x1: railL, x2: railL, y1: top, y2: bot, class: 'tg-rail' }));
     svg.appendChild(el('line', { x1: railR, x2: railR, y1: top, y2: bot, class: 'tg-rail' }));
     const m0 = Math.ceil(t0 / 60000) * 60000;
     for (let m = m0; m <= t1; m += 60000) {
         const y = Math.round(yOf(m)) + 0.5;
         const min = new Date(m).getUTCMinutes();
-        if (min % 5 === 0) {
-            svg.appendChild(el('line', { x1: railL - tick, x2: railL, y1: y, y2: y, class: 'tg-tick5' }));
-            svg.appendChild(el('line', { x1: railR, x2: railR + tick, y1: y, y2: y, class: 'tg-tick5' }));
-            if (y > top + 20 && y < bot - 4) {
-                svg.appendChild(el('text', { x: ax, y: y - 7, class: 'tg-min', 'text-anchor': 'middle' },
-                    String(min).padStart(2, '0')));
-                if (min === 0 && y < bot - 16) svg.appendChild(el('text', { x: ax, y: y + 13, class: 'tg-hr', 'text-anchor': 'middle' },
-                    hhmm(m).replace(':', '') + 'Z'));
-            }
-        } else {
-            const d = Math.round(tick * 0.45);
-            svg.appendChild(el('line', { x1: railL - d - 5, x2: railL - 5, y1: y, y2: y, class: 'tg-tick' }));
-            svg.appendChild(el('line', { x1: railR + 5, x2: railR + d + 5, y1: y, y2: y, class: 'tg-tick' }));
+        const five = min % 5 === 0;
+        const len = five ? 8 : 4;
+        svg.appendChild(el('line', { x1: railL - len, x2: railL, y1: y, y2: y, class: 'tg-tick' }));
+        svg.appendChild(el('line', { x1: railR, x2: railR + len, y1: y, y2: y, class: 'tg-tick' }));
+        if (five && y > top + 8 && y < bot - 6) {
+            svg.appendChild(el('text', { x: ax, y: y + 4, class: 'tg-min', 'text-anchor': 'middle' },
+                String(min).padStart(2, '0')));
+            if (min === 0 && y > top + 22) svg.appendChild(el('text', { x: ax, y: y - 9, class: 'tg-min tg-hr',
+                'text-anchor': 'middle' }, String(new Date(m).getUTCHours()).padStart(2, '0')));
         }
     }
-    // Base line at "now", spanning both tick fields.
+    // Reference line: now, at the reference point.
     const yn = Math.round(yOf(now())) + 0.5;
-    svg.appendChild(el('line', { x1: railL - tick, x2: railR + tick, y1: yn, y2: yn, class: 'tg-base' }));
+    svg.appendChild(el('line', { x1: railL - 14, x2: railR + 14, y1: yn, y2: yn, class: 'tg-refline' }));
 
-    // Labels under the ladder: the reference point in the middle, each side's time and stream.
     const leftKey = state.left, rightKey = state.left === 'eta' ? 'sta' : 'eta';
-    const lx = (railL - tick) / 2, rx = (railR + tick + W) / 2;
-    svg.appendChild(el('text', { x: ax, y: bot + 20, class: 'tg-ref', 'text-anchor': 'middle' }, refName));
-    svg.appendChild(el('text', { x: lx, y: bot + 20, class: 'tg-side', 'text-anchor': 'middle' }, leftKey.toUpperCase()));
-    svg.appendChild(el('text', { x: rx, y: bot + 20, class: 'tg-side', 'text-anchor': 'middle' }, rightKey.toUpperCase()));
-    if (sideSub) {
-        svg.appendChild(el('text', { x: lx, y: bot + 38, class: 'tg-sidesub', 'text-anchor': 'middle' }, sideSub));
-        svg.appendChild(el('text', { x: rx, y: bot + 38, class: 'tg-sidesub', 'text-anchor': 'middle' }, sideSub));
+    const staOnRight = rightKey === 'sta';
+
+    // Freeze horizons, on the STA side: one mark for jets, one for props (stream classes split
+    // that way). Estimated, see TguiModel.estimateHorizon.
+    const fh = [];
+    for (const prop of [false, true]) {
+        const samples = t.items.filter(it => M.isProp(it.f.eng) === prop && !isNaN(it.eta) && !isNaN(it.sta))
+            .map(it => ({ lead: (it.eta - now()) / 60000, frozen: it.frozen }));
+        const h = M.estimateHorizon(samples);
+        if (h != null && h * 60000 <= t1 - now()) fh.push({ prop, h });
+    }
+    for (const { prop, h } of fh) {
+        const y = Math.round(yOf(now() + h * 60000)) + 0.5;
+        const x0 = staOnRight ? railR + 2 : railL - 2, x1 = staOnRight ? railR + 11 : railL - 11;
+        const ln = el('line', { x1: x0, x2: x1, y1: y, y2: y, class: 'tg-fh' + (prop ? ' prop' : '') });
+        ln.appendChild(el('title', {}, `Freeze horizon, ${prop ? 'props' : 'jets'}: about ${Math.round(h)} min ` +
+            `(estimated from which STAs on this timeline are frozen; the real setting is site adaptation)`));
+        svg.appendChild(ln);
     }
 
-    // Tags. Each is pushed clear of the one below it (placeTags) and joined by a leader to its
-    // true time at the end of the tick field, so a pushed tag never misstates the time.
+    // Tags.
     for (const [side, key] of [[-1, leftKey], [1, rightKey]]) {
         const list = [];
         for (const it of t.items) {
@@ -244,37 +304,39 @@ function drawColumn(t, W, H, t0, t1, refName, sideSub) {
             if (isNaN(v) || v < t0 || v > t1) continue;
             list.push({ ...it, t: v });
         }
-        const edge = side < 0 ? railL - tick : railR + tick;
-        for (const { it, y, py } of placeTags(list, yOf)) {
-            if (py < top - 2) continue;              // pushed off the top: past the range
-            const f = it.f;
-            const d = delayOf(it);
+        for (const p of M.placeTags(list, yOf, TAG_H)) {
+            if (p.py < top - 2) continue;            // pushed off the top: past the range
+            const f = p.it.f;
             const cls = ['tg-tag', key,
-                f.frozen ? 'frz' : 'unfrz',
                 matches(f) ? '' : 'dim',
-                state.q && matches(f) ? 'hit' : '',
-                state.hover === f.aid ? 'hov' : '',
-                state.pick === f.aid ? 'pick' : ''].join(' ');
+                state.hover === f.aid ? 'hov' : ''].join(' ');
             const g = el('g', { class: cls, 'data-aid': f.aid });
-            const yy = Math.round(y) + 0.5, pp = Math.round(py) + 0.5;
-            const x1 = edge + side * 6;
-            if (Math.abs(pp - yy) > 1) g.appendChild(el('polyline', { points: `${edge},${yy} ${x1},${pp}`, class: 'tg-lead' }));
-            const tx = el('text', { x: x1 + side * 2, y: pp + 5, 'text-anchor': side < 0 ? 'end' : 'start' });
-            const parts = [['chev', side < 0 ? '\u203A' : '\u2039'], ['cs', f.aid]];
-            const ty = acType(f.type);
-            if (ty && !compact) parts.push(['ty', ty]);
-            if (key === 'sta' && d != null && Math.abs(d) >= 0.5) {
-                parts.push([d >= 10 ? 'dly big' : d >= 1 ? 'dly' : d <= -1 ? 'dly neg' : 'dly sm',
-                    (d > 0 ? '+' : '') + Math.round(d)]);
-            }
-            if (key === 'sta' && f.suspended) parts.push(['fl', 'S']);
-            if (key === 'sta' && f.manual) parts.push(['fl', 'M']);
-            const seq = side < 0 ? parts.slice().reverse() : parts;
-            seq.forEach(([c, s], i) => tx.appendChild(el('tspan', { class: c, dx: i ? 5 : 0 }, s)));
-            g.appendChild(tx);
+            drawTag(g, p, key, side, geo, staOnRight);
             svg.appendChild(g);
         }
     }
+
+    // Labels under the reference line, the TGUI's two rows: what feeds the timeline on each side
+    // with the timeline's number boxed between them, then the runways and the reference type.
+    let feed, sub;
+    if (state.mode === 'rwy') {
+        const fixes = [...new Set(t.items.map(it => (it.f.chain || []).find(l => l.staRwy)?.meterFix).filter(Boolean))];
+        feed = fixes.length && fixes.length <= 3 ? fixes.join(',') : 'ALL MFX';
+        sub = t.label;
+    } else if (state.mode === 'mfx') {
+        feed = t.label; sub = 'ALL RWY';
+    } else {
+        feed = t.label; sub = t.sub;
+    }
+    const lx = railL - 16, rx = railR + 16;
+    const y1 = bot + 16, y2 = bot + 32;
+    svg.appendChild(el('text', { x: lx, y: y1, class: 'tg-lbl', 'text-anchor': 'end' }, feed));
+    svg.appendChild(el('text', { x: rx, y: y1, class: 'tg-lbl', 'text-anchor': 'start' }, feed));
+    svg.appendChild(el('rect', { x: ax - 9, y: y1 - 12, width: 18, height: 15, class: 'tg-numbox' }));
+    svg.appendChild(el('text', { x: ax, y: y1, class: 'tg-lbl', 'text-anchor': 'middle' }, String(idx)));
+    svg.appendChild(el('text', { x: lx, y: y2, class: 'tg-lbl', 'text-anchor': 'end' }, sub));
+    svg.appendChild(el('text', { x: rx, y: y2, class: 'tg-lbl', 'text-anchor': 'start' }, sub));
+    svg.appendChild(el('text', { x: ax, y: y2, class: 'tg-reftype', 'text-anchor': 'middle' }, t.ref));
     return svg;
 }
 
@@ -292,15 +354,15 @@ function render() {
     const wrap = $('tg-wrap');
     const H = Math.max(360, window.innerHeight - wrap.getBoundingClientRect().top - 12);
     const avail = wrap.clientWidth - 4;
-    // Narrow screens get one full-width column at a time and scroll sideways; a column narrower
-    // than ~290 px cuts the delay off the end of the tags.
+    // TGUI columns are narrow, six to a screen. Below ~280 px an eight-character callsign plus
+    // NF and its delay no longer fit; narrow screens get one column at a time and scroll sideways.
     const W = !cols.length ? 0
-        : avail < 600 ? Math.max(330, avail - 8)
-        : Math.max(400, Math.min(520, Math.floor(avail / cols.length) - 6));
+        : avail < 600 ? Math.max(290, avail - 8)
+        : Math.max(280, Math.min(380, Math.floor(avail / cols.length) - 2));
 
     const frag = document.createDocumentFragment();
     let shown = 0;
-    for (const t of cols) {
+    cols.forEach((t, i) => {
         const n15 = inWindow(t, now(), now() + 15 * 60000), n60 = inWindow(t, now(), now() + 60 * 60000);
         let dly = 0;
         for (const it of t.items) {
@@ -310,13 +372,13 @@ function render() {
         const col = document.createElement('div');
         col.className = 'tg-col';
         col.style.width = W + 'px';
-        col.innerHTML = `<div class="tg-head"><span class="tg-name">${esc(t.label)}</span>
-            <span class="tg-sub">${esc(t.sub)}</span>
-            <span class="tg-stats">15m <b>${n15}</b> · 60m <b>${n60}</b> · dly <b>${Math.round(dly)}</b>m</span></div>`;
-        col.appendChild(drawColumn(t, W, H - 26, t0, t1, t.label.replace(/^RWY /, ''),
-            state.q ? 'FIND ' + state.q : 'ALL FLIGHTS'));
+        const side = k => `<span class="tg-sidek">${k.toUpperCase()}</span>`;
+        col.innerHTML = `<div class="tg-head">${side(state.left)}
+            <span class="tg-stats" title="${esc(t.sub)}">15m <b>${n15}</b> · 60m <b>${n60}</b> · dly <b>${Math.round(dly)}</b>m</span>
+            ${side(state.left === 'eta' ? 'sta' : 'eta')}</div>`;
+        col.appendChild(drawColumn(t, i + 1, W, H - 22, t0, t1));
         frag.appendChild(col);
-    }
+    });
     wrap.replaceChildren(frag);
     if (!cols.length) wrap.innerHTML = '<div class="tg-empty">Pick a timeline above.</div>';
 
@@ -391,13 +453,20 @@ document.title = `${APT} TBFM timeline`;
 window.AptNav.render(APT, 'tgui');
 
 $('tg-note').innerHTML =
-    `Each column is one TBFM timeline, time running up from now. A flight's <b>ETA</b> and ` +
-    `<b>STA</b> sit on opposite sides; the number after the type is its delay at that point in ` +
-    `minutes (STA minus ETA). <span class="frz-k">White</span> tags are frozen, ` +
-    `<span class="unfrz-k">cyan</span> ones can still be rescheduled. The bottom of each ladder is now; the reference point is in green. ` +
-    `Colors are ours: the real ` +
-    `TGUI's are site-adapted and not published. Data is TBFM MIS, refreshed every 10 s; ` +
-    `click a tag for the flight's whole metering chain.`;
+    `Each column is one TBFM timeline, time running up from now (the reference line). Numbers are ` +
+    `minutes after the hour, not minutes to go. <span class="k-eta">Green</span> tags are ETAs, ` +
+    `<span class="k-unfrz">yellow</span> STAs can still be rescheduled, <span class="k-frz">blue</span> ` +
+    `STAs are frozen. The symbol by the callsign is the wake class: filled bar small, &gt; large, ` +
+    `filled triangle heavy, hollow triangle B757. An <span class="k-orange">orange</span> symbol and ` +
+    `leader mean TBFM has no radar track on the flight yet. The number after an STA is its delay in ` +
+    `minutes: <span class="d-green">green</span> up to 5, <span class="d-yellow">yellow</span> 6-10, ` +
+    `<span class="d-orange">orange</span> 11-14, <span class="d-red">red</span> 15 or more, ` +
+    `<span class="d-gray">gray</span> ahead of schedule (x is 10 or more ahead, ++ over 99). ` +
+    `m is a manual schedule, [ ] suspended, ? a lost track, NF no meter fix in the flight plan. ` +
+    `<span class="k-fh">Short marks</span> beside the STA side are the jet and prop freeze horizons, ` +
+    `<b>estimated</b> from which STAs are frozen: the real setting is site adaptation and is not in ` +
+    `the feed, and so are the exact colors, priority (PR) and broadcast (!) state. ` +
+    `Data is TBFM MIS, refreshed every 10 s; click a tag for the flight's whole metering chain.`;
 
 async function load() {
     try {
@@ -426,3 +495,7 @@ load();
 setInterval(load, 10000);
 // The axis moves with the clock between refreshes, so "now" never sits still on screen.
 setInterval(() => { if (board) render(); }, 2000);
+// The TGUI's clock, top left: HHMM:SS UTC.
+function tick() { const d = hhmmss(now()); $('tg-clock').textContent = d.slice(0, 2) + d.slice(3, 5) + d.slice(5); }
+tick();
+setInterval(tick, 1000);

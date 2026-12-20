@@ -42,6 +42,7 @@ static class TfmsRoutes
         }
         return (null, null);
     }
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _complianceCache = new();
 
     public static void Register(WebApplication app, ServerContext ctx)
     {
@@ -473,6 +474,42 @@ static class TfmsRoutes
 
         // The pages. Stamped like /nas so a returning browser never keeps an old build.
         app.MapGet("/tfm/demand", (HttpContext c) => StampedPage(c, "demand.html"));
+        app.MapGet("/tfm/compliance", (HttpContext c) => StampedPage(c, "compliance.html"));
+
+        // RT-FSA style EDCT compliance over recorded controlled flights (CtlOutcomeRecorder) plus
+        // the ones still open. Cached a minute per query: a 30-day window is a few MB of lines.
+        app.MapGet("/api/tfm/compliance", (HttpContext c) =>
+        {
+            if (ctx.Ctl is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            var qs = c.Request.Query;
+            int days = int.TryParse(qs["days"], out var dd) ? Math.Clamp(dd, 1, 90) : 1;
+            int early = int.TryParse(qs["early"], out var e) ? Math.Clamp(e, 0, 120) : ComplianceReport.DefaultEarly;
+            int late = int.TryParse(qs["late"], out var l) ? Math.Clamp(l, 0, 120) : ComplianceReport.DefaultLate;
+            static string? Id(string? v)
+            {
+                v = (v ?? "").Trim().ToUpperInvariant();
+                return v.Length is > 0 and <= 24 && v.All(ch => char.IsLetterOrDigit(ch) || ch is '_' or '/' or '-') ? v : null;
+            }
+            var q = new ComplianceReport.Query(early, late, Id(qs["apt"]), Id(qs["dep"]), Id(qs["dctr"]), Id(qs["carrier"]));
+            bool reveal = LaddService.Reveal(c);
+            var key = $"{days}|{q}|{reveal}";
+            var now = DateTime.UtcNow;
+            if (!_complianceCache.TryGetValue(key, out var hit) || now - hit.At > TimeSpan.FromSeconds(60))
+            {
+                var d = ctx.Ctl.Days(days);
+                var r = ComplianceReport.Build(ctx.Ctl.Read(d), ctx.Ctl.OpenSnapshot(), q, now,
+                    cs => LaddService.MaskCallsign(cs, null, reveal) ?? cs);
+                if (_complianceCache.Count > 100) _complianceCache.Clear();
+                hit = (now, new
+                {
+                    enabled = true, ts = now.ToString("o"), days = d, dayCount = days,
+                    open = ctx.Ctl.OpenCount, query = new { early, late, apt = q.Apt, dep = q.Dep, dctr = q.Dctr, carrier = q.Carrier },
+                    report = r,
+                });
+                _complianceCache[key] = hit;
+            }
+            return Results.Json(hit.Body, ctx.JsonOpts);
+        });
 
         // Roll each ERAM sector up into the position working it, per the AIXM position data, and
         // join each flight's spans inside one combined row so it counts once.

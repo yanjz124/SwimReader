@@ -77,6 +77,17 @@ static class TfdmRoutes
 
         app.MapGet("/tfdm/{airport:regex(^[A-Za-z0-9]+$)}", (HttpContext c) => StampedPage(c, ctx, "airport.html"));
 
+        // What the TFDM feed actually sends (element paths per message root, raw samples), and
+        // for ?cs= every raw time TFDM gave one flight with the TTP terms picked from them.
+        // Operator-only: it holds callsigns un-masked. See TfdmTtp for why this exists.
+        app.MapGet("/api/tfdm/debug", (HttpContext http, string? cs, string? filter) =>
+        {
+            if (!LaddService.OperatorView(http)) return LaddService.OperatorOnly();
+            return string.IsNullOrWhiteSpace(cs)
+                ? Results.Json(ctx.Tfdm.Inventory.Snapshot(filter), ctx.JsonOpts)
+                : Results.Json(ctx.Tfdm.RawTimesFor(cs.Trim().ToUpperInvariant()), ctx.JsonOpts);
+        });
+
         app.MapGet("/api/tfdm", () => Results.Json(ctx.Tfdm.GetDirectory(), ctx.JsonOpts));
         app.MapGet("/api/tfdm/{airport}", (string airport) =>
             Results.Json(ctx.Tfdm.GetSnapshot(airport.ToUpperInvariant()), ctx.JsonOpts));
@@ -116,6 +127,8 @@ static class TfdmRoutes
                 moveArea = e.MoveArea, rwyEntry = e.RunwayEntry, est = e.EstDep, offBlock = e.OffBlock,
                 clearance = e.Clearance, delay = e.DelayMin, tfdmTaxiOut = e.TfdmTaxiOutMin,
                 tfdmElapsed = e.TfdmElapsedMin, taxiMin, apreq = e.Apreq, tmi = e.Tmi, inTrail,
+                eobt = e.Eobt, tobt = e.Tobt, tmat = e.Tmat, tmatDelta = DepartureQueue.TmatDelta(e),
+                queueWait = e.QueueWaitMin, meteringHold = e.MeteringHoldMin,
             };
         }
 
@@ -162,9 +175,30 @@ static class TfdmRoutes
             bins.Add(new { t = t0, n = inBin.Count, avg = m.Count > 0 ? m.Average() : (double?)null });
         }
 
+        // Queue length over time (one sample a minute, held server-side) and TFDM's predicted
+        // runway schedule: the two halves of the User Guide's "predicted vs actual queue" view.
+        var histCut = now.AddMinutes(-Math.Max(backMin, 120));
+        var history = ctx.Tfdm.QueueHistoryFor(airport).Where(h => h.T >= histCut)
+            .Select(h => new { t = h.T, tfdm = h.AirportQueue, taxi = h.Taxiing, rwy = h.TaxiByRunway, tfdmRwy = h.RunwayQueues });
+        var schedule = DepartureQueue.Schedule(entries, now, aheadMin)
+            .Select(b => new { t = b.T, n = b.ByRunway.Values.Sum(), rwy = b.ByRunway });
+        var smps = ctx.Tfdm.SmpsFor(airport).Select(p => p.ToJson());
+        var metered = entries.Where(e => e.Tmat != null).ToList();
+        var deltas = metered.Select(DepartureQueue.TmatDelta).OfType<double>().ToList();
+
         return new
         {
             airport = NasRoutes.Lid(airport), key, ts = now, backMin, aheadMin,
+            smps, history, schedule,
+            metering = new
+            {
+                flights = metered.Count,
+                entered = deltas.Count,
+                // Within 5 minutes either side; the real window is a local parameter not in the feed.
+                within5 = deltas.Count(d => Math.Abs(d) <= 5),
+                avgHold = metered.Select(e => e.MeteringHoldMin).OfType<double>().DefaultIfEmpty().Average(),
+                maxHold = metered.Select(e => e.MeteringHoldMin).OfType<double>().DefaultIfEmpty().Max(),
+            },
             staleMin = DepartureQueue.TaxiStaleMin,
             info = info == null ? null : new
             {

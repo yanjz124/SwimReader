@@ -22,8 +22,10 @@ button:hover { background: #5a5d60; }
 .pstat.on { background: #2f7d32; }
 .pbtns { display: flex; gap: 6px; margin: 6px 0; }
 .pbtns button { background: #bdb9ae; color: #222; border-color: #8c897f; }
-.psize { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 11px; }
-.psize span { min-width: 34px; text-align: center; }
+.psize { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #ccc; }
+.psize::before { content: "STRIP SIZE"; font-size: 11px; color: #9aa; margin-right: 2px; }
+.psize button { min-width: 26px; }
+.psize span { width: 40px; text-align: center; }
 .slot { height: 10px; background: #141414; border-radius: 3px; margin: 2px 0 6px; box-shadow: inset 0 2px 3px #000; }
 .tray { flex: 1; overflow-y: auto; min-height: 0; padding: 2px 4px; }
 .phint, .bhint { font-size: 11px; color: #666; padding-top: 4px; }

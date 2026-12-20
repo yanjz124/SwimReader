@@ -4697,6 +4697,25 @@ page says why earlier bins in a longer window read empty.
 Aircraft type is joined from TFMS by callsign (TFDM carries none), kept only when the TFMS record
 departs this airport. Callsigns are LADD-masked like the other TFM endpoints.
 
+### Taxi sequencer (`tfdm/taxi-seq.js`, ported from vatflow)
+
+The SEQUENCER switch on the queue page (on by default, `?seq=0` turns it off) suggests an order
+for each runway's taxi queue so successive departures split onto different courses. It is
+vatflow's `shared/taxi-sequencer.js` (github.com/djbrombizzle/vatflow, by Matt, used with his
+permission): JO 7110.65 intervals (1 mile diverging 15 deg or more, 5-8-3a; 3 miles in trail,
+5-5-4; 2/3 min behind a heavy/super, 3-9-6f; ~45 s runway separation, 3-9-6a), runway
+relations (same, parallels under 2,500 ft, independent), and a constrained-position-shifting
+search (nobody moved more than two places from first come, first served) for the least total
+wait. vatflow's ATL departure gates are kept: a gate replaces the fix.
+
+What changed is the input. The server adds `sid` (TFMS), `seqFix` (TFDM's departure fix, else
+TFMS's SID transition) and `brg` (true bearing field to fix from NASR, null past 300 nm) to each
+row, plus `field` and `rwyEnds`. **TFDM has no surface position**, so a flight is taken to reach
+the runway one median measured taxi-out after its movement-area entry (the runway's, else the
+field's, else 6 min). **RNAV SIDs are not detected** (TFMS `DpType` values are unverified), so
+the 10 deg RNAV rule never applies. The page also shows FIX CLOCKS: time until a departure to
+each fix is 3 miles behind the last one to it. Pure module, loads in node as `globalThis.TaxiSeq`.
+
 ### TFDM terms, metering, and the queue chart
 
 The boards use the TFDM User Guide's own terms (March 2024, Section 5.1), and two old labels were

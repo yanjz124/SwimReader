@@ -51,6 +51,15 @@ internal static class DepartureQueue
         catch (FormatException) { return null; }
     }
 
+    /// <summary>Initial true bearing from point 1 to point 2, 0-360.</summary>
+    public static double Bearing(double lat1, double lon1, double lat2, double lon2)
+    {
+        static double R(double d) => d * Math.PI / 180;
+        var y = Math.Sin(R(lon2 - lon1)) * Math.Cos(R(lat2));
+        var x = Math.Cos(R(lat1)) * Math.Sin(R(lat2)) - Math.Sin(R(lat1)) * Math.Cos(R(lat2)) * Math.Cos(R(lon2 - lon1));
+        return (Math.Atan2(y, x) * 180 / Math.PI + 360) % 360;
+    }
+
     static int? Seq(string? s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
 
     /// <summary>True when the record is a departure from <paramref name="airport"/>. An unknown

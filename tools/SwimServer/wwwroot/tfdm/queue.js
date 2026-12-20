@@ -10,6 +10,7 @@
   if (qs.get('back')) $('back').value = qs.get('back');
   if (qs.get('ahead')) $('ahead').value = qs.get('ahead');
   $('empty').checked = qs.get('empty') === '1';
+  $('seq').checked = qs.get('seq') !== '0';
   $('apt').value = apt;
 
   let data = null, timer = 0, failures = 0;
@@ -45,6 +46,7 @@
     if ($('back').value !== '60') p.set('back', $('back').value);
     if ($('ahead').value !== '120') p.set('ahead', $('ahead').value);
     if ($('empty').checked) p.set('empty', '1');
+    if (!$('seq').checked) p.set('seq', '0');
     const q = p.toString();
     history.replaceState(null, '', '/tfdm/' + apt.toLowerCase() + '/queue' + (q ? '?' + q : ''));
     window.AptNav.render(apt, 'queue');
@@ -102,8 +104,28 @@
       Math.abs(d).toFixed(1) + ' min ' + (d >= 0 ? 'after' : 'before') + ' TMAT ' + hhmm(f.tmat) + 'Z">' +
       (d > 0 ? '+' : '') + min(d) + '</td>';
   }
-  function taxiTable(rows) {
+  // Sequencer columns (taxi-seq.js, ported from vatflow): suggested position, the separation
+  // that sets the gap ahead, and the release time it works out to.
+  const SEP_LABEL = { first: 'FIRST', diverge: 'DIV 1 NM', same: 'TRAIL 3 NM', unknown: 'TRAIL 3 NM', wake: 'WAKE', simul: '--' };
+  function sepText(slot) {
+    const p = slot.pair || {};
+    if (p.kind === 'wake') return 'WAKE ' + Math.round(p.sec / 60) + ' MIN';
+    if (p.rule === '3-9-6a') return 'RWY SEP';
+    return SEP_LABEL[p.kind] || '';
+  }
+  function chip(f) {
+    const b = f.brg == null ? NaN : +f.brg;
+    const title = isFinite(b) ? 'course ' + Math.round(b) + '\u00b0 ' + window.TaxiSeq.compassOf(b) + ' from the field' : 'fix not found in NASR';
+    return '<span class="crs" style="background:' + window.TaxiSeq.courseColor(b) + '" title="' + title + '"></span>';
+  }
+  function taxiTable(rows, plan) {
     if (!rows.length) return '<div class="dq-empty">No one taxiing.</div>';
+    const slots = new Map(), pos = new Map(), moved = new Map();
+    if (plan) {
+      plan.result.best.slots.forEach((sl) => slots.set(sl.id, sl));
+      plan.result.order.forEach((it, i) => pos.set(it.id, i + 1));
+      plan.result.moves.forEach((m) => moved.set(m.id, m));
+    }
     const metered = rows.some((f) => f.tmat);
     const hasWait = rows.some((f) => f.queueWait != null);
     const h = ['<div class="dq-tw"><table class="dq-t"><tr><th>#</th><th>CALLSIGN</th><th>TYPE</th><th>DEST</th><th>FIX</th><th>SPOT</th>' +
@@ -111,25 +133,62 @@
       (hasWait ? '<th title="TFDM predicted departure queue waiting time, minutes">Q WAIT</th>' : '') +
       '<th title="estimated takeoff time (TFDM runway schedule)">ETOT</th>' +
       (metered ? '<th title="movement-area entry minus TMAT, minutes">TMAT &Delta;</th>' : '') +
-      '<th title="TFDM delay, minutes">DLY</th><th></th></tr>'];
+      '<th title="TFDM delay, minutes">DLY</th>' +
+      (plan ? '<th class="sq" title="suggested position in the departure order (sequencer)">SUGG</th>' +
+        '<th class="sq" title="separation that sets the gap ahead of this departure, JO 7110.65">SEP</th>' +
+        '<th class="sq" title="suggested takeoff roll, minutes:seconds from now">REL</th>' : '') +
+      '<th></th></tr>'];
     rows.forEach((f, ix) => {
+      const sl = plan ? slots.get(f.cs || '?') : null;
+      const mv = plan ? moved.get(f.cs || '?') : null;
+      const seqCells = !plan ? '' :
+        '<td class="n sq' + (mv ? ' up' : '') + '"' + (mv ? ' title="ahead of ' + esc(mv.ahead.join(', ')) + '"' : '') + '>' +
+          (pos.get(f.cs || '?') || '') + (mv ? '\u25b2' : '') + '</td>' +
+        '<td class="sq k-' + (sl ? sl.pair.kind : '') + '">' + (sl ? sepText(sl) : '') + '</td>' +
+        '<td class="n sq' + (sl && sl.held ? ' warn' : '') + '"' + (sl && sl.held ? ' title="held for a departure already gone"' : '') + '>' +
+          (sl ? window.TaxiSeq.fmtSec(sl.t) : '') + '</td>';
       h.push('<tr class="' + (f.inTrail ? 'it' : '') + '">' +
         '<td class="n dim">' + (f.seq != null ? f.seq : ix + 1) + '</td>' +
         '<td class="cs">' + esc(f.cs) + '</td><td>' + esc(f.type) + '</td><td>' + esc(lid(f.dest)) + '</td>' +
-        '<td>' + esc(f.fix) + (f.inTrail ? '<span class="it-tag" title="same departure fix as the flight ahead">IN TRAIL</span>' : '') + '</td>' +
+        '<td>' + (plan ? chip(f) : '') + esc(f.fix || f.seqFix) + (f.inTrail ? '<span class="it-tag" title="same departure fix as the flight ahead">IN TRAIL</span>' : '') + '</td>' +
         '<td>' + esc(f.spot) + '</td>' +
         '<td class="n ' + taxiCls(f.taxiMin) + '">' + min(f.taxiMin) + '</td>' +
         (hasWait ? '<td class="n">' + min(f.queueWait) + '</td>' : '') +
         '<td>' + hhmm(f.est) + '</td>' + (metered ? tmatDeltaCell(f) : '') +
-        delayCell(f.delay) + tmiCell(f) + '</tr>');
+        delayCell(f.delay) + seqCells + tmiCell(f) + '</tr>');
     });
     h.push('</table></div>');
     return h.join('');
   }
 
+  function seqSummary(plan) {
+    if (!plan) return '';
+    const r = plan.result;
+    const bits = ['SEQUENCER'];
+    bits.push(r.moves.length ? 'saves ' + window.TaxiSeq.fmtSec(r.savedSec) + ' of total wait' : 'order already best');
+    bits.push('in trail ' + r.fcfs.trail + ' \u2192 ' + r.best.trail);
+    for (const m of r.moves) bits.push(esc(m.id) + ' ahead of ' + esc(m.ahead.join(', ')));
+    if (plan.lastDep) bits.push('last off ' + esc(plan.lastDep.id) + ' ' + window.TaxiSeq.fmtSec(plan.lastDep.agoSec) + ' ago');
+    return '<div class="dq-seq">' + bits.join(' \u00b7 ') + '</div>';
+  }
+  function renderClocks(sp) {
+    const el = $('clocks');
+    if (!sp) { el.innerHTML = ''; return; }
+    const open = Object.entries(sp.clocks).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]);
+    el.innerHTML = open.length
+      ? '<span class="k" title="time until a departure to this fix is 3 miles in trail behind the last one to it (JO 7110.65 5-5-4)">FIX CLOCKS</span>' +
+        open.map(([k, s]) => '<span>' + esc(k.replace(/^G:/, 'GATE ')) + ' <b>' + window.TaxiSeq.fmtSec(s) + '</b></span>').join('')
+      : '';
+  }
+
   function renderRunways() {
     const d = data;
     const showEmpty = $('empty').checked;
+    let sp = null;
+    if ($('seq').checked && window.TaxiSeq) {
+      try { sp = window.TaxiSeq.planAll(d); } catch (e) { console.error('sequencer', e); }
+    }
+    renderClocks(sp);
     const cards = [], idle = [];
     for (const r of d.runways) {
       const active = r.taxi.length || r.gate || r.departedLastHour;
@@ -151,7 +210,8 @@
         '<span class="st" title="median measured ramp-to-runway, last hour">TAXI <em>' + (r.taxiMedian != null ? min(r.taxiMedian, 1) : '--') + '</em></span></div>' +
         (fixes.length ? '<div class="dq-fix" title="departure fixes queued on this runway, taxiing plus gate">' +
           fixes.map(([k, v]) => '<span>' + esc(k) + '<i>' + v + '</i></span>').join('') + '</div>' : '') +
-        taxiTable(r.taxi) + '</div>');
+        (sp && sp.plans[r.rwy] ? seqSummary(sp.plans[r.rwy]) : '') +
+        taxiTable(r.taxi, sp ? sp.plans[r.rwy] : null) + '</div>');
     }
     const un = Array.from(d.unassigned || []);
     if (un.length) cards.push('<div class="dq-rwy"><div class="dq-rh"><b>--</b><span class="st">no runway assigned or predicted</span></div>' + taxiTable(un) + '</div>');
@@ -344,6 +404,10 @@
       'Times use the TFDM terms: IOBT is the first off-block time the operator gave, ETOT is TFDM\'s estimated takeoff time, and TOBT/TMAT (target off-block and target movement-area entry) exist only during a surface metering program. ' +
       'The queue chart\'s past half is sampled once a minute by this server, since TFDM publishes no history; the future half is TFDM\'s own runway schedule. ' +
       'The server drops a TFDM flight 30 minutes after its last message, so departures older than about that are gone and early bins in a long window read empty. ' +
+      ($('seq').checked ? '<b>SEQUENCER</b> (ported from vatflow, by Matt) suggests an order for each runway\'s taxi queue so successive departures split onto different courses: ' +
+        '1 mile when courses diverge 15\u00b0 or more, 3 miles in trail otherwise, 2 minutes behind a heavy and 3 behind a super, and never less than about 45 s of runway separation (JO 7110.65 5-8-3, 5-5-4, 3-9-6). ' +
+        'Nobody is moved more than two places from first come, first served. The course is the bearing from the field to the departure fix, and the fix chip\'s hue is that course. ' +
+        'TFDM sends no surface position, so a flight is taken to reach the runway one median taxi-out after it entered the movement area; RNAV SID pairs are not detected, so the 15\u00b0 rule is used for all. The real tower order is the controller\'s, not this. ' : '') +
       'Aircraft type comes from TFMS. ' + data.counts.records + ' TFDM records held for this airport.';
   }
 
@@ -357,6 +421,7 @@
   $('back').addEventListener('change', () => { setUrl(); load(); });
   $('ahead').addEventListener('change', () => { setUrl(); load(); });
   $('empty').addEventListener('change', () => { setUrl(); render(); });
+  $('seq').addEventListener('change', () => { setUrl(); render(); });
   $('chartRwy').addEventListener('change', () => render());
 
   setUrl();

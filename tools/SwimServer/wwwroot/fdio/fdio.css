@@ -111,3 +111,9 @@ button:hover { background: #5a5d60; }
 
 /* iOS Safari zooms the page when a text field under 16px takes focus. */
 @media (pointer: coarse) { .crtin input { font-size: 16px; } }
+
+/* Done strips: a pen line struck through, as a controller does. */
+.strip .xo { position: absolute; left: 1%; right: 1%; top: 50%; height: calc(var(--u) * 2.2); background: #1c3fae; opacity: 0.8;
+  transform: rotate(-4deg); border-radius: 2px; pointer-events: none; }
+.bhint { display: flex; align-items: center; gap: 8px; }
+.bhint button { flex: none; }

@@ -834,6 +834,22 @@ class AsdexBridge
         return result;
     }
 
+    /// <summary>
+    /// The raw surface tracks carrying a callsign at one airport, without <see cref="OnEnrich"/>,
+    /// so a squawk read here is what the transponder reported and not one copied in from SFDPS.
+    /// </summary>
+    public List<AsdexTrack> RawTracks(string airport, string callsign)
+    {
+        var result = new List<AsdexTrack>();
+        foreach (var (apt, tracks) in _state)
+        {
+            if (!FdioStrips.SameAirport(apt, airport)) continue;
+            foreach (var t in tracks.Values)
+                if (string.Equals(t.Callsign, callsign, StringComparison.OrdinalIgnoreCase)) result.Add(t);
+        }
+        return result;
+    }
+
     /// <summary>Typed ASDE-X tracks for a callsign — used by the server-rendered text page.</summary>
     public List<AsdexTrack> TracksByCallsign(string callsign)
     {

@@ -5176,9 +5176,16 @@ and answered as not available, since there is no host to send them to.
   over 11,367 departures: ERAM assigns the code about 30 min before the proposed time (the TDLS PDC
   carries the same code 98.5% of the time, median 29.9 min before P-time), but SFDPS publishes it
   only when the flight departs (median 0.5 min after takeoff). So the strip takes SFDPS's assigned
-  code, else TFMS's, else the newest TDLS clearance's (`FdioStrips.PdcBeacon`: within 6 h, same
+  code, else the newest TDLS clearance's (`FdioStrips.PdcBeacon`: within 6 h, same
   destination, not used up by a later takeoff). At an airport without PDC the box stays blank until
   departure rather than invented.
+- **A late beacon code is written into the printed strip, not reprinted** (`FdioStrips.BeaconFilledIn`
+  keeps the revision when the only change is blank to a code; the page fills every printed copy).
+  Measured 2026-12-20: TFMS carries no beacon code on our subscription (so it left the fallback),
+  STARS/TAIS publishes a departure only from liftoff, and ASDE-X has the squawk while the aircraft
+  taxis, so the order is SFDPS, PDC, then ASDE-X (`FdioStrips.SurfaceBeacon`, discrete, under 60 s).
+- Strips are crossed out 2 min after the server stops listing a flight it had listed (setting CROSS
+  OUT DONE STRIPS); CLEAR ALL empties tray and bays, with one UNDO.
 - A click or tap anywhere on the terminal focuses its command line (in the tap handler, so iOS
   raises the keyboard), unless text is selected; the input is 16px on touch so iOS does not zoom.
 - The CRT look and the exact response wording (`ACCEPT`, `REJECT - FLID NOT STORED`,

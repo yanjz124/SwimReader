@@ -177,7 +177,9 @@ internal static class FdioStrips
     public static int Revision(string key, string sig, DateTime now)
     {
         var r = _revs.AddOrUpdate(key, _ => (sig, 1, now),
-            (_, old) => old.Sig == sig ? (old.Sig, old.Rev, now) : (sig, Math.Min(old.Rev + 1, 99), now));
+            (_, old) => old.Sig == sig ? (old.Sig, old.Rev, now)
+                : BeaconFilledIn(old.Sig, sig) ? (sig, old.Rev, now)
+                : (sig, Math.Min(old.Rev + 1, 99), now));
         if (now - _lastPurge > TimeSpan.FromMinutes(10))
         {
             _lastPurge = now;
@@ -185,6 +187,21 @@ internal static class FdioStrips
                 if (now - v.Seen > TimeSpan.FromHours(12)) _revs.TryRemove(k, out _);
         }
         return r.Rev;
+    }
+
+    /// <summary>
+    /// True when the only change is a beacon code arriving on a strip that had none. That is not
+    /// an amendment: the real FDIO prints with the code already assigned, and ours is blank only
+    /// because SFDPS publishes the code late. The page writes it into the printed strip instead.
+    /// </summary>
+    public static bool BeaconFilledIn(string oldSig, string newSig)
+    {
+        var a = oldSig.Split('|');
+        var b = newSig.Split('|');
+        if (a.Length != b.Length || a.Length < 2 || a[1].Length != 0 || b[1].Length == 0) return false;
+        for (var i = 0; i < a.Length; i++)
+            if (i != 1 && a[i] != b[i]) return false;
+        return true;
     }
 
     /// <summary>The fields whose change makes a new revision.</summary>
@@ -233,6 +250,30 @@ internal static class FdioStrips
                     ? h.Groups[2].Value : null;
             }
             if (code is not null) return code;
+        }
+        return null;
+    }
+
+    /// <summary>How old an ASDE-X report may be to give a strip its code.</summary>
+    public const int SurfaceMaxAgeSec = 60;
+
+    /// <summary>
+    /// The code a departure's transponder is reporting on the airport surface (ASDE-X), for a
+    /// flight with no code from SFDPS or a PDC. Measured 2026-12-20 at ATL, ORD, DFW, CLT and DEN:
+    /// every tagged departure still taxiing reported a squawk while SFDPS had none, and it matched
+    /// the PDC 27 of 29 times. Only once the aircraft is moving with the transponder on, so roughly
+    /// the taxi-out before takeoff, and only at ASDE-X airports. Non-discrete codes (1200, the
+    /// block codes ending 00, emergency codes) are not taken: those are not an assignment.
+    /// </summary>
+    public static string? SurfaceBeacon(IEnumerable<(string? Squawk, DateTime Seen)> tracks, DateTime now)
+    {
+        foreach (var (sq, seen) in tracks.OrderByDescending(t => t.Seen))
+        {
+            if ((now - seen).TotalSeconds > SurfaceMaxAgeSec) continue;
+            var code = sq?.Trim();
+            if (code is null || !Regex.IsMatch(code, "^[0-7]{4}$")) continue;
+            if (code.EndsWith("00") || code is "1200" or "7500" or "7600" or "7700" or "7777" or "1255" or "1277") continue;
+            return code;
         }
         return null;
     }

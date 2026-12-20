@@ -37,7 +37,7 @@ class TfdmBridge
     private readonly ConcurrentDictionary<string, byte> _dirty = new();
 
     // airport → smp id → program (TTP SMP service)
-    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, TfdmSmp>> _smps = new();
+    private readonly ConcurrentDictionary<string, TfdmSmpState> _smp = new();
     // airport → queue-length samples, one a minute, newest last (the "actual queue length" line)
     private readonly ConcurrentDictionary<string, List<TfdmQueueSample>> _queueHist = new();
     public const int QueueHistMinutes = 360;
@@ -176,13 +176,17 @@ class TfdmBridge
         Inventory.Note(root, xml);
         switch (root.Name.LocalName)
         {
-            case "NasMessage": ProcessFlight(root); break;
+            case "NasMessage":
+                // An SMP message wrapped in a NasMessage would carry no <flight>.
+                if (El(root, "flight") is null && TfdmSmp.LooksLikeSmpMessage(root)) ProcessSmp(root);
+                else ProcessFlight(root);
+                break;
             case "airportInformationData": ProcessAirportInfo(root); break;
             case "trafficManagementRestrictions": ProcessTmr(root); break;
             default:
-                // The SMP service's root name is not known here (no capture of it yet); anything
-                // that names a surface metering program is read as one. Other roots (TTP_FlightDelay
-                // heartbeats, operational metrics) only feed the inventory.
+                // The SMP service's root (surfaceMeteringProgram in the SMP tech talk) has not been
+                // seen on our queue yet; anything that names SMP elements is read as one. Other
+                // roots (TTP_FlightDelay heartbeats, operational metrics) only feed the inventory.
                 if (TfdmSmp.LooksLikeSmpMessage(root)) ProcessSmp(root);
                 break;
         }
@@ -226,7 +230,10 @@ class TfdmBridge
         if (msgType is not null) f.MsgType = msgType;
         Merge(ref f.Callsign, callsign);
         Merge(ref f.ComputerId, Val(El(fid ?? flight, "computerId")));
-        Merge(ref f.FlightState, Val(El(flight, "tfdmAtcFlightState")) ?? Val(El(flight, "tfdmFlightState")));
+        // The state is the @value attribute; the element's text is its reportedTimestamp, which is
+        // what an earlier version read and why the queue thought the state was a time.
+        Merge(ref f.FlightState, SwimServer.TfdmTtp.Enum(Attr(El(flight, "tfdmFlightState"), "value")));
+        Merge(ref f.AtcState, SwimServer.TfdmTtp.Enum(Attr(El(flight, "tfdmAtcFlightState"), "value")));
         Merge(ref f.FlightClass, Attr(flight, "tfdmFlightClass"));
         Merge(ref f.TmiType, Val(El(El(flight, "nasTmiList"), "tmiType")) ?? Val(El(flight, "tmiType")));
 
@@ -249,6 +256,9 @@ class TfdmBridge
             Merge(ref f.ElapsedTaxi, Val(El(dep, "elapsedDepartureTaxiTime")));
             Merge(ref f.DepSeq, Val(El(dep, "departureSequenceNumber")));
             Merge(ref f.ApreqReleaseTime, Val(El(dep, "approvalRequestReleaseTime")));
+            Merge(ref f.SmpExempt, Val(El(dep, "smpExemptionIndicator")) ?? Attr(El(dep, "smpExemptionIndicator"), "value")
+                ?? Val(El(flight, "SurfaceMeteringProgramExemptionStatus")));
+            Merge(ref f.SmpExemptReason, SwimServer.TfdmTtp.Enum(Val(El(dep, "smpExemptionReason")) ?? Attr(El(dep, "smpExemptionReason"), "value")));
             // Every other time and duration under <departure>, for the TTP terms (TOBT, TMAT, ...).
             var (times, durs) = SwimServer.TfdmTtp.Collect(dep);
             lock (f.Times) foreach (var (k, v) in times) if (f.Times.Count < 60 || f.Times.ContainsKey(k)) f.Times[k] = v;
@@ -287,32 +297,71 @@ class TfdmBridge
         var info = _airportInfo.GetOrAdd(apt!, a => new TfdmAirportInfo { Airport = a });
         info.LastSeen = DateTime.UtcNow;
 
-        // runway departure queue lengths
-        var rq = new Dictionary<string, int>();
-        foreach (var e in root.Descendants().Where(e => e.Name.LocalName == "departureRunwayQueueLength"))
+        // Actual queue lengths. Only those under actualQueueLengths: predictedQueueLengthList holds
+        // the same element names per future interval, and reading the whole message mixed them.
+        var act = El(root, "actualQueueLengths");
+        if (act is not null)
         {
-            var rwy = Val(El(e, "runwayDesignator"));
-            var len = Val(e.Elements().FirstOrDefault(x => x.Name.LocalName == "departureRunwayQueueLength"));
-            if (rwy is not null && int.TryParse(len, out var n)) rq[rwy] = n;
+            var (aq, rq) = QueueLengths(act);
+            if (rq.Count > 0) info.RunwayQueues = rq;
+            if (aq is not null) info.AirportQueue = aq;
+            info.QueueTime = Val(El(act, "queueLengthTime")) ?? info.QueueTime;
         }
-        if (rq.Count > 0) info.RunwayQueues = rq;
-        var aq = Val(El(root, "departureAirportQueueLength"));
-        if (int.TryParse(aq, out var aqn)) info.AirportQueue = aqn;
+        var pl = El(root, "predictedQueueLengthList");
+        if (pl is not null)
+        {
+            var pred = new List<TfdmPredictedQueue>();
+            foreach (var p in pl.Elements().Where(e => e.Name.LocalName == "predictedQueueLength"))
+            {
+                var (aq, rq) = QueueLengths(p);
+                var st = DepartureQueue.Time(Val(Child(p, "startTime")));
+                if (st is null) continue;
+                pred.Add(new TfdmPredictedQueue(st.Value, DepartureQueue.Time(Val(Child(p, "endTime"))), aq, rq));
+            }
+            if (pred.Count > 0) info.PredictedQueues = pred.OrderBy(p => p.Start).ToList();
+        }
         info.Gridlock = Val(El(El(root, "airportPredictedGridlock"), "gridlockState")) ?? info.Gridlock;
+        info.GridlockThreshold = Val(El(El(root, "airportPredictedGridlock"), "aircraftCountThreshold")) ?? info.GridlockThreshold;
         info.AmaGridlock = Val(El(El(root, "amaPredictedGridlock"), "gridlockState")) ?? info.AmaGridlock;
+        info.AmaGridlockThreshold = Val(El(El(root, "amaPredictedGridlock"), "aircraftCountThreshold")) ?? info.AmaGridlockThreshold;
         info.DepartureDelay = Val(El(root, "airportDepartureDelay")) ?? info.DepartureDelay;
-        // Airport configuration + acceptance rates (a separate airportInformationData variant)
+        foreach (var n in root.Descendants().Where(e => e.Name.LocalName.EndsWith("Notification", StringComparison.Ordinal) && e.Value.Trim().Length > 0))
+        {
+            var text = Val(El(n, "text")) ?? Val(El(n, "notificationText"))
+                ?? (n.HasElements
+                    ? n.Descendants().Where(x => !x.HasElements).Select(x => x.Value.Trim()).OrderByDescending(x => x.Length).FirstOrDefault()
+                    : Val(n));
+            if (!string.IsNullOrWhiteSpace(text)) info.Notifications[n.Name.LocalName] = (DateTime.UtcNow, text.Trim());
+        }
+
+        // Airport configuration and rates (a separate airportInformationData variant)
         var cfg = El(root, "currentAirportConfiguration");
         if (cfg is not null)
         {
-            info.Config = Val(El(cfg, "configName")) ?? info.Config;
-            info.Aar = Val(El(El(cfg, "airportArrivalRate"), "aircraftPerHour")) ?? info.Aar;
-            info.Adr = Val(El(El(cfg, "airportDepartureRate"), "aircraftPerHour")) ?? info.Adr;
+            var c = ReadConfig(cfg);
+            info.Current = c;
+            info.Config = c.Name ?? info.Config;
+            info.Aar = c.Aar ?? info.Aar;
+            info.Adr = c.Adr ?? info.Adr;
         }
-        var closed = El(root, "closedRunways")?.Descendants()
-            .Where(e => e.Name.LocalName is "runway" or "runwayDesignator")
-            .Select(e => e.Value.Trim()).Where(v => v.Length > 0).Distinct().ToList();
-        if (closed is { Count: > 0 }) info.ClosedRunways = closed;
+        var sch = El(root, "scheduledAirportConfigurations");
+        if (sch is not null)
+            info.Scheduled = sch.Descendants().Where(e => e.Name.LocalName == "scheduledAirportConfiguration")
+                .Select(ReadConfig).OrderBy(c => c.Start, StringComparer.Ordinal).ToList();
+        var cl = El(root, "closures");
+        if (cl is not null)
+        {
+            info.Closures = cl.Descendants().Where(e => e.Name.LocalName == "closureData").Select(c => new TfdmClosure(
+                Val(Child(c, "closureId")), Val(Child(c, "closureName")), SwimServer.TfdmTtp.Enum(Val(Child(c, "closureState"))),
+                Val(Child(c, "closureStartTime")), Val(Child(c, "closureEndTime")),
+                c.Descendants().Where(e => e.Name.LocalName is "region" or "segment")
+                    .Select(e => Attr(e, "name") ?? Val(e)).Where(v => !string.IsNullOrEmpty(v)).Select(v => v!).Distinct().Take(20).ToList(),
+                c.Descendants().Where(e => e.Name.LocalName.EndsWith("Regions", StringComparison.Ordinal))
+                    .Select(e => e.Name.LocalName[..^7]).Distinct().ToList())).ToList();
+            info.ClosedRunways = info.Closures
+                .Where(c => c.Kinds.Contains("runway") && c.State is not ("INACTIVE" or "CANCELLED" or "CANCELED"))
+                .SelectMany(c => c.Regions).Distinct().ToList();
+        }
 
         var demand = new List<object>();
         foreach (var d in root.Descendants().Where(e => e.Name.LocalName == "demandInformation").Take(8))
@@ -328,6 +377,41 @@ class TfdmBridge
         }
         if (demand.Count > 0) info.Demand = demand;
         _dirty[apt!] = 1;
+    }
+
+    /// <summary>An airport queue count and per-runway counts directly inside one queue-length
+    /// block (the runway entries are <c>departureRunwayQueueLength</c> elements, each with a
+    /// <c>runwayDesignator</c> and a nested count of the same name).</summary>
+    private static (int? Airport, Dictionary<string, int> Runways) QueueLengths(XElement block)
+    {
+        int? aq = int.TryParse(Val(Child(block, "departureAirportQueueLength")), out var n0) ? n0 : null;
+        var rq = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var e in block.Descendants().Where(e => e.Name.LocalName == "departureRunwayQueueLength" && e.HasElements))
+        {
+            var rwy = Val(Child(e, "runwayDesignator")) ?? Attr(e, "runwayDesignator");
+            var len = Val(Child(e, "departureRunwayQueueLength"));
+            if (rwy is not null && int.TryParse(len, out var n)) rq[rwy] = n;
+        }
+        if (aq is null && Child(block, "departureAirportQueueLength") is { HasElements: true } w
+            && int.TryParse(Val(Child(w, "departureAirportQueueLength")), out var n1)) aq = n1;
+        return (aq, rq);
+    }
+
+    private static TfdmConfig ReadConfig(XElement cfg)
+    {
+        static List<(string Rwy, string Rate)> Rates(XElement? list) =>
+            list?.Elements().Where(e => e.Name.LocalName == "runwayRate")
+                .Select(r => (Rwy: Attr(Child(r, "runway"), "runwayDesignator") ?? Val(Child(r, "runway")) ?? "",
+                              Rate: Val(El(Child(r, "rate"), "aircraftPerHour")) ?? Val(Child(r, "rate")) ?? ""))
+                .Where(x => x.Rwy.Length > 0).ToList() ?? new();
+        var id = El(cfg, "configId");
+        return new TfdmConfig(
+            Val(Child(cfg, "configName")), Val(El(id, "identification")), SwimServer.TfdmTtp.Enum(Val(Child(cfg, "configAction"))),
+            Val(Child(cfg, "startTime")), Val(Child(cfg, "endTime")),
+            Val(El(Child(cfg, "airportArrivalRate"), "aircraftPerHour")),
+            Val(El(Child(cfg, "airportDepartureRate"), "aircraftPerHour")),
+            Rates(Child(cfg, "runwayArrivalRates")), Rates(Child(cfg, "runwayDepartureRates")),
+            Val(Child(cfg, "producer")));
     }
 
     private void ProcessTmr(XElement root)
@@ -368,23 +452,61 @@ class TfdmBridge
 
     private void ProcessSmp(XElement root)
     {
-        var apt = Val(El(root, "aerodrome")) ?? Attr(El(root, "tfdmIdCreatorAirport"), "locationIndicator")
-            ?? Val(El(root, "airport")) ?? Val(El(root, "airportIdentifier"));
+        var now = DateTime.UtcNow;
+        var m = TfdmSmp.Parse(root, now);
+        var apt = m.Airport ?? Attr(El(root, "tfdmIdCreatorAirport"), "locationIndicator");
         if (string.IsNullOrEmpty(apt)) return;
-        var list = _smps.GetOrAdd(apt!, _ => new ConcurrentDictionary<string, TfdmSmp>());
-        foreach (var p in TfdmSmp.Parse(root, DateTime.UtcNow)) list[p.Id] = p;
+        var st = _smp.GetOrAdd(apt!, a => new TfdmSmpState { Airport = a });
+        lock (st)
+        {
+            st.LastSeen = now;
+            foreach (var p in m.Programs)
+            {
+                // A message carrying a program without its flight list keeps the list already held.
+                if (p.Flights.Count == 0 && st.Programs.TryGetValue(p.Key, out var prev)) { p.Flights = prev.Flights; p.FlightListTime = prev.FlightListTime; }
+                st.Programs[p.Key] = p;
+            }
+            foreach (var id in m.Deleted)
+                foreach (var k in st.Programs.Keys.Where(k => k == id || k.StartsWith(id + "/", StringComparison.Ordinal)).ToList())
+                    st.Programs.Remove(k);
+            foreach (var (id, _, flights) in m.FlightUpdates)
+                if (st.Programs.TryGetValue(id, out var p)) p.Flights = flights;
+            if (m.Config is not null) st.Config = m.Config;
+            if (m.Scheduled.Count > 0) st.Scheduled = m.Scheduled;
+            if (m.Parameters is { Count: > 0 }) st.Parameters = m.Parameters;
+            if (m.FixPercent.Count > 0) st.FixPercent = m.FixPercent;
+            foreach (var (kind, text) in m.Notifications)
+            {
+                st.Notifications.Add((now, kind, text));
+                if (st.Notifications.Count > 30) st.Notifications.RemoveAt(0);
+            }
+        }
+        // TMATs from the program's flight list onto the flights, for those TFDM has not sent one on.
+        if (_state.TryGetValue(apt!, out var fs))
+        {
+            var tmats = m.Programs.SelectMany(p => p.Flights).Concat(m.FlightUpdates.SelectMany(u => u.Flights))
+                .Where(x => x.Callsign != null && x.Tmat != null)
+                .GroupBy(x => x.Callsign!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last().Tmat, StringComparer.OrdinalIgnoreCase);
+            if (tmats.Count > 0)
+                foreach (var f in fs.Values)
+                    if (f.Callsign != null && tmats.TryGetValue(f.Callsign, out var t)) f.SmpTmat = t;
+        }
         _dirty[apt!] = 1;
     }
 
     /// <summary>Programs at an airport (LID or ICAO), newest first. Ended programs stay for two
     /// hours so the board can say one just ended.</summary>
-    public List<TfdmSmp> SmpsFor(string apt)
+    public List<TfdmSmp> SmpsFor(string apt) =>
+        SmpStateFor(apt) is { } st ? st.Snapshot().Programs : new List<TfdmSmp>();
+
+    /// <summary>The airport's whole SMP picture: programs, metering configuration, parameters,
+    /// notifications. Null when TFDM has sent no SMP message for it since start.</summary>
+    public TfdmSmpState? SmpStateFor(string apt)
     {
         var lid = SwimServer.NasRoutes.Lid(apt);
-        foreach (var (k, v) in _smps)
-            if (SwimServer.NasRoutes.Lid(k) == lid)
-                return v.Values.OrderByDescending(p => p.LastSeen).ToList();
-        return new List<TfdmSmp>();
+        foreach (var (k, v) in _smp)
+            if (SwimServer.NasRoutes.Lid(k) == lid) return v;
+        return null;
     }
 
     /// <summary>One sample a minute per airport: TFDM's own airport and runway queue counts and
@@ -468,10 +590,11 @@ class TfdmBridge
             foreach (var (id, f) in flights)
                 if (f.LastSeen < cutoff) flights.TryRemove(id, out _);
         var smpCut = DateTime.UtcNow.AddHours(-2);
-        foreach (var (_, list) in _smps)
-            foreach (var (id, p) in list)
-                if (p.LastSeen < smpCut && (p.Ended || p.EndTime is null || SwimServer.DepartureQueue.Time(p.EndTime) < DateTime.UtcNow))
-                    list.TryRemove(id, out _);
+        foreach (var (_, st) in _smp)
+            lock (st)
+                foreach (var (id, p) in st.Programs.ToList())
+                    if (p.LastSeen < smpCut && (p.Ended || p.EndTime is null || SwimServer.DepartureQueue.Time(p.EndTime) < DateTime.UtcNow))
+                        st.Programs.Remove(id);
         var tmiCut = DateTime.UtcNow.AddHours(-6);
         foreach (var (_, list) in _tmis)
             foreach (var (id, t) in list)
@@ -515,6 +638,18 @@ class TfdmBridge
             .FirstOrDefault(k => SwimServer.NasRoutes.Lid(k) == lid) ?? apt;
     }
 
+    /// <summary>Terminal TMRs in force at an airport, one per distinct restriction.</summary>
+    public object[] TmisFor(string airport)
+    {
+        airport = KeyFor(airport);
+        return _tmis.TryGetValue(airport, out var tl)
+            ? tl.Values
+                .GroupBy(t => (t.Name, t.Type, t.ControlledElement, t.Restriction, t.MinutesInTrail, t.MilesInTrail))
+                .Select(g => g.OrderByDescending(t => t.LastSeen).ThenByDescending(t => t.StartTime, StringComparer.Ordinal).First())
+                .OrderBy(t => t.Name).Select(t => t.ToJson()).ToArray()
+            : Array.Empty<object>();
+    }
+
     private object SnapshotObj(string airport)
     {
         airport = KeyFor(airport);
@@ -525,14 +660,10 @@ class TfdmBridge
         // TFDM publishes the same restriction under several tfdmTmiIds, and a reissue often arrives
         // under a new id without the old one being deleted (UFN entries are never aged out), so
         // collapse identical restrictions to the most recently seen record.
-        var tmis = _tmis.TryGetValue(airport, out var tl)
-            ? tl.Values
-                .GroupBy(t => (t.Name, t.Type, t.ControlledElement, t.Restriction, t.MinutesInTrail, t.MilesInTrail))
-                .Select(g => g.OrderByDescending(t => t.LastSeen).ThenByDescending(t => t.StartTime, StringComparer.Ordinal).First())
-                .OrderBy(t => t.Name).Select(t => t.ToJson()).ToArray()
-            : Array.Empty<object>();
+        var tmis = TmisFor(airport);
         var smps = SmpsFor(airport).Select(p => p.ToJson()).ToArray();
-        return new { airport, flights, info = info?.ToJson(), tmis, smps };
+        var smp = SmpStateFor(airport)?.ToJson();
+        return new { airport, flights, info = info?.ToJson(), tmis, smps, smp };
     }
 
     /// <summary>
@@ -650,7 +781,10 @@ class TfdmBridge
 class TfdmFlight
 {
     public string Airport = "", TfdmId = "";
-    public string? Callsign, ComputerId, Origin, Dest, FlightState, MsgType;
+    public string? Callsign, ComputerId, Origin, Dest, FlightState, AtcState, MsgType;
+    // SMP: exemption (departure/smpExemptionIndicator, smpExemptionReason) and the TMAT a program's
+    // flight list assigned, used when the flight's own message has none.
+    public string? SmpExempt, SmpExemptReason, SmpTmat;
     public string? OffBlockTime, ClearanceDeliveryTime, EstDepartureTime, EarliestDepartureTime, ArrivalEstTime;
     public string? RunwayAssigned, RunwayPredicted, RunwayActual, DepartureFix, PredictedSpot, ActualSpot, MoveAreaEntryTime;
     public string? TaxiOutEst, ElapsedTaxi, DelayPredicted, DelayCurrent, DelayActual, DepSeq, ApreqReleaseTime;
@@ -667,7 +801,11 @@ class TfdmFlight
     public string? Eobt => WithTimes(SwimServer.TfdmTtp.Eobt);
     public string? Tobt => WithTimes(SwimServer.TfdmTtp.Tobt);
     public string? Aobt => WithTimes(SwimServer.TfdmTtp.Aobt);
-    public string? Tmat => WithTimes(SwimServer.TfdmTtp.Tmat);
+    public string? Tmat => WithTimes(SwimServer.TfdmTtp.Tmat) ?? SmpTmat;
+    public string? QueueEntry => WithTimes(SwimServer.TfdmTtp.QueueEntry);
+    public string? RampTransit => WithDurs(SwimServer.TfdmTtp.RampTransit);
+    public string? SpotToQueue => WithDurs(SwimServer.TfdmTtp.SpotToQueue);
+    public bool IsExempt => SmpExempt is { } x && (x.Equals("true", StringComparison.OrdinalIgnoreCase) || x.Equals("EXEMPT", StringComparison.OrdinalIgnoreCase) || x == "1");
     public string? Ttot => WithTimes(SwimServer.TfdmTtp.Ttot);
     public string? Atot => WithTimes(SwimServer.TfdmTtp.Atot);
     public string? QueueWait => WithDurs(SwimServer.TfdmTtp.QueueWait);
@@ -676,7 +814,9 @@ class TfdmFlight
     public object ToJson() => new
     {
         tfdmId = TfdmId, airport = Airport, callsign = Callsign, cid = ComputerId,
-        origin = Origin, dest = Dest, state = FlightState, flightClass = FlightClass,
+        origin = Origin, dest = Dest, state = FlightState, atcState = AtcState, flightClass = FlightClass,
+        smpExempt = IsExempt, smpExemptReason = SmpExemptReason, queueEntry = QueueEntry,
+        rampTransit = RampTransit, spotToQueue = SpotToQueue,
         offBlock = OffBlockTime, clearance = ClearanceDeliveryTime,
         estDeparture = EstDepartureTime, earliestDeparture = EarliestDepartureTime, arrivalEst = ArrivalEstTime,
         rwyAssigned = RunwayAssigned, rwyPredicted = RunwayPredicted, rwyActual = RunwayActual,
@@ -695,22 +835,92 @@ class TfdmFlight
 record TfdmQueueSample(DateTime T, int? AirportQueue, Dictionary<string, int>? RunwayQueues,
     int Taxiing, Dictionary<string, int> TaxiByRunway);
 
+/// <summary>TFDM's own predicted queue for one interval (airportInformationData/
+/// predictedQueueLengthList): the "Predicted Queue Length" line of the departure queue graph.</summary>
+record TfdmPredictedQueue(DateTime Start, DateTime? End, int? Airport, Dictionary<string, int> Runways);
+
+/// <summary>An airport configuration as TFDM publishes it: name, id, action, start, airport rates
+/// and the per-runway arrival and departure rates (the RAR/RDR columns of the Airport
+/// Configuration table).</summary>
+record TfdmConfig(string? Name, string? Id, string? Action, string? Start, string? End, string? Aar, string? Adr,
+    List<(string Rwy, string Rate)> RunwayArr, List<(string Rwy, string Rate)> RunwayDep, string? Producer)
+{
+    public object ToJson() => new
+    {
+        name = Name, id = Id, action = Action, start = Start, end = End, aar = Aar, adr = Adr, producer = Producer,
+        runways = RunwayArr.Select(r => r.Rwy).Concat(RunwayDep.Select(r => r.Rwy)).Distinct().OrderBy(r => r, StringComparer.Ordinal)
+            .Select(r => new
+            {
+                rwy = r,
+                rar = RunwayArr.FirstOrDefault(x => x.Rwy == r).Rate,
+                rdr = RunwayDep.FirstOrDefault(x => x.Rwy == r).Rate,
+            }),
+    };
+}
+
+/// <summary>A surface closure (closures/closureData): taxiway, runway or ramp regions.</summary>
+record TfdmClosure(string? Id, string? Name, string? State, string? Start, string? End, List<string> Regions, List<string> Kinds);
+
 class TfdmAirportInfo
 {
     public string Airport = "";
     public Dictionary<string, int>? RunwayQueues;
     public int? AirportQueue;
-    public string? Gridlock, AmaGridlock, DepartureDelay, Config, Aar, Adr;
+    public string? QueueTime;
+    public List<TfdmPredictedQueue>? PredictedQueues;
+    public string? Gridlock, AmaGridlock, GridlockThreshold, AmaGridlockThreshold, DepartureDelay, Config, Aar, Adr;
+    public TfdmConfig? Current;
+    public List<TfdmConfig>? Scheduled;
+    public List<TfdmClosure>? Closures;
     public List<string>? ClosedRunways;
     public List<object>? Demand;
+    public readonly ConcurrentDictionary<string, (DateTime At, string Text)> Notifications = new();
     public DateTime LastSeen;
     public object ToJson() => new
     {
-        airport = Airport, airportQueue = AirportQueue, runwayQueues = RunwayQueues,
-        gridlock = Gridlock, amaGridlock = AmaGridlock, departureDelay = DepartureDelay,
+        airport = Airport, airportQueue = AirportQueue, runwayQueues = RunwayQueues, queueTime = QueueTime,
+        predictedQueues = PredictedQueues?.Select(p => new { start = p.Start, end = p.End, airport = p.Airport, runways = p.Runways }),
+        gridlock = Gridlock, gridlockThreshold = GridlockThreshold,
+        amaGridlock = AmaGridlock, amaGridlockThreshold = AmaGridlockThreshold, departureDelay = DepartureDelay,
         config = Config, aar = Aar, adr = Adr, closedRunways = ClosedRunways, demand = Demand,
+        current = Current?.ToJson(), scheduled = Scheduled?.Select(c => c.ToJson()),
+        closures = Closures?.Select(c => new { id = c.Id, name = c.Name, state = c.State, start = c.Start, end = c.End, regions = c.Regions, kinds = c.Kinds }),
+        notifications = Notifications.Where(n => DateTime.UtcNow - n.Value.At < TimeSpan.FromMinutes(30))
+            .Select(n => new { kind = n.Key, text = n.Value.Text, at = n.Value.At }),
         ageSec = (int)(DateTime.UtcNow - LastSeen).TotalSeconds
     };
+}
+
+/// <summary>Everything the SMP service has said about one airport.</summary>
+class TfdmSmpState
+{
+    public string Airport = "";
+    public readonly Dictionary<string, TfdmSmp> Programs = new(StringComparer.Ordinal);
+    public TfdmSmpConfig? Config;
+    public List<TfdmSmpConfig> Scheduled = new();
+    public Dictionary<string, string>? Parameters;
+    public Dictionary<string, string> FixPercent = new(StringComparer.Ordinal);
+    public readonly List<(DateTime At, string Kind, string? Text)> Notifications = new();
+    public DateTime LastSeen;
+
+    public (List<TfdmSmp> Programs, TfdmSmpConfig? Config) Snapshot()
+    {
+        lock (this) return (Programs.Values.OrderByDescending(p => p.LastSeen).ToList(), Config);
+    }
+
+    public object ToJson()
+    {
+        lock (this)
+            return new
+            {
+                airport = Airport,
+                programs = Programs.Values.OrderBy(p => p.StartTime, StringComparer.Ordinal).Select(p => p.ToJson()).ToList(),
+                config = Config?.ToJson(), scheduled = Scheduled.Select(c => c.ToJson()).ToList(),
+                parameters = Parameters, fixPercent = FixPercent,
+                notifications = Notifications.AsEnumerable().Reverse().Select(n => new { at = n.At, kind = n.Kind, text = n.Text }).ToList(),
+                ageSec = (int)(DateTime.UtcNow - LastSeen).TotalSeconds,
+            };
+    }
 }
 
 class TfdmTmi

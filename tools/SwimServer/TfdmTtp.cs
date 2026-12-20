@@ -92,114 +92,269 @@ internal static class TfdmTtp
         return i >= 0 && seg.Skip(i + 1).Any(p => p.StartsWith(leaf, StringComparison.Ordinal));
     }
 
-    // ── The rules. Each says what it accepts, so a wrong one is visible in the debug view. ──
-    public static string? Iobt(IReadOnlyDictionary<string, string> t) => Pick(t, k => Under(k, "offblocktime", "initial"));
-    public static string? Eobt(IReadOnlyDictionary<string, string> t) => Pick(t, k => Under(k, "offblocktime", "earliest"));
+    // ── The rules. The documented path is tried first (TFDM Data Operational User Guide and the
+    // Surface CDM Tech Talk on SMP, 2024: offBlockTime/target, movementAreaTargetEntryTime,
+    // runwayDepartureTime/target, departureTaxiTime/*); a looser match is the fallback, so a
+    // renamed element still lands somewhere visible in the debug view. ──
+    static string? Exact(IReadOnlyDictionary<string, string> d, params string[] keys)
+    {
+        foreach (var k in keys) if (d.TryGetValue(k, out var v)) return v;
+        return null;
+    }
+    public static string? Iobt(IReadOnlyDictionary<string, string> t) =>
+        Exact(t, "offblocktime/initial") ?? Pick(t, k => Under(k, "offblocktime", "initial"));
+    public static string? Eobt(IReadOnlyDictionary<string, string> t) =>
+        Exact(t, "offblocktime/earliest") ?? Pick(t, k => Under(k, "offblocktime", "earliest"));
     public static string? Tobt(IReadOnlyDictionary<string, string> t) =>
-        Pick(t, k => Under(k, "offblocktime", "target") || Has(k, "targetoffblock"));
-    public static string? Aobt(IReadOnlyDictionary<string, string> t) => Pick(t, k => Under(k, "offblocktime", "actual"));
+        Exact(t, "offblocktime/target") ?? Pick(t, k => Under(k, "offblocktime", "target") || Has(k, "targetoffblock"));
+    public static string? Aobt(IReadOnlyDictionary<string, string> t) =>
+        Exact(t, "offblocktime/actual") ?? Pick(t, k => Under(k, "offblocktime", "actual"));
     public static string? Tmat(IReadOnlyDictionary<string, string> t) =>
-        Pick(t, k => (Has(k, "movementarea") && Has(k, "target")) || Has(k, "tmat") || Has(k, "meteringtime"));
-    public static string? Ttot(IReadOnlyDictionary<string, string> t) => Pick(t, k => Under(k, "runwaydeparturetime", "target"));
-    public static string? Atot(IReadOnlyDictionary<string, string> t) => Pick(t, k => Under(k, "runwaydeparturetime", "actual"));
-    public static string? QueueWait(IReadOnlyDictionary<string, string> d) => Pick(d, k => Has(k, "queue"));
+        Exact(t, "movementareatargetentrytime", "targetmovementareaentrytime")
+        ?? Pick(t, k => (Has(k, "movementarea") && Has(k, "target")) || Has(k, "tmat"));
+    public static string? Ttot(IReadOnlyDictionary<string, string> t) =>
+        Exact(t, "runwaydeparturetime/target") ?? Pick(t, k => Under(k, "runwaydeparturetime", "target"));
+    public static string? Atot(IReadOnlyDictionary<string, string> t) =>
+        Exact(t, "runwaydeparturetime/actual") ?? Pick(t, k => Under(k, "runwaydeparturetime", "actual"));
+    /// <summary>Runway queue entry, actual (AQET in the guide).</summary>
+    public static string? QueueEntry(IReadOnlyDictionary<string, string> t) => Exact(t, "runwayqueueactualentrytime");
+    public static string? QueueWait(IReadOnlyDictionary<string, string> d) =>
+        Exact(d, "departuretaxitime/estimateddeparturequeuewaitingtime") ?? Pick(d, k => Has(k, "queue"));
+    public static string? RampTransit(IReadOnlyDictionary<string, string> d) =>
+        Exact(d, "departuretaxitime/estimateddepartureramptransittime");
+    public static string? SpotToQueue(IReadOnlyDictionary<string, string> d) =>
+        Exact(d, "departuretaxitime/estimatedspottoqueuetaxiouttime");
+    /// <summary>Metering hold has no element of its own in the guide: it is TOBT minus EOBT, the
+    /// time the program keeps a flight at its stand. A duration that names it is still taken.</summary>
     public static string? MeteringHold(IReadOnlyDictionary<string, string> d) =>
         Pick(d, k => Has(k, "metering") || (Has(k, "hold") && !Has(k, "queue")));
     public static string? Exot(IReadOnlyDictionary<string, string> d) =>
-        Pick(d, k => Has(k, "taxiout") && Has(k, "estimated"));
+        Exact(d, "departuretaxitime/totalestimatedtaxiouttime") ?? Pick(d, k => Has(k, "taxiout") && Has(k, "estimated"));
+
+    static readonly System.Text.RegularExpressions.Regex Words =
+        new(@"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>A TFDM enumerated value as the User Guide writes it, upper case: "AMA_TAXI_OUT",
+    /// "AmaTaxiOut" and "AMA Taxi Out" all become "AMA TAXI OUT".</summary>
+    public static string? Enum(string? v)
+    {
+        if (string.IsNullOrWhiteSpace(v)) return null;
+        var s = Words.Replace(v.Trim().Replace('_', ' ').Replace('-', ' '), " ");
+        return string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+    }
 }
 
-/// <summary>A TFDM Surface Metering Program, from the TTP SMP service (User Guide 5.1.5 and 7.1).
-/// The element names are read loosely for the same reason as <see cref="TfdmTtp"/>.</summary>
+/// <summary>One flight in an SMP flight list: the flight-matching fields TFDM sends (DOUG 5.1) and
+/// the TMAT the program gave it.</summary>
+record TfdmSmpFlight(string? Callsign, string? Origin, string? Dest, string? Tmat);
+
+/// <summary>A Surface Metering Program or a proposed adjustment to one, from the SMP portion of the
+/// TTP SMP Data message (TFDM Data Operational User Guide 2.3.4.1). Element names are the
+/// guide's: <c>smpIdentifier/{identification, aerodrome}</c>, <c>smpStartTime</c>,
+/// <c>smpEndTime</c>, <c>smpConstraint</c>, <c>smpConstraintType</c>, <c>smpReason</c>,
+/// <c>smpStatus</c>, <c>flightList</c>, <c>numberOfFlightsAffected</c>, the with/without-SMP
+/// pairs, <c>probabilityOfExtension</c>; an adjustment adds <c>smpAdjustmentType</c> and
+/// <c>smpAdjustmentStatus</c>. No program has run on our queue yet (checked 2026-12-20), so this is
+/// pinned by tests built from the guide, not from a capture.</summary>
 class TfdmSmp
 {
     public string Id = "";
-    public string? Status, Constraint, ConstraintType, Reason, StartTime, EndTime, FlightsAffected;
-    public string? TargetQueue, TargetQueueLower, TargetQueueUpper, AvgHold, MaxHold, ExtensionProbability;
+    public string? Airport, Status, Constraint, ConstraintType, Reason, StartTime, EndTime, FlightsAffected;
+    public string? AdjustmentType, AdjustmentStatus, ExtensionProbability, FlightListTime;
+    public string? AvgHoldWith, AvgHoldWithout, MaxHoldWith, MaxHoldWithout, AvgQueueWith, AvgQueueWithout;
+    public string? GateConflictsWith, GateConflictsWithout;
+    public List<TfdmSmpFlight> Flights = new();
     public DateTime LastSeen;
+    public bool IsAdjustment => AdjustmentType != null || AdjustmentStatus != null;
+    /// <summary>The key a program is stored under: an adjustment shares its program's id.</summary>
+    public string Key => IsAdjustment ? Id + "/" + (AdjustmentType ?? "ADJ") : Id;
 
-    public bool Ended => Status is { } s &&
-        (s.Contains("TERMINAT", StringComparison.OrdinalIgnoreCase) || s.Contains("REJECT", StringComparison.OrdinalIgnoreCase)
-         || s.Contains("CANCEL", StringComparison.OrdinalIgnoreCase) || s.Contains("EXPIRE", StringComparison.OrdinalIgnoreCase)
-         || s.Contains("COMPLETE", StringComparison.OrdinalIgnoreCase));
+    static readonly string[] EndedStatus = { "REJECTED", "EXPIRED", "OBSOLETE", "COMPLETED" };
+    public bool Ended
+    {
+        get
+        {
+            var s = TfdmTtp.Enum(IsAdjustment ? AdjustmentStatus ?? Status : Status);
+            return s != null && EndedStatus.Contains(s);
+        }
+    }
 
     public object ToJson() => new
     {
-        id = Id, status = Status, constraint = Constraint, constraintType = ConstraintType, reason = Reason,
-        start = StartTime, end = EndTime, flightsAffected = FlightsAffected,
-        targetQueue = TargetQueue, targetQueueLower = TargetQueueLower, targetQueueUpper = TargetQueueUpper,
-        avgHold = TfdmTtp.TryMinutes(AvgHold), maxHold = TfdmTtp.TryMinutes(MaxHold),
-        extensionProbability = ExtensionProbability,
+        id = Id, key = Key, airport = Airport, status = TfdmTtp.Enum(Status),
+        adjustmentType = TfdmTtp.Enum(AdjustmentType), adjustmentStatus = TfdmTtp.Enum(AdjustmentStatus),
+        constraint = Constraint, constraintType = TfdmTtp.Enum(ConstraintType), reason = Reason,
+        start = StartTime, end = EndTime, flightsAffected = FlightsAffected, ended = Ended,
+        avgHold = TfdmTtp.TryMinutes(AvgHoldWith), avgHoldWithout = TfdmTtp.TryMinutes(AvgHoldWithout),
+        maxHold = TfdmTtp.TryMinutes(MaxHoldWith), maxHoldWithout = TfdmTtp.TryMinutes(MaxHoldWithout),
+        avgQueue = TfdmTtp.TryMinutes(AvgQueueWith), avgQueueWithout = TfdmTtp.TryMinutes(AvgQueueWithout),
+        gateConflicts = GateConflictsWith, gateConflictsWithout = GateConflictsWithout,
+        extensionProbability = TfdmTtp.Enum(ExtensionProbability),
+        flightListTime = FlightListTime, flightCount = Flights.Count,
         ageSec = (int)(DateTime.UtcNow - LastSeen).TotalSeconds,
     };
 
-    /// <summary>Read every program in an SMP message. A program is any element whose name says it
-    /// is one; its fields are matched by name fragment and the first match inside it wins.</summary>
-    public static List<TfdmSmp> Parse(XElement root, DateTime now)
+    // ── XML helpers by local name, case-insensitive (the guide capitalizes some flight fields) ──
+    internal static bool Is(XElement e, string n) => e.Name.LocalName.Equals(n, StringComparison.OrdinalIgnoreCase);
+    internal static XElement? C(XElement? p, string n) => p?.Elements().FirstOrDefault(e => Is(e, n));
+    internal static XElement? D(XElement? p, string n) => p?.Descendants().FirstOrDefault(e => Is(e, n));
+    internal static string? V(XElement? e)
     {
-        var outp = new List<TfdmSmp>();
-        var progs = root.DescendantsAndSelf()
-            .Where(e => e.HasElements && IsProgram(e.Name.LocalName))
-            // Innermost only: a wrapper named like a program (smpData) around the programs
-            // themselves would otherwise read as one more copy of the first program in it.
-            .Where(e => !e.Descendants().Any(d => d.HasElements && IsProgram(d.Name.LocalName)))
-            .ToList();
-        foreach (var p in progs)
+        if (e == null) return null;
+        var v = e.HasElements ? (C(e, "time") ?? C(e, "value"))?.Value : e.Value;
+        if (string.IsNullOrWhiteSpace(v))
+            v = e.Attributes().FirstOrDefault(a => !a.IsNamespaceDeclaration)?.Value;
+        return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+    }
+    // A field as a child element or as an attribute, as FIXM does both.
+    internal static string? F(XElement? p, string n) =>
+        p == null ? null : V(C(p, n)) ?? p.Attributes().FirstOrDefault(a => a.Name.LocalName.Equals(n, StringComparison.OrdinalIgnoreCase))?.Value;
+
+    /// <summary>The id and airport of an <c>smpIdentifier</c>.</summary>
+    internal static (string? Id, string? Airport) Ident(XElement? sid)
+    {
+        if (sid == null) return (null, null);
+        if (!sid.HasElements && !sid.HasAttributes) return (V(sid), null);
+        var id = F(sid, "identification") ?? F(sid, "identifier");
+        var ad = C(sid, "aerodrome");
+        var apt = ad == null ? null
+            : ad.Attributes().FirstOrDefault(a => a.Name.LocalName is "locationIndicator" or "code")?.Value ?? V(ad);
+        return (id, apt);
+    }
+
+    internal static List<TfdmSmpFlight> FlightList(XElement? list, out string? time)
+    {
+        time = F(list, "flightListTimeStamp");
+        var outp = new List<TfdmSmpFlight>();
+        if (list == null) return outp;
+        foreach (var fd in list.Descendants().Where(e => Is(e, "flightData")))
         {
-            var leaves = p.Descendants().Where(e => !e.HasElements && e.Value.Trim().Length > 0)
-                .Select(e => (Name: e.Name.LocalName.ToLowerInvariant(), Path: PathOf(p, e), Value: e.Value.Trim())).ToList();
-            string? F(Func<string, string, bool> rule) => leaves.FirstOrDefault(l => rule(l.Name, l.Path)).Value;
-            var id = F((n, _) => n.Contains("identifier") || n == "smpid" || n.EndsWith("programid") || n == "id")
-                ?? Attr(p, "identifier") ?? Attr(p, "smpId");
-            if (id == null) continue;
-            outp.Add(new TfdmSmp
-            {
-                Id = id,
-                Status = F((n, _) => n.Contains("status")),
-                ConstraintType = F((n, _) => n.Contains("constraint") && n.Contains("type")),
-                Constraint = F((n, p2) => p2.Contains("constraint") && !n.Contains("type")),
-                Reason = F((n, _) => n.Contains("reason")),
-                StartTime = F((n, p2) => p2.Contains("start") && LooksTime(leaves, p2)),
-                EndTime = F((n, p2) => p2.Contains("end") && !p2.Contains("extension") && LooksTime(leaves, p2)),
-                FlightsAffected = F((n, _) => n.Contains("flightsaffected") || (n.Contains("number") && n.Contains("flight"))),
-                TargetQueueLower = F((n, _) => n.Contains("queue") && n.Contains("lower")),
-                TargetQueueUpper = F((n, _) => n.Contains("queue") && n.Contains("upper")),
-                TargetQueue = F((n, _) => n.Contains("targetqueue") && !n.Contains("lower") && !n.Contains("upper")),
-                AvgHold = F((n, _) => n.Contains("average") && n.Contains("hold")),
-                MaxHold = F((n, _) => n.Contains("maximum") && n.Contains("hold")),
-                ExtensionProbability = F((n, _) => n.Contains("extension") && n.Contains("probab")),
-                LastSeen = now,
-            });
+            var cs = F(fd, "aircraftIdentification") ?? V(D(fd, "aircraftIdentification"));
+            var tmat = V(D(fd, "targetMovementAreaEntryTime")) ?? V(D(fd, "movementAreaTargetEntryTime"));
+            outp.Add(new TfdmSmpFlight(cs, F(fd, "departurePoint") ?? V(D(fd, "departurePoint")),
+                F(fd, "destinationPoint") ?? V(D(fd, "destinationPoint")), tmat));
         }
         return outp;
     }
 
-    static bool LooksTime(List<(string Name, string Path, string Value)> leaves, string path)
+    static TfdmSmp? Read(XElement entry, DateTime now)
     {
-        var v = leaves.First(l => l.Path == path).Value;
-        return v.Length >= 16 && char.IsDigit(v[0]);
+        var (id, apt) = Ident(C(entry, "smpIdentifier"));
+        if (id == null) return null;
+        var p = new TfdmSmp
+        {
+            Id = id, Airport = apt, LastSeen = now,
+            Status = F(entry, "smpStatus"), StartTime = F(entry, "smpStartTime"), EndTime = F(entry, "smpEndTime"),
+            Constraint = F(entry, "smpConstraint"), ConstraintType = F(entry, "smpConstraintType"),
+            Reason = F(entry, "smpReason"), FlightsAffected = F(entry, "numberOfFlightsAffected"),
+            AdjustmentType = F(entry, "smpAdjustmentType"), AdjustmentStatus = F(entry, "smpAdjustmentStatus"),
+            ExtensionProbability = F(entry, "probabilityOfExtension"),
+            AvgHoldWith = F(entry, "averageMeteringHoldWithSMP"), AvgHoldWithout = F(entry, "averageMeteringHoldWithoutSMP"),
+            MaxHoldWith = F(entry, "maximumMeteringHoldWithSMP"), MaxHoldWithout = F(entry, "maximumMeteringHoldWithoutSMP"),
+            AvgQueueWith = F(entry, "averageTimeInQueueWithSMP"), AvgQueueWithout = F(entry, "averageTimeInQueueWithoutSMP"),
+            GateConflictsWith = F(entry, "gateConflictsWithSMP"), GateConflictsWithout = F(entry, "gateConflictsWithoutSMP"),
+        };
+        p.Flights = FlightList(C(entry, "flightList"), out var lt);
+        p.FlightListTime = lt;
+        return p;
     }
 
-    static string? Attr(XElement e, string a) => e.Attributes().FirstOrDefault(x => x.Name.LocalName == a)?.Value;
-
-    public static bool IsProgram(string localName)
+    /// <summary>Everything in one SMP service message.</summary>
+    public static TfdmSmpMessage Parse(XElement root, DateTime now)
     {
-        var n = localName.ToLowerInvariant();
-        return n.Contains("surfacemeteringprogram") || n == "smp" || n.EndsWith("smpdata") || n.EndsWith("smpinformation");
+        var m = new TfdmSmpMessage();
+        // An entry is any element with an smpIdentifier child, classed by the list it sits in.
+        foreach (var e in root.DescendantsAndSelf().Where(e => C(e, "smpIdentifier") != null))
+        {
+            var lists = e.AncestorsAndSelf().Select(a => a.Name.LocalName.ToLowerInvariant()).ToList();
+            if (lists.Contains("smpdeletiondata"))
+            {
+                var (id, apt) = Ident(C(e, "smpIdentifier"));
+                if (id != null) { m.Deleted.Add(id); m.Airport ??= apt; }
+            }
+            else if (lists.Contains("smpupdate") || lists.Contains("smpflightlistupdate"))
+            {
+                var (id, apt) = Ident(C(e, "smpIdentifier"));
+                if (id == null) continue;
+                m.Airport ??= apt;
+                m.FlightUpdates.Add((id, F(e, "smpAdjustmentIdentifier"), FlightList(C(e, "flightList"), out _)));
+            }
+            else if (Read(e, now) is { } p)
+            {
+                m.Programs.Add(p);
+                m.Airport ??= p.Airport;
+            }
+        }
+        var cfg = D(root, "configuration");
+        if (cfg != null)
+        {
+            m.Config = TfdmSmpConfig.Read(C(cfg, "currentConfiguration"));
+            foreach (var s in cfg.Descendants().Where(e => Is(e, "scheduledConfiguration")))
+                if (TfdmSmpConfig.Read(s) is { } sc) m.Scheduled.Add(sc);
+        }
+        var pars = D(root, "parameters");
+        if (pars != null)
+        {
+            m.Parameters = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var e in pars.Elements())
+            {
+                if (Is(e, "departureFixQueuePercentageList"))
+                {
+                    foreach (var fx in e.Descendants().Where(x => x.Elements().Any(c => Is(c, "fix"))))
+                        if (F(fx, "fix") is { } fix) m.FixPercent[fix] = F(fx, "departureFixQueuePercentage") ?? "";
+                }
+                else if (Is(e, "udbPercentageList")) continue;
+                else if (V(e) is { } v) m.Parameters[e.Name.LocalName] = v;
+            }
+        }
+        foreach (var n in root.Descendants().Where(e => e.Parent is { } par && Is(par, "notifications") && e.HasElements))
+            m.Notifications.Add((n.Name.LocalName, V(D(n, "text")) ?? V(D(n, "notificationText"))
+                ?? string.Join(" ", n.Descendants().Where(x => !x.HasElements).Select(x => x.Value.Trim()).Where(x => x.Length > 0).Take(6))));
+        m.Airport ??= V(D(root, "aerodrome"));
+        return m;
     }
 
     public static bool LooksLikeSmpMessage(XElement root) =>
-        IsProgram(root.Name.LocalName) || root.Name.LocalName.Contains("Smp", StringComparison.Ordinal)
+        root.Name.LocalName.Contains("smp", StringComparison.OrdinalIgnoreCase)
         || root.Name.LocalName.Contains("SurfaceMetering", StringComparison.OrdinalIgnoreCase)
-        || root.Descendants().Take(400).Any(e => IsProgram(e.Name.LocalName));
+        || root.Descendants().Take(400).Any(e =>
+            e.Name.LocalName is "smpDataMessage" or "smpFlightListUpdate" or "smpIdentifier" or "surfaceMeteringProgram");
+}
 
-    static string PathOf(XElement top, XElement e)
+/// <summary>One SMP service message, parsed.</summary>
+class TfdmSmpMessage
+{
+    public string? Airport;
+    public List<TfdmSmp> Programs = new();
+    public List<string> Deleted = new();
+    public List<(string Id, string? AdjustmentId, List<TfdmSmpFlight> Flights)> FlightUpdates = new();
+    public TfdmSmpConfig? Config;
+    public List<TfdmSmpConfig> Scheduled = new();
+    public Dictionary<string, string>? Parameters;
+    public Dictionary<string, string> FixPercent = new(StringComparer.Ordinal);
+    public List<(string Kind, string? Text)> Notifications = new();
+}
+
+/// <summary>The SMP configuration of metering resources (Guide 2.3.4.2): single airport queue or
+/// per-runway metering, and per resource the target queue length (TQL) with its lower and upper
+/// thresholds (TQLLT, TQLUT).</summary>
+record TfdmSmpResource(string? Constraint, string? Tql, string? Lower, string? Upper);
+record TfdmSmpConfig(string? StartTime, string? Mode, List<TfdmSmpResource> Resources)
+{
+    public static TfdmSmpConfig? Read(XElement? c)
     {
-        var parts = new List<string>();
-        for (var x = e; x != null && x != top; x = x.Parent) parts.Add(x.Name.LocalName.ToLowerInvariant());
-        parts.Reverse();
-        return string.Join('/', parts);
+        if (c == null) return null;
+        var res = new List<TfdmSmpResource>();
+        foreach (var r in c.Descendants().Where(e => e.Elements().Any(x => TfdmSmp.Is(x, "departureTargetQueueLengthData"))))
+            res.Add(new TfdmSmpResource(TfdmSmp.F(r, "constraint"), TfdmSmp.F(r, "departureTargetQueueLengthData"),
+                TfdmSmp.F(r, "departureTargetQueueLengthLowerThresholdData"), TfdmSmp.F(r, "departureTargetQueueLengthUpperThresholdData")));
+        return new TfdmSmpConfig(TfdmSmp.F(c, "startTime"), TfdmTtp.Enum(TfdmSmp.F(c, "airportSingleMultipleQueueMetering")), res);
     }
+    public object ToJson() => new
+    {
+        start = StartTime, mode = Mode,
+        resources = Resources.Select(r => new { constraint = r.Constraint, tql = r.Tql, lower = r.Lower, upper = r.Upper }),
+    };
 }
 
 /// <summary>What the TFDM feed actually sends: distinct element paths per message root, with a

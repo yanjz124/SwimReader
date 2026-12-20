@@ -74,7 +74,13 @@ function wildMatch(pattern, val){
 // Phase from TFDM's own timestamps (as the departure queue does): runway entry = departed,
 // movement-area entry = taxiing, an actual off-block = pushed back, else at the gate. A flight
 // with a TMAT is in a surface metering program and is held to that time.
+// TFDM's own flight state (tfdmFlightState/@value, User Guide 5.1) wins when TFDM sent one.
+const STATE_CHIP = {'AT STAND':'pend','SCHEDULED':'pend','FILED':'pend','STAND METERING HOLD':'meter','STAND RETURN':'pend',
+  'RAMP TAXI OUT':'active','AT SPOT OUT':'active','AMA TAXI OUT':'active','AMA HOLDING':'meter','IN DEPARTURE QUEUE':'active',
+  'LUAW':'active','TAKE OFF ROLL':'active','TAKE OFF ROLL ABORT':'meter','DEPARTED':'active','EN ROUTE':'sched','ARRIVAL':'sched',
+  'ON FINAL':'sched','MISSED APPROACH':'meter','ON RUNWAY':'active','AMA TAXI IN':'active','RAMP TAXI IN':'active'};
 function state(f){
+  if(f.state) return {c:STATE_CHIP[f.state]||'sched', t:String(f.state).replace(/[<>&"]/g,'')};
   if(f.runwayEntry || f.atot) return {c:'active',t:'DEPARTED'};
   if(f.moveAreaEntry) return {c:'active',t:'TAXI'};
   if(f.aobt) return {c:'sched',t:'PUSHED'};

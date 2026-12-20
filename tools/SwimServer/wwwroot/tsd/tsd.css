@@ -4,6 +4,7 @@
    and the chrome's stay fixed, as on the real system. */
 :root {
     --panel: #ffe4c4;
+    --menubar: #fafad2;   /* light goldenrod yellow, sampled from a real TSD screen */
     --panel-hi: #edcfaa;
     --panel-edge: #c8b49a;
     --title: #e1ddd8;
@@ -24,7 +25,7 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 /* ── Menu bar ─────────────────────────────────────────────────────────── */
 .menubar {
     display: flex; flex: none; align-items: stretch;
-    background: var(--panel); border-bottom: 1px solid var(--panel-edge);
+    background: var(--menubar); border-bottom: 1px solid var(--panel-edge);
     padding: 0 4px; padding-top: env(safe-area-inset-top);
     overflow-x: auto; scrollbar-width: none; user-select: none;
 }
@@ -38,7 +39,9 @@ body { display: flex; flex-direction: column; height: 100dvh; }
     .menubar { padding: 0 2px; padding-top: env(safe-area-inset-top); }
     .menubar > button { font-size: 12px; padding: 4px 5px; }
 }
-.menubar > button:hover, .menubar > button.open { background: var(--panel-hi); border-color: var(--panel-edge); }
+.menubar > button.help { margin-left: auto; }
+.menubar > button:disabled { color: var(--ink-dim); }
+.menubar > button:hover:not(:disabled), .menubar > button.open { background: var(--panel-hi); border-color: var(--panel-edge); }
 
 .menu {
     position: fixed; z-index: 1000; min-width: 190px;

@@ -28,10 +28,10 @@ const KEY = APT ? 'tsd2apt.' : 'tsd2.';
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 const DEFAULT_COLORS = {
-    background: '#000000', boundary: '#AAFF00', artcc: '#CC0000', sector: '#00CCFF',
-    airport: '#00CCFF', vor: '#FF9900', fix: '#FFFFFF', jet: '#FF0000', victor: '#800080',
+    background: '#000000', boundary: '#7FFF00', artcc: '#D60000', sector: '#00CCFF',
+    airport: '#0000FF', vor: '#FF9900', fix: '#FFFFFF', jet: '#FF0000', victor: '#800080',
     dataBlock: '#00CCFF', mapLabel: '#00CCFF', ring: '#888888', flight: '#FFFFFF',
-    found: '#FFFF00', fca: '#FFFF00', fea: '#C0C0C0', restriction: '#FF66FF',
+    found: '#FFFF00', fca: '#4F94CD', fea: '#C0C0C0', restriction: '#FF66FF',
 };
 const DEFAULTS = {
     view: null,                       // {lat, lon, k}
@@ -790,6 +790,16 @@ function ensureOverlays() {
     loadReroutes();
     loadRestrictions();
 }
+// A sparse dot pattern (one dot per 6 px) in the given color, cached per color.
+const stipples = new Map();
+function stipple(col) {
+    if (!stipples.has(col)) {
+        const c = document.createElement('canvas'); c.width = c.height = 6;
+        const x = c.getContext('2d'); x.fillStyle = col; x.fillRect(2, 2, 1.5, 1.5);
+        stipples.set(col, g.createPattern(c, 'repeat'));
+    }
+    return stipples.get(col);
+}
 function drawFca() {
     if (!S.ov.fca && !S.ov.fea) return;
     for (const a of fcas) {
@@ -800,6 +810,8 @@ function drawFca() {
         g.beginPath();
         a.points.forEach(([la, lo], i) => { const p = toScreen(la, lo); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
         if (a.shape !== 'line') g.closePath();
+        // An FCA area is stippled in its own color, as on the TFMS TSD; an FEA and a flow line are not.
+        if (isFca && a.shape !== 'line') { g.fillStyle = stipple(col); g.fill(); }
         g.strokeStyle = col; g.lineWidth = isFca ? 1.5 : 1; g.setLineDash(isFca ? [] : [6, 4]); g.stroke(); g.setLineDash([]);
         if (S.lbl[isFca ? 'fca' : 'fea']) {
             let la = 0, lo = 0; a.points.forEach(q => { la += q[0]; lo += q[1]; });
@@ -1007,6 +1019,8 @@ const MENUS = () => [
         '-',
         ['WX Report...', openWxReport],
     ]],
+    // RAPT (Route Availability Planning Tool) is on the real menubar, grayed: no RAPT data here.
+    ['RAPT', null, { dis: true }],
     ['Reroute', [
         ['Show Reroutes', () => { S.rr.on = !S.rr.on; save(); rebuildRrFlights(); loadReroutes(true); dirty = true; }, { check: () => S.rr.on, key: 'R' }],
         ['Select Reroutes...', openSelectReroutes],
@@ -1029,6 +1043,12 @@ const MENUS = () => [
         ['Examine FEA/FCA', openExamineFca],
         '-',
         ['Preferences...', null, { dis: true }],
+    ]],
+    // CTOP is on the real menubar. TFMS on our feed carries no CTOP trajectory options, so its
+    // items are shown and grayed, as the real menus gray what a position cannot do.
+    ['CTOP', [
+        ['Show CTOPs', null, { dis: true }], ['Select CTOPs...', null, { dis: true }],
+        ['Examine CTOP...', null, { dis: true }],
     ]],
     ['Tools', [
         ['Snapshot', [['Capture', snapshot], ['View', null, { dis: true }], ['Print', null, { dis: true }]]],
@@ -1085,8 +1105,10 @@ function buildMenu(items, x, y, depth = 0) {
 }
 function buildMenubar() {
     const bar = $('menubar'); bar.innerHTML = '';
-    for (const [name] of MENUS()) {
+    for (const [name, items, o = {}] of MENUS()) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = name;
+        if (name === 'Help') b.classList.add('help');
+        if (o.dis || !items) { b.disabled = true; bar.appendChild(b); continue; }
         const open = () => {
             closeMenus(); hideCtx(); b.classList.add('open');
             const r = b.getBoundingClientRect(); buildMenu(MENUS().find(x => x[0] === name)[1], r.left, r.bottom);
@@ -1802,7 +1824,9 @@ function snapshot() {
 // carry; the server parses them and resolves each route through NASR. Each reroute draws in its
 // own color, dashed, with its fixes labeled and "NAME ddhhmm" (the end of its valid time) beside
 // it, and the live flights in its INCLUDE TRAFFIC are drawn in the same color.
-const RR_PALETTE = ['#FF00FF', '#00FF00', '#FF8000', '#00FFFF', '#FFFF00', '#FF5050', '#8C8CFF', '#A0FFA0', '#FFB0FF', '#C0C000'];
+// The first five are the reroute colors on a real TSD screen (X11 orange, dark sea green, light sea
+// green, violet red 1, yellow); the rest only extend the cycle.
+const RR_PALETTE = ['#FFA500', '#8FBC8F', '#20B2AA', '#FF3E96', '#FFFF00', '#FF00FF', '#00FFFF', '#8C8CFF', '#A0FFA0', '#C0C000'];
 let reroutes = [], rrInfo = {}, rrFlights = new Map(), restrictions = [], restrUnplaced = 0;
 const drawnRoutes = [];   // Playbook / CDR / preferred / typed routes the user drew this session
 function hashStr(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }

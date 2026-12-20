@@ -4326,6 +4326,16 @@ national view (`tsd2.*`). The old `/tbfm/tsd` links still 301 here.
 
 Served by `StampDir(c, "tsd")` in `NasRoutes`, stamped over `tsd/` and `shared/`.
 
+**Checked against a real TSD screen (2026-12-20).** The menubar order is the real one: Display,
+Maps, Flights, Alerts, Weather, RAPT (grayed), Reroute, FEA/FCA, CTOP, Tools, and Help at the far
+right, on light goldenrod yellow (`#FAFAD2`). CTOP's items are grayed: no CTOP data on our feed.
+Default scope colors are the screen's own, which are X11 named colors: state lines chartreuse
+`#7FFF00`, ARTCC lines `#D60000`, airports blue `#0000FF`, an FCA steel blue `#4F94CD` with a
+dot stipple fill, and reroutes cycling orange, dark sea green, light sea green, violet red 1 and
+yellow. A boxed RVSM indicator sits after Tools on the real bar; what it does is not known here,
+so it is not drawn. Saved colors win over the defaults (Display > Adapt > Initialize resets them).
+The reference screenshot is not in the repo and must not be committed.
+
 Rules a full sweep of every control found, each of which looked fine until checked:
 
 - **A Select Flights row with both fields is "from Departure to Arrival"**, as on the TSD (vTSD

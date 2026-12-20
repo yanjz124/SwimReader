@@ -310,3 +310,5 @@ header .stats {
 .ac-occ a.occ:hover { border-color: #cccc44; color: #fff; }
 .ac-occ a.occ.here { border-color: #3a5a3a; background: #0e1a0e; color: #bfe6bf; }
 .ac-occ a.occ .n { color: #666; }
+.pos-link { color: #cccc44; font-size: 11px; letter-spacing: 1.5px; text-decoration: none; border: 1px solid #444; padding: 3px 8px; margin-left: 8px; }
+.pos-link:hover { background: #26260f; }

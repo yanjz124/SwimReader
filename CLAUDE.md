@@ -3537,6 +3537,16 @@ and the variant lists are mostly "which add-on do you own" (30 A321 variants, al
 than engine choices, so even the FAA registry's per-tail engine model would only disambiguate a
 handful of types (A20N LEAP vs PW, A320 CFM vs IAE).
 
+## TDLS clearance delivery position (`/tdls/{airport}/position`)
+
+A replica of the TDLS PDC/CPDLC clearance delivery screen, after the vNAS vTDLS documentation
+(no FAA TDLS manual is published): DCL list of flights to clear (FDIO terminal strips, 45 min
+lead, ours), PDC and CPDLC lists from live TDES clearances, a flight plan window whose per-SID
+defaults are learned from the airport's own clearances, D-ATIS letter. `wwwroot/tdls/position.*`
+and `pdc-parse.js` (parses and composes the clearance text). Send and Dump stay in the browser;
+nothing reaches an aircraft. Workstation app `tdls` (Applications > Tower). Every feature's
+source and every deviation is in `docs/tdls-sim.md`; keep it current when the page changes.
+
 ## TDLS History Search (all days, by callsign)
 
 `GET /api/tdls/history?q={callsign}` searches **every recorded day**, newest first — `date` is

@@ -45,10 +45,10 @@ public class GdpModelTests
     [Fact]
     public void ControlledFlightsAreOrderedByOriginalArrivalNotEta()
     {
-        // Both want 16:00; one slot an hour. "late" was scheduled for 15:30 (earlier) but is
-        // now estimated at 16:05, "ontime" is scheduled and estimated at 16:00.
-        var late = F("late", T0.AddMinutes(5), orig: T0.AddMinutes(-30));
-        var ontime = F("ontime", T0, orig: T0);
+        // One slot an hour. "late" was scheduled for 16:00 (earlier) but is now estimated at
+        // 16:05; "ontime" is scheduled for 16:10 and estimated at 16:00.
+        var late = F("late", T0.AddMinutes(5), orig: T0);
+        var ontime = F("ontime", T0, orig: T0.AddMinutes(10));
         var r = GdpModel.Run(new[] { ontime, late }, P(1));
         var a = r.Flights.ToDictionary(f => f.Key);
         Assert.Equal(T0.AddMinutes(60), a["late"].Cta);   // first free slot at or after its 16:05 ETA
@@ -58,6 +58,59 @@ public class GdpModelTests
         var b = r2.Flights.ToDictionary(f => f.Key);
         Assert.Equal(T0, b["b"].Cta);
         Assert.Equal(T0.AddHours(1), b["a"].Cta);
+    }
+
+    /// <summary>FSM v8.4 C.3 Step 2g: scheduled to arrive before the program but delayed into
+    /// it is exempt, "to avoid double penalty". It still holds a slot.</summary>
+    [Fact]
+    public void ScheduledBeforeStartButDelayedInIsExempt()
+    {
+        var r = GdpModel.Run(new[] { F("late", T0.AddMinutes(5), orig: T0.AddMinutes(-30)), F("ctl", T0, orig: T0) }, P(1));
+        var a = r.Flights.ToDictionary(f => f.Key);
+        Assert.Equal(GdpModel.ExSchedule, a["late"].Exempt);
+        Assert.Equal(0, a["late"].DelayMin);
+        Assert.Equal(T0.AddHours(1), a["late"].Cta);   // first slot at or after its 16:05 ETA
+        Assert.Null(a["ctl"].Exempt);
+        Assert.Equal(T0, a["ctl"].Cta);
+        Assert.Equal(1, r.Exempt[GdpModel.ExSchedule]);
+    }
+
+    /// <summary>Step 1c: a flight scheduled inside the window is in the program even when its
+    /// ETA has slipped past the end.</summary>
+    [Fact]
+    public void IncludedByScheduledArrivalEvenWithEtaPastTheEnd()
+    {
+        var f = F("slip", T1.AddMinutes(10), orig: T1.AddMinutes(-30));
+        Assert.True(GdpModel.InProgram(f, P(1)));
+        var a = GdpModel.Run(new[] { f }, P(1)).Flights.Single();
+        Assert.True(a.Included);
+        Assert.Null(a.Exempt);
+        Assert.False(GdpModel.InProgram(F("out", T1.AddMinutes(10), orig: T1.AddMinutes(5)), P(1)));
+    }
+
+    /// <summary>Step 6a: slots come from the program rate less the pop-up factor.</summary>
+    [Fact]
+    public void PopupFactorReservesCapacity()
+    {
+        Assert.Equal(new[] { 3, 1 }, GdpModel.EffectiveRates(new[] { 4, 2 }, new[] { 1 }));
+        Assert.Equal(new[] { 0, 2 }, GdpModel.EffectiveRates(new[] { 1, 4 }, new[] { 3, 2 }));
+        Assert.Equal(new[] { 4 }, GdpModel.EffectiveRates(new[] { 4 }, null));
+        // Rate 4 less a pop-up factor of 2 leaves slots every 30 minutes.
+        var p = P(4) with { PopupRates = new[] { 2 } };
+        var r = GdpModel.Run(new[] { F("a", T0, orig: T0), F("b", T0, orig: T0.AddMinutes(1)), F("c", T0, orig: T0.AddMinutes(2)) }, p);
+        var a = r.Flights.ToDictionary(f => f.Key);
+        Assert.Equal(T0, a["a"].Cta);
+        Assert.Equal(T0.AddMinutes(30), a["b"].Cta);
+        Assert.Equal(T0.AddMinutes(60), a["c"].Cta);
+    }
+
+    /// <summary>FSM's smallest slot increment is one minute.</summary>
+    [Fact]
+    public void SlotsFallOnWholeMinutes()
+    {
+        var s = GdpModel.Slots(T0, T0.AddHours(1), new[] { 7 });
+        Assert.Equal(new[] { 0, 8, 17, 25, 34, 42, 51 }, s.Select(t => (int)(t - T0).TotalMinutes).ToArray());
+        Assert.All(s, t => Assert.Equal(0, t.Second));
     }
 
     [Fact]

@@ -4576,11 +4576,15 @@ confirmed. Centers is the first (arrivals) or last (departures) center of TFMS's
 Open-ended tabs rank keys over both graphs so a key keeps one color.
 
 `GET /api/tfms/gdp/{apt}?start=HHMM&end=&rates=30/30/36&after=&plus=45&ceiling=&centers=|dist=`
-runs `GdpModel`, a simplified RBS++ (FSM v8.4 algorithm appendix): exempt airborne flights,
-flights departing before now+plus, and flights outside the scope; exempt flights take slots
+runs `GdpModel`, a simplified RBS++ (FSM v8.4 algorithm appendix): a flight is in the program
+if its ETA **or its scheduled arrival** is in the window (Step 1c); exempt are airborne flights,
+flights departing before now+plus, flights outside the scope, and flights **scheduled before
+the start but delayed into it** (Step 2g, "to avoid double penalty"); slots come from the rate
+less the pop-up factor (`popup=2,2,1`, Step 6a) on whole minutes; exempt flights take slots
 first by ETA, then the rest by **original** arrival; EDCT = slot minus en route time; a delay
-limit caps delay and leaves the slot free; past the end slots continue at `after` with later
-arrivals served first. No pop-up factor, compression, substitutions or existing EDCTs. The page
+limit (slot minus base ETA, Step 8b) caps delay and leaves the slot free; past the end slots
+continue at `after` with later arrivals served first. No compression, substitutions or existing
+EDCTs. The page
 draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
 `GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
 

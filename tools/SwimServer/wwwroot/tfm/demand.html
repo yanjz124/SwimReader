@@ -96,6 +96,7 @@
         <label id="gCtrL" hidden><input id="gCtr" placeholder="ZNY ZDC ZBW" size="18" spellcheck="false"></label>
         <label id="gDistL" hidden><input id="gDist" type="number" min="50" max="3000" step="50" value="1000"> nm</label>
         <label for="gPlus" title="Flights departing before now plus this many minutes are exempt">EXEMPT DEP &lt; NOW+ <input id="gPlus" type="number" min="0" max="240" value="45"> min</label>
+        <label for="gPop" title="Pop-up factor: slots per hour held back for flights not yet in the data, one value or one per hour (FSM subtracts it from the program rate)">POP-UP <input id="gPop" placeholder="0" size="8"></label>
         <label for="gCeil">DELAY LIMIT <input id="gCeil" type="number" min="0" max="1440" placeholder="none"></label>
         <button type="submit">MODEL</button>
         <button type="button" id="gClear">CLEAR</button>

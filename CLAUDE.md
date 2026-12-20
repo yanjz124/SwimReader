@@ -1661,12 +1661,14 @@ as a house whose roof points along its heading. **Colors are CRC's, day and nigh
 orange `#ff8c00`, unknown cyan `#00ffff`, vehicle `#00cccc` at 75% opacity. Map and data block
 colors are vNAS/CRC too.
 
-A track not heard from for `COAST_SEC` (8 s) draws as a gray circle with a coast number
-(300-999, reused once released), digits yellow by day and white at night, field E reads `CST`,
-and it is listed in the COAST/SUSPEND list (`window.CsList`, top right under the DCB: 5 per page,
+An aircraft track not heard from for `COAST_SEC` (15 s) coasts as CRC describes: it keeps its
+own target symbol (CRC has no coast symbol; the prototype's numbered gray circle was dropped
+2026-12-20 as too big), field E reads `CST`, it gets a coast number (300-999, reused once
+released), and it is listed in the COAST/SUSPEND list (`window.CsList`, top right under the DCB: 5 per page,
 click the header to expand, middle-click it to move). **The list's header is the clock** (date
 and HHMM/SS), as in CRC; `#zulu-clock` is kept for the replay wiring but hidden.
-The server still purges at 45 s. Unknowns never coast (they come and go too often to number).
+The server still purges at 45 s. Unknowns and vehicles never coast (CRC coasts aircraft). 15 s,
+not 1-2 scans, because this process may see only a share of the STDDS queue.
 
 ### Display Control Bar, history trails and vectors
 

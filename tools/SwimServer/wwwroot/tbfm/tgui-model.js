@@ -136,6 +136,6 @@
     }
 
     const api = { acType, sizeClass, isProp, delayNote, estimateHorizon, placeTags };
-    if (typeof module !== 'undefined' && module.exports) module.exports = api;
-    else root.TguiModel = api;
-})(typeof window !== 'undefined' ? window : this);
+    // Node (the unit check) reads it off globalThis; the page off window.
+    root.TguiModel = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -4181,7 +4181,7 @@ mode, range and which side is ETA live in the URL (`?mode=pt&win=90&tl=27L,28`).
   TGUI's "no radar track"). Delay notation after the STA in its own column, two digits, colored
   red 15+, orange 11-14, yellow 6-10, green 0.5-5, gray ahead of schedule, `x` for 10+ ahead, `++`
   over 99. Scheduling symbols: `m` manual, `[ ]` suspended, `?` LOST, `NF` no meter fix. Rules are
-  in `tbfm/tgui-model.js` (pure, `window.TguiModel`, also `require`-able from node).
+  in `tbfm/tgui-model.js` (pure, `window.TguiModel`, also loadable in node, where it lands on `globalThis.TguiModel`).
 - **Freeze horizons are estimated.** The setting is site adaptation and is not in TBFM MIS. Per
   timeline and per jet/prop, `estimateHorizon` picks the ETA lead time that best separates frozen
   from unfrozen STAs, and draws nothing with under two of either or over 15% misclassified.

@@ -1765,10 +1765,8 @@ app.Lifetime.ApplicationStopping.Register(() => GracefulShutdown.Run(
     ("tmi advisories", () => tfms.Advisories.SaveIfDirty(cacheDir)),   // small; no-op when clean
     ("ctl outcomes", () => ctlRecorder.SavePending(cacheDir)),   // tens of KB
     ("post-ops legs", () => postOps.SavePending(cacheDir)),   // a few MB at most
-    // All ~180 recorders close in parallel and write what they still had queued (they used to
-    // close one by one and throw the queue away). Measured 1.9-2.9 s when sequential.
-    ("replay recorders", () => SwimServer.ReplayRecorder.DisposeAll(
-        asdex.Recorders.Concat(tais.Recorders).Append(eramRecorder), TimeSpan.FromSeconds(2))),
+    ("replay recorders", () => { SwimServer.ReplayRecorder.DisposeAll(asdex.Recorders.Concat(tais.Recorders).Append(eramRecorder), TimeSpan.FromSeconds(2)); }
+), // all ~180 close in parallel and drain their queues (was 1.9s, one by one)
     ("flight cache", () => FlightCacheService.Save(flights, cacheDir, cacheJsonOpts, backfill: false)),
     // Last on purpose: measured at 5.0s, by far the most expensive step, and it already runs on
     // a 2-minute timer and no-ops when clean. Skipping it costs at most two minutes of last-seen

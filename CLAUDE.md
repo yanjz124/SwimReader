@@ -1396,6 +1396,14 @@ The user wants the real manual to win over CRC. Implemented from it:
   hold data, which SWIM does not carry.
 - **FDB LDR** sets the default leader length (0-3); **E-LDB**: clicking an LDB's altitude line
   toggles it to the enhanced LDB (altitude line with VRI).
+- **Radar filter** (4.15, Table 4-6): ALL LDBS (default on), PR LDB / UNP LDB (paired = has a
+  flight plan; SWIM has no Beacon Code Selection List, so every code counts as listed, which makes
+  them "paired / unpaired LDBs" when ALL LDBS is off), NON MODE-C (off hides non-FDB targets with
+  no Mode C). ALL PRIM, SELECT BEACON, PERM ECHO, STROBE LINES, WX1-3 and the NX altitude strata
+  are grayed: the feed has no such data.
+- **Brightness** (4.16, Table 4-7): LINE 4 (line 4 + FDB VRI, 50 = FDB color) and DWELL (50 =
+  full yellow) are live. **Font** (4.17): RDB is live; LINE 4 / LDB stay on the FDB character
+  grid (the block layout is computed from one CHAR_W), TOOLBAR and OUTAGE are fixed, all grayed.
 Not done, on purpose: X correlated-primary (missing squawk is a data gap, not a primary return),
 the exceptional-vertical-rate X (its threshold is adaptation), BCAST FLID (no unpaired targets).
 

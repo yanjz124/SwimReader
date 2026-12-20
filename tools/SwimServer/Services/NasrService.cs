@@ -1108,4 +1108,81 @@ static class NasrService
         var dlon = (lon1 - lon2) * Math.Cos(lat1 * Math.PI / 180);
         return dlat * dlat + dlon * dlon;
     }
+
+    // ── Route resolver that keeps the identifiers ────────────────────────
+    //
+    // ResolveRoute above returns bare points for drawing a filed route behind an aircraft. A reroute,
+    // a play or a CDR is drawn on its own and labeled fix by fix, so this keeps each point's name and
+    // reports what it could not place. It is simpler on procedures: a STAR is entered from its
+    // transition when the route arrives at one, a SID leaves by the transition the next token names,
+    // and otherwise the body is drawn.
+    public static (List<NavPoint> points, List<string> unresolved) ResolveNamed(string routeText, string? origin,
+        string? destination, NasrData nasr)
+    {
+        var pts = new List<NavPoint>();
+        var bad = new List<string>();
+        NavPoint? last = null;
+        void Add(NavPoint p)
+        {
+            if (last is not null && last.Ident == p.Ident && Math.Abs(last.Lat - p.Lat) < 1e-6) return;
+            pts.Add(p); last = p;
+        }
+        if (!string.IsNullOrEmpty(origin) && LookupAirport(origin, nasr) is { } o) Add(o with { Ident = origin });
+
+        var tokens = routeText.Split(new[] { ' ', '.' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.ToUpperInvariant())
+            .Where(t => t != "DCT" && t != "/")
+            .ToArray();
+        for (int i = 0; i < tokens.Length; i++)
+        {
+            var token = tokens[i];
+            if (TryParseLatLon(token) is { } ll) { Add(new NavPoint(token, ll.lat, ll.lon)); continue; }
+            var slash = token.IndexOf('/');
+            if (slash > 0) token = token[..slash];
+            if (token == origin?.ToUpperInvariant() || token == destination?.ToUpperInvariant()) continue;
+
+            if (AirwayPattern.IsMatch(token) && nasr.Airways.ContainsKey(token))
+            {
+                string? exit = i + 1 < tokens.Length ? tokens[i + 1] : null;
+                if (exit is not null && exit.IndexOf('/') is var es and > 0) exit = exit[..es];
+                var awy = ResolveAirway(token, last, exit, nasr);
+                if (awy.Count == 0) { bad.Add(token); continue; }
+                foreach (var p in awy) Add(p);
+                if (exit is not null && awy[^1].Ident.Equals(exit, StringComparison.OrdinalIgnoreCase)) i++;
+                continue;
+            }
+
+            var pt = LookupPoint(token, last, nasr);
+            if (pt is not null) { Add(pt); continue; }
+
+            // A SID or STAR, usually with its version digit ("JFUND2", "OOSHN5").
+            if (nasr.Procedures.TryGetValue(token, out var procs) && procs.Count > 0)
+            {
+                var proc = procs.FirstOrDefault(p =>
+                        (!string.IsNullOrEmpty(origin) && p.Airport.Equals(StripK(origin), StringComparison.OrdinalIgnoreCase)) ||
+                        (!string.IsNullOrEmpty(destination) && p.Airport.Equals(StripK(destination), StringComparison.OrdinalIgnoreCase)))
+                    ?? procs[0];
+                if (proc.Type == "STAR" && last is not null && proc.Transitions.TryGetValue(last.Ident, out var tin))
+                    foreach (var f in tin.Skip(1)) if (LookupPoint(f, last, nasr) is { } tp) Add(tp);
+                int start = 0;
+                if (last is not null)
+                {
+                    var at = proc.Fixes.FindIndex(f => f.Equals(last.Ident, StringComparison.OrdinalIgnoreCase));
+                    if (at >= 0) start = at + 1;
+                }
+                foreach (var f in proc.Fixes.Skip(start)) if (LookupPoint(f, last, nasr) is { } bp) Add(bp);
+                if (proc.Type == "DP" && i + 1 < tokens.Length && proc.Transitions.TryGetValue(tokens[i + 1], out var tout))
+                {
+                    foreach (var f in tout) if (LookupPoint(f, last, nasr) is { } tp) Add(tp);
+                    i++;
+                }
+                continue;
+            }
+            bad.Add(token);
+        }
+        if (!string.IsNullOrEmpty(destination) && LookupAirport(destination, nasr) is { } d) Add(d with { Ident = destination });
+        return (pts, bad);
+    }
+
+    static string StripK(string a) => a.Length == 4 && a[0] == 'K' ? a[1..] : a;
 }

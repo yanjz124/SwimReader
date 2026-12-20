@@ -1370,6 +1370,13 @@ partial class TfmsBridge
         };
     }
 
+    /// <summary>The restrictions in force now, as held (the TSD's restriction overlay places them).</summary>
+    public List<TfmsRestriction> ActiveRestrictions()
+    {
+        var now = DateTime.UtcNow;
+        return _restrictions.Values.Where(r => r.ActiveAt(now)).ToList();
+    }
+
     public object GetRestrictions(bool activeOnly = true)
     {
         var now = DateTime.UtcNow;

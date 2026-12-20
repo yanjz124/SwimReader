@@ -633,6 +633,50 @@ static class TfmsRoutes
         app.MapGet("/tfm/advisories", (HttpContext c) => StampedPage(c, "advisories.html"));
         app.MapGet("/tfm/compliance", (HttpContext c) => StampedPage(c, "compliance.html"));
         app.MapGet("/tfm/prd", (HttpContext c) => StampedPage(c, "prd.html"));
+        app.MapGet("/tfm/diversions", (HttpContext c) => StampedPage(c, "diversions.html"));
+
+        // Diversion recovery list (Diversions): SFDPS flights filed with DVRSN in the remarks, plus
+        // TFMS's diversion indicator wherever it is not NO_DIVERSION. LADD flights are left out.
+        app.MapGet("/api/tfm/diversions", (HttpContext c) =>
+        {
+            bool reveal = LaddService.Reveal(c);
+            var nasr = ctx.GetNasr();
+            var now = DateTime.UtcNow;
+            var recs = new List<Diversions.Rec>();
+            foreach (var fl in ctx.Flights.Values)
+            {
+                if (string.IsNullOrEmpty(fl.Callsign)) continue;
+                if (!reveal && LaddService.IsBlocked(fl.Callsign, fl.Registration, fl.ModeSCode)) continue;
+                var etd = fl.Origin is { Length: > 0 } o ? ctx.Tfms.EstimatedDeparture(fl.Callsign, o) : null;
+                recs.Add(new Diversions.Rec(fl.Callsign, fl.Origin, fl.Destination, fl.AircraftType, fl.FlightStatus,
+                    fl.Remarks, Diversions.Iso(fl.ActualDepartureTime), etd, Diversions.Iso(fl.EdctTime),
+                    Diversions.Iso(fl.ETA),
+                    fl.LastPositionTime != default && (now - fl.LastPositionTime).TotalMinutes < 10, fl.LastSeen));
+            }
+            var rows = Diversions.Build(recs, apt => AirportOpsRoutes.Lookup(nasr, apt.Trim().ToUpperInvariant())?.Artcc);
+            // TFMS's own flag, with the raw values seen, since its vocabulary has not been checked live.
+            var values = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var diverting = new List<object>();
+            foreach (var t in ctx.Tfms.AllFlightRecords())
+            {
+                var v = t.DiversionIndicator;
+                if (string.IsNullOrWhiteSpace(v)) continue;
+                values[v] = values.TryGetValue(v, out var n) ? n + 1 : 1;
+                if (string.Equals(v, "NO_DIVERSION", StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.IsNullOrEmpty(t.Callsign)) continue;
+                if (!reveal && LaddService.IsBlocked(t.Callsign, null)) continue;
+                diverting.Add(new { acid = t.Callsign, dep = t.DepArpt, arr = t.ArrArpt, indicator = v, etd = t.Etd, eta = t.Eta });
+            }
+            return Results.Json(new
+            {
+                ts = now, recovery = rows.Select(r => new
+                {
+                    acid = r.Acid, divertedTo = r.DivertedTo, type = r.Type, orig = r.Orig, etd = r.Etd, ctd = r.Ctd,
+                    dest = r.Dest, ete = r.EteMin, dcenter = r.DCenter, acenter = r.ACenter, state = r.State, atd = r.Atd,
+                }),
+                diverting, indicatorValues = values,
+            }, ctx.JsonOpts);
+        });
 
         // Non-compliance reasons (RT-FSA's Compliance Remarks), kept beside the day files.
         ComplianceReasons? reasons = null;

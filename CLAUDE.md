@@ -4432,6 +4432,20 @@ their release time. RELEASE tab on the airport strip.
   window defaults to 2 min early / 1 min late (the TMA Departure Window in the FAA de-icing CDM
   brief), compared in whole minutes, inclusive.
 
+### Diversion recovery list (`/tfm/diversions`)
+
+`Diversions` (`Services/Diversions.cs`, pinned by `DiversionsTests`) and `GET /api/tfm/diversions`,
+laid out as the ATCSCC's Diversion Recovery page (ACID, Diverted To, Type, ORIG, ETD, CTD, DEST,
+ETE, DCENTER, ACENTER, Priority, Comments; column set from a copy of the tool in the user's
+reference folder, not in the repo).
+- FSM v8.4 C.3.2: a Diversion Recovery is DVREC A or G, DVT Y, not cancelled; DVT is DVRSN in
+  field 11 (ADL field 88). DVREC is ADL-only, so the list is **DVRSN in the SFDPS remarks, not
+  landed or cancelled**: a superset of what FSM prioritizes.
+- ORIG is found from another SFDPS record with the same callsign ending where the recovery starts;
+  often blank since SFDPS keeps records an hour. Priority and Comments are browser-local.
+- A second table lists TFMS flights whose `diversionIndicator` is not `NO_DIVERSION`, with the
+  raw values held (`indicatorValues`), because that vocabulary has not been checked live.
+
 ### EDCT compliance (`/tfm/compliance`), RT-FSA 9.0 style
 
 `CtlOutcomeRecorder` (`Services/EdctCompliance.cs`) records every flight SFDPS gives an EDCT

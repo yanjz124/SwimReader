@@ -145,7 +145,13 @@ const driActive = new Map();       // gufi → 'J' (standard 5nm) or 'T' (reduce
 const dwellLocked = new Set();     // GUFIs with persistent dwell emphasis (toggled via Field A click)
 const vciActive = new Set();       // GUFIs with VCI (Visual Communications Indicator) toggled on
 let codeButtonPressed = false;     // momentary CODE button state — show squawk codes when true
-let speedButtonPressed = false;    // momentary SPEED button state — show speed instead of handoff when true
+let speedButtonPressed = false;    // momentary SPEED button state — ground speed in Field E of every FDB (TI 6110.100 4.3.4.2)
+let vriButtonPressed = false;      // momentary VRI button state — vertical rate after the reported altitude (4.3.5)
+let fdbLdrDefault = 1;             // FDB LDR: leader length for every FDB without its own (0-3, 4.14)
+let nonRvsmShow = true;            // NON-RVSM: coral box on the last character of Field B (4.12.1)
+let nonAdsbShow = false;           // NONADSB: coral A in the RDB for flights not ADS-B equipped (4.2.5)
+const eldbSet = new Set();         // GUFIs whose LDB is in Enhanced format (click the altitude field, 4.4)
+const holdingNow = new Map();      // 'CALLSIGN|DEST' -> hold info, from the server's radar hold detection
 const activeTearoffs = new Map();  // btnKey → { floatingEl, buttonClone } — toolbar tearoff state
 const activeFloatingMenus = new Map(); // btnKey → { floatingMenuEl, anchorEl } — floating menu state
 let tearoffDeleteMode = false;  // when true, left-click marks for deletion, middle-click deletes
@@ -227,6 +233,26 @@ let staRdbEnabled = false;
 let delayRdbEnabled = false;
 let delayFormatMinutes = false;
 let tbfmByCallsign = new Map(); // callsign -> [records], one per ARTCC metering the flight
+// Flights the server's radar hold detection (ArrivalWatch) has in a hold now. Drives the H
+// position symbol (TI 6110.100 4.5.2) and the HOLD LIST. Polled every 30 s; a hold is minutes long.
+const HOLD_POLL_MS = 30000;
+async function pollHolding() {
+    if (REPLAY_PAGE) return;   // live only: replay has no hold history
+    try {
+        const r = await fetch('/api/arrivals/holding');
+        if (!r.ok) return;
+        const list = await r.json();
+        const next = new Map();
+        for (const h of list) next.set(`${h.cs}|${h.apt}`, h);
+        const changed = next.size !== holdingNow.size || [...next.keys()].some(k => !holdingNow.has(k));
+        holdingNow.clear();
+        for (const [k, v] of next) holdingNow.set(k, v);
+        if (changed) invalidateAllMarkers();
+    } catch { /* keep the last answer */ }
+}
+setTimeout(pollHolding, 3000);
+setInterval(pollHolding, HOLD_POLL_MS);
+
 const TBFM_POLL_MS = 15000;
 
 async function pollTbfm() {
@@ -1394,6 +1420,11 @@ function drawSymbolGeometry(ctx, sym, cx, cy, color) {
         ctx.beginPath();
         ctx.moveTo(cx - half * 0.707, cy + half * 0.707);
         ctx.lineTo(cx + half * 0.707, cy - half * 0.707);
+        ctx.stroke();
+    } else if (sym === 'V') {
+        ctx.beginPath();
+        ctx.moveTo(cx - half * 0.45, cy - half * 0.8); ctx.lineTo(cx, cy + half * 0.8);
+        ctx.lineTo(cx + half * 0.45, cy - half * 0.8);
         ctx.stroke();
     } else if (sym === '\u2022') {
         // Dot: filled circle
@@ -2782,7 +2813,7 @@ function effDbPos(gufi) {
 // were at position N?" without mutating state.
 function getLeaderOffset(gufi, posOverride) {
     const pos = posOverride ?? effDbPos(gufi);
-    const level = ldrLenOverrides.get(gufi) ?? 1;
+    const level = ldrLenOverrides.get(gufi) ?? fdbLdrDefault;
     const len = level * LDR_LEN;
     if (len === 0) return { dx: 0, dy: 0 };
     const D = len * 0.707; // diagonal distance
@@ -2965,6 +2996,7 @@ function getSymbolChar(f) {
     if (isCoasting(f)) return '#';
     // Reduced separation: at or below FL230 → dot
     if (f.callsign && isReducedSep(f)) return '\u2022';  // • dot
+    if (String(f.squawk || '') === '1200') return 'V';  // Code 1200 Beacon (TI 6110.100 Table 4-1)
     if (f.callsign) return '\\';   // Correlated Beacon (most common)
     if (f.squawk) return '/';      // Uncorrelated Beacon
     return '\u25C7';               // ◇ Unknown
@@ -3094,6 +3126,13 @@ function removeDwell(el, gufi) {
 // Aircraft icon for TMU mode (pointing north/up, rotated by heading)
 const AIRCRAFT_ICON_PATH = 'M 0 -8 L 1.3 -5 L 1.3 -1 L 8 2 L 7.5 3 L 1.8 1.5 L 1.8 5 L 4 7 L 0 6 L -4 7 L -1.8 5 L -1.8 1.5 L -7.5 3 L -8 2 L -1.3 -1 L -1.3 -5 Z';
 
+// FDB position symbol (Table 4-2): H for a flight in hold, else the flat-track diamond. A coast
+// track shows # instead (4.5.2), which the caller handles by drawing neither.
+function positionSymHtml(f, emrgCls) {
+    if (holdInfo(f)) return `<div class="ac-sym-hold${emrgCls}">H</div>`;
+    return `<div class="ac-sym-flat-track${emrgCls}"></div>`;
+}
+
 function buildTargetSym(symChar, isEmrg, extraStyle) {
     const c = isEmrg ? '#ff4444' : '#cccc44';
     const st = extraStyle ? extraStyle + ';' : '';
@@ -3106,6 +3145,13 @@ function buildTargetSym(symChar, isEmrg, extraStyle) {
     if (symChar === '/') {
         // Uncorrelated beacon: 2px × 14px line, rotate(45deg) = forward slash /
         return hit + `<div style="position:absolute;width:2px;height:14px;left:-1px;top:-7px;background:${c};transform:rotate(45deg);pointer-events:none;z-index:2;${st}"></div>`;
+    }
+    if (symChar === 'V') {
+        // Code 1200 beacon: two strokes meeting at the bottom
+        return hit + `<div style="position:absolute;pointer-events:none;z-index:2;${st}">`
+            + `<div style="position:absolute;width:2px;height:12px;left:-4px;top:-6px;background:${c};transform:rotate(-20deg)"></div>`
+            + `<div style="position:absolute;width:2px;height:12px;left:2px;top:-6px;background:${c};transform:rotate(20deg)"></div>`
+            + `</div>`;
     }
     if (symChar === '\u2022') {
         // Reduced separation: 5px filled circle centered at (0,0)
@@ -3136,7 +3182,7 @@ function buildMarkerHtml(f, cls) {
     if (!showFdb) {
         // Data blocks off — just target symbol + diamond (no diamond for coast tracks)
         let html = buildTargetSym(symChar, isEmrg);
-        if (!coast) html += `<div class="ac-sym-flat-track${emrgCls}"></div>`;
+        if (!coast) html += positionSymHtml(f, emrgCls);
         return html;
     }
 
@@ -3157,7 +3203,7 @@ function buildMarkerHtml(f, cls) {
     let html;
     if (useFdb) {
         html = buildTargetSym(symChar, isEmrg);
-        if (!coast) html += `<div class="ac-sym-flat-track${emrgCls}"></div>`;
+        if (!coast) html += positionSymHtml(f, emrgCls);
     } else {
         const ldbOp = ldbBrightness / 100;
         html = buildTargetSym(symChar, isEmrg, `opacity:${ldbOp}`);
@@ -3218,6 +3264,8 @@ function buildMarkerHtml(f, cls) {
         // yellow FDB and the CRR distance's magenta.
         const tbfmText = tbfmRdbText(f);
         if (tbfmText) rdbParts.push(`<span class="ac-rdb-tbfm">${tbfmText}</span>`);
+        // Non-ADS-B indicator (TI 6110.100 4.2.5): coral A, only when the plan positively lacks ADS-B out.
+        if (nonAdsbShow && f.adsb === false) rdbParts.push('<span class="ac-rdb-nonadsb">A</span>');
         if (rdbParts.length) {
             const rdbText = rdbParts.join(' ');
 
@@ -3237,15 +3285,19 @@ function buildMarkerHtml(f, cls) {
         vciActive.delete(f.gufi);
         // Limited Data Block (2-3 lines) — no leader line, right next to target
         const ldbOp = ldbBrightness / 100;
-        const l1 = f.callsign || '???';
+        const l1 = esc(f.callsign || '???');
         const alt = f.reportedAltitude ?? f.assignedAltitude;
-        const l2 = alt != null ? String(Math.round(alt / 100)).padStart(3, '0') : '';
+        // Enhanced format (E-LDB): line 2 is the FDB's line 2 (TI 6110.100 4.3, 4.4).
+        const eldb = eldbSet.has(f.gufi);
+        let l2 = eldb ? esc(formatAltLine(f)) : (alt != null ? String(Math.round(alt / 100)).padStart(3, '0') : '');
+        if (eldb && vriButtonPressed) { const v = vriText(f); if (v) l2 += ` <span class="ac-vri">${v}</span>`; }
         const dbCls = isEmrg ? ' emrg' : '';
-        // Add third line with squawk code when CODE button is pressed
+        // Line 3: special code text always; the reported code while CODE is held (4.3.4.1).
+        // No line 3 when there is no reported code.
         let ldbContent = `${l1}\n${l2}`;
-        if (codeButtonPressed) {
-            const squawk = f.squawk ? String(f.squawk).padStart(4, '0') : '    ';
-            ldbContent += `\n${squawk}`;
+        const code = reportedCodeText(f);
+        if (code && (codeButtonPressed || /^[A-Z]/.test(code))) {
+            ldbContent += `\n${code}`;
         }
         html += `<div class="ac-db ldb${dbCls}" style="left:${Math.ceil(CHAR_W)}px; top:${-LINE_H}px; opacity:${ldbOp};">${ldbContent}</div>`;
     }
@@ -3314,7 +3366,15 @@ function formatFdbHtml(f, cls) {
     const hsf = getEffectiveHsf(f);
 
     const l1 = esc(f.callsign || '???');
-    const l2 = esc(formatAltLine(f));
+    const altLine = formatAltLine(f);
+    let l2 = esc(altLine);
+    // Coral box around the last character of Field B (the first three characters).
+    if (nonRvsmEligible(f) && /^\d{3}/.test(altLine))
+        l2 = esc(altLine.slice(0, 2)) + `<span class="ac-nonrvsm">${esc(altLine[2])}</span>` + esc(altLine.slice(3));
+    if (vriButtonPressed) {
+        const v = vriText(f);
+        if (v) l2 += ` <span class="ac-vri">${v}</span>`;
+    }
     const l3text = formatLine3(f, cls);
     const l3esc = esc(l3text);
     const l4 = formatLine4(f, l3text.length);
@@ -3498,6 +3558,60 @@ function formatAltLine(f) {
     return `${afl}\u2193${rfl}`;
 }
 
+// Special code text for a reported beacon code (Table 4-3), else the code itself.
+const SPECIAL_CODE_TEXT = { '7500': 'HIJK', '7600': 'RDOF', '7700': 'EMRG' };
+function reportedCodeText(f) {
+    if (!f.squawk) return '';
+    const c = String(f.squawk).padStart(4, '0');
+    return SPECIAL_CODE_TEXT[c] || c;
+}
+
+// Vertical rate in ft/min from the reported altitudes of the last ~minute (VRI, 4.3.5).
+// SFDPS carries no vertical rate, so it is the slope over the samples held; null under
+// two samples 8 s apart.
+function noteAltSample(f) {
+    if (!f || f.reportedAltitude == null) return;
+    const t = histClock() - (f.fixAge != null ? f.fixAge * 1000 : 0);
+    const a = f._altSamples || (f._altSamples = []);
+    const last = a[a.length - 1];
+    if (last && (t < last.t - 60000)) a.length = 0;          // replay seek backwards
+    if (last && Math.abs(t - last.t) < 1000) { last.alt = f.reportedAltitude; return; }
+    a.push({ t, alt: f.reportedAltitude });
+    while (a.length > 2 && t - a[0].t > 60000) a.shift();
+}
+function vertRateFpm(f) {
+    const a = f._altSamples;
+    if (!a || a.length < 2) return null;
+    const first = a[0], last = a[a.length - 1];
+    const dt = (last.t - first.t) / 60000;
+    if (dt < 8 / 60) return null;
+    return (last.alt - first.alt) / dt;
+}
+// "+18" / "-18": hundreds of ft/min, nothing under 100 ft/min (Figure 4-11).
+function vriText(f) {
+    const r = vertRateFpm(f);
+    if (r == null || Math.abs(r) < 100) return '';
+    const h = Math.round(Math.abs(r) / 100);
+    return (r > 0 ? '+' : '-') + h;
+}
+
+// Non-RVSM indicator (4.12.1): a flight whose plan positively lacks RVSM approval, assigned
+// inside RVSM airspace (FL290-FL410). The server sends rvsm=false only when item 10a is present
+// and has no W, so nothing is flagged on a guess.
+function nonRvsmEligible(f) {
+    if (!nonRvsmShow || f.rvsm !== false) return false;
+    const la = localAssignedAlt.get(f.gufi);
+    if (la ? (la.rules === 'VFR' || la.rules === 'OTP') : f.assignedVfr) return false;
+    const a = la ? la.feet : f.assignedAltitude;
+    return a != null && a >= 29000 && a <= 41000;
+}
+
+function holdInfo(f) {
+    if (!f.callsign || !f.destination) return null;
+    const d = String(f.destination).toUpperCase();
+    return holdingNow.get(`${String(f.callsign).toUpperCase()}|${d.length === 4 && d[0] === 'K' ? d.slice(1) : d}`) || null;
+}
+
 function formatLine3(f, cls) {
     const cidVal = getCid(f);
     const cid = cidVal ? String(cidVal).padStart(3, ' ') : '   ';
@@ -3506,11 +3620,12 @@ function formatLine3(f, cls) {
     // Normal Field E: single-letter destination + 3-digit groundspeed, or just groundspeed
     const gsStr = destLetter && gs ? `${cid}${destLetter}${gs}` : gs ? `${cid} ${gs}` : cid;
 
-    // ── CODE button: show squawk code when pressed ──
-    if (codeButtonPressed) {
-        const squawk = f.squawk ? String(f.squawk).padStart(4, '0') : '    ';
-        return `${cid}${squawk}`;
-    }
+    // ── CODE override (TI 6110.100 4.3.4.1): the surveillance reported code in Field E, no
+    //    timesharing. A special code shows its text instead; no reported code is 4 blanks.
+    if (codeButtonPressed) return `${cid} ${reportedCodeText(f) || '    '}`;
+
+    // ── SPEED override (4.3.4.2): ground speed in Field E of ALL FDBs, no timesharing.
+    if (speedButtonPressed) return gs ? `${cid} ${gs}` : `${cid}    `;
 
     // ── ERAM Field E priority (per specification) ──
 
@@ -3521,15 +3636,6 @@ function formatLine3(f, cls) {
     if (f.squawk === '1276') return `${cid} ADIZ`;
     if (f.squawk === '7400') return `${cid} LLNK`;
     if (f.squawk === '7777') return `${cid} AFIO`;
-
-    // 1.5 SPEED button: show speed instead of handoff when pressed
-    if (speedButtonPressed) {
-        const hoEvt = hoEventType(f.handoffEvent);
-        if (hoEvt && f.handoffReceiving) {
-            // Flight has active handoff and SPEED button is pressed — show speed
-            return gsStr;
-        }
-    }
 
     // 2. Active handoff — flash in Field E (uses global flashTime so ALL tracks sync)
     //    H = proposed, O = accepted/executing, K = forced acceptance (/OK)
@@ -3729,6 +3835,7 @@ function processFlightUpdate(f) {
         for (const key in f) {
             existing[key] = f[key];
         }
+        if ('reportedAltitude' in f) noteAltSample(existing);
 
         // Set initial side for altitude indicators after merge (when we have both values)
         // _altInitialSide: -1 = started below assigned (climbing), +1 = started above (descending)
@@ -3791,6 +3898,7 @@ function processFlightUpdate(f) {
             f._altInitialSide = Math.abs(d) <= 2 ? 0 : (d < 0 ? -1 : 1);
         }
         flights.set(f.gufi, f);
+        noteAltSample(f);
     }
 
     // Handoff targeting our sector → immediately set FDB + rebuild marker
@@ -4342,7 +4450,7 @@ function flightHash(f, cls) {
     const hoc = hoCompletedInfo.has(f.gufi) ? 1 : 0;
     const rInd = shouldShowR(f, cls) ? 1 : 0;
     const dbPos = effDbPos(f.gufi);
-    const ldrLen = ldrLenOverrides.get(f.gufi) ?? 1;
+    const ldrLen = ldrLenOverrides.get(f.gufi) ?? fdbLdrDefault;
     const vci = vciActive.has(f.gufi) ? 1 : 0;
     const la = localAssignedAlt.get(f.gufi);
     const li = localInterimAlt.get(f.gufi);
@@ -4357,7 +4465,7 @@ function flightHash(f, cls) {
     const coast = isCoasting(f) ? 1 : 0;
     const ais = f._altInitialSide || 0;
     const tbfmH = tbfmRdbText(f);
-    return `${tbfmH}|${f.latitude}|${f.longitude}|${f.callsign}|${f.reportedAltitude}|${f.assignedAltitude}|${f.interimAltitude}|${f.assignedVfr||0}|${f.blockFloor||''}|${f.blockCeiling||''}|${f.squawk}|${f.assignedSquawk||''}|${f.handoffEvent}|${f.handoffReceiving}|${f.controllingFacility}|${f.controllingSector}|${f.groundSpeed}|${f.destination}|${getCid(f)}|${cls}|${useFdb}|${useFdb ? 0 : ldbBrightness}|${hoc}|${rInd}|${dbPos}|${ldrLen}|${vci}|${laH}|${liH}|${lrH}|${line4Mode}|${f.aircraftType||''}|${hsfH}|${hsfS}|${f.clearanceHeading||''}|${f.clearanceSpeed||''}|${f.clearanceText||''}|${poAck}|${f.pointoutOriginatingUnit||''}|${f.pointoutReceivingUnit||''}|${coast}|${f.flightStatus||''}|${ais}|${showPortalFence?1:0}`;
+    return `${tbfmH}|${f.latitude}|${f.longitude}|${f.callsign}|${f.reportedAltitude}|${f.assignedAltitude}|${f.interimAltitude}|${f.assignedVfr||0}|${f.blockFloor||''}|${f.blockCeiling||''}|${f.squawk}|${f.assignedSquawk||''}|${f.handoffEvent}|${f.handoffReceiving}|${f.controllingFacility}|${f.controllingSector}|${f.groundSpeed}|${f.destination}|${getCid(f)}|${cls}|${useFdb}|${useFdb ? 0 : ldbBrightness}|${hoc}|${rInd}|${dbPos}|${ldrLen}|${vci}|${laH}|${liH}|${lrH}|${line4Mode}|${f.aircraftType||''}|${hsfH}|${hsfS}|${f.clearanceHeading||''}|${f.clearanceSpeed||''}|${f.clearanceText||''}|${poAck}|${f.pointoutOriginatingUnit||''}|${f.pointoutReceivingUnit||''}|${coast}|${f.flightStatus||''}|${ais}|${showPortalFence?1:0}|${fdbLdrDefault}|${nonRvsmEligible(f)?1:0}|${eldbSet.has(f.gufi)?1:0}|${holdInfo(f)?1:0}|${nonAdsbShow && f.adsb === false ? 1 : 0}`;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -4647,6 +4755,14 @@ function doRender() {
                             }
                             return;
                         }
+                        // LDB altitude field: toggle paired LDB <-> Enhanced LDB (TI 6110.100 4.4)
+                        if (dbEl.classList.contains('ldb') && mca.text.trim().length === 0
+                            && Math.floor((e.clientY - fieldATop) / LINE_H) === 1) {
+                            if (eldbSet.has(gufi)) eldbSet.delete(gufi); else eldbSet.add(gufi);
+                            el._lastHash = '';
+                            lastRenderTime = 0;
+                            return;
+                        }
                         // Field menu detection (FDB only): line 2 = altitude, line 3 = heading/speed, line 4 = free text
                         if (dbEl.classList.contains('fdb') && mca.text.trim().length === 0) {
                             const lineIdx = Math.floor((e.clientY - fieldATop) / LINE_H);
@@ -4780,6 +4896,14 @@ function doRender() {
                         if (e.clientX >= rect.left && e.clientX <= rect.right &&
                             e.clientY >= fieldATop && e.clientY <= fieldATop + LINE_H) {
                             showFlightInRA(f);
+                            return;
+                        }
+                        // LDB altitude field: toggle paired LDB <-> Enhanced LDB (TI 6110.100 4.4)
+                        if (dbEl.classList.contains('ldb') && mca.text.trim().length === 0
+                            && Math.floor((e.clientY - fieldATop) / LINE_H) === 1) {
+                            if (eldbSet.has(gufi)) eldbSet.delete(gufi); else eldbSet.add(gufi);
+                            el._lastHash = '';
+                            lastRenderTime = 0;
                             return;
                         }
                         // Field menu detection (FDB only, middle-click): same as left-click
@@ -6383,6 +6507,9 @@ function loadSettingsFromLocalStorage() {
         if (settings.tbVisible !== undefined) window._tbVisible = settings.tbVisible;
         // DB-fields toggles
         if (settings.showPortalFence !== undefined) showPortalFence = settings.showPortalFence;
+        if (Number.isInteger(settings.fdbLdrDefault) && settings.fdbLdrDefault >= 0 && settings.fdbLdrDefault <= 3) fdbLdrDefault = settings.fdbLdrDefault;
+        if (settings.nonRvsmShow !== undefined) nonRvsmShow = !!settings.nonRvsmShow;
+        if (settings.nonAdsbShow !== undefined) nonAdsbShow = !!settings.nonAdsbShow;
         if (settings.crrRdbEnabled !== undefined) crrRdbEnabled = settings.crrRdbEnabled;
         if (settings.crrRdbOffset !== undefined) crrRdbOffset = settings.crrRdbOffset;
         if (settings.staRdbEnabled !== undefined) staRdbEnabled = settings.staRdbEnabled;
@@ -6500,6 +6627,7 @@ function saveSettingsToLocalStorage() {
         // DB-fields toggles — user explicitly asked these be persisted so
         // PORTAL FENCE doesn't have to be turned off on every page refresh.
         showPortalFence,
+        fdbLdrDefault, nonRvsmShow, nonAdsbShow,
         crrRdbEnabled,
         crrRdbOffset,
         staRdbEnabled,
@@ -10795,8 +10923,8 @@ const TB_DB_FIELDS = {
         [
             toggle('NON-\nRVSM', {
                 cls: 'tb-toggle-gray',
-                isOn: () => true,
-                onToggle: () => {},
+                isOn: () => nonRvsmShow,
+                onToggle: (on) => { nonRvsmShow = on; invalidateAllMarkers(); saveSettingsToLocalStorage(); },
             }),
             toggle('VRI', {
                 cls: 'tb-toggle-gray',
@@ -10834,10 +10962,11 @@ const TB_DB_FIELDS = {
             }),
             incdec('FDB LDR', {
                 cls: 'tb-green',
-                getValue: () => 1,
+                getValue: () => fdbLdrDefault,
                 formatValue: v => v,
-                onDec: () => {},
-                onInc: () => {},
+                // TI 6110.100 4.14: left-click shortens, middle-click lengthens, range 0-3
+                onDec: () => { if (fdbLdrDefault > 0) { fdbLdrDefault--; invalidateAllMarkers(); saveSettingsToLocalStorage(); } },
+                onInc: () => { if (fdbLdrDefault < 3) { fdbLdrDefault++; invalidateAllMarkers(); saveSettingsToLocalStorage(); } },
             }),
             toggle('BCAST\nFLID', {
                 cls: 'tb-toggle-gray',
@@ -10864,8 +10993,8 @@ const TB_DB_FIELDS = {
             }),
             toggle('NONADSB', {
                 cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
+                isOn: () => nonAdsbShow,
+                onToggle: (on) => { nonAdsbShow = on; invalidateAllMarkers(); saveSettingsToLocalStorage(); },
             }),
             toggle('SAT\nCOMM', {
                 cls: 'tb-toggle-gray',
@@ -11111,6 +11240,9 @@ function createFloatingTearoff(btnKey, spec) {
                     } else if (spec.label === 'SPEED') {
                         speedButtonPressed = true;
                         invalidateAllMarkers();
+                    } else if (spec.label === 'VRI') {
+                        vriButtonPressed = true;
+                        invalidateAllMarkers();
                     }
                     return;
                 }
@@ -11262,6 +11394,9 @@ function createFloatingTearoff(btnKey, spec) {
                     } else if (spec.label === 'SPEED') {
                         speedButtonPressed = false;
                         invalidateAllMarkers();
+                    } else if (spec.label === 'VRI') {
+                        vriButtonPressed = false;
+                        invalidateAllMarkers();
                     }
                 }
 
@@ -11284,6 +11419,9 @@ function createFloatingTearoff(btnKey, spec) {
                         invalidateAllMarkers();
                     } else if (spec.label === 'SPEED') {
                         speedButtonPressed = false;
+                        invalidateAllMarkers();
+                    } else if (spec.label === 'VRI') {
+                        vriButtonPressed = false;
                         invalidateAllMarkers();
                     }
                 }
@@ -11611,6 +11749,9 @@ function createButton(spec, panelId, rowIdx, colIdx) {
                 } else if (spec.label === 'SPEED') {
                     speedButtonPressed = true;
                     invalidateAllMarkers();
+                } else if (spec.label === 'VRI') {
+                    vriButtonPressed = true;
+                    invalidateAllMarkers();
                 }
                 return;
             }
@@ -11709,6 +11850,9 @@ function createButton(spec, panelId, rowIdx, colIdx) {
                 } else if (spec.label === 'SPEED') {
                     speedButtonPressed = false;
                     invalidateAllMarkers();
+                } else if (spec.label === 'VRI') {
+                    vriButtonPressed = false;
+                    invalidateAllMarkers();
                 }
             }
 
@@ -11731,6 +11875,9 @@ function createButton(spec, panelId, rowIdx, colIdx) {
                     invalidateAllMarkers();
                 } else if (spec.label === 'SPEED') {
                     speedButtonPressed = false;
+                    invalidateAllMarkers();
+                } else if (spec.label === 'VRI') {
+                    vriButtonPressed = false;
                     invalidateAllMarkers();
                 }
             }

@@ -46,6 +46,10 @@ static class TbfmRoutes
         app.MapGet("/api/arrivals", () => ctx.Arrivals is { } w
             ? Results.Json(new { watchingSince = w.WatchingSince, fields = w.Summary(DateTime.UtcNow) }, ctx.JsonOpts)
             : Results.NotFound());
+        // Registered before /api/arrivals/{apt} so "holding" is never read as an airport.
+        app.MapGet("/api/arrivals/holding", () => ctx.Arrivals is { } w
+            ? Results.Json(w.HoldingNow(DateTime.UtcNow, cs => LaddService.IsBlocked(cs, null)), ctx.JsonOpts)
+            : Results.Json(Array.Empty<object>(), ctx.JsonOpts));
         app.MapGet("/api/arrivals/{apt}", (string apt) => ctx.Arrivals is { } w
             ? Results.Json(w.Snapshot(apt, DateTime.UtcNow), ctx.JsonOpts)
             : Results.NotFound());

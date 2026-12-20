@@ -1225,3 +1225,16 @@ body.tb-active #sidebar-wrapper { top: 70px; }
     display: flex; flex-direction: column; flex-shrink: 0;
     position: relative; background: #555;
 }
+
+/* TI 6110.100 4.12.1: Non-RVSM indicator, a coral box around the last character of Field B */
+.ac-nonrvsm { outline: 1px solid #f08070; outline-offset: -1px; }
+/* 4.3.5: VRI is drawn at FDB 4th line brightness */
+.ac-vri { opacity: 0.75; }
+/* Table 4-2 / 4.5.2: hold position symbol */
+.ac-sym-hold {
+    position: absolute; left: -0.5ch; top: -0.65em; line-height: 1.3em;
+    color: #cccc44; font-weight: normal; pointer-events: none; z-index: 2;
+}
+.ac-sym-hold.emrg { color: #ff4444; }
+/* 4.2.5: Non-ADS-B indicator */
+.ac-rdb-nonadsb { color: #f08070; }

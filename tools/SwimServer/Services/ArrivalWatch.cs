@@ -242,6 +242,27 @@ sealed class ArrivalWatch
         }
     }
 
+    /// <summary>
+    /// Every flight in a hold now, for the ERAM scope's H position symbol and HOLD LIST
+    /// (TI 6110.100 4.5, 12). Keyed by callsign and destination LID, as the scope matches.
+    /// </summary>
+    public IReadOnlyList<object> HoldingNow(DateTime now, Func<string, bool>? hide = null)
+    {
+        hide ??= _ => false;
+        lock (_lock)
+        {
+            return _ac.Values.Where(a => a.HoldSince != null && !a.Landed && now - a.Fix <= Stopped && !hide(a.Cs))
+                .OrderBy(a => a.HoldSince)
+                .Select(a => (object)new
+                {
+                    cs = a.Cs, apt = a.Apt, since = a.HoldSince,
+                    min = Math.Round((now - a.HoldSince!.Value).TotalMinutes, 1),
+                    nm = a.HoldNm, dir = Dir(a.HoldBrg), alt = a.Alt, type = a.Type, dep = a.Dep,
+                })
+                .ToList();
+        }
+    }
+
     /// <summary>Fields with anyone holding now, busiest first, for a directory or the home page.</summary>
     public object Summary(DateTime now, Func<string, bool>? hide = null)
     {

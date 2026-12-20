@@ -190,6 +190,13 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .mon tr.comb td.lbl { background: #0000cc; color: #fff; }
 .mon tr.child td { background: #808080; color: #fff; }
 .mon tr.tracon td.lbl { background: #006699; color: #fff; }
+.mon tr.apt td.lbl { background: #fff; color: #000; }
+.mon td.lbl.ctr { background: #add8e6; text-align: left; }
+.mon td.sum { text-align: center; cursor: context-menu; }
+.mon tr.tsep td { border-top: 3px solid #000; }
+.mon-upd { margin-left: auto; font: bold 11px Arial, sans-serif; }
+.mon-upd.stale { color: #ff0000; animation: mon-flash 1s steps(2, start) infinite; }
+@keyframes mon-flash { to { visibility: hidden; } }
 .mon-msg { padding: 6px; font: 11px Arial, sans-serif; }
 .mon-src { flex: none; font: 10px Arial, sans-serif; color: #4a4a38; margin-top: 3px; }
 .win input.thr { width: 60px; color: #000; }

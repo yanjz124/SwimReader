@@ -21,7 +21,21 @@
 
    Combined sectors: typed in the Combine Sectors dialog, as in vTSD, or (where a center has no
    typed rule) taken from the AIXM position data, i.e. what is open right now. A combined row
-   "05+" is followed by its other member sectors, grayed. */
+   "05+" is followed by its other member sectors, grayed.
+
+   Summary view is the System Summary (TSD-C Reference Manual 9.6, "System Summary"): one row per
+   center, each cell colored by the worst alert of any sector in that center in the interval,
+   showing the yellow count, or red/yellow ("1/2") when any sector is red, blank when green.
+   Rows are the Top center, then its 1st and 2nd tier neighbors (separated by a thick line,
+   alphabetical within each), then the rest. Clicking a center opens its Sector view. The tier
+   table is ours (adjacent centers), not FAA adaptation. Canadian centers are not offered: TFMS
+   sector names do not say which are Canadian.
+
+   Airports (manual, "Show Alerts"): a row for arrivals, ATL(A), above one for departures,
+   ATL(D), because "excessive arrivals or departures trigger alerts independently". Unlike a
+   sector, the count is every flight projected to arrive or depart in the interval; red when
+   the active ones alone exceed MAP On, yellow when all do. The MAP is the user's, else the
+   published AAR/ADR as a per-interval count (TFMS airport configuration, else TFDM). */
 'use strict';
 
 window.TsdMonitor = (() => {
@@ -31,7 +45,8 @@ const write = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch
 
 function initial() {
     const st = { enabled: true, horizon: 60, view: 'summary', artcc: 'ZDC', live: true, rules: {},
-        hideBaselines: false, hideTracons: false, thresholds: {}, tracons: [] };
+        hideBaselines: false, hideTracons: false, thresholds: {}, tracons: [],
+        top: 'ZDC', tier: 'all', defMap: null, airports: [], rateMaps: true };
     // Carry over what the previous sector-load page stored, so nobody re-types their levels.
     try {
         const old = JSON.parse(localStorage.getItem('tfm.sectorAlert.v1') || 'null');
@@ -50,6 +65,11 @@ function normalize(st) {
     if (!st.rules || typeof st.rules !== 'object') st.rules = {};
     if (!Array.isArray(st.tracons)) st.tracons = [];
     if (!st.thresholds || typeof st.thresholds !== 'object') st.thresholds = {};
+    if (!Array.isArray(st.airports)) st.airports = [];
+    if (typeof st.rateMaps !== 'boolean') st.rateMaps = true;
+    if (!['all', '1', '2'].includes(st.tier)) st.tier = 'all';
+    if (typeof st.top !== 'string' || !st.top) st.top = 'ZDC';
+    st.defMap = Number.isFinite(+st.defMap) && +st.defMap > 0 ? +st.defMap : null;
     // Earlier versions stored a yellow and a red level; the real monitor has one MAP (On/Off)
     // and colors by active vs total flights. The red level, else the yellow, becomes the MAP.
     for (const [k, v] of Object.entries(st.thresholds)) {
@@ -69,16 +89,50 @@ const ARTCCS = ['ZAB', 'ZAU', 'ZBW', 'ZDC', 'ZDV', 'ZFW', 'ZHU', 'ZID', 'ZJX', '
 // TFMS also predicts.
 const US = new Set([...ARTCCS, 'ZAK', 'ZWY', 'ZSU', 'ZUA']);
 
-let w = null, data = null, plain = null, tracons = null, timer = null, err = '';
+// Adjacent centers, for the System Summary's tiers. Ours (from the ARTCC boundaries), not FAA
+// adaptation; made symmetric below so a pair needs listing only once.
+const NEIGHBORS = {
+    ZAB: 'ZLA ZDV ZFW ZHU ZKC', ZAU: 'ZMP ZOB ZID ZKC', ZBW: 'ZNY ZOB', ZDC: 'ZNY ZOB ZID ZTL ZJX',
+    ZDV: 'ZLC ZMP ZKC ZAB', ZFW: 'ZAB ZKC ZME ZHU', ZHU: 'ZAB ZFW ZME ZJX ZMA', ZID: 'ZAU ZOB ZDC ZTL ZME ZKC',
+    ZJX: 'ZDC ZTL ZHU ZMA ZNY', ZKC: 'ZDV ZMP ZAU ZID ZME ZFW ZAB', ZLA: 'ZOA ZLC ZAB', ZLC: 'ZSE ZOA ZLA ZDV ZMP',
+    ZMA: 'ZJX ZHU', ZME: 'ZKC ZID ZTL ZHU ZFW', ZMP: 'ZLC ZDV ZKC ZAU ZOB', ZNY: 'ZBW ZDC ZOB ZJX',
+    ZOA: 'ZSE ZLC ZLA', ZOB: 'ZBW ZNY ZDC ZID ZAU ZMP', ZSE: 'ZOA ZLC', ZTL: 'ZDC ZID ZME ZJX',
+};
+const ADJ = new Map();
+for (const [a, list] of Object.entries(NEIGHBORS))
+    for (const b of list.split(' ')) {
+        if (!ADJ.has(a)) ADJ.set(a, new Set());
+        if (!ADJ.has(b)) ADJ.set(b, new Set());
+        ADJ.get(a).add(b); ADJ.get(b).add(a);
+    }
+// Top, its 1st tier (adjacent) and 2nd tier (adjacent to the 1st, not already listed).
+function tiers(top) {
+    const t1 = [...(ADJ.get(top) || [])].sort();
+    const seen = new Set([top, ...t1]), t2 = new Set();
+    for (const a of t1) for (const b of ADJ.get(a) || []) if (!seen.has(b)) t2.add(b);
+    return { t1, t2: [...t2].sort() };
+}
+
+let w = null, data = null, plain = null, tracons = null, apts = null, timer = null, err = '';
 
 // A row's MAP On/Off: its own, else (sector view) its center's default for sectors. Off is never
 // above On.
 function levels(name, artcc) {
     const own = st.thresholds[name];
     const ctr = artcc ? st.thresholds['*' + artcc] : null;
-    const v = own?.on != null ? own : ctr?.on != null ? ctr : null;
+    const def = artcc && st.defMap ? { on: st.defMap, off: st.defMap } : null;
+    const v = own?.on != null ? own : ctr?.on != null ? ctr : def;
     if (!v) return { on: null, off: null };
     return { on: v.on, off: Math.min(v.on, v.off ?? v.on) };
+}
+// An airport side's MAP: the user's, else (when allowed) the published rate per interval.
+// side is 'A' (arrivals) or 'D' (departures); row is the /api/tfms/airport-load row.
+function aptLevels(apt, side, row) {
+    const own = st.thresholds[`APT:${apt}:${side}`];
+    if (own?.on != null) return { on: own.on, off: Math.min(own.on, own.off ?? own.on), src: 'set' };
+    const m = side === 'A' ? row?.aarMap : row?.adrMap;
+    if (st.rateMaps && m) return { on: m, off: m, src: row.rateSrc || 'rate' };
+    return { on: null, off: null, src: null };
 }
 // Alert status of one interval, with the manual's hysteresis: alerted when the peak exceeds MAP
 // On, unalerted only once it is at or below MAP Off. Red is the active (airborne) peak, yellow
@@ -122,14 +176,26 @@ function combineQuery() {
 async function load() {
     if (!st.enabled) { render(); return; }
     const hours = Math.max(1, Math.ceil(st.horizon / 60));
-    const base = st.view === 'summary' ? `level=center&hours=${hours}` : `level=sector&artcc=${st.artcc}&hours=${hours}`;
     try {
-        const reqs = [fetch('/api/tfms/sector-load?' + base).then(r => r.json())];
-        if (combineOn()) reqs.push(fetch('/api/tfms/sector-load?' + base + combineQuery()).then(r => r.json()));
-        const out = await Promise.all(reqs);
-        plain = out[0]; data = out[1] || out[0];
+        if (st.view === 'summary') {
+            // Every center's sectors, combined as they are worked (or by the typed rules), since
+            // an alert is a sector's: a combined position alerts once, not once per member.
+            const comb = st.live || rulesParam();
+            data = await fetch(`/api/tfms/sector-load?level=sector&hours=${hours}${comb ? combineQuery() : ''}`).then(r => r.json());
+            plain = null;
+        } else {
+            const base = `level=sector&artcc=${st.artcc}&hours=${hours}`;
+            const reqs = [fetch('/api/tfms/sector-load?' + base).then(r => r.json())];
+            if (combineOn()) reqs.push(fetch('/api/tfms/sector-load?' + base + combineQuery()).then(r => r.json()));
+            const out = await Promise.all(reqs);
+            plain = out[0]; data = out[1] || out[0];
+        }
         err = '';
     } catch { err = 'Sector load unavailable'; }
+    if (st.airports.length) {
+        try { apts = await fetch(`/api/tfms/airport-load?hours=${hours}&apts=${encodeURIComponent(st.airports.join(','))}`).then(r => r.json()); }
+        catch { apts = null; }
+    } else apts = null;
     if (st.tracons.length && !st.hideTracons) {
         try {
             const f = st.tracons.map(t => `${t.id}:${Math.min(999, Math.round(t.ceil / 100))}`).join(',');
@@ -157,7 +223,7 @@ function cellRow(trCls, label, name, nums, lv, opts = {}) {
         return `<td class="${alertState(name, c.t, c.p, c.a, lv)}" data-cell="${E(name)}" data-k="${k}">${c.p}</td>`;
     }).join('');
     const tip = opts.child ? '' : (opts.tip || 'Double-click to set MAP On/Off');
-    return `<tr class="${trCls}"><td class="lbl" ${opts.child ? '' : `data-row="${E(name)}" data-label="${E(label)}"`} ${opts.tracon ? `data-tracon="${E(opts.tracon)}"` : ''} title="${E(tip)}">${E(label)}</td>${tds}</tr>`;
+    return `<tr class="${trCls}"><td class="lbl" ${opts.child ? '' : `data-row="${E(name)}" data-label="${E(label)}"`} ${opts.tracon ? `data-tracon="${E(opts.tracon)}"` : ''} ${opts.apt ? `data-apt="${E(opts.apt)}"` : ''} title="${E(tip)}">${E(label)}</td>${tds}</tr>`;
 }
 function tableRows(c) {
     // Peak 1-minute counts, all flights and airborne only; the in-interval count from a server
@@ -171,9 +237,7 @@ function tableRows(c) {
     });
     let rows = '';
     if (st.view === 'summary') {
-        const byName = new Map((data?.rows || []).map(r => [r.name, r]));
-        const names = [...new Set([...ARTCCS, ...byName.keys()].filter(n => US.has(n)))];
-        for (const n of names.sort()) rows += cellRow('', n, n, pick(byName.get(n)), levels(n));
+        rows += summaryRows(c);
     } else if (data) {
         const art = st.artcc;
         const byName = new Map((plain?.rows || []).map(r => [r.name, r]));
@@ -190,6 +254,7 @@ function tableRows(c) {
             } else rows += cellRow('', shortName(r.name, art), r.name, pick(r), levels(r.name, art));
         }
     }
+    rows += airportRows(c);
     if (!st.hideTracons) {
         for (const t of st.tracons) {
             // Live STARS counts: there is no TRACON prediction, so only the first column fills.
@@ -202,12 +267,90 @@ function tableRows(c) {
     }
     return rows;
 }
+// System Summary: per center and column, how many of its sectors are red and yellow.
+function summaryCounts(c) {
+    const out = new Map();
+    if (!data) return out;
+    const bin = (data.bin || 15) * 60000, from = Date.parse(data.from);
+    for (const r of data.rows || []) {
+        const a = r.artcc;
+        if (!a || !US.has(a)) continue;
+        let row = out.get(a);
+        if (!row) out.set(a, row = c.map(() => ({ r: 0, y: 0, list: [] })));
+        const lv = levels(r.name, a);
+        c.forEach((x, k) => {
+            const t = from + x.i * bin;
+            const p = (r.peak || r.n)[x.i] ?? 0, pa = (r.peakAir || r.air || [])[x.i] ?? 0;
+            const s = alertState(r.name, t, p, pa, lv);
+            if (s === 'g') return;
+            row[k][s]++;
+            row[k].list.push({ name: r.name, s, p, pa, on: lv.on });
+        });
+    }
+    return out;
+}
+let sumCache = null;
+function summaryRows(c) {
+    const E = TSD.esc;
+    const counts = summaryCounts(c);
+    sumCache = counts;
+    const { t1, t2 } = tiers(st.top);
+    const all = [...new Set([...ARTCCS, ...counts.keys()].filter(n => US.has(n)))];
+    const listed = new Set([st.top, ...t1, ...t2]);
+    const rest = all.filter(n => !listed.has(n)).sort();
+    const groups = [[st.top], t1, t2];
+    if (st.tier === '1') groups.length = 2;
+    if (st.tier === 'all') groups.push(rest);
+    let out = '';
+    groups.forEach((g, gi) => g.forEach((n, ni) => {
+        const cells = c.map((_, k) => {
+            if (!st.enabled) return '<td class="off"></td>';
+            const x = counts.get(n)?.[k];
+            const cls = !x ? 'g' : x.r ? 'r' : x.y ? 'y' : 'g';
+            const txt = !x ? '' : x.r ? `${x.r}/${x.y}` : x.y ? String(x.y) : '';
+            return `<td class="${cls} sum" data-sum="${E(n)}" data-k="${k}">${txt}</td>`;
+        }).join('');
+        const sep = gi > 0 && ni === 0 ? ' class="tsep"' : '';
+        out += `<tr${sep}><td class="lbl ctr" data-ctr="${E(n)}" title="Open ${E(n)} in the Sector view">${E(n)}</td>${cells}</tr>`;
+    }));
+    return out;
+}
+// Airport rows, arrivals then departures, for each airport added.
+function airportRows(c) {
+    if (!st.airports.length) return '';
+    const bin = 15 * 60000, from = data ? Date.parse(data.from) : null;
+    const afrom = apts ? Date.parse(apts.from) : null;
+    let out = '';
+    for (const a of st.airports) {
+        const r = apts?.rows?.find(x => x.apt === a);
+        for (const side of ['A', 'D']) {
+            const lv = aptLevels(a, side, r);
+            const tot = side === 'A' ? r?.arr : r?.dep, act = side === 'A' ? r?.arrAct : r?.depAct;
+            const nums = c.map(x => {
+                if (!r || from == null) return null;
+                const t = from + x.i * bin, j = Math.round((t - afrom) / bin);
+                if (j < 0 || j >= (tot?.length || 0)) return null;
+                return { p: tot[j], a: act[j], t };
+            });
+            const word = side === 'A' ? 'arrivals' : 'departures';
+            const src = lv.src === 'set' ? `MAP ${lv.on} (set here)`
+                : lv.on != null ? `MAP ${lv.on} = published ${side === 'A' ? 'AAR ' + r.aar : 'ADR ' + r.adr}/hr per quarter hour (${lv.src})`
+                : 'No MAP: no published rate and none set';
+            out += cellRow('apt', `${a}(${side})`, `APT:${a}:${side}`, nums, lv,
+                { apt: a, tip: `${a} ${word} projected in each quarter hour. ${src}. Double-click to set MAP On/Off, right-click to remove.` });
+        }
+    }
+    return out;
+}
 function render() {
     if (!w) return;
     const E = TSD.esc;
     const c = cols();
     const sector = st.view === 'sector';
     const head = `<tr><th>${sector ? 'Sector' : 'Center'}</th>${c.map(x => `<th>${x.label}</th>`).join('')}</tr>`;
+    const upd = data?.ts ? Date.parse(data.ts) : null;
+    const stale = upd != null && Date.now() - upd > 5 * 60000;
+    const noMaps = !sector && !st.defMap && !Object.keys(st.thresholds).some(k => /^(\*)?Z/.test(k));
     const aixm = sector && st.live && !hasRules(st.artcc) && data?.aixm ? (data.aixm.find(a => a.artcc === st.artcc)?.updatedAt || null) : null;
     const msg = st.enabled && !data ? (err || 'Loading...') : '';
     w.body.innerHTML = `
@@ -220,8 +363,14 @@ function render() {
         <span>View:</span>
         <label><input type="radio" name="mView" value="summary" ${sector ? '' : 'checked'}> Summary</label>
         <label><input type="radio" name="mView" value="sector" ${sector ? 'checked' : ''}> Sector</label>
-        <select id="mArt" ${sector ? '' : 'hidden'}>${ARTCCS.map(a => `<option ${a === st.artcc ? 'selected' : ''}>${a}</option>`).join('')}</select>
+        <select id="mArt" ${sector ? '' : 'hidden'}>${[...new Set([...ARTCCS, st.artcc])].map(a => `<option ${a === st.artcc ? 'selected' : ''}>${E(a)}</option>`).join('')}</select>
+        ${upd != null ? `<span class="mon-upd${stale ? ' stale' : ''}" title="When TFMS's prediction was last read">Updated: ${new Date(upd).toISOString().slice(11, 16).replace(':', '')}</span>` : ''}
       </div>
+      ${sector ? '' : `<div class="mon-bar">
+        <span>Top:</span><select id="mTop">${ARTCCS.map(a => `<option ${a === st.top ? 'selected' : ''}>${a}</option>`).join('')}</select>
+        <span>Tier:</span><select id="mTier"><option value="all" ${st.tier === 'all' ? 'selected' : ''}>All</option><option value="1" ${st.tier === '1' ? 'selected' : ''}>1st Tier</option><option value="2" ${st.tier === '2' ? 'selected' : ''}>2nd Tier</option></select>
+        <span title="MAP On and Off for every sector with none set here or for its center">Sector MAP:</span><input type="number" class="ceil" id="mDef" min="1" max="99" value="${st.defMap ?? ''}" placeholder="none">
+      </div>`}
       <div class="mon-bar">
         <button type="button" id="mComb" ${sector ? '' : 'disabled'}>Combine Sectors</button>
         <button type="button" id="mBase" ${sector ? '' : 'disabled'}>${st.hideBaselines ? 'Show All Baselines' : 'Hide All Baselines'}</button>
@@ -232,8 +381,15 @@ function render() {
         <span>Ceiling:</span><input type="number" class="ceil" id="mTrCeil" value="99999" min="0" max="99999" step="100"><span>ft</span>
         <button type="button" id="mTrAdd">Add</button>
       </div>
+      <div class="mon-bar">
+        <span>Airport:</span><input type="text" class="tr" id="mApId" maxlength="4">
+        <button type="button" id="mApAdd">Add</button>
+        <label title="With no MAP set for an airport, alert against its published AAR/ADR (TFMS airport configuration, else TFDM), per quarter hour"><input type="checkbox" id="mRate" ${st.rateMaps ? 'checked' : ''}> MAP from AAR/ADR</label>
+      </div>
       <div class="mon-wrap"><table class="mon">${head}${tableRows(c)}</table>
         ${msg ? `<div class="mon-msg">${E(msg)}</div>` : ''}</div>
+      ${noMaps ? `<div class="mon-src">No sector MAP is set, so every center reads green. MAPs are local adaptation and are not in the SWIM feed: set a Sector MAP above, or per sector in the Sector view.</div>` : ''}
+      ${!sector ? `<div class="mon-src">Cells: yellow sectors, or red/yellow when any is red. Tiers are adjacent centers (ours, not FAA adaptation). Click a center to open it.</div>` : ''}
       ${aixm ? `<div class="mon-src">Combined from the position data, ${E(aixm.slice(11, 16))}Z</div>` : ''}`;
     wire();
     TSD.fit(w);
@@ -259,6 +415,27 @@ function wire() {
         st.tracons = st.tracons.filter(t => t.id !== id).concat({ id, ceil }); save(); load();
     };
     q('#mTrId').onkeydown = e => { if (e.key === 'Enter') q('#mTrAdd').click(); };
+    q('#mApAdd').onclick = () => {
+        let id = q('#mApId').value.trim().toUpperCase();
+        if (/^K[A-Z]{3}$/.test(id)) id = id.slice(1);
+        if (!/^[A-Z0-9]{3,4}$/.test(id) || st.airports.includes(id)) return;
+        st.airports = st.airports.concat(id); save(); load();
+    };
+    q('#mApId').onkeydown = e => { if (e.key === 'Enter') q('#mApAdd').click(); };
+    q('#mRate').onchange = e => { st.rateMaps = e.target.checked; save(); render(); };
+    if (q('#mTop')) {
+        q('#mTop').onchange = e => { st.top = e.target.value; save(); render(); };
+        q('#mTier').onchange = e => { st.tier = e.target.value; save(); render(); };
+        q('#mDef').onchange = e => { const v = parseInt(e.target.value, 10); st.defMap = v > 0 ? Math.min(99, v) : null; save(); render(); };
+    }
+    b.querySelectorAll('[data-ctr]').forEach(td => td.onclick = () => {
+        st.view = 'sector'; st.artcc = td.dataset.ctr; data = null; plain = null; save(); render(); load();
+    });
+    b.querySelectorAll('[data-sum]').forEach(td => td.oncontextmenu = e => { e.preventDefault(); summaryCellDialog(td.dataset.sum, +td.dataset.k); });
+    b.querySelectorAll('[data-apt]').forEach(td => td.oncontextmenu = e => {
+        e.preventDefault();
+        st.airports = st.airports.filter(a => a !== td.dataset.apt); save(); render();
+    });
     b.querySelectorAll('[data-row]').forEach(td => td.ondblclick = () => thresholdDialog(td.dataset.row, td.dataset.label));
     b.querySelectorAll('[data-tracon]').forEach(td => td.oncontextmenu = e => {
         e.preventDefault();
@@ -310,7 +487,7 @@ function upload() {
 function thresholdDialog(name, label) {
     TSD.win('thr:' + name, `${label} Monitor Alert Parameters`, d => {
         const cur = st.thresholds[name] || {};
-        const art = st.view === 'sector' && !name.startsWith('TRACON:') ? st.artcc : null;
+        const art = st.view === 'sector' && !/^(TRACON|APT):/.test(name) ? st.artcc : null;
         const ctr = art ? (st.thresholds['*' + art] || {}) : null;
         // MAP On: alerted when the peak count exceeds it. MAP Off: stays alerted until the peak is
         // at or below it (blank = same as On).
@@ -364,6 +541,7 @@ function combineDialog() {
 }
 
 async function cellDialog(name, k) {
+    if (name.startsWith('APT:')) { window.open('/tfm/demand?apt=' + encodeURIComponent(name.split(':')[1]), '_blank'); return; }
     if (name.startsWith('TRACON:') || !data) return;
     const col = cols()[k]; if (!col) return;
     const bin = (data.bin || 15) * 60000, from = Date.parse(data.from) + col.i * bin, to = from + bin;
@@ -390,6 +568,23 @@ async function cellDialog(name, k) {
     } catch { d.body.querySelector('textarea').value = 'Flight list unavailable.'; }
 }
 
+// A System Summary cell: the center's alerted sectors in that interval.
+function summaryCellDialog(ctr, k) {
+    const col = cols()[k], x = sumCache?.get(ctr)?.[k];
+    if (!col) return;
+    const rows = (x?.list || []).sort((a, b) => (b.s === 'r') - (a.s === 'r') || b.p - a.p);
+    TSD.win('sum:' + ctr + k, `${ctr} \u2014 ${col.label}`, d => {
+        d.el.classList.add('cell-win');
+        const pad = (s, n) => String(s ?? '').padEnd(n).slice(0, n), lpad = (s, n) => String(s ?? '').padStart(n).slice(-n);
+        const txt = rows.length
+            ? [`${pad('Sector', 10)} ${pad('Alert', 7)} ${lpad('Peak', 5)} ${lpad('Air', 5)} ${lpad('MAP', 5)}`, '-'.repeat(36),
+               ...rows.map(r => `${pad(r.name, 10)} ${pad(r.s === 'r' ? 'RED' : 'YELLOW', 7)} ${lpad(r.p, 5)} ${lpad(r.pa, 5)} ${lpad(r.on, 5)}`)].join('\n')
+            : 'No sector in alert.';
+        d.body.innerHTML = '<textarea class="cell-text" readonly></textarea>';
+        d.body.querySelector('textarea').value = txt;
+    }, { refresh: false });
+}
+
 function open(opts = {}) {
     if (opts.view) { st.view = opts.view; save(); }
     w = TSD.win('monitor', 'NAS Monitor', x => {
@@ -403,5 +598,5 @@ function open(opts = {}) {
     // so once a minute is plenty. The columns' clock label advances with it.
     clearInterval(timer); timer = setInterval(load, 60000);
 }
-return { open, levels, alertState };
+return { open, levels, alertState, aptLevels, airports: () => st.airports.slice() };
 })();

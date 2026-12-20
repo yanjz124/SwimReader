@@ -378,3 +378,42 @@ h2.sec {
     pointer-events: none;
 }
 .pgui .leaflet-control-zoom a { background: #000; color: #46c046; border-color: #333; }
+
+/* ── The PGUI page (/tbfm/center/{ctr}), TI 6480.10G ch. 3 ────────────────
+   The Map Window fills the screen; the scratch pad (two entry boxes) and the data line message
+   area sit under it. Display Option Panels and our own lists are Motif windows (tgui.css). */
+html:has(body.pgui-page), body.pgui-page { margin: 0; height: 100%; overflow: hidden; background: #000; }
+.pgui-wrap { position: fixed; inset: 0; display: flex; flex-direction: column; }
+.pgui-wrap #map { flex: 1 1 auto; height: auto; min-height: 0; border: none; }
+.pgui-wrap.sp-top .pgui-sp { order: -1; }
+.pgui-sp {
+    display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: #000;
+    border-top: 1px solid #333; font: 12px "DejaVu Sans Mono", "Courier New", monospace;
+}
+.pgui-sp input {
+    width: 150px; background: #000; color: #46c046; border: 1px solid #555;
+    font: inherit; padding: 1px 4px;
+}
+.pgui-dl, #status.pgui-dl { flex: 1; color: #46c046; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#status.pgui-dl.bad { color: #ff4040; }
+.pgui-x { font: bold 16px sans-serif; }
+.pgui-x.red { color: #ff2020; }
+.pgui-x.yellow { color: #ffff00; }
+.pgui-scale { color: #fff; font: 11px "DejaVu Sans Mono", "Courier New", monospace; margin: 0 0 8px 14px !important; }
+.pgui-scale i { display: block; height: 5px; border: 1px solid #fff; border-top: none; }
+#w-gen { width: 320px; }
+#w-map { width: 360px; }
+#w-conn { width: 320px; }
+.pgui-key .maplegend, .pgui-key { font-weight: normal; color: #000; }
+.pgui-key i { display: inline-block; width: 18px; height: 3px; margin: 0 4px 2px 8px; vertical-align: middle; }
+.pgui-list { width: min(760px, calc(100vw - 16px)); }
+.pgui-tbl { background: #fff; border: 2px inset #e0e0e0; max-height: 55vh; overflow: auto; margin-top: 4px; }
+.mo-win table.rows { width: 100%; border-collapse: collapse; font: 11px "DejaVu Sans Mono", "Courier New", monospace; color: #000; }
+.mo-win table.rows th { background: #c4c4c4; color: #000; position: sticky; top: 0; font: bold 11px Helvetica, Arial, sans-serif; text-align: left; padding: 2px 6px; }
+.mo-win table.rows td { padding: 1px 6px; border-top: 1px solid #ddd; white-space: nowrap; }
+.mo-win table.rows .num { text-align: right; }
+.mo-win table.rows .dim { color: #555; }
+.mo-win table.rows .pos { color: #b05000; }
+.mo-win table.rows .pos.big { color: #c00000; font-weight: bold; }
+.mo-win table.rows a { color: #0000c0; }
+.mo-win table.rows .empty { color: #555; white-space: normal; padding: 6px; }

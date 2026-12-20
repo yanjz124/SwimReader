@@ -4576,6 +4576,18 @@ of separate web pages with site navigation. `wwwroot/tfmws/` (`index.html`, `ws.
   help, Esc / Alt+F4 close. Items that would change the schedule are grayed (read only). A
   yellow / red X on the message line is delayed / failed data (Figs 3-1, 3-2). Window positions
   are in `localStorage['tgui.win.v1']`.
+- **The rest of the replica pages lost our control bars too (2026-12-20).** FSM demand has a
+  Metal menu bar (File / View / Bar Graph / Display / Help) with Open Element and Rates dialogs
+  and a status line; RT-FSA compliance is the RT-FSA web app (title banner, bulleted left menu,
+  `?view=report|summary|main|admin|help`, Site Administration holds the filters); advisories is a
+  plain advisory list page (no real screenshot exists to copy). `/tbfm/center/{ctr}` is the PGUI
+  (TI 6480.10G ch. 3): a full-screen Map Window with a 25 nm scale bar, the scratch pad and data
+  line under it (read only), a red / yellow X when TBFM data is over 5 min / 1 min old, the
+  Display Option Panels on F2 (General Setup: vector, leaders, traffic, full screen), F3 (Map
+  Options: the key), F8 (TRACON Connection Status) and F12 (Help), and the right-click General
+  Menu, which also opens our Meter Points, Acceptance Rates and Adapted Airports lists and
+  carries Undo Zoom and Move Scratch Pad. F4-F7 and F10 are grayed. Panel positions are in
+  `localStorage['pgui.win.v1']`; the Motif styles come from `tgui.css`.
 
 ### The airport tab strip (`shared/aptnav.js`)
 

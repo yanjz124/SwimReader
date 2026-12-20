@@ -150,7 +150,11 @@ static class EdstRoutes
 
     private static int Rank(string r) => r switch
     {
-        "owned" => 0, "handoff" => 1, "pointout" => 2, "predicted" => 3, _ => 4,
+        "owned" => 0,
+        "handoff" => 1,
+        "pointout" => 2,
+        "predicted" => 3,
+        _ => 4,
     };
 
     private static object Row(FlightState fl, string fac, IReadOnlySet<string> secs, string reason,

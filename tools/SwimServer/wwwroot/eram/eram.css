@@ -1290,3 +1290,7 @@ body.tb-active #sidebar-wrapper { top: 70px; }
 .ev-mi-off { color: #777; background: #222; border-color: #444; }
 .ev-mi-green { background: #154; }
 .ev-mi-sup { color: #aaa; font-style: italic; }
+
+/* Conflict alert (TI 6110.100 4.3.10): the FDB text array, leader and position symbol blink
+   bright/dim while the flight is eligible for CA display; the vector blinks on the canvas. */
+body.stca-dim .ac-group.stca > * { opacity: 0.4; }

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en" data-sim>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TDLS</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23000'/><rect x='6' y='8' width='88' height='14' fill='%2311be11'/><rect x='6' y='28' width='88' height='34' fill='%23fff'/><rect x='6' y='68' width='42' height='10' fill='%2380ee80'/><rect x='52' y='68' width='42' height='10' fill='%2380ee80'/></svg>">
+<link rel="stylesheet" href="/tdls/position.css">
+</head>
+<body>
+<!--
+  TDLS clearance delivery position: the Tower Data Link Services screen a clearance delivery
+  controller works PDC and CPDLC departure clearances from. No FAA TDLS manual is published
+  or in the owner's reference folder, so the layout, colors, lists, keys and flight plan
+  window follow vNAS vTDLS (docs.virtualnas.net/vtdls), which models the real screen, and the
+  clearance text follows live TDES traffic. Every feature's source, and every place this
+  deviates or makes something up, is listed in docs/tdls-sim.md.
+-->
+<div id="tdls" class="tdls">
+  <header class="top">
+    <div class="facs" id="facs">
+      <button type="button" class="fbtn on" id="facBtn" title="Facility. Click or press Esc for the facility menu.">----</button>
+      <button type="button" class="fbtn" id="facBtnB" disabled title="Second position at this facility. Not simulated: there is only one position per airport here.">----</button>
+      <button type="button" class="fbtn" disabled title="TIMS. Not simulated: what this button opens is not documented publicly.">TIMS</button>
+      <button type="button" class="fbtn" disabled title="TEDC. Not simulated: what this button opens is not documented publicly.">TEDC</button>
+      <button type="button" class="fbtn" id="cpdlcBtn" title="Show or hide the CPDLC list">CPDLC</button>
+    </div>
+    <div class="inds">
+      <button type="button" class="ind fdio" id="indFdio" title="FDIO: flight plans for this airport. Click to open FDIO."><i></i>FDIO</button>
+      <span class="ind dcl" id="indDcl" title="DCL: TDES clearance messages for this airport"><i></i>DCL</span>
+      <button type="button" class="ind datis" id="indDatis" title="D-ATIS for this airport. Click to show it."><i></i>DATIS <b id="atisLtr"></b></button>
+    </div>
+  </header>
+
+  <div class="dclbar">
+    <button type="button" class="arr" id="dclPrev" title="Previous page">&#9664;</button>
+    <span id="dclCfg">DCL Config: ----</span>
+    <button type="button" class="arr" id="dclNext" title="Next page">&#9654;</button>
+  </div>
+  <div class="dcllist list" id="dclList" data-list="dcl" tabindex="-1"></div>
+
+  <div class="lower" id="lower">
+    <section class="pane" id="pdcPane">
+      <div class="lbar"><span>PDC</span></div>
+      <div class="list" id="pdcList" data-list="pdc" tabindex="-1"></div>
+    </section>
+    <section class="pane" id="cpdlcPane">
+      <div class="lbar">
+        <button type="button" class="arr" id="cpPrev" title="Previous page">&#9664;</button>
+        <span>CPDLC</span>
+        <button type="button" class="arr" id="cpNext" title="Next page">&#9654;</button>
+      </div>
+      <div class="list" id="cpdlcList" data-list="cpdlc" tabindex="-1"></div>
+    </section>
+  </div>
+
+  <section class="fp" id="fp" hidden>
+    <div class="fprow">
+      <span class="fv acid" id="fpAcid"></span>
+      <span class="fv bcn" id="fpBcn"></span>
+      <span class="fv route" id="fpRoute"></span>
+    </div>
+    <div class="fprow">
+      <span class="fv" id="fpType"></span>
+      <span class="fv" id="fpPtime"></span>
+      <span class="fv rmk" id="fpRmk"></span>
+    </div>
+    <div class="fprow">
+      <span class="fv" id="fpCid"></span>
+      <span class="fv" id="fpAlt"></span>
+      <label class="dd">Expect <select id="fExpect"></select></label>
+    </div>
+    <div class="fprow">
+      <label class="dd">SID <select id="fSid"></select></label>
+      <label class="dd">Transition <select id="fTrans"></select></label>
+      <label class="dd wide">Climb out <select id="fClimbOut"></select></label>
+      <label class="dd wide">Climb via <select id="fClimbVia"></select></label>
+      <label class="dd">Maintain <select id="fMaintain"></select></label>
+    </div>
+    <div class="fprow">
+      <label class="dd wide2">Contact info <select id="fContact"></select></label>
+      <label class="dd right">DEP FREQ <select id="fDepFreq"></select></label>
+    </div>
+    <div class="fprow">
+      <label class="dd wide2">Local info <select id="fLocal"></select></label>
+    </div>
+    <pre class="fptext" id="fpText" hidden></pre>
+    <div class="fpbtns">
+      <button type="button" id="btnDump" title="Dump the flight plan from the list (F4)">Dump</button>
+      <span class="sp"></span>
+      <button type="button" id="btnEdit" disabled title="Edit a sent clearance. Not simulated: amending and resending is not modeled.">Edit</button>
+      <button type="button" id="btnCancel" title="Close the flight plan (F10)">Cancel</button>
+      <button type="button" id="btnSend" title="Send the PDC (F12)">Send</button>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <button type="button" class="ops" id="opsBtn" title="DCL Operational Configuration">Ops Config: ----</button>
+    <span class="msg" id="msg"></span>
+    <span class="sp"></span>
+    <span class="flags">PDC ADR SUPR: ALWAYS&nbsp;&nbsp; CAF: ON&nbsp;&nbsp; PDC AUTO: OFF&nbsp;&nbsp; CPDLC AUTO: OFF&nbsp;&nbsp;</span>
+    <span class="clock" id="clock">--:--</span>
+  </footer>
+</div>
+
+<div class="menu" id="facMenu" hidden>
+  <div class="mtitle">TDLS</div>
+  <button type="button" data-act="fac">Change Facility...</button>
+  <button type="button" data-act="atis">D-ATIS...</button>
+  <button type="button" data-act="fdio">FDIO</button>
+  <button type="button" data-act="explorer">Message History...</button>
+  <button type="button" data-act="about">About This Simulation...</button>
+</div>
+
+<div class="dlg" id="facDlg" hidden>
+  <div class="dtitle">Change Facility</div>
+  <div class="dbody">
+    <input id="facInput" maxlength="4" spellcheck="false" autocomplete="off" placeholder="BOS">
+    <div class="faclist" id="facList"></div>
+  </div>
+  <div class="dbtns"><button type="button" id="facCancel">Cancel</button><button type="button" id="facOk">OK</button></div>
+</div>
+
+<div class="dlg" id="opsDlg" hidden>
+  <div class="dtitle">DCL Operational Configuration</div>
+  <div class="dbody">
+    <select id="opsSel"></select>
+    <p class="note">The defaults each SID loads in the flight plan window. LIVE learns them from this airport's clearances of the last three hours, ALL DAY from every clearance held. A real facility's configurations are adapted by the facility and are not published.</p>
+  </div>
+  <div class="dbtns"><button type="button" id="opsCancel">Cancel</button><button type="button" id="opsSave">Save</button></div>
+</div>
+
+<div class="dlg wide" id="atisDlg" hidden>
+  <div class="dtitle">D-ATIS</div>
+  <div class="dbody"><pre id="atisText">----</pre></div>
+  <div class="dbtns"><button type="button" id="atisClose">Close</button></div>
+</div>
+
+<div class="dlg wide" id="aboutDlg" hidden>
+  <div class="dtitle">About This Simulation</div>
+  <div class="dbody">
+    <p>Flights and clearances are live: flight plans from SFDPS (as FDIO prints them) and the PDC and CPDLC clearances TDES publishes for this airport.</p>
+    <p>The DCL list holds departures with a flight plan and no clearance yet. Send composes a PDC from the fields and keeps it in this browser only: nothing is sent to an aircraft. Dump hides a flight in this browser only.</p>
+    <p>No TDLS manual is published, so this screen follows the vNAS vTDLS documentation. Grayed buttons are parts of the real screen whose function is not documented or whose data is not on the feed.</p>
+  </div>
+  <div class="dbtns"><button type="button" id="aboutClose">Close</button></div>
+</div>
+
+<script src="/tdls/pdc-parse.js"></script>
+<script src="/tdls/position.js"></script>
+<script src="/shared/ws-embed.js"></script>
+</body>
+</html>

@@ -67,6 +67,12 @@
             title: p => `Surface Manager :: ${lid(p.apt)}`,
             match: /^\/tfdm\/[a-z0-9]+\/queue/i,
         },
+        tdls: {
+            name: 'TDLS Clearance Delivery', kind: 'x', w: 1100, h: 720, ask: 'apt',
+            url: p => '/tdls/' + lid(p.apt).toLowerCase() + '/position',
+            title: p => `TDLS ${lid(p.apt)}`,
+            match: /^\/tdls\/([a-z0-9]+\/)?position/i,
+        },
         edst: { name: 'ERAM D-Side (EDST)', kind: 'x', w: 1200, h: 780, url: () => '/eram/edst', title: () => 'ERAM D-Side', match: /^\/eram\/edst/ },
         fdio: { name: 'FDIO', kind: 'x', w: 1000, h: 720, url: () => '/fdio', title: () => 'FDIO', match: /^\/fdio/ },
         advzy: { name: 'ATCSCC Advisories', kind: 'web', w: 900, h: 680, url: () => '/tfm/advisories', match: /^\/tfm\/advisories/ },
@@ -478,6 +484,7 @@
                 ['Arrival Board...', () => launch('tbfmboard')],
             ]],
             ['TFDM', [['Surface Manager...', () => launch('tfdm')]]],
+            ['Tower', [['TDLS Clearance Delivery...', () => launch('tdls')]]],
             ['ERAM', [['D-Side (EDST)', () => launch('edst')], ['FDIO', () => launch('fdio')]]],
             ['Internet', [
                 ['Firefox Web Browser', () => launch('firefox')],
@@ -677,7 +684,7 @@
     }
     function paramsFor(appKey, u) {
         const p = {};
-        const m = u.pathname.match(/^\/(?:tbfm|tfdm)\/([a-z0-9]{3,4})(?:\/|$)/i) || u.pathname.match(/^\/tfm\/tsd\/([a-z0-9]+)/i);
+        const m = u.pathname.match(/^\/(?:tbfm|tfdm|tdls)\/([a-z0-9]{3,4})(?:\/|$)/i) || u.pathname.match(/^\/tfm\/tsd\/([a-z0-9]+)/i);
         if (m && !/^(center|report|tsd)$/i.test(m[1])) p.apt = lid(m[1]);
         if (u.searchParams.get('apt')) p.apt = lid(u.searchParams.get('apt'));
         const c = u.pathname.match(/^\/tbfm\/center\/([a-z0-9]+)/i);

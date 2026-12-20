@@ -5,6 +5,7 @@ const _params = new URLSearchParams(location.search);
 let mode = (_params.get('date') || _params.get('mode') === 'history') ? 'history' : 'live';
 // No date filter: history is every recorded day, narrowed by the callsign box instead.
 document.getElementById('airport-title').textContent = AIRPORT;
+document.getElementById('posLink').href = '/tdls/' + AIRPORT.toLowerCase() + '/position';
 document.title = `TDLS ${AIRPORT}`;
 
 let state = {}; // aircraftId → { aircraftId, acType, destination, beaconCode, messageCount, lastSeen, messages:[] }

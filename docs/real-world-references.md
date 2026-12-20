@@ -1,0 +1,65 @@
+# Real-world references
+
+This page lists the real FAA and industry documents that the replica pages follow, and where
+to find their text. The documents are not in this repo and must never be committed. That
+includes extracted text, screenshots and figures. Where a real manual and CRC/vNAS or vatflow
+disagree, the manual wins unless a known deviation says otherwise (see
+`docs/stars/KNOWN-DEVIATIONS.md` and the per-system sections of `CLAUDE.md`).
+
+## Where the library lives
+
+The owner keeps the source folder and a searchable copy of it on their own PC:
+
+| What | Where |
+|---|---|
+| Source folder (PDFs, decks, spreadsheets, screenshots) | `D:\Downloads\TMU` |
+| Searchable library (Markdown text of every document, page-anchored) | `D:\Downloads\TMU\_Reference Library` |
+| Figures extracted from the manuals and decks (`i-PAGE-N.png`) | `D:\Downloads\TMU\_claude_tmp\shots2\<file>_\` |
+
+Inside the library:
+
+- `INDEX.md` lists about 65 topics, each linked to the page that covers it (for example data
+  blocks, conflict alert, EDST lists, TGUI tags, RBS++, ground stops, advisory formats,
+  Monitor Alert, RT-FSA compliance, TOBT/TMAT/SMP).
+- `systems/<system>.md` gives one page per system, with its documents and the chapter outlines
+  of the main manuals.
+- `docs/<system>/<doc>.md` holds one document's text. Anchors are `#pN` (page), `#sN`
+  (slide) and `#sheetN`.
+- `CATALOG.md` lists every file, its duplicates, and what was left out and why.
+- Search it with `python search.py "query" [-s system] [-t title] [-r]`.
+- The system folders are `stars`, `eram`, `asdex`, `fdio-tdls`, `tbfm`, `fsm-gdp-ctop`,
+  `advisories-ntml-perti`, `tsd-tfms-routes`, `rtfsa-poet`, `tfdm-surface`, `weather`,
+  `facility-ops`, `cdm-program`, `research`, `vatsim` and `other`.
+
+Text extraction drops symbol glyphs and drawings. When a section describes a symbol or a
+figure, open the source PDF at that page. OCRed pages are marked `(OCR)` in the library and
+can contain misread characters.
+
+## Which document each replica follows
+
+Page numbers are PDF pages unless a section number is given.
+
+| Replica | Primary source | Notes |
+|---|---|---|
+| STARS scope (`/stars`) | TI 6191.409 STARS Operator Manual, Rev 30 (S6.00R8, Aug 2019), and TI 6191.410 Quick Reference Rev 30 | Data blocks, symbols and SSA are in §2.11-2.13 (Rev 30: FDB Fig 2-20, SDB 2-21, PDB 2-22, LDB 2-23, SSA 2-24). Rev 25 (S6R4, 2016) is also in the folder; its figure numbers differ. CRC's F1-F11 layout was kept on purpose (KNOWN-DEVIATIONS). |
+| ERAM scope (`/eram`) | TI 6110.100 ERAM R-Position User Manual | Data blocks ch. 4; radar filter, brightness and fonts 4.15-4.17; CFR ch. 8; conflict alert 11.2; HOLD ch. 12; DEPT/INBND/MRP 13.3-13.5. CRC docs still govern where the manual is silent. |
+| EDST (`/eram/edst`) | TI 6110.101 ERAM RA-Position (D-side) User Manual | Toolbar 2.1 (p. 41-43), ACL ch. 3, DEP ch. 4, GPD ch. 5, WX REPORT ch. 11, ALTIM SET ch. 12. URET background: MITRE 05-0769. |
+| ASDE-X scope (`/asdex`) | ASDE-X End-User Interface Evaluation report (ACT-530, 2001) | Target shapes only. Colors, map and data blocks follow CRC by the owner's choice. |
+| FDIO (`/fdio`) | FAA JO 7110.65 2-3-2 and 2-3-4 (strip layouts); TI 6110.100 Fig 1-20 (ERAM strip); TI 6130.6 FDIO PC-RCU | A photo of a real FDIO test strip set the terminal paper look. |
+| TGUI / PGUI / IDST (`/tbfm/...`) | TI 6480.10G TBFM System Reference Manual | TGUI ch. 2, PGUI ch. 3, IDST 4.6 / Fig 4-1, tag colors in table 4-1. The TMA_CBI one-pagers cover tags, timelines and freeze horizons. A real TGUI screenshot (TMA New York) set the colors. |
+| FSM demand and GDP/GS modeler (`/tfm/demand`) | FSM v8.4 Algorithms (App. C RBS++, ground stop C.5.7, airborne holding C.6); ADL File Specification v14.1 (ETD/ETA prefixes) | The bar graph look comes from the March 2012 FSM refresher and the FSM/ESM 13 deck. |
+| ATCSCC advisories (`/tfm/advisories`) | Advisories and General Messages v1.3 (CSC/TFMM-10/1077) | Exact advisory layouts. |
+| TSD (`/tfm/tsd`) and NAS Monitor (`/tfm/sectors`) | TSD-C Reference Manual 9.6 Quick Guide (Release 11); Thin Client Quick Start Guide | Monitor Alert, MAP On/Off and System Summary. Reroutes, Playbook and CDR material is in the RMT 1-50 User Guide and the NTML Reference Guide. Menu behavior was also checked against vTSD (behavior only, CC BY-NC-SA). |
+| RT-FSA compliance (`/tfm/compliance`) | RT-FSA 9.0 User's Guide (and 8.4) | Compliance window, exclusions (App. B), reasons, report layout. |
+| POET history (`/tfm/poet`) | POET v2.2 User Guide | Metric definitions. |
+| TFDM boards and Surface Manager (`/tfdm/...`) | FAA TFDM User Guide (Mar 2024); TFDM Data Operational User Guide (DOUG); Surface Working Group guide; SMP tech talks Part 1 and 2 | DOUG gives the SWIM element paths. The SMP tech talks hold the only five real Surface Manager screens. |
+| TMU workstation (`/tfm/ws`) | TSD-C Reference Manual 9.6 ch. 2-3; Thin Client Quick Start Guide | Webtop and window chrome. |
+| TDLS | No dedicated manual in the folder | PDC/DCL appear only in TFDM and CDM material. |
+
+## Rules for using the folder
+
+- Never commit anything from it: no text, figures, screenshots or file lists with internal
+  names. Cite a document by title and section, as above.
+- Some files in the folder are marked sensitive. Do not quote them anywhere public.
+- The owner believes the folder was obtained from the FAA through FOIA. It stays private
+  anyway.

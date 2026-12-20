@@ -377,7 +377,8 @@ const TabLines = (function () {
     used.delete(byKey.get(key)); byKey.delete(key);
   }
   function has(key) { return byKey.has(key); }
-  return { get, release, has };
+  function keyOf(n) { for (const [k, v] of byKey) if (v === n) return k; return null; }
+  return { get, release, has, keyOf };
 })();
 window.TabLines = TabLines;
 

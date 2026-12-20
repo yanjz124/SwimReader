@@ -127,6 +127,8 @@ function mountPreview() {
   }
 
   document.addEventListener("keydown", onKeyDown);
+  // A displayed flight plan follows changes to the plan (§5.7.1 Results).
+  setInterval(() => { if (PA.fpReadout) refreshPreview(); }, 1000);
   // F1 release - clear hold-to-show-all-callsigns (RadarWindow.cs:3444-3450).
   document.addEventListener("keyup", (e) => {
     if (e.key === "F1") window.showAllCallsigns = false;
@@ -157,7 +159,16 @@ function refreshPreview() {
   //   2. else → GeneratePreviewString(Preview)                    (cs:2957)
   //   Color = AdjustedColor(DataBlockColor, FullDataBlocks)       (cs:2959)
   //   Font  = standard scope font                                  (cs:2956)
-  el.textContent = (PA.response && !PA.buffer) ? PA.response : (PA.buffer + " ");
+  // Readout area (up to 3 lines) over the preview display area, TI 6191.409 Figure 2-22. A flight
+  // plan shown by MULTI FUNC D stays up, updated as the plan changes, until Enter / CLR erases it.
+  if (PA.fpReadout) {
+    const fp = window.flightPlans?.get(PA.fpReadout);
+    if (fp && fp.Callsign) PA.fpReadoutText = formatFlightPlanReadout(fp);   // terminated: keep last text
+  }
+  const readout = PA.fpReadout ? (PA.fpReadoutText || "")
+                : (PA.response && PA.buffer ? PA.response : "");
+  if (PA.response && !PA.buffer) el.textContent = PA.response;
+  else el.textContent = (readout ? readout + "\n" : "") + PA.buffer + " ";
   if (window.prefSet) {
     // FullDataBlocks brightness per cs:2959 — was reading the collapsed
     // DataBlock alias before the cac9cf9 split which is now wrong.
@@ -217,6 +228,7 @@ function onKeyDown(e) {
     // Other F-keys insert the STARS preview text from the KeyCode table.
     const prefix = FKEY_PREFIX[k];
     if (prefix) {
+      PA.fpReadout = null;      // selecting a function key clears the readout (§6.28 Results)
       // DGScope GeneratePreviewString emits "<prefix>\r\n" — the readout sits on
       // its own line and the typed value goes on the next (e.g. "SIGN ON" then
       // "1N"). EXCEPT F7 multifunction, whose subcommand concatenates into one
@@ -230,6 +242,9 @@ function onKeyDown(e) {
 
   if (e.key === "Enter") {
     e.preventDefault();
+    // §5.7.1: once a flight plan is shown, Enter erases it.
+    if (PA.fpReadout && !PA.buffer.trim()) { PA.fpReadout = null; refreshPreview(); return; }
+    PA.fpReadout = null;      // a new command replaces the readout (F D sets it again)
     // Enter never carries a slewed track: DGScope's enter path runs ProcessCommand
     // with clickedplane = false. Passing the last-clicked plane here turned every
     // "clear all" form (*T, MIN, **J …) into a per-track action on a stale target.
@@ -265,6 +280,14 @@ function onKeyDown(e) {
   // Printable
   if (e.key.length === 1) {
     e.preventDefault();
+    // Table 2-21: more than 32 characters on one preview input line answers CAPACITY.
+    const curLine = PA.buffer.slice(PA.buffer.lastIndexOf("\n") + 1);
+    if (curLine.length >= 32) {
+      PA.response = "CAPACITY";
+      refreshPreview();
+      setTimeout(() => { if (PA.response === "CAPACITY") { PA.response = ""; refreshPreview(); } }, 5000);
+      return;
+    }
     PA.buffer += e.key.toUpperCase();
     refreshPreview();
     return;
@@ -302,6 +325,7 @@ function onKeyDown(e) {
 function clearPreviewAndTools() {
   PA.buffer = "";
   PA.response = "";
+  PA.fpReadout = null;
   PA.f7Initiated = false;
   PA.clickedPlane = null;
   cancelPendingTools();
@@ -454,7 +478,8 @@ function executeCommand(line, opts = {}) {
   // commented out at 1595-1603; F5/F6/F9 have no case → fall to default with a
   // single enum token = no effect). Return so the typed prefix can't be treated
   // as a 2-char handoff/scratchpad on a clicked plane.
-  if (["IC", "HO", "VP", "FD"].includes(keys[0].join(""))) return;
+  // MULTI FUNC (F7) + D types the same two letters as the F9 prefix, so only a non-F7 "FD" is F9.
+  if (["IC", "HO", "VP", "FD"].includes(keys[0].join("")) && !(PA.f7Initiated && keys[0].join("") === "FD")) return;
 
   // ── F4 + clicked plane = drop flight plan (1604-1622) ───────────────────
   // (F4 here means the token was parsed as F4 KeyCode literal; in our port
@@ -816,6 +841,68 @@ function processSplat(k, parts, clicked, clickedplane, enter) {
 //   F Y <text>          — set Scratchpad
 //   F Y +<text>         — set Scratchpad2
 //   F Y <FLID> <text>   — set Scratchpad on typed FLID
+// Flight selection by ACID, beacon code or tabular line number (TI 6191.409 §2.15, §5.7.1).
+function findFlightPlan(ident) {
+  const up = String(ident).toUpperCase();
+  const fps = window.flightPlans;
+  if (!fps) return null;
+  if (/^\d{1,2}$/.test(up) && window.TabLines) {
+    const g = window.TabLines.keyOf(parseInt(up, 10));
+    return g ? fps.get(g) || null : null;
+  }
+  const live = fp => fp && fp.Callsign;
+  for (const fp of fps.values()) if (live(fp) && fp.Callsign.trim().toUpperCase() === up) return fp;
+  if (/^[0-7]{4}$/.test(up)) {
+    for (const fp of fps.values()) if (live(fp) && String(fp.AssignedSquawk || "").trim() === up) return fp;
+    for (const [g, fp] of (window.trackToFp || new Map())) {
+      const t = tracks.get(g);
+      if (live(fp) && t && t.Squawk === up) return fp;
+    }
+  }
+  return null;
+}
+
+// Table 5-17 formats. TAIS publishes no flight type, coordination or acquisition time, number of
+// aircraft or Mode S equipage, so those fields are left out; the format is picked from which fixes
+// the plan carries (entry only = arrival, exit only = departure, both = overflight).
+function formatFlightPlanReadout(fp) {
+  if (!fp) return "";
+  const fps = window.flightPlans || new Map();
+  const acid = String(fp.Callsign || "").trim().toUpperCase();
+  const bcn = String(fp.AssignedSquawk || "").trim();
+  let dupAcid = false, dupBcn = false;
+  for (const o of fps.values()) {
+    if (o === fp || !o.Callsign) continue;
+    if (o.Callsign.trim().toUpperCase() === acid) dupAcid = true;
+    if (bcn && String(o.AssignedSquawk || "").trim() === bcn) dupBcn = true;
+  }
+  const acidS = dupAcid ? `[${acid}]` : acid;
+  const bcnS = bcn ? (dupBcn ? `[${bcn}]` : bcn) : "";
+  // [ac type] [/] [ac cat.] [/equip. suffix] — Note 6 delimiter rules.
+  const type = String(fp.AircraftType || "").trim();
+  const cat = String(fp.WakeCategory || fp.Category || "").trim();
+  const eq = String(fp.EquipmentSuffix || "").trim();
+  let ac = type;
+  if (ac) {
+    if (cat && eq) ac += `/${cat}/${eq}`;
+    else if (cat) ac += `/${cat}`;
+    else if (eq) ac += `//${eq}`;
+  }
+  const owner = String(fp.Owner || "").trim();
+  const entry = String(fp.EntryFix || "").trim(), exit = String(fp.ExitFix || "").trim();
+  const vfr = fp.FlightRules && String(fp.FlightRules)[0] === "V";
+  const req = vfr ? "VFR" : (fp.RequestedAltitude ? "R" + String(Math.round(fp.RequestedAltitude / 100)).padStart(3, "0") : "");
+  const dest = String(fp.Destination || "").trim();
+  const t = fp.AssociatedTrackGuid ? tracks.get(fp.AssociatedTrackGuid) : null;
+  const j = a => a.filter(Boolean).join(" ");
+  if (exit && !entry) {
+    if (t) return [j([acidS, bcnS]), j([exit, req, ac])].join("\n");          // active departure
+    return [j([acidS, ac, bcnS, owner]), j([exit, req])].join("\n");          // proposed departure
+  }
+  if (entry && exit) return [j([acidS, ac, bcnS, owner]), j([entry, exit, req])].join("\n");  // overflight
+  return [j([acidS, ac, bcnS, owner]), j([entry, dest])].join("\n");          // arrival
+}
+
 function processMultifunction(k, parts, clicked, clickedplane, enter) {
   if (k.length < 2 && parts.length < 2) return;
   const sub = k[1] || parts[1]?.[0];
@@ -967,6 +1054,24 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
   if (sub === "D" && k.length === 3 && k[2] === "*" && !enter) {
     const geo = window.mouseGeo?.();
     if (geo) setResponse(geoToDms(geo));
+    return;
+  }
+  // F D <flight> — Display flight plan in Preview area (TI 6191.409 §5.7.1, Table 5-17).
+  // MULTI FUNC D, then slew the track, or type ACID / beacon code / tab line number and Enter.
+  if (sub === "D" && !(k.length === 3 && k[2] === "*")) {
+    const ident = (k.slice(2).join("") + (parts.slice(1).join(""))).trim();
+    let fp = null;
+    if (clickedplane) {
+      if (ident) { setResponse("FORMAT"); return; }
+      fp = trackToFp.get(clicked.Guid) || null;
+    } else {
+      if (!enter) return;                         // empty-location slew: nothing to show
+      if (!ident) { setResponse("FORMAT"); return; }
+      fp = findFlightPlan(ident);
+    }
+    if (!fp) { setResponse("NO FLIGHT"); return; }
+    PA.fpReadout = fp.Guid;
+    PA.response = "";
     return;
   }
   // F P  set Preview Area location to clicked screen point (cs:2316-2322 /

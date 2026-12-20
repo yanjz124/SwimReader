@@ -25,6 +25,10 @@
         OOA: '#6688ff', O3A: '#aa66dd', O4A: '#dd66aa',
     };
 
+    // Colors measured off a real PGUI screen (TBFM System Reference Manual 6480.10, fig. 3):
+    // black field, orange center lines and ids, green targets and data blocks, a white clock.
+    const PGUI = { line: '#b07636', label: '#c0773a', target: '#00c000', text: '#46c046' };
+
     /** Point at `distNm` on bearing `brg` (degrees true) from lat/lon. */
     function dest(lat, lon, brg, distNm) {
         const d = distNm / R_NM, t = brg * Math.PI / 180;
@@ -128,20 +132,45 @@
         const own = new Set(state.highlight || []);
         state.bndLayer = L.geoJSON(bndGeo, {
             pane: BND_PANE,
+            // PGUI draws every center line the same solid orange (measured off a real PGUI
+            // screen, TI 6480.10 fig. 3: ~#b07636). The centers in play are only a little
+            // heavier, so the airspace reads the way it does on the real display.
             style: f => {
                 const mine = own.has(String(f.properties && f.properties.id || '').toUpperCase());
                 return {
-                    // The centers in play solid and brighter, the rest dashed and dim, so they
-                    // read as context rather than competing with the meter points for attention.
-                    color: mine ? '#6f7f8f' : '#44515c',
-                    weight: mine ? 1.6 : 0.8,
-                    opacity: mine ? 0.95 : 0.5,
-                    dashArray: mine ? null : '2 6',
+                    color: PGUI.line, weight: mine ? 1.4 : 1, opacity: mine ? 1 : 0.8,
                     fill: false,
                     interactive: false,     // never steal a tooltip from a meter point
                 };
             },
         }).addTo(state.map);
+        // Center ids in the same orange, as the PGUI labels them (CZU, ZOB, ZNY ...).
+        for (const f of (bndGeo.features || [])) {
+            const id = f.properties && f.properties.id;
+            const at = labelPoint(f.geometry);
+            if (!id || !at) continue;
+            L.marker(at, {
+                pane: BND_PANE, interactive: false, keyboard: false,
+                icon: L.divIcon({ className: 'pgui-ctr', html: esc(id), iconSize: null }),
+            }).addTo(state.bndLayer);
+        }
+    }
+
+    /** A point inside an ARTCC outline to hang its label on: the centroid of the largest ring. */
+    function labelPoint(g) {
+        if (!g) return null;
+        const rings = g.type === 'Polygon' ? [g.coordinates[0]]
+            : g.type === 'MultiPolygon' ? g.coordinates.map(p => p[0]) : [];
+        let best = null, bestA = 0;
+        for (const r of rings) {
+            let a = 0, cx = 0, cy = 0;
+            for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+                const k = r[j][0] * r[i][1] - r[i][0] * r[j][1];
+                a += k; cx += (r[j][0] + r[i][0]) * k; cy += (r[j][1] + r[i][1]) * k;
+            }
+            if (Math.abs(a) > bestA) { bestA = Math.abs(a); best = [cy / (3 * a), cx / (3 * a)]; }
+        }
+        return best;
     }
 
     // ── adaptation geometry ─────────────────────────────────────────────────
@@ -199,6 +228,10 @@
     // international inbound TBFM is metering while it is still outside domestic radar. Those are
     // counted in the legend rather than silently dropped.
     const TRAFFIC_PANE = 'tbfmTraffic';
+    const DB_ZOOM = 7;      // data blocks from here in; below it they only overlap
+
+    /** ICAO type from TBFM's `typ` (`A321/L`, sometimes `H/B763/L`): the first long segment. */
+    const acType = t => (String(t || '').split('/').find(x => x.length > 1) || '');
 
     /**
      * A traffic layer over `state.map`, with its own fetch timer and its own controls.
@@ -229,6 +262,15 @@
         self.draw = function () {
             const map = self.getMap();
             if (!map) return;
+            // Data blocks come and go at DB_ZOOM, so crossing it needs a redraw.
+            if (!self._zoomHooked) {
+                self._zoomHooked = true;
+                let was = map.getZoom() >= DB_ZOOM;
+                map.on('zoomend', () => {
+                    const now = map.getZoom() >= DB_ZOOM;
+                    if (now !== was) { was = now; self.draw(); }
+                });
+            }
             if (self.layer) { self.layer.remove(); self.layer = null; }
             if (!show || !self.data) { self.renderLegend(); return; }
             if (!map.getPane(TRAFFIC_PANE)) map.createPane(TRAFFIC_PANE).style.zIndex = 450;
@@ -275,14 +317,27 @@
                     const dLat = t.vy * vecMin / 3600;
                     const dLon = t.vx * vecMin / (3600 * Math.cos(t.lat * Math.PI / 180));
                     L.polyline([[t.lat, t.lon], [t.lat + dLat, t.lon + dLon]], {
-                        pane: TRAFFIC_PANE, color: col, weight: 1.2, opacity: 0.8,
+                        pane: TRAFFIC_PANE, color: held ? col : PGUI.target, weight: 1, opacity: 0.8,
                         interactive: false,
                     }).addTo(self.layer);
                 }
 
-                L.circleMarker([t.lat, t.lon], {
-                    pane: TRAFFIC_PANE, radius: held ? 4 : 2.8, color: col, weight: 1,
-                    fillColor: col, fillOpacity: held ? 0.95 : 0.6, opacity: 0.95,
+                // The PGUI target: a filled triangle, with a three-line data block in the same
+                // green beside it once zoomed in far enough for the blocks not to bury each other
+                // (AID / altitude in hundreds, plus the hold in minutes / type and ground speed).
+                // A held flight's triangle and hold take the hold color; that coloring is ours.
+                const blocks = map.getZoom() >= DB_ZOOM;
+                const tri = held ? col : PGUI.target;
+                const alt = t.alt == null ? '' : String(Math.round(t.alt / 100)).padStart(3, '0');
+                const html = `<svg width="10" height="10" viewBox="0 0 10 10"><path d="M5 0.5 L9.5 9 L0.5 9 Z" fill="${tri}"/></svg>`
+                    + (blocks ? '<div class="pgui-db">' + esc(t.aid)
+                        + '<br>' + alt
+                        + (held ? ` <span style="color:${col}">+${Math.round(hold)}</span>` : '')
+                        + '<br>' + esc(acType(t.type)) + (t.gs ? ' ' + Math.round(t.gs) : '')
+                        + '</div>' : '');
+                L.marker([t.lat, t.lon], {
+                    pane: TRAFFIC_PANE, keyboard: false,
+                    icon: L.divIcon({ className: 'pgui-tgt', html, iconSize: [10, 10], iconAnchor: [5, 6] }),
                 }).bindTooltip(tooltip(t, col, held, hold), { className: 'tt', sticky: true })
                     .on('click', () => window.open('/track/' + encodeURIComponent(t.aid), '_blank'))
                     .addTo(self.layer);
@@ -331,7 +386,7 @@
             const d = self.data;
             const held = (d.flights || [])
                 .filter(t => t.lat != null && t.holdMin != null && t.holdMin >= 1).length;
-            el.innerHTML = '<i style="background:#9fb0c0"></i>no hold'
+            el.innerHTML = `<i style="background:${PGUI.target}"></i>no hold`
                 + '<i style="background:#ffcc44"></i>1&ndash;5 min'
                 + '<i style="background:#ff8844"></i>5&ndash;10'
                 + '<i style="background:#ff4444"></i>10+ &nbsp; '
@@ -347,6 +402,7 @@
                       + 'position &mdash; oceanic and international traffic outside domestic radar. '
                     : '')
                 + (d.stale ? `${d.stale} dropped as a stale fix (over 120 s old). ` : '')
+                + `Data blocks (callsign / altitude in hundreds and hold / type and speed) show from zoom ${DB_ZOOM} in. `
                 + 'Click a target for its full cross-source status.';
         };
 
@@ -461,11 +517,45 @@
         window.addEventListener('resize', settle);
     }
 
+    // ── PGUI chrome ─────────────────────────────────────────────────────────
+    /**
+     * The PGUI window around the map: a Motif title bar naming the display and a white
+     * HHMM:SS clock in the top-left corner, as on the real screen. No basemap: the PGUI is a
+     * plain black field with only the center lines on it.
+     */
+    function pgui(map, title) {
+        const el = map.getContainer();
+        el.classList.add('pgui');
+        let bar = el.previousElementSibling;
+        if (!bar || !bar.classList.contains('pgui-wm')) {
+            bar = document.createElement('div');
+            bar.className = 'pgui-wm';
+            el.parentNode.insertBefore(bar, el);
+        }
+        bar.textContent = title;
+        if (map._pguiClock) return;
+        if (map.zoomControl) map.zoomControl.setPosition('topright');
+        const Clock = L.Control.extend({
+            onAdd() {
+                const d = L.DomUtil.create('div', 'pgui-clock');
+                const tick = () => {
+                    const n = new Date(), p = v => String(v).padStart(2, '0');
+                    d.textContent = p(n.getUTCHours()) + p(n.getUTCMinutes()) + ':' + p(n.getUTCSeconds());
+                };
+                tick();
+                this._t = setInterval(tick, 1000);
+                return d;
+            },
+            onRemove() { clearInterval(this._t); },
+        });
+        map._pguiClock = new Clock({ position: 'topleft' }).addTo(map);
+    }
+
     // Published on window explicitly. A top-level `const` in a classic script is NOT a window
     // property, and this repo has already lost a day to two objects of the same name — one a
     // module-scope const, one a window property — being silently different values.
     window.TbfmMap = {
         TYPE_COLOR, dest, bearing, arcPath, pointTarget, clip, holdColor,
-        drawBoundaries, drawPoints, Traffic, bindMapSize, BND_PANE, TRAFFIC_PANE,
+        drawBoundaries, drawPoints, Traffic, bindMapSize, pgui, PGUI, BND_PANE, TRAFFIC_PANE,
     };
 })();

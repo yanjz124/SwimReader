@@ -149,7 +149,7 @@ function drawMap() {
 
     if (!map) {
         map = L.map('map', { zoomControl: true, attributionControl: false, preferCanvas: true });
-        L.tileLayer('/basemap/dark_nolabels/{z}/{x}/{y}{r}.png', { maxZoom: 11 }).addTo(map);
+        TbfmMap.pgui(map, 'PGUI-' + APT);
     }
     // Every center metering into this field, so the inbound funnel reads against real airspace
     // and a point sitting four centers upstream is visibly somebody else's.
@@ -182,8 +182,7 @@ function drawMap() {
     const ctrs = [...new Set(g.map(p => p.ctr).filter(Boolean))].sort();
     $('legend').innerHTML = kinds.map(k =>
         `<i style="background:${TbfmMap.TYPE_COLOR[k] || '#888'}"></i>${k}`).join('')
-        + '<i style="background:#6f7f8f"></i>metering ARTCC'
-        + '<i style="background:#44515c"></i>other ARTCC'
+        + `<i style="background:${TbfmMap.PGUI.line}"></i>ARTCC lines`
         + ` &nbsp;&nbsp; ${g.length} meter point${g.length === 1 ? '' : 's'} from `
         + `${ctrs.length} center${ctrs.length === 1 ? '' : 's'} (${esc(ctrs.join(' '))}) `
         + 'are scheduling arrivals into this field; thicker means more of them. '

@@ -43,8 +43,7 @@ function drawMap() {
 
     if (!map) {
         map = L.map('map', { zoomControl: true, attributionControl: false, preferCanvas: true });
-        // Same proxied basemap the scopes use, so there's no third-party tile dependency here.
-        L.tileLayer('/basemap/dark_nolabels/{z}/{x}/{y}{r}.png', { maxZoom: 11 }).addTo(map);
+        TbfmMap.pgui(map, 'PGUI-' + CTR);
     }
     // Once; fire-and-forget so a slow fetch never holds up the adaptation.
     TbfmMap.drawBoundaries({
@@ -75,7 +74,7 @@ function drawMap() {
     const kinds = [...new Set(g.map(p => p.type).filter(Boolean))].sort();
     $('legend').innerHTML = kinds.map(k =>
         `<i style="background:${TYPE_COLOR[k] || '#888'}"></i>${k}`).join('')
-        + `<i style="background:#6f7f8f"></i>${esc(CTR)}<i style="background:#44515c"></i>adjacent ARTCC`
+        + `<i style="background:${TbfmMap.PGUI.line}"></i>ARTCC lines`
         + ' &nbsp;&nbsp; solid = being metered now, dashed = adapted but idle, thick = holding. '
         + `${g.length} of ${board.adaptedPoints} adapted points have coordinates`
         + (busyBounds.length

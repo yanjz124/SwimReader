@@ -139,3 +139,36 @@
 .tg-min { font-size: 12px; }
 .tg-lbl, .tg-reftype { font-size: 11px; }
 .tg-lbl { fill: #fff; }
+
+/* ── Motif dialogs (TI 6480.10 ch. 5, the TGUI setup windows) ─────────────
+   Gray #c4c4c4 panels, a pure-blue title bar with white bold text, black bold labels in a
+   Helvetica face, wheat-colored entry fields and raised gray push buttons. */
+.mo-dlg { background: #c4c4c4; color: #000; border: 2px outset #e0e0e0; font: bold 11px Helvetica, Arial, sans-serif; }
+.mo-title {
+    background: #0000fc; color: #fff; text-align: center; padding: 3px 8px;
+    font: bold 12px Helvetica, Arial, sans-serif; border-bottom: 1px solid #000;
+}
+.tg-opts { margin: 6px 8px; }
+.tg-opts .tg-bar { background: none; color: #000; border-bottom: 1px solid #8c8c8c; font: inherit; }
+.tg-opts .tg-bar label { letter-spacing: 0; }
+.tg-opts .tg-bar select, .tg-opts .tg-bar input {
+    background: #ebdaae; color: #000; border: 2px inset #e0e0e0; font: bold 11px Helvetica, Arial, sans-serif;
+}
+.tg-opts .tg-count { color: #000; font-weight: normal; }
+.tg-opts .tg-chips { border-bottom: none; }
+.tg-opts .tg-chip, .mo-btn {
+    background: #c4c4c4; color: #000; border: 2px outset #eee; padding: 2px 9px; cursor: pointer;
+    font: bold 11px Helvetica, Arial, sans-serif; text-decoration: none; display: inline-block;
+}
+.tg-opts .tg-chip b { color: #00008b; }
+.tg-opts .tg-chip.on { border-style: inset; background: #a9a9a9; color: #000; }
+.tg-opts .tg-chip.idle { opacity: 1; color: #6b6b6b; }
+.mo-btn:active { border-style: inset; }
+.tg-pop.mo-dlg { padding: 0; box-shadow: 2px 2px 0 #000; }
+.tg-pop .mo-body { padding: 8px 10px; }
+.tg-pop .tg-pophead { color: #000; }
+.tg-pop .tg-pophead .dim, .tg-pop .tg-popline, .tg-pop .tg-route { color: #222; font-weight: normal; }
+.tg-pop .tg-chain { background: #fff; border: 2px inset #e0e0e0; font-weight: normal; }
+.tg-pop .tg-chain th { color: #000; font-weight: bold; }
+.mo-btns { display: flex; justify-content: flex-end; gap: 10px; padding: 6px 10px 8px; border-top: 1px solid #8c8c8c; }
+.tg-pop a.mo-btn { color: #000; }

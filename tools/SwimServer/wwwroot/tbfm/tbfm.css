@@ -352,3 +352,29 @@ h2.sec {
 .aw-t { margin: 4px 0; }
 .aw-past { margin-top: 6px; color: #aaa; }
 .aw-past .k { display: inline; margin-right: 6px; }
+
+/* ── PGUI look (TBFM System Reference Manual 6480.10, fig. 3) ─────────────
+   A black field with orange center lines and ids, green triangle targets and data blocks in a
+   fixed-width face, a white clock top left, and a blue Motif title bar naming the display. */
+.pgui-wm {
+    background: linear-gradient(#2a5bd8, #0b2fb8); color: #fff;
+    font: bold 12px "DejaVu Sans", Helvetica, Arial, sans-serif;
+    text-align: center; padding: 3px 0; letter-spacing: 0; border-top: 1px solid #6f90e8;
+}
+#map.pgui, .pgui.leaflet-container { background: #000; }
+.pgui-ctr {
+    color: #c0773a; font: 20px "DejaVu Sans Mono", "Courier New", monospace;
+    white-space: nowrap; transform: translate(-50%, -50%); pointer-events: none;
+}
+.pgui-clock {
+    color: #fff; font: 12px "DejaVu Sans Mono", "Courier New", monospace;
+    background: none; margin: 8px 0 0 14px !important; letter-spacing: 1px;
+}
+.pgui-tgt { background: none; border: none; overflow: visible; }
+.pgui-tgt svg { display: block; }
+.pgui-db {
+    position: absolute; left: 12px; top: -14px; white-space: nowrap;
+    color: #46c046; font: 11px/12px "DejaVu Sans Mono", "Courier New", monospace;
+    pointer-events: none;
+}
+.pgui .leaflet-control-zoom a { background: #000; color: #46c046; border-color: #333; }

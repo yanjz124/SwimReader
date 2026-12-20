@@ -59,6 +59,8 @@
       <span class="fv acid" id="fpAcid"></span>
       <span class="fv bcn" id="fpBcn"></span>
       <span class="fv route" id="fpRoute"></span>
+      <span class="fv" id="fpReg" title="Registration"></span>
+      <label class="caf" title="Cleared as filed. Fixed here, as the CAF setting in Ops Config.">CAF <input type="checkbox" id="fpCaf" checked disabled></label>
     </div>
     <div class="fprow">
       <span class="fv" id="fpType"></span>
@@ -86,6 +88,7 @@
     </div>
     <pre class="fptext" id="fpText" hidden></pre>
     <div class="fpbtns">
+      <button type="button" id="btnTerm" disabled title="Terminate the CPDLC session. Not simulated: nothing here reaches an aircraft.">Term Sess</button>
       <button type="button" id="btnDump" title="Dump the flight plan from the list (F4)">Dump</button>
       <span class="sp"></span>
       <button type="button" id="btnEdit" disabled title="Edit a sent clearance. Not simulated: amending and resending is not modeled.">Edit</button>
@@ -98,7 +101,7 @@
     <button type="button" class="ops" id="opsBtn" title="DCL Operational Configuration">Ops Config: ----</button>
     <span class="msg" id="msg"></span>
     <span class="sp"></span>
-    <span class="flags">PDC ADR SUPR: ALWAYS&nbsp;&nbsp; CAF: ON&nbsp;&nbsp; PDC AUTO: OFF&nbsp;&nbsp; CPDLC AUTO: OFF&nbsp;&nbsp;</span>
+    <span class="flags">ADR Suppression: NEVER&nbsp;&nbsp; CAF: ON&nbsp;&nbsp; PDC AUTO: OFF&nbsp;&nbsp; CPDLC AUTO: OFF&nbsp;&nbsp;</span>
     <span class="clock" id="clock">--:--</span>
   </footer>
 </div>

@@ -5154,7 +5154,7 @@ and answered as not available, since there is no host to send them to.
   counts once. A restart starts them at 1 again.
 - Overflight strips (TBL 2-3-5) and blocks 29/30 (transfer of control) are not built.
 - **Terminal strips look like vNAS vStrips, not the paper** (user's choice). A real strip is 8 in
-  by 1 5/16 in (6.1:1) and vStrips' are 7.3:1, but the user asked for 8 in by 1 in, so a strip is 8:1, 768x96 px at 100% (8 in at CSS's 96 px/in), scaled 50-200% with the printer's -/+ buttons (`--sw`, `localStorage['fdio.scale']`); positions are percentages and type a share of the width, so everything scales together. The 3x3 boxes run to the strip's right edge. The
+  by 1 5/16 in (6.1:1) and vStrips' are 7.3:1, but the user asked for 8 in by 1 in, so a strip is 8:1, 768x96 px at 100% (8 in at CSS's 96 px/in), scaled 50-200% with the STRIP SIZE -/+ buttons in the top bar (there, not on the printer, because the printer panel resizes with the strips and the buttons moved under the cursor) (`--sw`, `localStorage['fdio.scale']`); positions are percentages and type a share of the width, so everything scales together. The 3x3 boxes run to the strip's right edge. The
   terminal layout was measured off a vStrips departure strip: ID / type / CID with a barcode,
   beacon / time / altitude, `KBOS KTPA`, three route lines (`ORIG ... ***DEST`, remarks after a
   circle on the third line when the route leaves room), and a 3x3 box grid; off-white paper and

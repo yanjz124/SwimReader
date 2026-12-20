@@ -5080,6 +5080,9 @@ FONT, BRIGHT per the manual's ranges; left click decreases, middle (or Shift) in
 
 ## FDIO strip printer and terminal (`/fdio`)
 
+**Every strip field, command and visual is traced to its real-world source in
+`docs/fdio/REFERENCES.md`**, with each deviation and its reason. Update it with any FDIO change.
+
 Flight progress strips as an FDIO printer puts them in front of a tower, TRACON or center sector,
 plus the FDIO keyboard/CRT. `Routes/FdioRoutes.cs` (joins the feeds), `Services/FdioStrips.cs`
 (the rules, pure, pinned by `FdioStripsTests`), page `wwwroot/fdio/`. `GET /api/fdio/terminal?apts=`

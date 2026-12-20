@@ -58,6 +58,7 @@ The test reads this table: every replica page must be listed, and every ledger m
 | `edst/index.html` | `/eram/edst` | [edst.md](edst.md) | Seeded |
 | `asdex/scope.html` | `/asdex/{apt}` | [asdex.md](asdex.md) | Seeded |
 | `fdio/index.html` | `/fdio` | [../fdio/REFERENCES.md](../fdio/REFERENCES.md) | Every field and command traced (PR 147) |
+| `tdls/position.html` | `/tdls/{apt}/position` | [../tdls-sim.md](../tdls-sim.md) | vTDLS clearance delivery, ledger kept in its own format (PR 148) |
 | `tbfm/tgui.html` | `/tbfm/{apt}/tgui` | [tbfm.md](tbfm.md) | Seeded |
 | `tbfm/center.html` | `/tbfm/center/{ctr}` | [tbfm.md](tbfm.md) | Seeded |
 | `tbfm/idst.html` | `/tbfm/{apt}/idst` | [tbfm.md](tbfm.md) | Seeded |

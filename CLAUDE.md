@@ -4483,6 +4483,36 @@ centers only (with ZAK, ZWY, ZSU), not the foreign FIRs TFMS also predicts.
 Not verified against the live API in this container (no .NET here): the page was checked against
 a JavaScript port of `SectorLoad` run over 140 real ZDC traversals from `/api/track`.
 
+## EDST lists (`/eram/edst`)
+
+The ERAM D-side (RA position) Aircraft List and Departure List, laid out after FAA TI 6110.101
+(ERAM RA-Position User Manual, Jan 2017): toolbar, movable views with the cyan focus title bar,
+the ACL and DL menu bars, bookkeeping/alert/hotbox columns, PO column, normal/special/manual
+posting areas, gray removal entries and Clean Up, Plans Display flight plan readouts.
+`GET /api/edst/acl?fac=&sec=&ahead=&add=` and `/api/edst/dep?fac=&apts=&add=`,
+`Routes/EdstRoutes.cs` (joins the feeds), `Services/EdstLists.cs` (the rules, pure, pinned by
+`EdstListsTests`), `TfmsEdst.cs` (TFMS sector entries), page `wwwroot/edst/`. Per-sector UI
+state (checkmarks, free text, scratchpad HDG/SPD, kept entries, view positions) lives in
+`localStorage['edst.v1.{FAC}.{SEC}']`; nothing is written back to the server.
+
+**What posts to the ACL is our rule, not ERAM's.** Real ERAM posts from its own trajectory
+model, which SWIM does not publish. Here a flight posts when SFDPS says the sector controls it,
+a handoff to it is pending (not retracted), a point out names it, or TFMS predicts entry within
+the posting horizon (default 20 min); plus anything added by hand. With live AIXM data the
+position's combined sectors count as ours. The TFMS entry time is also the BOUNDARY TIME sort.
+**Alert boxes stay empty**: conflict probe results are not on SWIM, and the page says so.
+
+**The DL** is proposed SFDPS flights (no actual departure, no position in the last 10 min)
+from airports NASR puts in that center, posted 30 min before TFMS's estimated departure and
+kept 120 min past it. The real removal interval is site adaptation and unknown here.
+
+Choices not verified against a live ERAM: the interim altitude written `110T240`; `J/` for a
+super; the Facilities field built from the centers flights are coming from rather than
+adapted neighbors; RVSM read as `W` in SFDPS's communication+navigation codes and ADS-B as
+B1/B2/U1/U2/V1/V2 in its surveillance code (both null, never flagged, when the plan has none).
+**Not run against live data when written** (no .NET in the container that wrote it): check the
+ACL for a busy ZDC sector after deploy and compare its count with the sector's traffic.
+
 ## Departure queue (`/tfdm/{apt}/queue`)
 
 TFDM's surface picture as a departure tool: one card per runway with the taxi queue in departure

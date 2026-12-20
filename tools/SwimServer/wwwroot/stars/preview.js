@@ -19,6 +19,7 @@ const PA = {
   responseColor: null,
   clickedPlane: null,  // the aircraft last left-clicked (for "+ click" commands)
   f7Initiated: false,  // true if current F prefix came from F7 key (not typed)
+  caInitiated: false,  // true if the current "CA" came from the CA key (Ctrl+F11), not typed letters
 };
 
 // STARS F-key prefixes — real STARS keyboards have dedicated function keys for
@@ -37,9 +38,10 @@ const PA = {
 //   F6  — VFR PLAN   → "VP"  (VP=15=F6)
 //   F7  — MULTI FUNC → "F"   (MultiFunc=16=F7)
 //   F9  — FLT DATA   → "FD"  (FltData=18=F9)
+//   Ctrl+F11 — CA    → "CA" (§7.9-7.17, §8.1-8.2; the TCW has CA in the F11 slot, but F11 keeps the CRC layout)
 //   F12 — AR         → "AR" (TI 6191.409 Table D-1: restriction areas, workstation notes)
 //   Insert — SIGN ON → "SIGN ON" (Table D-2; DGScope put SIGN ON on F12)
-// F2 (plain) and F11 are NOT STARS preview prefixes (no GeneratePreviewString case).
+// F2 and F11 (plain) are NOT STARS preview prefixes (no GeneratePreviewString case).
 //
 // NOTE: previous ERAM-style mappings (QF, QP, QX, QZ, QU, QL, QQ, QB, QS) were
 // wrong - those are ERAM commands, NOT STARS. Removed entirely.
@@ -147,7 +149,7 @@ function mountPreview() {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     e.preventDefault();
     PA.buffer = "MIN";
-    PA.f7Initiated = false;
+    PA.f7Initiated = false; PA.caInitiated = false;
     refreshPreview();
   });
   refreshPreview();
@@ -186,16 +188,24 @@ function onKeyDown(e) {
   // Ignore typing inside text inputs (none currently, but defensive).
   if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
 
-  // F11 is the browser's fullscreen toggle. Don't preventDefault it: the browser
-  // only honours F11 if the page leaves the keydown alone. STARS maps no preview
-  // prefix to F11 (see the table above), so nothing is lost by passing it through.
-  if (e.key === "F11") return;
+  // F11 stays the browser's fullscreen toggle: the user kept CRC's F1-F11 layout
+  // (KNOWN-DEVIATIONS G25), which leaves F11 alone. The CA key is Ctrl+F11 instead (below).
+  if (e.key === "F11" && !e.ctrlKey) return;
 
   // STARS F-key handling per CRC docs / RadarWindow.cs Window_KeyDown.
   if (e.key && /^(F\d+|Insert)$/.test(e.key)) {
     e.preventDefault();
     const k = e.key === "Insert" ? "Insert" : e.key.toUpperCase();
     // Ctrl+F-keys are scope-control shortcuts, not preview prefixes.
+    if (e.ctrlKey && k === "F11") {
+      // CA key (TI 6191.409 §7.9-7.17, §8.1-8.2). The TCW keyboard has CA in the F11 slot, but
+      // the CRC layout kept here leaves F11 to the browser, so it is Ctrl+F11.
+      window.StarsRestrict?.cancel();
+      PA.fpReadout = null;
+      PA.buffer = "CA"; PA.f7Initiated = false; PA.caInitiated = true;
+      refreshPreview();
+      return;
+    }
     if (e.ctrlKey) {
       // Ctrl+Shift+F1 → RECENTER prompt (cs:3591); Ctrl+F9 → range-ring entry (cs:3604-3606).
       if (k === "F1" && e.shiftKey) { PA.buffer = "RECENTER "; refreshPreview(); return; }
@@ -237,7 +247,8 @@ function onKeyDown(e) {
       // "1N"). EXCEPT F7 multifunction, whose subcommand concatenates into one
       // token ("F" + "2ATPAE" → "F2ATPAE"); whitespace there would break parsing.
       PA.buffer = (prefix === "F") ? prefix : prefix + "\n";
-      if (prefix === "F") PA.f7Initiated = true;
+      PA.f7Initiated = prefix === "F";
+      PA.caInitiated = false;
       refreshPreview();
     }
     return;
@@ -252,7 +263,7 @@ function onKeyDown(e) {
     // with clickedplane = false. Passing the last-clicked plane here turned every
     // "clear all" form (*T, MIN, **J …) into a per-track action on a stale target.
     const r = executeCommand(PA.buffer.trim(), { clickedPlane: null, enter: true });
-    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; }
+    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; PA.caInitiated = false; }
     refreshPreview();
     return;
   }
@@ -264,7 +275,7 @@ function onKeyDown(e) {
   if (e.key === "Backspace") {
     e.preventDefault();
     // If F7-initiated and buffer is just "F", don't delete it (only Escape clears)
-    if (PA.f7Initiated && PA.buffer === "F") {
+    if ((PA.f7Initiated && PA.buffer === "F") || (PA.caInitiated && PA.buffer === "CA")) {
       return;
     }
     PA.buffer = PA.buffer.slice(0, -1);
@@ -328,7 +339,7 @@ function clearPreviewAndTools() {
   PA.buffer = "";
   PA.response = "";
   PA.fpReadout = null;
-  PA.f7Initiated = false;
+  PA.f7Initiated = false; PA.caInitiated = false;
   PA.clickedPlane = null;
   cancelPendingTools();
   window.StarsRestrict?.cancel();
@@ -357,6 +368,38 @@ function setResponse(msg, seconds = 5) {
   setTimeout(() => {
     if (PA.response === msg) { PA.response = ""; refreshPreview(); }
   }, seconds * 1000);
+}
+
+// CA key commands, TI 6191.409 §7.9-7.13, §7.17, §8.1-8.2. The rules live in cainhib.js; this
+// resolves tracks and owners against the scope. Local to this scope: nothing is sent to the feed.
+function cmdConflictAlert(rest, clicked, enter) {
+  const CI = window.StarsCaInhibit;
+  if (!CI) return;
+  const fpOf = g => trackToFp.get(g) || trackToFp.get(String(g));
+  const trackOf = g => tracks.get(g) ?? tracks.get(String(g));
+  const owned = g => {
+    const t = trackOf(g);
+    return !!t && !illTrk(t, fpOf(t.Guid));
+  };
+  const find = tok => {
+    const up = tok.toUpperCase();
+    const byId = [...tracks.values()].filter(t => (fpOf(t.Guid)?.Callsign || "").trim().toUpperCase() === up);
+    if (byId.length > 1) return { err: "DUP ID" };
+    if (byId.length === 1) return { guid: String(byId[0].Guid) };
+    if (/^[0-7]{4}$/.test(up)) {
+      const byBcn = [...tracks.values()].filter(t => (t.Squawk || "").trim() === up);
+      if (byBcn.length > 1) return { err: "DUP BCN" };
+      if (byBcn.length === 1) return { guid: String(byBcn[0].Guid) };
+    }
+    return null;
+  };
+  const r = CI.command({
+    rest, enter, clicked: clicked ? String(clicked.Guid) : null,
+    raw: window.caPairsRaw || [], owned, find,
+  });
+  if (r.response) setResponse(r.response);
+  window.starsApplyCaPairs?.();
+  window.refreshSsa?.();
 }
 
 // FLID resolution: callsign first, then assigned beacon code.
@@ -424,6 +467,11 @@ function executeCommand(line, opts = {}) {
     return window.StarsRestrict?.command(line.slice(2), {
       clicked, enter, geo: (!enter && !clickedplane) ? opts_mapGeo() : null,
     });
+  }
+
+  // CA key (F11): conflict alert inhibit / MCI suppression (cainhib.js).
+  if (PA.caInitiated && line.startsWith("CA")) {
+    return cmdConflictAlert(line.slice(2), clicked, enter);
   }
 
   // Parse: WPF splits on space char. Each `keys[i]` is a token; keys[0] is
@@ -1144,14 +1192,14 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
     return;
   }
   // F T — aircraft lists (TI 6191.409 §4.9.6, §4.9.11, §4.9.15). The list letter: C Coast/Suspend,
-  // M LA/CA/MCI, V VFR, none = Flight Plan list. The VFR and Flight Plan lists hold flight plans
+  // M LA/CA/MCI, Q MCI Suppression (§7.18-7.19), V VFR, none = Flight Plan list. The VFR and Flight Plan lists hold flight plans
   // not yet tracked, which TAIS does not publish, so they do not exist here (ILL FNCT).
   //   F T <list> + slew          move the list's top-left corner to the slewed point
   //   F T <list> <n> Enter       size the list to n lines (1-100)
   //   F T <list> Enter           hide / show (the Coast/Suspend and LA/CA/MCI lists cannot be hidden)
   if (sub === "T") {
     const list = k.slice(2).join("");
-    const LOC = { C: "CoastListLocation", M: "LaCaMciListLocation", RA: "RestrictListLocation" };
+    const LOC = { C: "CoastListLocation", M: "LaCaMciListLocation", Q: "MciSuppListLocation", RA: "RestrictListLocation" };
     if (list === "RA") {                                            // GEO RESTRICTIONS list (§6.6.9)
       if (!enter) {
         const m = window.mouseScreen?.();
@@ -1180,6 +1228,11 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
       return;
     }
     if (parts.length > 2) { setResponse("FORMAT"); return; }
+    if (list === "Q") {                                             // MCI Suppression list (§7.18)
+      prefSet.ShowMciSuppList = prefSet.ShowMciSuppList === false;
+      window.refreshSsa?.();
+      return;
+    }
     setResponse("ILL FNCT");                                        // not subject to hide / show
     return;
   }
@@ -1537,7 +1590,7 @@ window.previewSetClickedPlane = (plane) => {
     // be appended to the text first, so "2A" became "2A AAL123" and every
     // length-routed slew command (handoff, scratchpad, type, SPC) did nothing.
     const r = executeCommand(PA.buffer.trim(), { clickedPlane: plane, enter: false });
-    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; }
+    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; PA.caInitiated = false; }
   }
   PA.clickedPlane = null;
   refreshPreview();
@@ -1572,7 +1625,7 @@ window.previewMapClick = (geo) => {
   _mapClickGeo = geo;
   try {
     const r = executeCommand(PA.buffer.trim(), { clickedPlane: null, enter: false });
-    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; }
+    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; PA.caInitiated = false; }
   } finally { _mapClickGeo = null; }
   refreshPreview();
   return true;

@@ -2084,6 +2084,17 @@ downstream. `/api/stars/facility/...` also returns `hasStars` so no caller has t
 **The `?notice=` banner is rendered with `textContent`, never `innerHTML`** — it comes straight off
 the query string, so innerHTML would be a reflected-XSS hole on a page anyone can link to.
 
+### CA inhibit commands (TI 6191.409 §7.9-7.19, §8.1-8.2)
+The CA key is **Ctrl+F11**. The TCW keyboard has CA in the F11 slot, but F1-F11 keep the CRC
+layout the user chose (KNOWN-DEVIATIONS G25), so plain F11 stays the browser's fullscreen.
+`stars/cainhib.js` (`window.StarsCaInhibit`, pure, loads in node) holds the per-track, pair-wise,
+position and MCI suppressions and decides which of the server engine's pairs are shown:
+`scope.js applyCaPairs` keeps all pairs in `window.caPairsRaw` (the commands act on current
+conflicts whether shown or not) and the shown ones in `window.caPairs`, which the data blocks,
+the LA/CA/MCI list and acknowledgement read. Field 2 gets `Δ` / `+`, the SSA `CA INHIB <TCP>`,
+`CA`, `MCI`, and there is an MCI SUPPRESSION list (F7 T Q). Local to this scope, though the manual
+makes them system-wide; KNOWN-DEVIATIONS G29.
+
 ### The STARS picker keyed live traffic on the wrong id (Palm Beach read as dead)
 
 `/stars` showed PBI with no track count, no position chips, and — in REPLAY — grayed out as having

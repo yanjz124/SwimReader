@@ -170,7 +170,8 @@ public class StarsDataBlockContractTests
         Assert.Contains("> 24000;", src);                                  // coast after 24 s
         Assert.Contains("coasting ? \"CST\" : (adbShown(t) ? \"ADB\" : modeCAlt);", src);  // field 3: CST, then ADB
         Assert.Contains("const yscratch = altPinned ? altstring", src);  // LA/CA pin the altitude
-        Assert.Contains("if (line1 && t._msawInhibited) line1 += \"*\";", src);  // field 2
+        // field 2: "*" MSAW inhibited, "Δ" CA or MCI inhibited, "+" both
+        Assert.Contains("line1 += t._msawInhibited ? (caInh ? \"+\" : \"*\") : \"Δ\";", src);
     }
 
     [Fact]
@@ -193,6 +194,7 @@ public class StarsDataBlockContractTests
             dir = Path.GetDirectoryName(dir);
         var ssa = File.ReadAllText(Path.Combine(dir!, "tools", "SwimServer", "wwwroot", "stars", "ssa.js"));
         Assert.Contains("const spcs = activeSpcCodes();", ssa);
-        Assert.Contains("if (window.starsState?.MSAWActive === false) lines.push(\"MSAW\");", ssa);
+        Assert.Contains("if (window.starsState?.MSAWActive === false) off.push(\"MSAW\");", ssa);
+        Assert.Contains("if (off.length) lines.push(off.join(\" \"));", ssa);
     }
 }

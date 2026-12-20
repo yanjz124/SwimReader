@@ -403,10 +403,26 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   top shows `P` when the feed's flight rules say so (Table 2-14); the aircraft category is
   shown as TAIS sends it, which at RECAT sites is the A-F wake category (Table 2-13).
 - **Not built:** the RNAV caret next to the category (TAIS publishes no RNAV flag); field 2
-  `Δ`/`+`/`▼` (per-track CA and FMA inhibit are not implemented); RBL bearing `777` (it marks
+  `▼` (FMA inhibit is not implemented; `Δ` and `+` are now G29); RBL bearing `777` (it marks
   an endpoint off the radar tileset, which has no meaning here); restriction area colors
   (DoD sites only); four-character exit fixes, ECID formats, Force PO coloring, PCT `*BBBB`,
   multiple-airport satellite lists, `WHO` in the LDB, `NOM`/`ISR`/`TRK`/`ZZ` (sensor and
   fusion states the feed does not carry).
 
-(Phase implementations will append G29+ as discovered.)
+### G29 — CA inhibit commands and MCI suppression follow TI 6191.409 §7.9-7.19, §8.1-8.2 (2026-12-20)
+- **Built:** the CA key is **Ctrl+F11**. The TCW keyboard has CA in the F11 slot (F9 F10 CA
+  F12), but F1-F11 keep the CRC layout the user chose (G25), which leaves F11 to the browser. `<CA> K` slew or ACID
+  (§7.9), `<CA>` slew (§7.10), `<CA> P` slew, ACID, or ACID + slew (§7.11-7.12), `<CA> C [E|I]`
+  with `CA INHIB <TCP>` in the SSA (§7.13), `<CA> M [code]` slew or `M ACID [code]` with the
+  0477 default and the MCI SUPPRESSION list (§7.17), F7 T Q Enter / slew to hide and move it
+  (§7.18-7.19), and the supervisor `<CA> A E|I` / `<CA> M E|I` (§8.1-8.2, SSA `CA` / `MCI`).
+  Field 2 shows `Δ` for a CA or MCI inhibited track and `+` with MSAW inhibited too. Inhibits
+  drop on handoff, a dropped or disassociated track, or lost ownership; MCI survives a coast.
+  Rules in `stars/cainhib.js`, response messages per the manual's tables.
+- **Ours:** everything is local to this scope. The manual makes all of these system-wide, but
+  nothing is written back to the feed, so another scope still shows the alert. CA itself is still
+  DGScope's server engine; the commands only filter which pairs are shown. Supervisor privilege
+  is not checked. No CAPACITY - PAIR (the pair limit is adaptation). Clicking a server CA now
+  acknowledges it: `starsAckCA` read only the local fallback scan's pairs, so it acked nothing.
+
+(Phase implementations will append G30+ as discovered.)

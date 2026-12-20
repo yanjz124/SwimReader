@@ -1098,14 +1098,43 @@ function handleCA(u) {
   _lastServerCA = Date.now();
   // [guidA, guidB, "CA"|"MCI"] — MCI when one of the pair is an unowned (unassociated) target.
   // Feeds the LA/CA/MCI list in ssa.js (DGScope RenderLACAMCIList).
-  window.caPairs = Array.isArray(u.Pairs) ? u.Pairs : [];
+  if (Array.isArray(u.Pairs)) { applyCaPairs(u.Pairs); return; }
+  // An older server sends only the guid set: no pairs, so no pair-wise inhibit is possible.
+  window.caPairsRaw = window.caPairs = [];
   const set = new Set((u.Guids || []).map(String));
-  for (const [guid, t] of tracks) {
-    const on = set.has(String(guid));
-    if (t._stca && !on) t._caAcked = false;   // conflict cleared → reset the ack
-    t._stca = on;
-  }
+  for (const [guid, t] of tracks) setStca(t, set.has(String(guid)));
 }
+function setStca(t, on) {
+  if (t._stca && !on) t._caAcked = false;   // conflict cleared → reset the ack
+  t._stca = on;
+}
+
+// The CA inhibit commands (cainhib.js, TI 6191.409 §7.9-7.17) decide which of the engine's pairs
+// are shown. window.caPairsRaw keeps them all, because <CA> P and <CA> <slew> act on a current
+// conflict whether or not it is displayed; window.caPairs is what the data blocks and the
+// LA/CA/MCI list show.
+function caCtx() {
+  const fpOf = g => trackToFp.get(g) ?? trackToFp.get(String(g));
+  const me = (ownTcp() || "").trim().toUpperCase();
+  return {
+    owned: g => { const fp = fpOf(g); return !!me && !!fp && (fp.Owner || "").trim().toUpperCase() === me; },
+    squawk: g => { const t = tracks.get(g) ?? tracks.get(String(g)); return t?.Squawk ? String(t.Squawk).padStart(4, "0") : null; },
+    alive: g => tracks.has(g) || tracks.has(String(g)),
+    handoff: g => !!fpOf(g)?.PendingHandoff,
+  };
+}
+function applyCaPairs(raw) {
+  if (raw) window.caPairsRaw = raw;
+  const CI = window.StarsCaInhibit;
+  const ctx = caCtx();
+  if (CI) CI.sweep(ctx);
+  const kept = CI ? CI.filter(window.caPairsRaw || [], ctx) : (window.caPairsRaw || []);
+  window.caPairs = kept;
+  const on = new Set();
+  for (const [a, b] of kept) { on.add(String(a)); on.add(String(b)); }
+  for (const [guid, t] of tracks) setStca(t, on.has(String(guid)));
+}
+window.starsApplyCaPairs = () => applyCaPairs();
 
 // Track: per scope/DGScope.Receivers.ScopeServer/Track.cs — partial-update
 // semantics. Any field present overwrites; absent fields preserved.
@@ -1639,9 +1668,10 @@ function buildDataBlock(t, fp) {
     let line1 = "";
     if (fp?.Callsign && !t.ShowCallsignWithNoSquawk) line1 = fp.Callsign;
     else if (t.Squawk) line1 = t.Squawk;
-    // Field 2, right after the ACID: alert inhibit indicators. "*" = MSAW inhibited (Rev 30 Fig. 2-20).
-    // ("Δ" CA inhibited and "+" both are not shown: per-track CA inhibit isn't implemented.)
-    if (line1 && t._msawInhibited) line1 += "*";
+    // Field 2, right after the ACID: alert inhibit indicators (Rev 30 Fig. 2-20): "*" MSAW
+    // inhibited, "Δ" CA or MCI inhibited (cainhib.js), "+" both.
+    const caInh = !!window.StarsCaInhibit?.delta(t.Guid);
+    if (line1 && (t._msawInhibited || caInh)) line1 += t._msawInhibited ? (caInh ? "+" : "*") : "Δ";
     lines.push(line1);
     // ●/○ before the ACID (Rev 30 Fig. 2-20 field 1). Drawn in the cell left of the block so the
     // ACID stays in column 0 over the altitude, as in the figure's format line.
@@ -2486,6 +2516,7 @@ function drawRBLs() {
 const stcaPairs = new Set();   // "guid1|guid2"
 function scanSTCA() {
   stcaPairs.clear();
+  const raw = [];
   const owned = [];
   for (const t of tracks.values()) {
     if (!t.Location || t.IsOnGround) continue;
@@ -2503,15 +2534,11 @@ function scanSTCA() {
       // separation. A passing/diverging pair must NOT alert.
       if (dnm < STCA.lateralNM && Math.abs(altA - altB) < STCA.verticalFt && stcaClosing(a, b)) {
         stcaPairs.add(a.Guid + "|" + b.Guid);
-        a._stca = true; b._stca = true;
+        raw.push([a.Guid, b.Guid, "CA"]);
       }
     }
   }
-  // Clear flag (and ack state) on tracks no longer in any conflict pair.
-  for (const t of tracks.values()) {
-    if (stcaPairs.size && [...stcaPairs].some(k => k.includes(t.Guid))) continue;
-    t._stca = false; t._caAcked = false;
-  }
+  applyCaPairs(raw);
 }
 
 // Non-increasing horizontal separation test: closing or constant ⇒ r·vrel ≤ 0,
@@ -2533,10 +2560,13 @@ function stcaClosing(a, b) {
 // tone) and turns the CA text solid. Acks both tracks in every pair it's in.
 window.starsAckCA = (track) => {
   if (!track || !track._stca) return false;
-  for (const key of stcaPairs) {
-    const [g1, g2] = key.split("|");
-    if (g1 !== track.Guid && g2 !== track.Guid) continue;
-    const t1 = tracks.get(g1), t2 = tracks.get(g2);
+  // window.caPairs holds the shown pairs from the server engine and from scanSTCA alike. Reading
+  // only scanSTCA's stcaPairs meant a click on a server CA acknowledged nothing.
+  const me = String(track.Guid);
+  track._caAcked = true;
+  for (const [g1, g2] of (window.caPairs || [])) {
+    if (String(g1) !== me && String(g2) !== me) continue;
+    const t1 = tracks.get(g1) ?? tracks.get(String(g1)), t2 = tracks.get(g2) ?? tracks.get(String(g2));
     if (t1) t1._caAcked = true;
     if (t2) t2._caAcked = true;
   }

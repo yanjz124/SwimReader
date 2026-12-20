@@ -228,7 +228,7 @@ public class ComplianceTests
     [Fact]
     public void Filters_MatchElementByDestinationOrFca()
     {
-        var all = new[] { O("A1", 0, apt: "SFO"), O("A2", 0, apt: "EWR", fca: "FCA_A08"), O("A3", 0, dep: "ORD", dctr: "ZAU") };
+        var all = new[] { O("A1", 0, apt: "SFO"), O("A2", 0, apt: "EWR", fca: "FCA_A08"), O("A3", 0, dep: "ORD", apt: "BOS", dctr: "ZAU") };
         int N(ComplianceReport.Query q) => ComplianceReport.Build(all, Array.Empty<CtlOutcome>(), q, T0).Measured;
         Assert.Equal(1, N(new(Apt: "KSFO")));
         Assert.Equal(1, N(new(Apt: "FCA_A08")));

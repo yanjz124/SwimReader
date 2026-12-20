@@ -354,8 +354,11 @@ sealed class FaaRouteService
             source = Base + "/rmt/data_file/codedswap_db.csv",
             updated = _cdrAt == default ? null : _cdrAt.ToString("o"),
             total = _cdrs.Count,
-            rows = rows.Select(r => new { code = r.Code, orig = r.Orig, dest = r.Dest, depFix = r.DepFix, route = r.Route,
-                dcntr = r.DCenter, acntr = r.ACenter, centers = r.Centers, coord = r.Coord, play = r.Play, navEqp = r.NavEqp }),
+            rows = rows.Select(r => new
+            {
+                code = r.Code, orig = r.Orig, dest = r.Dest, depFix = r.DepFix, route = r.Route,
+                dcntr = r.DCenter, acntr = r.ACenter, centers = r.Centers, coord = r.Coord, play = r.Play, navEqp = r.NavEqp
+            }),
         };
     }
 
@@ -367,8 +370,11 @@ sealed class FaaRouteService
             source = Base + "/rmt/data_file/prefroutes_db.csv",
             updated = _prefAt == default ? null : _prefAt.ToString("o"),
             total = _prefs.Count,
-            rows = rows.Select(r => new { orig = r.Orig, route = r.Route, dest = r.Dest, hours = r.Hours, type = r.Type, area = r.Area,
-                altitude = r.Altitude, aircraft = r.Aircraft, direction = r.Direction, seq = r.Seq, dcntr = r.DCenter, acntr = r.ACenter }),
+            rows = rows.Select(r => new
+            {
+                orig = r.Orig, route = r.Route, dest = r.Dest, hours = r.Hours, type = r.Type, area = r.Area,
+                altitude = r.Altitude, aircraft = r.Aircraft, direction = r.Direction, seq = r.Seq, dcntr = r.DCenter, acntr = r.ACenter
+            }),
         };
     }
 }

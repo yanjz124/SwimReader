@@ -1,5 +1,8 @@
+using SwimServer;
 using System.Text.RegularExpressions;
 using Xunit;
+
+namespace SwimServer.Tests;
 
 public class PageUpdatesTests
 {

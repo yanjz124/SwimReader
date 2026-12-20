@@ -16,7 +16,6 @@
         return e;
     }
     const hhmm = iso => iso ? iso.slice(11, 16).replace(':', '') : '';
-    const day = iso => iso ? iso.slice(5, 10) : '';
     const pct = v => v == null ? '--' : v.toFixed(1) + '%';
     const signed = v => v == null ? '' : (v > 0 ? '+' : '') + Math.round(v);
 

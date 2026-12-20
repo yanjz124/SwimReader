@@ -53,7 +53,7 @@ Page numbers are PDF pages unless a section number is given.
 | RT-FSA compliance (`/tfm/compliance`) | RT-FSA 9.0 User's Guide (and 8.4) | Compliance window, exclusions (App. B), reasons, report layout. |
 | POET history (`/tfm/poet`) | POET v2.2 User Guide | Metric definitions. |
 | TFDM boards and Surface Manager (`/tfdm/...`) | FAA TFDM User Guide (Mar 2024); TFDM Data Operational User Guide (DOUG); Surface Working Group guide; SMP tech talks Part 1 and 2 | DOUG gives the SWIM element paths. The SMP tech talks hold the only five real Surface Manager screens. |
-| TMU workstation (`/tfm/ws`) | TSD-C Reference Manual 9.6 ch. 2-3; Thin Client Quick Start Guide | Webtop and window chrome. |
+| TMU workstation (`/tfm/ws`) | TSD-C Reference Manual 9.6 ch. 2-3; Thin Client Quick Start Guide | Webtop and window chrome. System > Shared Setups (share the layout and tool settings by a short hex code) is ours: no real TMU has it. |
 | TDLS position (`/tdls/{apt}/position`) | No FAA manual is published or in the folder; vNAS vTDLS documentation and live TDES traffic instead | PDC/DCL appear only in TFDM and CDM material. Per-feature sources and deviations: `docs/tdls-sim.md`. |
 
 ## Feature-by-feature ledgers

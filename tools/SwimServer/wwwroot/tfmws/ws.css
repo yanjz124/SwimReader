@@ -133,6 +133,11 @@ body { background: #2b4e78; font: var(--ui); color: #000; user-select: none; }
 .gdlg button:hover { background: linear-gradient(#fff, #ecebe8); }
 .gdlg .note { color: #555; font-size: 11px; }
 
+.gdlg.share .code { font: bold 26px 'DejaVu Sans Mono', Consolas, monospace; letter-spacing: 3px; user-select: text; padding: 4px 0; }
+.wsload { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); max-width: 420px; padding: 14px 18px;
+    background: var(--gnome); border: 1px solid var(--gnome-dark); font: var(--ui); text-align: center; line-height: 1.5; }
+.wsload a { color: #0645ad; }
+
 @media (max-width: 700px) {
     .pmenu[data-menu=places] { display: none; }
 }

@@ -1,0 +1,515 @@
+// FDIO: strip printer, strip bays and terminal. See index.html for the sources and what is approximated.
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const POLL_MS = 15000;
+  const TRAY_MAX = 120;
+
+  // ── State, kept per position in localStorage ──────────────────────────────────────────────
+  let setup = null;     // { mode, apts[], pos, dep, arr, fac, sec, lead }
+  let st = null;        // { printed:{key:rev}, tray:[strip], bays:{name:[strip]}, notes:{id:{blk:text}}, amend:{key:{...}}, local:{key:plan}, seq, online, queue:[] }
+  let last = [];        // the last strips the server returned
+  let selected = null;  // bay strip id
+
+  function load(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } }
+  const posKey = () => setup.mode === "enroute" ? `fdio.v1.${setup.fac}.${setup.sec}` : `fdio.v1.${setup.apts.join(",")}.${setup.pos}`;
+  function persist() { if (setup) save(posKey(), st); }
+  function fresh() { return { printed: {}, tray: [], bays: {}, notes: {}, amend: {}, local: {}, seq: 0, online: true, queue: [] }; }
+
+  // ── Text helpers ───────────────────────────────────────────────────────────────────────────
+  const utc = (d = new Date()) => String(d.getUTCHours()).padStart(2, "0") + String(d.getUTCMinutes()).padStart(2, "0");
+  // The ERAM strip printer prints slashed zeros (TI 6110.100 Fig 1-20).
+  const sz = (s) => setup && setup.mode === "enroute" ? String(s ?? "").replace(/0/g, "\u00d8") : String(s ?? "");
+  const up = (s) => String(s ?? "").toUpperCase();
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  // ── Strip drawing ──────────────────────────────────────────────────────────────────────────
+  // Positions are percentages of the strip, measured off FAA JO 7110.65 Fig 2-3-2 (en route)
+  // and Fig 2-3-4 (terminal).
+  function put(strip, cls, text, x, y, w) {
+    if (text == null || text === "") return null;
+    const b = el("span", "b " + (cls || ""), text);
+    b.style.left = x + "%"; b.style.top = y + "%";
+    if (w) b.style.width = w + "%";
+    strip.appendChild(b);
+    return b;
+  }
+  function vline(strip, x, y0 = 0, y1 = 100) { const l = el("i", "ln"); Object.assign(l.style, { left: x + "%", top: y0 + "%", width: "1px", height: (y1 - y0) + "%" }); strip.appendChild(l); }
+  function hline(strip, y, x0 = 0, x1 = 100) { const l = el("i", "ln"); Object.assign(l.style, { top: y + "%", left: x0 + "%", height: "1px", width: (x1 - x0) + "%" }); strip.appendChild(l); }
+
+  // Block areas a pen note can go in, per form: [block, x, y].
+  const ENR_NOTE = { b13: [19, 40], b14: [19, 56], b14a: [19, 84], b17: [29, 70], b18: [38.5, 70], b20a: [60, 84], b22: [60.5, 52], b23: [65, 66], b26: [70, 84], b28: [90.5, 40], b29: [90.5, 84] };
+  const TERM_NOTE = { b8A: [38.5, 37], b8B: [38.5, 70], b9A: [53, 74], b9B: [70, 4], b9C: [70, 74] };
+  for (let i = 0; i < 9; i++) TERM_NOTE["b" + (10 + i)] = [81.5 + (i % 3) * 6.2, 4 + Math.floor(i / 3) * 33];
+
+  function enrFrame(s) {
+    hline(s, 0); hline(s, 99.4); vline(s, 0); vline(s, 99.8);
+    for (const x of [18.5, 28.0, 47.7, 59.6, 69.2, 89.7]) vline(s, x);
+    hline(s, 67, 28, 47.7); hline(s, 83, 28, 47.7); vline(s, 37.4, 67, 83);
+  }
+  function termFrame(s) {
+    hline(s, 0); hline(s, 99.4); vline(s, 0); vline(s, 99.8);
+    for (const x of [24.6, 37.7, 52.3, 81.2]) vline(s, x);
+    hline(s, 33, 24.6, 37.7); hline(s, 66, 24.6, 37.7);
+    for (const x of [87.4, 93.6]) vline(s, x, 0, 100);
+    hline(s, 33, 81.2, 100); hline(s, 66, 81.2, 100);
+  }
+
+  function drawEnroute(d) {
+    const s = el("div", "strip enr");
+    enrFrame(s);
+    put(s, "aid", d.acid, 1, 6);
+    put(s, "", d.rev > 1 ? String(d.rev) : "", 15, 5);                       // 2 revision
+    put(s, "", sz(d.type), 1, 39);                                             // 4
+    put(s, "", sz([d.tas ? "T" + d.tas : "", d.gs ? "G" + d.gs : ""].filter(Boolean).join(" ")), 1, 54); // 5, 8
+    put(s, "", sz(d.sector ? d.sector.padStart(2, "0") : ""), 6, 69);         // 6 sector
+    put(s, "", d.sr || "", 11, 69);                                            // 9 SR originator
+    put(s, "", sz(d.cid), 1, 84);                                              // 7 CID
+    put(s, "", sz(String(d.no).padStart(2, "0") + "/" + d.rev), 11.5, 84);    // 10 strip/revision
+    put(s, "", d.prevFix, 19.2, 6);                                            // 11
+    put(s, "", sz(d.prevTime), 20.2, 22);                                      // 12
+    if (d.kind === "edep") {
+      put(s, "", sz(d.fix + (d.pTime ? " " + d.pTime : "")), 28.8, 85);       // 19 + proposed time
+    } else {
+      const t = d.fixTime || "";
+      put(s, "min", sz(t.slice(2)), 36.5, 4);                                  // 15 center estimate
+      put(s, "hr", sz(t.slice(0, 2)), 29.5, 20);
+      put(s, "", d.fix, 28.8, 85);                                             // 19 fix
+    }
+    put(s, "arrow", d.arrow, 45, 3);                                           // 16
+    put(s, "", sz(d.vfr ? "VFR" : d.alt), 51.5, 5);                           // 20
+    put(s, "", d.nextFix, 60.2, 6);                                            // 21
+    put(s, "", sz(d.nextTime), 60.6, 26);                                      // 22
+    put(s, "", sz(d.reqAlt), 60.2, 84);                                        // 24
+    put(s, "route", d.route, 69.8, 5, 19.4);                                   // 25
+    put(s, "", d.remarks ? d.remarks.slice(0, 24) : "", 69.8, 84);            // 26
+    put(s, "", sz(d.beacon), 91.5, 16);                                        // 27
+    if (d.edct) put(s, "", sz("EDCT " + d.edct), 90.5, 40);                    // 28 control data
+    return s;
+  }
+
+  function drawTerminal(d) {
+    const s = el("div", "strip term");
+    termFrame(s);
+    put(s, "aid", d.acid, 1, 4);                                               // 1
+    put(s, "", d.rev > 1 ? String(d.rev) : "", 1, 31);                         // 2 revision
+    put(s, "", d.sr || "", 12, 31);                                            // 2A SR originator
+    put(s, "", d.type, 1, 54);                                                 // 3
+    put(s, "", d.cid, 1, 78);                                                  // 4
+    put(s, "", d.beacon, 27.5, 8);                                             // 5
+    if (d.kind === "dep") {
+      put(s, "", d.pTime, 27.5, 41);                                           // 6 proposed time
+      put(s, "", d.vfr ? "VFR" + (d.reqAlt ? "/" + d.reqAlt : "") : d.reqAlt, 27.5, 74); // 7 requested altitude
+      put(s, "", d.orig, 38.5, 4);                                             // 8 departure airport
+      const nine = [d.route, d.remarks].filter(Boolean).join(" ");
+      put(s, "route", nine, 53, 4, 27.6);                                      // 9 route, destination, remarks
+    } else {
+      put(s, "", d.prevFix, 27.5, 41);                                         // 6 previous fix
+      put(s, "", d.fix, 27.5, 74);                                             // 7 coordination fix
+      put(s, "", d.fixTime, 38.5, 4);                                          // 8 ETA at fix
+      const nine = [d.vfr ? "VFR" : d.alt, d.remarks].filter(Boolean).join(" ");
+      put(s, "route", nine, 53, 4, 27.6);                                      // 9 altitude, remarks
+      put(s, "", d.dest, 53, 74);                                              // 9A destination
+    }
+    return s;
+  }
+
+  function drawStrip(d) {
+    let s;
+    if (d.kind === "blank") {
+      s = el("div", "strip blank " + (d.lines ? (setup.mode === "enroute" ? "enr" : "term") : "plain"));
+      if (d.lines) (setup.mode === "enroute" ? enrFrame : termFrame)(s);
+    } else if (d.kind === "test") {
+      s = el("div", "strip test");
+      const a = put(s, "", "MSG TYPE 1FDEP FSP TEST RIBBON SHIFT BLACK ", 2, 10);
+      if (a) { a.append(el("span", "red", "RED"), " BLACK ", el("span", "red", "RED")); }
+      put(s, "", "TABS" + utc() + String(new Date().getUTCSeconds()).padStart(2, "0"), 2, 32);
+      put(s, "", "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 1234567890-@*./ COURAGE", 2, 54);
+      const b = put(s, "rtxt", "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 1234567890 COURAGE ", 2, 76);
+      if (b) b.append(el("span", "red", "NO." + String(d.no).padStart(2, "0")));
+    } else if (d.kind === "diag") {
+      s = el("div", "strip diag");
+      put(s, "", "*** DIAGNOSTIC TICKET ***", 30, 8);
+      put(s, "", " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_", 2, 36);
+      put(s, "", "*** SIM PRINTER ***", 34, 68);
+    } else {
+      // Paper: drawn as printed. An amendment prints a new strip; it never changes this one.
+      s = setup.mode === "enroute" ? drawEnroute(d) : drawTerminal(d);
+    }
+    // Pen notes the controller wrote on this strip.
+    const notes = st.notes[d.id] || {};
+    const map = s.classList.contains("enr") ? ENR_NOTE : TERM_NOTE;
+    for (const [blk, txt] of Object.entries(notes)) {
+      const p = map[blk]; if (!p) continue;
+      const n = el("span", "n", txt); n.style.left = p[0] + "%"; n.style.top = p[1] + "%"; s.appendChild(n);
+    }
+    s.dataset.id = d.id;
+    return s;
+  }
+
+  // ── Amendments (AM) are local; they reprint the strip with the next revision ───────────────
+  const AM_FIELDS = { "03": "type", TYP: "type", "04": "beacon", BCN: "beacon", "05": "tas", SPD: "tas", "06": "fix", FIX: "fix",
+    "07": "fixTime", TIM: "fixTime", "08": "alt", ALT: "alt", "09": "reqAlt", RAL: "reqAlt", "10": "route", RTE: "route", "11": "remarks", RMK: "remarks" };
+  function withAmend(d) {
+    const a = st.amend[d.key];
+    return a ? { ...d, ...a.f, rev: (d.baseRev ?? d.rev) + a.n } : d;
+  }
+
+  // ── Printing ───────────────────────────────────────────────────────────────────────────────
+  function print(d, opts = {}) {
+    const p = { ...d, id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: utc() };
+    st.seq = (st.seq % 99) + 1; p.no = st.seq;
+    if (!["blank", "test", "diag"].includes(p.kind)) {
+      if (opts.sr) p.sr = setup.mode === "enroute" ? setup.sec : setup.pos || "";
+      Object.assign(p, withAmend(p));
+    }
+    if (!st.online && !opts.force) { st.queue.push(p); persist(); renderStatus(); return; }
+    st.tray.unshift(p);
+    if (st.tray.length > TRAY_MAX) st.tray.length = TRAY_MAX;
+    persist();
+    renderTray(p.id);
+  }
+
+  function ingest(strips) {
+    last = strips;
+    for (const s of strips) {
+      if (!s.due) continue;
+      const rev = s.rev + (st.amend[s.key]?.n || 0);
+      if (st.printed[s.key] === rev) continue;
+      st.printed[s.key] = rev;
+      print({ ...s, baseRev: s.rev });
+    }
+    // Keep the printed record to strips the server still knows, plus a day of the rest.
+    const keys = new Set(strips.map((s) => s.key));
+    for (const k of Object.keys(st.printed)) if (!keys.has(k) && Object.keys(st.printed).length > 3000) delete st.printed[k];
+    persist();
+    renderStatus();
+  }
+
+  async function poll() {
+    if (!setup) return;
+    let url;
+    if (setup.mode === "enroute") url = `/api/fdio/enroute?fac=${encodeURIComponent(setup.fac)}&sec=${encodeURIComponent(setup.sec)}&lead=${setup.lead}`;
+    else url = `/api/fdio/terminal?apts=${encodeURIComponent(setup.apts.join(","))}&dep=${setup.dep}&arr=${setup.arr}`;
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      const j = await r.json();
+      ingest(j.strips || []);
+    } catch {
+      $("pending").textContent = "NO DATA";
+    }
+  }
+
+  // ── Rendering: tray, bays, status ──────────────────────────────────────────────────────────
+  function renderStatus() {
+    const pend = last.filter((s) => !s.due).length;
+    const q = st.queue.length;
+    $("pending").textContent = `${pend} STRIPS PENDING` + (q ? ` · ${q} HELD OFF LINE` : "");
+    const ps = $("pstat");
+    ps.textContent = st.online ? "ONLINE" : "OFFLINE";
+    ps.classList.toggle("on", st.online);
+  }
+
+  function renderTray(freshId) {
+    const t = $("tray");
+    t.replaceChildren(...st.tray.map((d) => {
+      const s = drawStrip(d);
+      if (d.id === freshId) s.classList.add("fresh");
+      s.title = d.kind === "blank" || d.kind === "test" || d.kind === "diag" ? "Click to post, right-click to discard" : `Printed ${d.at}Z. Click to post in the bay.`;
+      return s;
+    }));
+  }
+
+  function bayNames() {
+    return setup.mode === "enroute" ? [`SECTOR ${setup.sec.padStart(2, "0")}`, "PENDING"] : ["DEPARTURES", "ARRIVALS"];
+  }
+  function bayFor(d) {
+    const n = bayNames();
+    if (setup.mode === "enroute") return n[0];
+    return d.kind === "arr" ? n[1] : n[0];
+  }
+
+  function renderBays() {
+    const row = $("bays");
+    row.replaceChildren(...bayNames().map((name) => {
+      const bay = el("div", "bay");
+      bay.append(el("div", "bh", name));
+      const list = el("div", "bl");
+      const items = st.bays[name] || [];
+      if (!items.length) list.append(el("div", "empty", "EMPTY"));
+      for (const d of items) {
+        const h = el("div", "holder" + (d.id === selected ? " sel" : ""));
+        h.draggable = true; h.dataset.id = d.id; h.dataset.bay = name;
+        h.append(drawStrip(d));
+        list.append(h);
+      }
+      list.dataset.bay = name;
+      bay.append(list);
+      return bay;
+    }));
+  }
+
+  function findBay(id) {
+    for (const [name, list] of Object.entries(st.bays)) {
+      const i = list.findIndex((d) => d.id === id);
+      if (i >= 0) return { name, list, i };
+    }
+    return null;
+  }
+
+  // ── Mouse: tray → bay, reorder, pull, pen notes ────────────────────────────────────────────
+  $("tray").addEventListener("click", (e) => {
+    const s = e.target.closest(".strip"); if (!s) return;
+    const i = st.tray.findIndex((d) => d.id === s.dataset.id); if (i < 0) return;
+    const [d] = st.tray.splice(i, 1);
+    const b = bayFor(d);
+    (st.bays[b] ||= []).push(d);
+    persist(); renderTray(); renderBays();
+  });
+  $("tray").addEventListener("contextmenu", (e) => {
+    const s = e.target.closest(".strip"); if (!s) return;
+    e.preventDefault();
+    st.tray = st.tray.filter((d) => d.id !== s.dataset.id);
+    persist(); renderTray();
+  });
+
+  let dragId = null;
+  const bays = $("bays");
+  bays.addEventListener("dragstart", (e) => { const h = e.target.closest(".holder"); if (!h) return; dragId = h.dataset.id; e.dataTransfer.effectAllowed = "move"; });
+  bays.addEventListener("dragover", (e) => {
+    if (!dragId) return; e.preventDefault();
+    for (const o of bays.querySelectorAll(".over")) o.classList.remove("over");
+    const h = e.target.closest(".holder"); if (h) h.classList.add("over");
+  });
+  bays.addEventListener("drop", (e) => {
+    if (!dragId) return; e.preventDefault();
+    const from = findBay(dragId); if (!from) return;
+    const [d] = from.list.splice(from.i, 1);
+    const h = e.target.closest(".holder");
+    const listEl = e.target.closest(".bl");
+    const to = h ? h.dataset.bay : listEl ? listEl.dataset.bay : from.name;
+    const arr = (st.bays[to] ||= []);
+    const at = h ? arr.findIndex((x) => x.id === h.dataset.id) : -1;
+    if (at >= 0) arr.splice(at, 0, d); else arr.push(d);
+    dragId = null; persist(); renderBays();
+  });
+  bays.addEventListener("dragend", () => { dragId = null; for (const o of bays.querySelectorAll(".over")) o.classList.remove("over"); });
+  bays.addEventListener("click", (e) => {
+    const h = e.target.closest(".holder"); if (!h) return;
+    selected = selected === h.dataset.id ? null : h.dataset.id;
+    for (const x of bays.querySelectorAll(".holder")) x.classList.toggle("sel", x.dataset.id === selected);
+  });
+  bays.addEventListener("contextmenu", (e) => {
+    const h = e.target.closest(".holder"); if (!h) return;
+    e.preventDefault();
+    const f = findBay(h.dataset.id); if (!f) return;
+    f.list.splice(f.i, 1); delete st.notes[h.dataset.id];
+    persist(); renderBays();
+  });
+  bays.addEventListener("dblclick", (e) => {
+    const s = e.target.closest(".strip"); if (!s) return;
+    const r = s.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 100;
+    const map = s.classList.contains("enr") ? ENR_NOTE : TERM_NOTE;
+    let best = null, bd = 1e9;
+    for (const [blk, p] of Object.entries(map)) {
+      const dd = Math.hypot((p[0] - x) / 1.0, (p[1] - y) / 6.1);
+      if (dd < bd) { bd = dd; best = blk; }
+    }
+    if (!best) return;
+    const box = $("note"), inp = $("noteIn");
+    box.hidden = false; box.style.left = e.clientX + "px"; box.style.top = e.clientY + "px";
+    inp.value = st.notes[s.dataset.id]?.[best] || "";
+    inp.focus();
+    const done = (keep) => {
+      box.hidden = true; inp.onkeydown = null; inp.onblur = null;
+      if (!keep) return;
+      const v = inp.value.trim().toUpperCase();
+      const n = (st.notes[s.dataset.id] ||= {});
+      if (v) n[best] = v; else delete n[best];
+      persist(); renderBays();
+    };
+    inp.onkeydown = (k) => { if (k.key === "Enter") done(true); else if (k.key === "Escape") done(false); };
+    inp.onblur = () => done(true);
+  });
+
+  // ── Printer buttons ────────────────────────────────────────────────────────────────────────
+  $("btnOnline").addEventListener("click", () => {
+    st.online = !st.online;
+    if (st.online) { const q = st.queue.splice(0); for (const d of q) { st.tray.unshift(d); } renderTray(); }
+    persist(); renderStatus();
+  });
+  $("btnBlank").addEventListener("click", () => print({ kind: "blank", lines: st.online }, { force: true }));
+  $("btnDiag").addEventListener("click", () => print({ kind: "diag" }, { force: true }));
+
+  // ── Terminal ───────────────────────────────────────────────────────────────────────────────
+  function out(text, cls) {
+    const o = $("crtOut");
+    const line = el("div", cls || "", text);
+    o.append(line);
+    while (o.childElementCount > 200) o.firstChild.remove();
+    o.scrollTop = o.scrollHeight;
+  }
+
+  // Strips this position holds, newest first: tray, bays, then the server's list.
+  function known(flid) {
+    const id = up(flid);
+    const hit = (d) => d.acid === id || d.cid === id || d.beacon === id;
+    for (const d of st.tray) if (hit(d)) return d;
+    for (const l of Object.values(st.bays)) for (const d of l) if (hit(d)) return d;
+    for (const d of last) if (hit(d)) return d;
+    for (const d of Object.values(st.local)) if (hit(d)) return d;
+    return null;
+  }
+
+  async function srFetch(flid) {
+    const q = setup.mode === "enroute" ? `fac=${encodeURIComponent(setup.fac)}&sec=${encodeURIComponent(setup.sec)}` : `apts=${encodeURIComponent(setup.apts.join(","))}`;
+    const r = await fetch(`/api/fdio/flight?flid=${encodeURIComponent(flid)}&${q}`, { cache: "no-store" });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j.found ? j.strip : null;
+  }
+
+  const CMDS = {
+    async SR(args) {
+      if (args.length < 1) return rej("FORMAT");
+      const flid = args[0];
+      let d = known(flid);
+      if (!d || !d.key) d = await srFetch(flid);
+      if (!d) return rej("FLID NOT STORED");
+      print({ ...d, baseRev: d.baseRev ?? d.rev }, { sr: true, force: false });
+      ok(`${d.acid} ${d.cid || ""}`.trim());
+    },
+    FP(args) {
+      // FP AID TYP [BCN] SPD FIX TIM RAL RTE... [RMK text]
+      if (args.length < 7) return rej("FORMAT");
+      const a = args.slice();
+      const acid = a.shift(), type = a.shift();
+      const beacon = /^[0-7]{4}$/.test(a[0]) && a.length >= 6 ? a.shift() : String(1001 + Math.floor(Math.random() * 300)).replace(/[89]/g, "7");
+      const tas = a.shift(), fix = a.shift(), tim = a.shift(), ral = a.shift();
+      if (!/^\d{1,4}$/.test(tas) || !/^P?\d{4}$/.test(tim) || !/^(\d{2,3}|VFR(\/\d{2,3})?)$/.test(ral)) return rej("FORMAT");
+      const ri = a.indexOf("RMK");
+      const route = (ri >= 0 ? a.slice(0, ri) : a).join(" ");
+      const remarks = ri >= 0 ? a.slice(ri + 1).join(" ") : "";
+      const cid = String(100 + Math.floor(Math.random() * 900));
+      const key = "local-" + acid;
+      const vfr = ral.startsWith("VFR");
+      const t = tim.replace(/^P/, "");
+      const d = {
+        key, kind: setup.mode === "enroute" ? "edep" : "dep", acid, rev: 1, baseRev: 1, cid, type, tas: +tas, beacon,
+        reqAlt: vfr ? (ral.split("/")[1] || "").padStart(3, "0").replace(/^000$/, "") : ral.padStart(3, "0"), alt: "", route, remarks, orig: fix, fix, pTime: "P" + t, fixTime: t,
+        vfr, sector: setup.mode === "enroute" ? setup.sec : null, due: true,
+      };
+      st.local[key] = d; persist();
+      print(d);
+      ok(`${acid} ${cid}`);
+    },
+    AM(args) {
+      if (args.length < 3) return rej("FORMAT");
+      const d = known(args[0]);
+      if (!d || !d.key) return rej("FLID NOT STORED");
+      const f = {};
+      for (let i = 1; i < args.length;) {
+        const fld = AM_FIELDS[up(args[i])];
+        if (!fld) return rej("FORMAT");
+        if (fld === "route" || fld === "remarks") { f[fld] = args.slice(i + 1).join(" "); break; }
+        const v = args[i + 1]; if (v == null) return rej("FORMAT");
+        f[fld] = fld === "tas" ? +v : (fld === "alt" || fld === "reqAlt") && /^\d{2}$/.test(v) ? "0" + v : v;
+        i += 2;
+      }
+      const a = (st.amend[d.key] ||= { n: 0, f: {} });
+      a.n += 1; Object.assign(a.f, f);
+      const base = { ...d, baseRev: d.baseRev ?? d.rev };
+      st.printed[d.key] = base.baseRev + a.n;
+      persist();
+      print(base);
+      ok(`${d.acid} ${d.cid || ""}`.trim());
+    },
+    DM(args) {
+      if (args.length < 1) return rej("FORMAT");
+      const d = known(args[0]);
+      if (!d) return rej("FLID NOT STORED");
+      const t = args[1] && /^\d{4}$/.test(args[1]) ? args[1] : utc();
+      // Departure time goes in block 10 of the departure strip (TBL 2-3-4) / block 18 en route.
+      for (const l of Object.values(st.bays)) for (const x of l) if (x.key === d.key) (st.notes[x.id] ||= {})[setup.mode === "enroute" ? "b18" : "b10"] = t;
+      persist(); renderBays();
+      ok(`${d.acid} ${t}`);
+    },
+    TD() { print({ kind: "test" }); ok("TEST STRIP"); },
+    HM() { na("HM"); },
+    PR() { na("PR"); },
+    RF() { na("RF"); },
+    CLR() { $("crtOut").replaceChildren(); },
+  };
+  function ok(t) { out("ACCEPT", "ok"); if (t) out(t, "ok"); }
+  function rej(why) { out("REJECT - " + why, "rj"); }
+  function na(c) { out(`${c}: NOT AVAILABLE IN THIS SIMULATION (NO HOST TO SEND TO)`, "rj"); }
+
+  $("crtForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const line = up($("crtLine").value).trim();
+    $("crtLine").value = "";
+    if (!line) return;
+    out(line);
+    const [cmd, ...args] = line.split(/\s+/);
+    const fn = CMDS[cmd];
+    if (!fn) return rej("FORMAT");
+    try { await fn(args); } catch { rej("SYSTEM ERROR"); }
+  });
+
+  // ── Setup ──────────────────────────────────────────────────────────────────────────────────
+  function showSetup() {
+    const s = setup || { mode: "terminal", apts: [], pos: "", dep: 30, arr: 30, fac: "", sec: "", lead: 30 };
+    for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === s.mode;
+    $("suApts").value = s.apts.join(" "); $("suPos").value = s.pos;
+    $("suDep").value = s.dep; $("suArr").value = s.arr;
+    $("suFac").value = s.fac; $("suSec").value = s.sec; $("suLead").value = s.lead;
+    $("setup").hidden = false;
+  }
+  $("btnSetup").addEventListener("click", showSetup);
+  $("suCancel").addEventListener("click", () => { if (setup) $("setup").hidden = true; });
+  $("setupForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const mode = document.querySelector("input[name=mode]:checked").value;
+    const num = (id) => Math.max(0, Math.min(120, parseInt($(id).value, 10) || 30));
+    const s = {
+      mode,
+      apts: up($("suApts").value).split(/[\s,]+/).filter(Boolean),
+      pos: up($("suPos").value).trim(),
+      dep: num("suDep"), arr: num("suArr"),
+      fac: up($("suFac").value).trim(), sec: up($("suSec").value).trim().replace(/^0+(?=\d)/, ""),
+      lead: num("suLead"),
+    };
+    if (mode === "terminal" && !s.apts.length) return;
+    if (mode === "enroute" && (s.fac.length !== 3 || !s.sec)) return;
+    signOn(s);
+  });
+
+  function signOn(s) {
+    setup = s; save("fdio.setup", s);
+    st = { ...fresh(), ...load(posKey(), {}) };
+    last = []; selected = null;
+    $("setup").hidden = true;
+    $("pos").textContent = s.mode === "enroute" ? `${s.fac} SECTOR ${s.sec.padStart(2, "0")}` : `${s.apts.join(" ")}${s.pos ? " · POS " + s.pos : ""}`;
+    $("crtOut").replaceChildren();
+    out("FDIO READY " + utc() + "Z");
+    out("SR <FLID> STRIP REQUEST · FP AID TYP [BCN] SPD FIX TIM RAL RTE [RMK ...] · AM <FLID> <FIELD> <DATA> · DM <FLID> [TIME] · TD TEST", "rj");
+    renderTray(); renderBays(); renderStatus();
+    poll();
+  }
+
+  // ── Start ──────────────────────────────────────────────────────────────────────────────────
+  setInterval(() => { $("clock").textContent = utc() + "Z"; }, 1000);
+  $("clock").textContent = utc() + "Z";
+  setInterval(poll, POLL_MS);
+
+  const q = new URLSearchParams(location.search);
+  const saved = load("fdio.setup", null);
+  if (q.get("apts")) signOn({ mode: "terminal", apts: up(q.get("apts")).split(/[\s,]+/).filter(Boolean), pos: up(q.get("pos") || ""), dep: +(q.get("dep") || 30), arr: +(q.get("arr") || 30), fac: "", sec: "", lead: 30 });
+  else if (q.get("fac") && q.get("sec")) signOn({ mode: "enroute", apts: [], pos: "", dep: 30, arr: 30, fac: up(q.get("fac")), sec: q.get("sec").replace(/^0+(?=\d)/, ""), lead: +(q.get("lead") || 30) });
+  else if (saved) signOn(saved);
+  else showSetup();
+})();

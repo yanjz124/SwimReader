@@ -78,7 +78,7 @@ frontends share the ERAM-yellow dark theme; the home page carries a cover title,
 - **ASDE-X Scope** (`/asdex/{airport}`) — Leaflet map with live surface targets, data blocks, 1s updates; `OFFSET` in the status bar auto-places data blocks so they stop overlapping (see Auto Offset below)
 - **TDLS Directory** (`/tdls`) — Airport grid with CPDLC clearance/departure message counts
 - **TDLS Detail** (`/tdls/{airport}`) — Aircraft list + CPDLC message history with timestamps
-- **FDIO** (`/fdio`) — Two-panel flight plan viewer: left table + right detail panel with Flight Plan and Events tabs, raw XML viewing
+- **FDIO** (`/fdio`) — Flight strip printer, strip bays and FDIO terminal for a tower, TRACON or ERAM sector (see FDIO strip printer below). The two-panel flight plan viewer described under "FDIO Display" below is no longer served at this path.
 - **TAIS Directory** (`/tais`) — Facility grid with live track counts, click-through to detail
 - **TAIS Detail** (`/tais/{facility}`) — Terminal radar track table with search, sort, frozen filter, expandable detail
 - **Track a Flight** (`/track`, `/track/{callsign}`) — Mobile-first single-callsign aggregator across every source (SFDPS, TFMS, EDCT, TDLS, TAIS/STARS, ASDE-X); polls `/api/track/{callsign}`
@@ -1133,7 +1133,7 @@ ERAM pre-resolves the route string into fix-by-fix waypoints with estimated time
 | `WS /tais/ws/{facility}` | WebSocket — sends `snapshot`, `batch`, `remove` messages |
 | `GET /api/history?q=&date=` | Search flight history JSONL by callsign/CID/origin/dest/registration/aircraftType (indexed) or any other field (full-day scan); max 100 results |
 | `GET /api/history/dates` | List available history dates with file sizes |
-| `GET /fdio` | FDIO two-panel flight plan viewer (reuses `/ws` WebSocket + `/api/flights/{gufi}` + `/api/event-xml/`) |
+| `GET /fdio` | FDIO strip printer and terminal (`/api/fdio/terminal`, `/api/fdio/enroute`, `/api/fdio/flight`) |
 | `GET /api/tbfm/center/{ctr}/traffic` | A center's metered flights joined to SFDPS positions, for its map |
 | `GET /api/tbfm/airport/{apt}/traffic` | Same for an airport's inbounds, plus the field's NASR position |
 | `GET /api/nas/stats` | Fused NAS index: entity count, per-class split, per-tier match counts, CPU/allocation per pass (`?payload=1` adds the wire size) — **operator only** |
@@ -3550,7 +3550,7 @@ Response carries `truncated`, `scannedDays`, `indexed` and `indexState` so the U
 matches" from "still indexing". LADD masking still happens **before** filtering, so a callsign search
 can never find a hidden flight by its real id.
 
-## FDIO Display (SwimServer)
+## FDIO Display (SwimServer) — no longer served; `/fdio` is now the strip printer
 
 The FDIO (Flight Data Input/Output) page provides a two-panel flight data explorer. Left panel: sortable, filterable flight table. Right panel: detail view with two tabs (Flight Plan and Events). Reuses the existing SFDPS WebSocket and REST infrastructure.
 
@@ -4856,6 +4856,40 @@ the last three altimeter digits (Q groups converted), `-M-` when there is no rep
 typed into the view menu (the WR/AR commands need an MCA); WX adds to the top and compacts on
 delete, ALTIM SET fills the first blank slot (lines, then columns) and leaves a hole. LINES, COL,
 FONT, BRIGHT per the manual's ranges; left click decreases, middle (or Shift) increases.
+
+## FDIO strip printer and terminal (`/fdio`)
+
+Flight progress strips as an FDIO printer puts them in front of a tower, TRACON or center sector,
+plus the FDIO keyboard/CRT. `Routes/FdioRoutes.cs` (joins the feeds), `Services/FdioStrips.cs`
+(the rules, pure, pinned by `FdioStripsTests`), page `wwwroot/fdio/`. `GET /api/fdio/terminal?apts=`
+(departure and arrival strips, `?dep=`/`?arr=` leads), `/api/fdio/enroute?fac=&sec=` (`?lead=`),
+`/api/fdio/flight?flid=` (one strip for SR). Strips, bays, pen notes and local amendments live in
+`localStorage['fdio.v1.{position}']`; nothing is written back to the server.
+
+**Sources.** Block layout and contents: FAA JO 7110.65 2-3-2 (en route, TBL 2-3-1, Fig 2-3-2) and
+2-3-4 (terminal arrivals TBL 2-3-3, departures TBL 2-3-4). The en route print (inverse AID, slashed
+zeros, `T468 G555`, strip/revision `05/2`, raised minutes in block 15) follows the ERAM strip in
+TI 6110.100 Fig 1-20. The terminal paper (pale green, pre-printed boxes, OCR style) and the `TD`
+test strip follow a photo of a real FDIO test strip in the user's local reference folder (not in
+the repo, never commit it). FDIO command forms (SR, FP, AM by field name or NAS field number
+03-11, DM, TD) come from training flashcards and the eATS manual; HM, PR and RF are recognized
+and answered as not available, since there is no host to send them to.
+
+**Approximations, all on purpose:**
+- **When a strip prints is site adaptation** (ERAM's DSPI, ISPI, ESPI intervals) and is not
+  published. Defaults are 30 min before the proposed time (TFMS ETD), the coordination fix, or
+  the posted fix, and the page lets the user change them.
+- **En route strips post at the first TFMS route fix inside the sector** (else the last one
+  before entry); real ERAM posts at adapted fixes, which SWIM does not carry. One strip per
+  sector, not one per posted fix.
+- **Arrival coordination fix** is TFMS's arrival fix, else the destination at ETA (TBL 2-3-3
+  block 8 allows "coordination fix or destination airport").
+- **Revision numbers** are counted by the server per flight over type, beacon, TAS, altitudes,
+  route and remarks, and only when a strip is requested, so an amendment between two polls
+  counts once. A restart starts them at 1 again.
+- Overflight strips (TBL 2-3-5) and blocks 29/30 (transfer of control) are not built.
+- The CRT look and the exact response wording (`ACCEPT`, `REJECT - FLID NOT STORED`,
+  `REJECT - FORMAT`) are approximations. FP, AM and DM are local to the browser.
 
 ## Departure queue / Surface Manager (`/tfdm/{apt}/queue`)
 

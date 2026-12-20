@@ -149,6 +149,8 @@ static class TfdmRoutes
                 tfdmElapsed = e.TfdmElapsedMin, taxiMin, apreq = e.Apreq, tmi = e.Tmi, inTrail,
                 eobt = e.Eobt, tobt = e.Tobt, tmat = e.Tmat, tmatDelta = DepartureQueue.TmatDelta(e),
                 queueWait = e.QueueWaitMin, meteringHold = e.MeteringHoldMin,
+                state = e.State, atcState = e.AtcState, exempt = e.Exempt, exemptReason = e.ExemptReason,
+                queueEntry = e.QueueEntry,
                 sid = tf?.DpName, seqFix, brg = BearingTo(seqFix),
             };
         }
@@ -203,6 +205,7 @@ static class TfdmRoutes
             .Select(h => new { t = h.T, tfdm = h.AirportQueue, taxi = h.Taxiing, rwy = h.TaxiByRunway, tfdmRwy = h.RunwayQueues });
         var schedule = DepartureQueue.Schedule(entries, now, aheadMin)
             .Select(b => new { t = b.T, n = b.ByRunway.Values.Sum(), rwy = b.ByRunway });
+        var smpState = ctx.Tfdm.SmpStateFor(airport);
         var smps = ctx.Tfdm.SmpsFor(airport).Select(p => p.ToJson());
         var metered = entries.Where(e => e.Tmat != null).ToList();
         var deltas = metered.Select(DepartureQueue.TmatDelta).OfType<double>().ToList();
@@ -215,7 +218,10 @@ static class TfdmRoutes
                 ? rdefs.SelectMany(r => r.Ends).Where(x => x.Lat != null && x.TrueAlign != null)
                     .Select(x => new { id = x.Id, lat = x.Lat, lon = x.Lon, hdg = x.TrueAlign })
                 : null,
-            smps, history, schedule,
+            smps, smp = smpState?.ToJson(), tmis = ctx.Tfdm.TmisFor(airport), history, schedule,
+            // TFDM's own predicted queue per interval (airport and per runway), for the graph.
+            predicted = info?.PredictedQueues?.Where(p => p.Start >= now.AddMinutes(-15) && p.Start <= now.AddMinutes(aheadMin))
+                .Select(p => new { t = p.Start, end = p.End, n = p.Airport, rwy = p.Runways }),
             metering = new
             {
                 flights = metered.Count,
@@ -230,6 +236,12 @@ static class TfdmRoutes
             {
                 config = info.Config, aar = info.Aar, adr = info.Adr, departureDelay = DepartureQueue.Minutes(info.DepartureDelay),
                 closed = info.ClosedRunways, airportQueue = info.AirportQueue, gridlock = info.Gridlock,
+                gridlockThreshold = info.GridlockThreshold, amaGridlock = info.AmaGridlock,
+                amaGridlockThreshold = info.AmaGridlockThreshold, queueTime = info.QueueTime,
+                current = info.Current?.ToJson(), scheduled = info.Scheduled?.Select(c => c.ToJson()),
+                closures = info.Closures?.Select(c => new { id = c.Id, name = c.Name, state = c.State, start = c.Start, regions = c.Regions, kinds = c.Kinds }),
+                notifications = info.Notifications.Where(n => now - n.Value.At < TimeSpan.FromMinutes(30))
+                    .Select(n => new { kind = n.Key, text = n.Value.Text, at = n.Value.At }),
                 ageSec = (int)(now - info.LastSeen).TotalSeconds,
             },
             counts = new { taxi = taxi.Count, gate = gate.Count, departed = departed.Count, records = raw.Count },

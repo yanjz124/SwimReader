@@ -4,10 +4,11 @@ using System.Xml.Linq;
 namespace SwimServer.Tests;
 
 /// <summary>
-/// The TTP surface-metering terms (TFDM User Guide, March 2024, 5.1). Their element names are not
-/// public, so they are picked from collected paths by rule; these pin the rules. The XML is shaped
-/// like the paths verified on the live feed (offBlockTime/initial, runwayDepartureTime/estimated)
-/// and extended the same way for the terms not yet seen; callsigns and times are made up.
+/// The TTP surface-metering terms (TFDM User Guide, March 2024, 5.1) and the SMP service. Element
+/// names follow the TFDM Data Operational User Guide and the Surface CDM tech talk on SMP; the ones
+/// verified on the live feed (2026-12-20) are offBlockTime/initial, runwayDepartureTime/estimated,
+/// departureTaxiTime/*, tfdmFlightState/@value and the airportInformationData blocks. Callsigns
+/// and times are made up.
 /// </summary>
 public class TfdmTtpTests
 {
@@ -24,9 +25,12 @@ public class TfdmTtpTests
             <estimated><time>2026-12-20T14:35:00Z</time></estimated>
             <target><time>2026-12-20T14:33:00Z</time></target>
           </runwayDepartureTime>
-          <departureTaxiTime><totalEstimatedTaxiOutTime>PT23M</totalEstimatedTaxiOutTime></departureTaxiTime>
-          <predictedDepartureQueueWaitingTime>PT6M</predictedDepartureQueueWaitingTime>
-          <meteringHoldTime>PT9M</meteringHoldTime>
+          <departureTaxiTime>
+            <estimatedDepartureQueueWaitingTime>PT6M</estimatedDepartureQueueWaitingTime>
+            <estimatedDepartureRampTransitTime>PT4M</estimatedDepartureRampTransitTime>
+            <estimatedSpotToQueueTaxiOutTime>PT10M</estimatedSpotToQueueTaxiOutTime>
+            <totalEstimatedTaxiOutTime>PT23M</totalEstimatedTaxiOutTime>
+          </departureTaxiTime>
           <departureSequenceNumber>4</departureSequenceNumber>
         </departure>
         """;
@@ -54,7 +58,9 @@ public class TfdmTtpTests
         Assert.Equal("2026-12-20T14:33:00Z", TfdmTtp.Ttot(t));
         Assert.Null(TfdmTtp.Aobt(t));
         Assert.Equal("PT6M", TfdmTtp.QueueWait(d));
-        Assert.Equal("PT9M", TfdmTtp.MeteringHold(d));
+        Assert.Equal("PT4M", TfdmTtp.RampTransit(d));
+        Assert.Equal("PT10M", TfdmTtp.SpotToQueue(d));
+        Assert.Null(TfdmTtp.MeteringHold(d));   // no element: it is TOBT - EOBT
         Assert.Equal("PT23M", TfdmTtp.Exot(d));
     }
 
@@ -85,7 +91,7 @@ public class TfdmTtpTests
         var e = DepartureQueue.Classify(f, new DateTime(2026, 12, 20, 14, 25, 0, DateTimeKind.Utc))!;
         Assert.Equal(DepartureQueue.Taxi, e.Phase);
         Assert.Equal(3, DepartureQueue.TmatDelta(e)!.Value, 3);   // entered 3 min after TMAT
-        Assert.Equal(9, e.MeteringHoldMin!.Value, 3);
+        Assert.Equal(7, e.MeteringHoldMin!.Value, 3);   // TOBT 14:12 - EOBT 14:05
     }
 
     /// <summary>A later partial update must not erase a term an earlier message carried.</summary>
@@ -103,44 +109,176 @@ public class TfdmTtpTests
         Assert.Equal("2026-12-20T14:18:00Z", Assert.Single(b.FlightsByCallsign("TST2")).Tmat);
     }
 
-    [Fact]
-    public void Smp_is_read_loosely()
-    {
-        var x = XElement.Parse("""
-            <smpData><aerodrome>KCLT</aerodrome>
-              <surfaceMeteringProgram>
-                <smpIdentifier>CLT-0042</smpIdentifier>
-                <smpStatus>AFFIRMED</smpStatus>
-                <constraint><constraintType>RUNWAY</constraintType><runway>18C</runway></constraint>
-                <startTime>2026-12-20T15:00:00Z</startTime>
-                <endTime>2026-12-20T17:00:00Z</endTime>
-                <smpReason>DEMAND</smpReason>
-                <numberOfFlightsAffected>37</numberOfFlightsAffected>
-                <departureTargetQueueLength>8</departureTargetQueueLength>
-                <departureTargetQueueLengthLowerThreshold>5</departureTargetQueueLengthLowerThreshold>
-                <departureTargetQueueLengthUpperThreshold>11</departureTargetQueueLengthUpperThreshold>
-                <averageMeteringHold>PT7M</averageMeteringHold>
-              </surfaceMeteringProgram>
+    const string SmpMsg = """
+        <surfaceMeteringProgram><smpDataMessage>
+          <smp>
+            <smpData>
+              <smpIdentifier><identification>202612200042</identification><aerodrome>KCLT</aerodrome></smpIdentifier>
+              <smpStartTime>2026-12-20T15:00:00Z</smpStartTime>
+              <smpEndTime>2026-12-20T17:00:00Z</smpEndTime>
+              <smpConstraint>18C</smpConstraint>
+              <smpConstraintType>Runway</smpConstraintType>
+              <smpReason>Demand</smpReason>
+              <smpStatus>Affirmed</smpStatus>
+              <flightList>
+                <flightListTimeStamp>2026-12-20T14:40:00Z</flightListTimeStamp>
+                <flightData><aircraftIdentification>TST9</aircraftIdentification>
+                  <targetMovementAreaEntryTime>2026-12-20T15:22:00Z</targetMovementAreaEntryTime></flightData>
+              </flightList>
+              <numberOfFlightsAffected>37</numberOfFlightsAffected>
+              <averageMeteringHoldWithSMP>PT7M</averageMeteringHoldWithSMP>
+              <averageMeteringHoldWithoutSMP>PT0M</averageMeteringHoldWithoutSMP>
+              <gateConflictsWithSMP>2</gateConflictsWithSMP>
+              <probabilityOfExtension>Medium</probabilityOfExtension>
             </smpData>
-            """);
+            <smpAdjustmentData>
+              <smpIdentifier><identification>202612200042</identification><aerodrome>KCLT</aerodrome></smpIdentifier>
+              <smpAdjustmentType>Extension</smpAdjustmentType>
+              <smpAdjustmentStatus>Recommended</smpAdjustmentStatus>
+              <smpEndTime>2026-12-20T17:30:00Z</smpEndTime>
+            </smpAdjustmentData>
+          </smp>
+          <configuration><currentConfiguration>
+            <startTime>2026-12-20T12:00:00Z</startTime>
+            <airportSingleMultipleQueueMetering>MULTIPLE_RUNWAY</airportSingleMultipleQueueMetering>
+            <meteringResources><entry>
+              <constraint>18C</constraint>
+              <departureTargetQueueLengthData>8</departureTargetQueueLengthData>
+              <departureTargetQueueLengthLowerThresholdData>5</departureTargetQueueLengthLowerThresholdData>
+              <departureTargetQueueLengthUpperThresholdData>11</departureTargetQueueLengthUpperThresholdData>
+            </entry></meteringResources>
+          </currentConfiguration></configuration>
+          <parameters><staticTimeHorizon>PT10M</staticTimeHorizon><cfrMeteringExempt>true</cfrMeteringExempt></parameters>
+        </smpDataMessage></surfaceMeteringProgram>
+        """;
+
+    [Fact]
+    public void Smp_follows_the_documented_schema()
+    {
+        var x = XElement.Parse(SmpMsg);
         Assert.True(TfdmSmp.LooksLikeSmpMessage(x));
-        var p = Assert.Single(TfdmSmp.Parse(x, DateTime.UtcNow));
-        Assert.Equal("CLT-0042", p.Id);
-        Assert.Equal("AFFIRMED", p.Status);
-        Assert.Equal("RUNWAY", p.ConstraintType);
+        var m = TfdmSmp.Parse(x, DateTime.UtcNow);
+        Assert.Equal("KCLT", m.Airport);
+        Assert.Equal(2, m.Programs.Count);
+        var p = m.Programs.Single(q => !q.IsAdjustment);
+        Assert.Equal("202612200042", p.Id);
+        Assert.Equal("Affirmed", p.Status);
+        Assert.Equal("Runway", p.ConstraintType);
         Assert.Equal("18C", p.Constraint);
         Assert.Equal("2026-12-20T15:00:00Z", p.StartTime);
         Assert.Equal("2026-12-20T17:00:00Z", p.EndTime);
         Assert.Equal("37", p.FlightsAffected);
-        Assert.Equal("8", p.TargetQueue);
-        Assert.Equal("5", p.TargetQueueLower);
-        Assert.Equal("11", p.TargetQueueUpper);
-        Assert.Equal("PT7M", p.AvgHold);
+        Assert.Equal("PT7M", p.AvgHoldWith);
+        Assert.Equal("PT0M", p.AvgHoldWithout);   // the With/Without pair is not confused
+        Assert.Equal("Medium", p.ExtensionProbability);
+        Assert.Equal("2026-12-20T15:22:00Z", Assert.Single(p.Flights).Tmat);
         Assert.False(p.Ended);
+        var adj = m.Programs.Single(q => q.IsAdjustment);
+        Assert.Equal("202612200042/Extension", adj.Key);
+        var r = Assert.Single(m.Config!.Resources);
+        Assert.Equal(("18C", "8", "5", "11"), (r.Constraint, r.Tql, r.Lower, r.Upper));
+        Assert.Equal("MULTIPLE RUNWAY", m.Config.Mode);
+        Assert.Equal("PT10M", m.Parameters!["staticTimeHorizon"]);
+    }
 
+    [Fact]
+    public void Smp_flight_list_TMAT_reaches_the_flight_and_deletion_removes_the_program()
+    {
         var b = new TfdmBridge("", "", "", "", "", new JsonSerializerOptions());
-        b.Process(x.ToString());
-        Assert.Single(b.SmpsFor("CLT"));
+        b.Process("""
+            <NasMessage><flight><flightIdentification aircraftIdentification="TST9">
+              <tfdmId>19</tfdmId><tfdmIdCreatorAirport locationIndicator="KCLT"/>
+            </flightIdentification><departure departurePointText="KCLT">
+              <offBlockTime><initial>2026-12-20T15:00:00Z</initial></offBlockTime></departure></flight></NasMessage>
+            """);
+        b.Process(SmpMsg);
+        Assert.Equal(2, b.SmpsFor("CLT").Count);
+        Assert.Equal("2026-12-20T15:22:00Z", Assert.Single(b.FlightsByCallsign("TST9")).Tmat);
+        b.Process("""
+            <surfaceMeteringProgram><smpDataMessage><smp><smpDeletionData>
+              <smpIdentifier><identification>202612200042</identification><aerodrome>KCLT</aerodrome></smpIdentifier>
+            </smpDeletionData></smp></smpDataMessage></surfaceMeteringProgram>
+            """);
+        Assert.Empty(b.SmpsFor("CLT"));
+        Assert.NotNull(b.SmpStateFor("KCLT")!.Config);   // the configuration outlives the program
+    }
+
+    [Fact]
+    public void Flight_state_is_the_value_attribute_not_the_timestamp()
+    {
+        var b = new TfdmBridge("", "", "", "", "", new JsonSerializerOptions());
+        var ts = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        b.Process($"""
+            <NasMessage><flight><flightIdentification aircraftIdentification="TST5">
+              <tfdmId>5</tfdmId><tfdmIdCreatorAirport locationIndicator="KATL"/>
+            </flightIdentification>
+            <flightStatus><tfdmFlightState value="AMA_TAXI_OUT" source="TFDM">{ts}</tfdmFlightState>
+              <tfdmAtcFlightState value="GC" source="TFDM">{ts}</tfdmAtcFlightState></flightStatus>
+            <departure departurePointText="KATL"><smpExemptionIndicator>true</smpExemptionIndicator>
+              <runwayPredicted runwayDesignator="26L"/>
+              <runwayDepartureTime><estimated><time>{DateTime.UtcNow.AddMinutes(9):yyyy-MM-ddTHH:mm:ssZ}</time></estimated></runwayDepartureTime>
+            </departure></flight></NasMessage>
+            """);
+        var f = Assert.Single(b.FlightsByCallsign("TST5"));
+        Assert.Equal("AMA TAXI OUT", f.FlightState);
+        Assert.Equal("GC", f.AtcState);
+        Assert.True(f.IsExempt);
+        // No movement-area time, but the state says it is taxiing.
+        var e = DepartureQueue.Classify(f, DateTime.UtcNow)!;
+        Assert.Equal(DepartureQueue.Taxi, e.Phase);
+        Assert.Equal("AMA TAXI OUT", e.State);
+    }
+
+    [Theory]
+    [InlineData("AMA_TAXI_OUT", "AMA TAXI OUT")]
+    [InlineData("AmaTaxiOut", "AMA TAXI OUT")]
+    [InlineData("AMATaxiOut", "AMA TAXI OUT")]
+    [InlineData("In Departure Queue", "IN DEPARTURE QUEUE")]
+    [InlineData("LUAW", "LUAW")]
+    public void Enum_values_normalize(string raw, string want) => Assert.Equal(want, TfdmTtp.Enum(raw));
+
+    [Fact]
+    public void Airport_info_keeps_actual_and_predicted_queues_apart()
+    {
+        var b = new TfdmBridge("", "", "", "", "", new JsonSerializerOptions());
+        b.Process("""
+            <airportInformationData><aerodrome>KATL</aerodrome>
+              <actualQueueLengths>
+                <departureAirportQueueLength>12</departureAirportQueueLength>
+                <departureRunwayQueueLength><runwayDesignator>26L</runwayDesignator><departureRunwayQueueLength>7</departureRunwayQueueLength></departureRunwayQueueLength>
+                <queueLengthTime>2026-12-20T15:00:00Z</queueLengthTime>
+              </actualQueueLengths>
+              <predictedQueueLengthList>
+                <predictedQueueLength><startTime>2026-12-20T15:15:00Z</startTime><endTime>2026-12-20T15:30:00Z</endTime>
+                  <departureAirportQueueLength>20</departureAirportQueueLength>
+                  <departureRunwayQueueLength><runwayDesignator>26L</runwayDesignator><departureRunwayQueueLength>15</departureRunwayQueueLength></departureRunwayQueueLength>
+                </predictedQueueLength>
+              </predictedQueueLengthList>
+              <currentAirportConfiguration><configName>WEST FLOW</configName>
+                <configId><aerodrome>KATL</aerodrome><identification>W1</identification></configId>
+                <startTime>2026-12-20T10:00:00Z</startTime>
+                <airportArrivalRate><aircraftPerHour>126</aircraftPerHour></airportArrivalRate>
+                <airportDepartureRate><aircraftPerHour>110</aircraftPerHour></airportDepartureRate>
+                <runwayDepartureRates><runwayRate><rate><aircraftPerHour>55</aircraftPerHour></rate><runway runwayDesignator="26L"/></runwayRate></runwayDepartureRates>
+              </currentAirportConfiguration>
+              <closures><closureData><closureName>TWY F</closureName><closureState>ACTIVE</closureState>
+                <closedRegions><taxiwayRegions><region name="F"><segment name="F3"/></region></taxiwayRegions></closedRegions>
+              </closureData></closures>
+            </airportInformationData>
+            """);
+        var i = b.InfoFor("ATL")!;
+        Assert.Equal(12, i.AirportQueue);
+        Assert.Equal(7, i.RunwayQueues!["26L"]);      // not the predicted 15
+        var p = Assert.Single(i.PredictedQueues!);
+        Assert.Equal(20, p.Airport);
+        Assert.Equal(15, p.Runways["26L"]);
+        Assert.Equal("WEST FLOW", i.Config);
+        Assert.Equal("126", i.Aar);
+        Assert.Equal("55", Assert.Single(i.Current!.RunwayDep).Rate);
+        var c = Assert.Single(i.Closures!);
+        Assert.Contains("F", c.Regions);
+        Assert.Contains("taxiway", c.Kinds);
+        Assert.Empty(i.ClosedRunways!);               // a taxiway closure closes no runway
     }
 
     [Fact]

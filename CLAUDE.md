@@ -4730,18 +4730,26 @@ B1/B2/U1/U2/V1/V2 in its surveillance code (both null, never flagged, when the p
 **Not run against live data when written** (no .NET in the container that wrote it): check the
 ACL for a busy ZDC sector after deploy and compare its count with the sector's traffic.
 
-## Departure queue (`/tfdm/{apt}/queue`)
+## Departure queue / Surface Manager (`/tfdm/{apt}/queue`)
 
-TFDM's surface picture as a departure tool: one card per runway with the taxi queue in departure
-order, the flights still at the gate, and measured taxi-out. `GET /api/tfdm/{apt}/queue?back=&ahead=`,
-`TfdmQueue.cs` (`DepartureQueue` is the pure part, pinned by `DepartureQueueTests`), page
-`wwwroot/tfdm/queue.*`. Linked from the TFDM airport board header and the home page
-(`/tfdm/queue` with no airport opens ATL).
+TFDM's surface picture laid out as the real **TFDM Surface Manager** (TFDM User Guide, March 2024,
+and the FAA Surface CDM tech talks): title bar "Surface Manager :: <airport name>", warm gray
+workspace, orange-tabbed panels, and workspace tabs along the bottom: **Departure Queues** (the
+guide's Figure 5 queue graphs per runway, the ETOT runway schedule, runway queues in departure
+order), **Flight Lists** (departures at stand, departed, measured taxi-out), **SMP Manager**,
+**Airport Configuration** (the real table's columns less the ones the feed lacks: Op Cond,
+Blocking, RDR Acc, RwyUDB) and **Traffic Management Initiatives**. Nothing on it is a dead
+control. `GET /api/tfdm/{apt}/queue?back=&ahead=`, `TfdmQueue.cs` (`DepartureQueue` is the pure
+part), page `wwwroot/tfdm/queue.*`. `/tfdm/queue` with no airport opens ATL.
 
-**The phase comes from TFDM's timestamps, not its flight state.** The `tfdmAtcFlightState` we
-parse comes out as a timestamp on the live feed, so nothing in it says "taxiing". What does:
-runway entry set = departed; movement-area entry set and no runway entry = taxiing; neither =
-at the gate, kept while its departure estimate (or TOBT) is inside the window.
+**TFDM's flight state is the `@value` attribute** of `flightStatus/tfdmFlightState` (and
+`tfdmAtcFlightState`); the element text is its `reportedTimestamp`. An earlier version read the
+text, which is why the state "came out as a timestamp" and was ignored. Values are normalized by
+`TfdmTtp.Enum` to the guide's words in upper case (AT STAND, AMA TAXI OUT, IN DEPARTURE QUEUE,
+LUAW, ...). **The phase still comes from timestamps first**: runway entry set = departed;
+movement-area entry set = taxiing; otherwise a current moving state (ramp taxi out through take
+off roll, record updated in the last 10 min) = taxiing; else at the stand while ETOT is in the
+window.
 
 Four things the live ATL data forced, each of which renders as a plausible queue when wrong:
 
@@ -4801,20 +4809,47 @@ EXOT is TFDM's total estimated taxi-out, stand to takeoff. TOBT (target off-bloc
 ramp transit) and TMAT (target movement area entry) exist **only while a Surface Metering Program
 (SMP) is running**, so those columns appear only when some flight carries them.
 
-**The TTP element names for TOBT/TMAT/SMP are not verified.** The JMSDDs are on NSRR behind
-registration, so `TfdmTtp.Collect` keeps every time and duration under `<departure>` by
-lowercase path and `TfdmTtp.Pick` matches terms by rule (e.g. `offblocktime/target...` = TOBT,
-`movementarea` + `target` = TMAT); SMP messages are parsed loosely by name fragments
-(`TfdmSmp.Parse`). `GET /api/tfdm/debug[?cs=&filter=]` (operator-only) is the inventory of
-message roots, element paths and samples that confirms or corrects these rules after deploy;
-`?cs=` shows the raw collected times of one flight. `TfdmTtpTests` pins the rules on synthetic XML.
+**The TTP element names now come from FAA documents** (the TFDM Data Operational User Guide and
+the Surface CDM tech talk on SMP, both read from the user's local reference folder, not in the
+repo). Each rule in `TfdmTtp` tries the documented path first, then a looser match:
+TOBT `departure/offBlockTime/target`, TMAT `departure/movementAreaTargetEntryTime`, ETOT
+`runwayDepartureTime/estimated`, AMAT `movementAreaActualEntryTime`, AQET
+`runwayQueueActualEntryTime`, and `departureTaxiTime/{estimatedDepartureRampTransitTime,
+estimatedSpotToQueueTaxiOutTime, estimatedDepartureQueueWaitingTime, totalEstimatedTaxiOutTime}`
+(the last is EXOT). Metering hold has no element: it is TOBT minus EOBT. SMP exemption is
+`departure/smpExemptionIndicator` + `smpExemptionReason` (seen live). Checked on the Pi on
+2026-12-20 through `/api/tfdm/debug`: every non-SMP path above except the targets was present;
+**no SMP was running, so no `target` element and no SMP message had ever arrived**. The first
+SMP day is when TOBT/TMAT and `TfdmSmp` get confirmed.
 
-The queue page's chart joins two halves on one time axis: the **past** is the queue length
-sampled once a minute by this server (`SampleQueues`, kept 6 h, since TFDM publishes no queue
-history), drawn against the SMP target queue and its band; the **future** is TFDM's predicted
-takeoffs per 15 min from ETOT against ADR/4. TMAT delta (movement-area entry minus TMAT) and the
-share within 5 min summarize compliance; the real compliance window is a local parameter not in
-the feed, so 5 min is ours.
+**SMP service** (`TfdmSmp.Parse`, Guide 2.3.4): `surfaceMeteringProgram/smpDataMessage` carries
+`smp/{smpData, smpAdjustmentData, smpDeletionData}` entries keyed by
+`smpIdentifier/{identification, aerodrome}` (id format YYYYMMDDNNNN), with `smpStartTime`,
+`smpEndTime`, `smpConstraint`, `smpConstraintType`, `smpStatus` (Recommended, Deferred, Rejected,
+Expired, Obsolete, Affirmed, Active, Completed), `flightList/flightData` (with
+`targetMovementAreaEntryTime`), `numberOfFlightsAffected`, the with/without-SMP hold, queue-time and
+gate-conflict pairs, and `probabilityOfExtension`; an adjustment adds `smpAdjustmentType` and
+`smpAdjustmentStatus` and is stored under `id/type`. `configuration/currentConfiguration` gives the
+metering mode and per resource TQL / TQLLT / TQLUT; `parameters` the SMP parameters (shown grouped
+as the Edit SMP Parameters dialog groups them, read only); `smpFlightListUpdate` replaces a
+program's flight list. A flight list's TMATs are copied onto the flights (`SmpTmat`) when the flight's
+own message has none. `TfdmTtpTests` pins all of it on XML built from the guide.
+
+**Airport information** (seen live): queue lengths are read only under `actualQueueLengths`;
+`predictedQueueLengthList/predictedQueueLength` (start, end, airport and per-runway counts) is
+TFDM's own predicted queue and is the "Predicted Queue Length" line of the graphs (it used to be
+mixed into the actual counts). `currentAirportConfiguration` and
+`scheduledAirportConfigurations` give name, id, start, AAR/ADR and per-runway arrival/departure
+rates (RAR/RDR); `closures/closureData` gives closures by region (`closedRunways`, read before,
+does not exist; closed runways are now runway-region closures). Gridlock notifications carry
+TFDM's own text and show as the page's alert banner.
+
+The queue graphs: actual queue length (TFDM, solid cyan) and our taxiing count (dashed, sampled
+once a minute by `SampleQueues`, kept 6 h, since TFDM publishes no history) on the past side,
+TFDM's predicted queue on the future side, the target queue length (green) and its thresholds
+band from the SMP configuration. The runway schedule panel is TFDM's predicted takeoffs per 15
+min from ETOT against ADR/4. TMAT delta (movement-area entry minus TMAT) and the share within 5
+min summarize compliance; `tmatComplianceWindow` is shown when TFDM publishes it.
 
 ## D-ATIS (`DatisStore`, `/api/datis`)
 

@@ -3,64 +3,129 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Departure queue</title>
+<title>Surface Manager</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>🛫</text></svg>">
 <link rel="stylesheet" href="/shared/common.css">
-<link rel="stylesheet" href="/tfdm/queue.css">
 <link rel="stylesheet" href="/shared/frame.css">
 <link rel="stylesheet" href="/shared/aptnav.css">
+<link rel="stylesheet" href="/tfdm/queue.css">
 </head>
-<body class="dq-page">
-<header>
+<body class="sm-page">
+<!-- Laid out after the TFDM Surface Manager (TFDM User Guide, March 2024, and the FAA Surface CDM
+     tech talks): warm gray workspace, orange panel tabs, workspace tabs along the bottom. -->
+<header class="sm-title">
     <a class="nav-home" href="/">&larr; HOME</a>
-    <h1 id="title">DEPARTURE QUEUE</h1>
-    <span class="header-label" id="aptname"></span>
-    <span id="status">&nbsp;</span>
+    <span class="sm-app">Surface Manager ::</span> <span id="aptname">&nbsp;</span>
+    <span class="sm-clock" id="clock"></span>
 </header>
 <nav class="aptnav" id="aptnav" hidden></nav>
 
-<form class="dq-bar" id="form">
-    <label for="apt">AIRPORT <input id="apt" autocomplete="off" spellcheck="false" placeholder="ATL"></label>
-    <label for="back">DEPARTED
+<form class="sm-bar" id="form">
+    <label for="apt">Airport <input id="apt" autocomplete="off" spellcheck="false" placeholder="ATL"></label>
+    <label for="back">Departed
         <select id="back">
             <option value="30">last 30 min</option>
             <option value="60" selected>last 1 h</option>
             <option value="120">last 2 h</option>
         </select>
     </label>
-    <label for="ahead">GATE
+    <label for="ahead">Planning
         <select id="ahead">
             <option value="60">next 1 h</option>
             <option value="120" selected>next 2 h</option>
             <option value="240">next 4 h</option>
         </select>
     </label>
-    <label><input type="checkbox" id="empty"> EMPTY RUNWAYS</label>
-    <label title="suggest a departure order that splits fixes (ported from vatflow)"><input type="checkbox" id="seq" checked> SEQUENCER</label>
-    <button type="submit">GO</button>
+    <label><input type="checkbox" id="empty"> Show idle runways</label>
+    <label title="suggest a departure order that splits fixes (ported from vatflow)"><input type="checkbox" id="seq" checked> Sequencer</label>
+    <button type="submit">Go</button>
+    <span class="sm-status" id="status">&nbsp;</span>
 </form>
 
-<div class="dq-strip" id="strip"></div>
+<div class="sm-strip" id="strip"></div>
+<div class="sm-alerts" id="alerts"></div>
 
-<div class="dq-smp" id="smp"></div>
+<main id="ws">
+  <!-- Workspace: Departure Queues -->
+  <section class="sm-ws" data-ws="queues">
+    <div class="sm-panel">
+      <div class="sm-ptab">Departure Queue Graphs</div>
+      <div class="sm-pbody">
+        <div class="sm-graphs" id="graphs"></div>
+        <div class="sm-legend" id="legend"></div>
+      </div>
+    </div>
+    <div class="sm-panel">
+      <div class="sm-ptab">Runway Schedule <span>predicted takeoffs (ETOT) per 15 min</span></div>
+      <div class="sm-pbody"><div class="sm-sched" id="sched"></div></div>
+    </div>
+    <div class="sm-panel">
+      <div class="sm-ptab">Departure Queues <span>by runway, in departure order</span></div>
+      <div class="sm-pbody"><div class="sm-clocks" id="clocks"></div><div class="sm-rwys" id="rwys"></div><div class="sm-idle" id="idle"></div></div>
+    </div>
+  </section>
 
-<div class="dq-h">QUEUE LENGTH <span>actual departure queue, then TFDM's predicted takeoffs (ETOT) per 15 minutes</span>
-    <select id="chartRwy" aria-label="runway for the chart"><option value="">ALL RUNWAYS</option></select></div>
-<div class="dq-chart" id="chart"></div>
+  <!-- Workspace: Flight Lists -->
+  <section class="sm-ws" data-ws="flights" hidden>
+    <div class="sm-panel">
+      <div class="sm-ptab">Departures at Stand <span>departing within the planning window, by ETOT</span></div>
+      <div class="sm-pbody"><div class="sm-wrap"><table class="sm-t" id="gate"></table></div></div>
+    </div>
+    <div class="sm-panel">
+      <div class="sm-ptab">Departed <span>and measured taxi-out per 15 min</span></div>
+      <div class="sm-pbody">
+        <div class="sm-trend" id="trend"></div>
+        <div class="sm-wrap"><table class="sm-t" id="dep"></table></div>
+      </div>
+    </div>
+  </section>
 
-<div class="dq-h">TAXI QUEUES <span>by runway, in departure order</span></div>
-<div class="dq-clocks" id="clocks"></div>
-<div class="dq-rwys" id="rwys"></div>
-<div class="dq-idle" id="idle"></div>
+  <!-- Workspace: SMP Manager -->
+  <section class="sm-ws" data-ws="smp" hidden>
+    <div class="sm-panel">
+      <div class="sm-ptab">SMP Manager</div>
+      <div class="sm-pbody"><div class="sm-wrap"><table class="sm-t" id="smpt"></table></div></div>
+    </div>
+    <div class="sm-panel">
+      <div class="sm-ptab">SMP Parameters <span>as TFDM publishes them (read only)</span></div>
+      <div class="sm-pbody"><div class="sm-params" id="params"></div></div>
+    </div>
+    <div class="sm-panel">
+      <div class="sm-ptab">Notifications</div>
+      <div class="sm-pbody"><div class="sm-notes" id="notes"></div></div>
+    </div>
+  </section>
 
-<div class="dq-h">AT THE GATE <span>departing within the window, by departure estimate</span></div>
-<div class="dq-wrap"><table class="dq-t" id="gate"></table></div>
+  <!-- Workspace: Airport Configuration -->
+  <section class="sm-ws" data-ws="config" hidden>
+    <div class="sm-panel">
+      <div class="sm-ptab">Airport Configuration</div>
+      <div class="sm-pbody"><div class="sm-wrap"><table class="sm-t sm-cfg" id="cfg"></table></div></div>
+    </div>
+    <div class="sm-panel">
+      <div class="sm-ptab">Closures</div>
+      <div class="sm-pbody"><div class="sm-wrap"><table class="sm-t" id="closures"></table></div></div>
+    </div>
+  </section>
 
-<div class="dq-h">TAXI-OUT <span>measured ramp exit to runway, per 15 minutes</span></div>
-<div class="dq-trend" id="trend"></div>
-<div class="dq-wrap"><table class="dq-t" id="dep"></table></div>
+  <!-- Workspace: Traffic Management Initiatives -->
+  <section class="sm-ws" data-ws="tmi" hidden>
+    <div class="sm-panel">
+      <div class="sm-ptab">Traffic Management Initiatives</div>
+      <div class="sm-pbody"><div class="sm-wrap"><table class="sm-t" id="tmis"></table></div></div>
+    </div>
+  </section>
 
-<div class="dq-note" id="note"></div>
+  <div class="sm-note" id="note"></div>
+</main>
+
+<nav class="sm-wstabs" id="wstabs" aria-label="workspaces">
+    <button type="button" data-ws="queues">Departure Queues</button>
+    <button type="button" data-ws="flights">Flight Lists</button>
+    <button type="button" data-ws="smp">SMP Manager</button>
+    <button type="button" data-ws="config">Airport Configuration</button>
+    <button type="button" data-ws="tmi">Traffic Management Initiatives</button>
+</nav>
 
 <script src="/shared/aptnav.js"></script>
 <script src="/tfdm/taxi-seq.js"></script>

@@ -1,5 +1,7 @@
-// Departure queue (/tfdm/{apt}/queue): polls /api/tfdm/{apt}/queue every 15 s.
-// Everything is derived server-side (DepartureQueue); this file only lays it out.
+// TFDM Surface Manager (/tfdm/{apt}/queue): polls /api/tfdm/{apt}/queue every 15 s.
+// Everything is derived server-side (DepartureQueue, TfdmBridge); this file lays it out as the
+// Surface Manager does: departure queue graphs, runway queues, flight lists, the SMP Manager, the
+// Airport Configuration table and TMIs, one workspace tab each.
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -13,7 +15,9 @@
   $('seq').checked = qs.get('seq') !== '0';
   $('apt').value = apt;
 
-  let data = null, timer = 0, failures = 0;
+  const WS = ['queues', 'flights', 'smp', 'config', 'tmi'];
+  let ws = WS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'queues';
+  let data = null, timer = 0, failures = 0, nameFor = '';
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -29,6 +33,15 @@
     return (+x).toFixed(digits == null ? 0 : digits);
   }
   function lid(a) { return a && a.length === 4 && a[0] === 'K' ? a.slice(1) : (a || ''); }
+  function sameApt(a, b) { return !!a && !!b && lid(String(a).toUpperCase()) === lid(String(b).toUpperCase()); }
+  // ISO-8601 duration to minutes (PT10M, PT1H30M, PT45S), else null.
+  function isoMin(v) {
+    const m = /^(-)?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?)?$/.exec(String(v || ''));
+    if (!m) return null;
+    const x = (+m[2] || 0) * 1440 + (+m[3] || 0) * 60 + (+m[4] || 0) + (+m[5] || 0) / 60;
+    return m[1] ? -x : x;
+  }
+  function title(s) { return String(s || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()); }
   function taxiCls(m) { return m == null ? '' : m >= 25 ? 'bad' : m >= 15 ? 'warn' : ''; }
   function delayCell(d) {
     if (d == null || Math.abs(d) < 0.5) return '<td class="n dim">0</td>';
@@ -38,7 +51,18 @@
     const bits = [];
     if (f.apreq) bits.push('APREQ ' + hhmm(f.apreq));
     if (f.tmi) bits.push(f.tmi);
-    return '<td class="tmi">' + esc(bits.join(' ')) + '</td>';
+    return '<td>' + esc(bits.join(' ')) + '</td>';
+  }
+  const MOVING = ['RAMP TAXI OUT', 'AT SPOT OUT', 'AMA TAXI OUT', 'AMA HOLDING'];
+  const QUEUED = ['IN DEPARTURE QUEUE', 'LUAW', 'TAKE OFF ROLL'];
+  function stateCell(f) {
+    if (!f.state) return '<td class="dim">' + esc(f.atcState || '') + '</td>';
+    const cls = MOVING.includes(f.state) ? 'mov' : QUEUED.includes(f.state) ? 'q' : f.state === 'STAND METERING HOLD' ? 'hold' : '';
+    return '<td><span class="st-pill ' + cls + '"' + (f.atcState ? ' title="ATC state: ' + esc(f.atcState) + '"' : '') + '>' +
+      esc(title(f.state).replace(/\bAma\b/, 'AMA').replace(/\bLuaw\b/, 'LUAW')) + '</span></td>';
+  }
+  function exemptTag(f) {
+    return f.exempt ? '<span class="tag ex" title="exempt from surface metering' + (f.exemptReason ? ': ' + esc(title(f.exemptReason)) : '') + '">EX</span>' : '';
   }
 
   function setUrl() {
@@ -48,10 +72,31 @@
     if ($('empty').checked) p.set('empty', '1');
     if (!$('seq').checked) p.set('seq', '0');
     const q = p.toString();
-    history.replaceState(null, '', '/tfdm/' + apt.toLowerCase() + '/queue' + (q ? '?' + q : ''));
+    history.replaceState(null, '', '/tfdm/' + apt.toLowerCase() + '/queue' + (q ? '?' + q : '') + (ws !== 'queues' ? '#' + ws : ''));
     window.AptNav.render(apt, 'queue');
-    document.title = apt + ' departure queue';
-    $('title').textContent = apt + ' DEPARTURE QUEUE';
+    document.title = 'Surface Manager :: ' + apt;
+    loadName();
+  }
+
+  // The title bar names the airport as the real Surface Manager does ("Surface Manager ::
+  // CHARLOTTE/DOUGLAS INTL"). Filled after load so a slow lookup never holds up the page.
+  async function loadName() {
+    if (nameFor === apt) return;
+    nameFor = apt;
+    $('aptname').textContent = apt;
+    try {
+      const r = await fetch('/api/airports/find?codes=' + encodeURIComponent(apt));
+      if (!r.ok) return;
+      const a = ((await r.json()).airports || [])[0];
+      if (a && a.name && nameFor === apt) $('aptname').textContent = a.name.toUpperCase();
+    } catch (e) { /* keep the identifier */ }
+  }
+
+  function showWs(name) {
+    ws = name;
+    for (const s of document.querySelectorAll('.sm-ws')) s.hidden = s.dataset.ws !== ws;
+    for (const b of document.querySelectorAll('#wstabs button')) b.classList.toggle('on', b.dataset.ws === ws);
+    setUrl();
   }
 
   async function load() {
@@ -62,10 +107,10 @@
       data = await r.json();
       failures = 0;
       render();
-      $('status').textContent = 'updated ' + hhmm(data.ts) + 'Z';
+      $('status').textContent = 'Updated ' + hhmm(data.ts) + 'Z';
     } catch (e) {
       failures++;
-      $('status').textContent = 'fetch failed (' + e.message + ')';
+      $('status').textContent = 'Fetch failed (' + e.message + ')';
     }
     timer = setTimeout(load, failures >= 3 ? 60000 : 15000);
   }
@@ -74,38 +119,148 @@
     return '<div class="cell"><span class="k">' + k + '</span><span class="v ' + (cls || '') + '">' + v + '</span></div>';
   }
 
+  // ── Metering configuration lookups ──
+  function smpCfg() { return (data.smp && data.smp.config) || null; }
+  // The metering resource for a runway, or for the airport queue (rwy null).
+  function resourceFor(rwy) {
+    const c = smpCfg();
+    if (!c || !c.resources) return null;
+    const rs = c.resources;
+    if (rwy) return rs.find((r) => r.constraint && r.constraint.toUpperCase() === rwy.toUpperCase()) || null;
+    return rs.find((r) => !r.constraint || sameApt(r.constraint, data.airport) || /AIRPORT/i.test(r.constraint)) ||
+      (/SINGLE/.test(c.mode || '') && rs.length === 1 ? rs[0] : null);
+  }
+  function livePrograms() { return ((data.smp && data.smp.programs) || []).filter((p) => !p.ended); }
+
   function renderStrip() {
     const d = data, i = d.info || {};
     const t = d.taxiOut || {};
     const h = [];
-    h.push(cell('TAXIING', d.counts.taxi));
-    h.push(cell('AT GATE', d.counts.gate + ' <small>next ' + Math.round(d.aheadMin / 60) + ' h</small>'));
-    h.push(cell('DEPARTED', d.counts.departed + ' <small>last ' + (d.backMin < 60 ? d.backMin + ' min' : Math.round(d.backMin / 60) + ' h') + '</small>'));
-    h.push(cell('TAXI-OUT MEASURED', t.count ? min(t.median, 1) + ' <small>median · avg ' + min(t.avg, 1) + ' min · n ' + t.count + '</small>' : '<span class="dim">--</span>'));
-    h.push(cell('EXOT AVG', t.tfdmEstAvg != null ? min(t.tfdmEstAvg, 0) + ' <small>min, stand to takeoff</small>' : '<span class="dim">--</span>', 'sm'));
+    h.push(cell('Taxiing', d.counts.taxi));
+    h.push(cell('At stand', d.counts.gate + ' <small>next ' + Math.round(d.aheadMin / 60) + ' h</small>'));
+    h.push(cell('Departed', d.counts.departed + ' <small>last ' + (d.backMin < 60 ? d.backMin + ' min' : Math.round(d.backMin / 60) + ' h') + '</small>'));
+    if (i.airportQueue != null) h.push(cell('Airport queue', i.airportQueue + (i.queueTime ? ' <small>at ' + hhmm(i.queueTime) + 'Z</small>' : '')));
+    h.push(cell('Taxi-out measured', t.count ? min(t.median, 1) + ' <small>median, n ' + t.count + '</small>' : '<span class="dim">--</span>'));
+    h.push(cell('EXOT avg', t.tfdmEstAvg != null ? min(t.tfdmEstAvg) + ' <small>min</small>' : '<span class="dim">--</span>', 'sm'));
+    const live = livePrograms().filter((p) => !p.adjustmentType);
+    h.push(cell('SMP', live.length ? esc(live.map((p) => title(p.status) + ' ' + (p.constraint || '')).join(', ')) : 'None', live.length ? 'sm warn' : 'sm'));
     const m = d.metering || {};
-    if (m.flights) h.push(cell('METERED', m.flights + ' <small>with TMAT' + (m.entered ? ' · ' + Math.round(100 * m.within5 / m.entered) + '% within 5 min' : '') + '</small>'));
+    if (m.flights) h.push(cell('Metered', m.flights + ' <small>with TMAT' + (m.entered ? ', ' + Math.round(100 * m.within5 / m.entered) + '% within 5 min' : '') + '</small>'));
     if (d.info) {
-      h.push(cell('CONFIG', esc(i.config || '--'), 'sm'));
-      h.push(cell('ADR', esc(i.adr || '--')));
-      h.push(cell('TFDM DEP DELAY', i.departureDelay != null ? min(i.departureDelay) + ' <small>min</small>' : '--', i.departureDelay >= 15 ? 'warn' : ''));
-      if (i.closed && i.closed.length) h.push(cell('CLOSED', esc(i.closed.join(' ')), 'sm warn'));
+      h.push(cell('Config', esc(i.config || '--'), 'sm'));
+      h.push(cell('AAR / ADR', esc((i.aar || '--') + ' / ' + (i.adr || '--')), 'sm'));
+      if (i.departureDelay != null) h.push(cell('Dep delay', min(i.departureDelay) + ' <small>min</small>', i.departureDelay >= 15 ? 'warn' : ''));
+      const gl = (s) => s && !/^NO_/.test(s);
+      if (gl(i.gridlock) || gl(i.amaGridlock)) h.push(cell('Gridlock', esc(title((gl(i.amaGridlock) ? i.amaGridlock : i.gridlock).replace(/_/g, ' '))), 'sm bad'));
     }
     $('strip').innerHTML = h.join('');
-    $('aptname').textContent = d.key ? '' : 'no TFDM data for this airport';
+    // Alerts: TFDM's own notification text (gridlock) and recommendations awaiting a decision.
+    const al = [];
+    for (const n of (d.info && d.info.notifications) || []) al.push('<div>' + esc(n.text) + '</div>');
+    for (const p of livePrograms()) {
+      const st = p.adjustmentType ? p.adjustmentStatus : p.status;
+      if (st === 'RECOMMENDED') al.push('<div>SMP ' + esc(p.id) + (p.adjustmentType ? ' ' + esc(title(p.adjustmentType)) : '') +
+        ' recommended for ' + esc(p.constraint || '') + (p.start ? ' from ' + hhmm(p.start) + 'Z' : '') + '</div>');
+    }
+    $('alerts').innerHTML = al.join('');
+    if (!d.key) $('alerts').innerHTML = '<div>No TFDM data for this airport.</div>';
+  }
+
+  // ── Departure queue graphs (User Guide Figure 5): actual length, predicted length, target and
+  // thresholds, one graph for the airport queue and one per active runway ──
+  function graph(rwy) {
+    const d = data;
+    const now = new Date(d.ts).getTime();
+    const t0 = now - 60 * 60e3, t1 = now + Math.min(d.aheadMin, 120) * 60e3;
+    const W = 460, L = 28, R = 8, T = 8, B = 18, H = 150;
+    const x = (t) => L + (W - L - R) * (t - t0) / (t1 - t0);
+    const hist = (d.history || []).filter((h) => new Date(h.t).getTime() >= t0);
+    const actual = hist.map((h) => [new Date(h.t).getTime(), rwy ? (h.tfdmRwy || {})[rwy] : h.tfdm]).filter((p) => p[1] != null);
+    const ours = hist.map((h) => [new Date(h.t).getTime(), rwy ? (h.rwy || {})[rwy] || 0 : h.taxi]);
+    const pred = (d.predicted || []).map((p) => ({
+      a: new Date(p.t).getTime(), b: p.end ? new Date(p.end).getTime() : new Date(p.t).getTime() + 15 * 60e3,
+      v: rwy ? (p.rwy || {})[rwy] : p.n,
+    })).filter((p) => p.v != null && p.b > t0 && p.a < t1);
+    const res = resourceFor(rwy);
+    const tq = res ? +res.tql : NaN, lo = res ? +res.lower : NaN, hi = res ? +res.upper : NaN;
+    const vals = actual.map((p) => p[1]).concat(ours.map((p) => p[1]), pred.map((p) => p.v), [tq, hi].filter(isFinite));
+    const vMax = Math.max(4, ...vals) + 1;
+    const y = (v) => T + (H - T - B) * (1 - v / vMax);
+    const o = ['<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="departure queue length ' + esc(rwy || 'airport') + '">'];
+    const step = Math.max(1, Math.ceil(vMax / 5));
+    for (let v = 0; v <= vMax; v += step) {
+      o.push('<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' +
+        '<text class="lbl" x="' + (L - 3) + '" y="' + (y(v) + 3) + '" text-anchor="end">' + v + '</text>');
+    }
+    for (let t = Math.ceil(t0 / 1800e3) * 1800e3; t <= t1; t += 1800e3) {
+      o.push('<line class="grid" x1="' + x(t) + '" x2="' + x(t) + '" y1="' + T + '" y2="' + (H - B) + '"/>' +
+        '<text class="lbl" x="' + x(t) + '" y="' + (H - 5) + '" text-anchor="middle">' + hhmm(new Date(t)) + '</text>');
+    }
+    if (isFinite(lo) && isFinite(hi) && hi > lo) o.push('<rect class="band" x="' + L + '" width="' + (W - L - R) + '" y="' + y(hi) + '" height="' + (y(lo) - y(hi)) + '"/>');
+    if (isFinite(lo)) o.push('<line class="l-thresh" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(lo) + '" y2="' + y(lo) + '"/>');
+    if (isFinite(hi)) o.push('<line class="l-thresh" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(hi) + '" y2="' + y(hi) + '"/>');
+    if (isFinite(tq)) o.push('<line class="l-target" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(tq) + '" y2="' + y(tq) + '"><title>target queue length ' + tq + '</title></line>');
+    if (pred.length) {
+      const pts = [];
+      for (const p of pred) pts.push(x(Math.max(p.a, t0)).toFixed(1) + ',' + y(p.v).toFixed(1), x(Math.min(p.b, t1)).toFixed(1) + ',' + y(p.v).toFixed(1));
+      o.push('<polyline class="l-pred" points="' + pts.join(' ') + '"/>');
+    }
+    const poly = (pts, cls) => { if (pts.length >= 2) o.push('<polyline class="' + cls + '" points="' + pts.map((p) => x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1)).join(' ') + '"/>'); };
+    poly(ours, 'l-ours');
+    poly(actual, 'l-actual');
+    o.push('<line class="ax" x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '"/>');
+    o.push('<line class="ax" x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (H - B) + '"/>');
+    o.push('<line class="now" x1="' + x(now) + '" x2="' + x(now) + '" y1="' + T + '" y2="' + (H - B) + '"/>');
+    o.push('</svg>');
+    const curr = actual.length ? actual[actual.length - 1][1] : null;
+    return '<div class="sm-graph"><div class="gt">' + (rwy ? 'Runway ' + esc(rwy) : 'Airport') +
+      '<small>' + (curr != null ? 'queue ' + curr : '') + (res ? '  TQL ' + esc(res.tql || '-') + ' (' + esc(res.lower || '-') + '-' + esc(res.upper || '-') + ')' : '') + '</small></div>' + o.join('') + '</div>';
+  }
+
+  function renderGraphs() {
+    const d = data;
+    const hasHist = (d.history || []).length, hasPred = (d.predicted || []).length;
+    if (!hasHist && !hasPred) {
+      $('graphs').innerHTML = '<div class="sm-empty">No queue history or prediction yet. The server samples the queue once a minute; TFDM publishes its predicted queue with its airport information.</div>';
+      $('legend').innerHTML = '';
+      return;
+    }
+    const active = d.runways.filter((r) => r.taxi.length || r.tfdmQueue || resourceFor(r.rwy) ||
+      (d.predicted || []).some((p) => (p.rwy || {})[r.rwy]));
+    const g = [graph(null)].concat(active.slice(0, 6).map((r) => graph(r.rwy)));
+    $('graphs').innerHTML = g.join('');
+    $('legend').innerHTML =
+      '<span><i style="border-color:#13b5cc"></i>Actual queue length (TFDM)</span>' +
+      '<span><i style="border-color:#13b5cc;border-top-style:dashed"></i>Taxiing, from timestamps (ours)</span>' +
+      '<span><i style="border-color:#1d3f9c"></i>Predicted queue length (TFDM)</span>' +
+      '<span><i style="border-color:#2e9a2e"></i>Target queue length</span>' +
+      '<span><i class="b"></i>Target queue length range</span>' +
+      '<span><i style="border-color:#d33;border-top-style:dashed"></i>Lower / upper threshold</span>';
+  }
+
+  function renderSched() {
+    const d = data;
+    const sched = d.schedule || [];
+    const adr15 = d.info && +d.info.adr ? +d.info.adr / 4 : null;
+    const max = Math.max(1, ...sched.map((b) => b.n), adr15 || 0);
+    const cap = adr15 ? '<div class="cap" style="bottom:calc(16px + ' + (80 * adr15 / max).toFixed(1) + '%)" title="ADR ' + esc(d.info.adr) + '/h = ' + adr15 + ' per 15 min"></div>' : '';
+    $('sched').innerHTML = sched.length ? cap + sched.map((b) => '<div class="bin' + (adr15 && b.n > adr15 ? ' over' : '') + '" title="' + hhmm(b.t) + 'Z: ' + b.n + ' ' +
+      esc(Object.entries(b.rwy || {}).map(([k, v]) => (k || '--') + ' ' + v).join(', ')) + '">' +
+      '<span class="n">' + (b.n || '') + '</span><div class="bar" style="height:' + (80 * b.n / max).toFixed(1) + '%"></div>' +
+      '<span class="t">' + hhmm(b.t) + '</span></div>').join('') : '<div class="sm-empty">No ETOTs in the window.</div>';
   }
 
   // TMAT entry compliance: minutes the flight entered the movement area after (+) or before (-)
-  // its TMAT. The real compliance window is a local parameter the feed does not carry.
+  // its TMAT. The real compliance window is an SMP parameter (tmatComplianceWindow) when published.
   function tmatDeltaCell(f) {
-    if (f.tmatDelta == null) return '<td class="n dim">' + (f.tmat ? hhmm(f.tmat) : '') + '</td>';
+    if (f.tmatDelta == null) return '<td class="n tm">' + (f.tmat ? hhmm(f.tmat) : '') + '</td>';
     const d = f.tmatDelta;
     return '<td class="n ' + (Math.abs(d) <= 5 ? 'ok' : 'warn') + '" title="entered the movement area ' +
       Math.abs(d).toFixed(1) + ' min ' + (d >= 0 ? 'after' : 'before') + ' TMAT ' + hhmm(f.tmat) + 'Z">' +
       (d > 0 ? '+' : '') + min(d) + '</td>';
   }
-  // Sequencer columns (taxi-seq.js, ported from vatflow): suggested position, the separation
-  // that sets the gap ahead, and the release time it works out to.
+  // Sequencer columns (taxi-seq.js, ported from vatflow by Matt): suggested position, the
+  // separation that sets the gap ahead, and the release time it works out to.
   const SEP_LABEL = { first: 'FIRST', diverge: 'DIV 1 NM', same: 'TRAIL 3 NM', unknown: 'TRAIL 3 NM', wake: 'WAKE', simul: '--' };
   function sepText(slot) {
     const p = slot.pair || {};
@@ -115,11 +270,30 @@
   }
   function chip(f) {
     const b = f.brg == null ? NaN : +f.brg;
-    const title = isFinite(b) ? 'course ' + Math.round(b) + '\u00b0 ' + window.TaxiSeq.compassOf(b) + ' from the field' : 'fix not found in NASR';
-    return '<span class="crs" style="background:' + window.TaxiSeq.courseColor(b) + '" title="' + title + '"></span>';
+    const t = isFinite(b) ? 'course ' + Math.round(b) + '\u00b0 ' + window.TaxiSeq.compassOf(b) + ' from the field' : 'fix not found in NASR';
+    return '<span class="crs" style="background:' + window.TaxiSeq.courseColor(b) + '" title="' + t + '"></span>';
+  }
+  function seqSummary(plan) {
+    if (!plan) return '';
+    const r = plan.result;
+    const bits = ['Sequencer'];
+    bits.push(r.moves.length ? 'saves ' + window.TaxiSeq.fmtSec(r.savedSec) + ' of total wait' : 'order already best');
+    bits.push('in trail ' + r.fcfs.trail + ' \u2192 ' + r.best.trail);
+    for (const m of r.moves) bits.push(esc(m.id) + ' ahead of ' + esc(m.ahead.join(', ')));
+    if (plan.lastDep) bits.push('last off ' + esc(plan.lastDep.id) + ' ' + window.TaxiSeq.fmtSec(plan.lastDep.agoSec) + ' ago');
+    return '<div class="sm-seq">' + bits.join(' \u00b7 ') + '</div>';
+  }
+  function renderClocks(sp) {
+    const el = $('clocks');
+    if (!sp) { el.innerHTML = ''; return; }
+    const open = Object.entries(sp.clocks).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]);
+    el.innerHTML = open.length
+      ? '<span class="k" title="time until a departure to this fix is 3 miles in trail behind the last one to it (JO 7110.65 5-5-4)">Fix clocks</span>' +
+        open.map(([k, s]) => '<span>' + esc(k.replace(/^G:/, 'GATE ')) + ' <b>' + window.TaxiSeq.fmtSec(s) + '</b></span>').join('')
+      : '';
   }
   function taxiTable(rows, plan) {
-    if (!rows.length) return '<div class="dq-empty">No one taxiing.</div>';
+    if (!rows.length) return '<div class="sm-empty">No departures taxiing.</div>';
     const slots = new Map(), pos = new Map(), moved = new Map();
     if (plan) {
       plan.result.best.slots.forEach((sl) => slots.set(sl.id, sl));
@@ -128,16 +302,16 @@
     }
     const metered = rows.some((f) => f.tmat);
     const hasWait = rows.some((f) => f.queueWait != null);
-    const h = ['<div class="dq-tw"><table class="dq-t"><tr><th>#</th><th>CALLSIGN</th><th>TYPE</th><th>DEST</th><th>FIX</th><th>SPOT</th>' +
-      '<th title="minutes since entering the movement area">TAXI</th>' +
-      (hasWait ? '<th title="TFDM predicted departure queue waiting time, minutes">Q WAIT</th>' : '') +
-      '<th title="estimated takeoff time (TFDM runway schedule)">ETOT</th>' +
+    const h = ['<div class="sm-wrap"><table class="sm-t"><tr><th>Seq</th><th>ACID</th><th>Type</th><th>Dest</th><th>Fix</th><th>Spot</th><th>State</th>' +
+      '<th title="minutes since movement-area entry">Taxi</th>' +
+      (hasWait ? '<th title="TFDM estimated departure queue waiting time, minutes">Q Wait</th>' : '') +
+      '<th title="estimated takeoff time">ETOT</th>' +
       (metered ? '<th title="movement-area entry minus TMAT, minutes">TMAT &Delta;</th>' : '') +
-      '<th title="TFDM delay, minutes">DLY</th>' +
-      (plan ? '<th class="sq" title="suggested position in the departure order (sequencer)">SUGG</th>' +
-        '<th class="sq" title="separation that sets the gap ahead of this departure, JO 7110.65">SEP</th>' +
-        '<th class="sq" title="suggested takeoff roll, minutes:seconds from now">REL</th>' : '') +
-      '<th></th></tr>'];
+      '<th title="TFDM delay, minutes">Dly</th>' +
+      (plan ? '<th class="sq" title="suggested position in the departure order (sequencer)">Sugg</th>' +
+        '<th class="sq" title="separation that sets the gap ahead of this departure, JO 7110.65">Sep</th>' +
+        '<th class="sq" title="suggested takeoff roll, minutes:seconds from now">Rel</th>' : '') +
+      '<th>TMI</th></tr>'];
     rows.forEach((f, ix) => {
       const sl = plan ? slots.get(f.cs || '?') : null;
       const mv = plan ? moved.get(f.cs || '?') : null;
@@ -149,9 +323,9 @@
           (sl ? window.TaxiSeq.fmtSec(sl.t) : '') + '</td>';
       h.push('<tr class="' + (f.inTrail ? 'it' : '') + '">' +
         '<td class="n dim">' + (f.seq != null ? f.seq : ix + 1) + '</td>' +
-        '<td class="cs">' + esc(f.cs) + '</td><td>' + esc(f.type) + '</td><td>' + esc(lid(f.dest)) + '</td>' +
-        '<td>' + (plan ? chip(f) : '') + esc(f.fix || f.seqFix) + (f.inTrail ? '<span class="it-tag" title="same departure fix as the flight ahead">IN TRAIL</span>' : '') + '</td>' +
-        '<td>' + esc(f.spot) + '</td>' +
+        '<td class="cs">' + esc(f.cs) + exemptTag(f) + '</td><td>' + esc(f.type) + '</td><td>' + esc(lid(f.dest)) + '</td>' +
+        '<td>' + (plan ? chip(f) : '') + esc(f.fix || f.seqFix) + (f.inTrail ? '<span class="tag it" title="same departure fix as the flight ahead">IN TRAIL</span>' : '') + '</td>' +
+        '<td>' + esc(f.spot) + '</td>' + stateCell(f) +
         '<td class="n ' + taxiCls(f.taxiMin) + '">' + min(f.taxiMin) + '</td>' +
         (hasWait ? '<td class="n">' + min(f.queueWait) + '</td>' : '') +
         '<td>' + hhmm(f.est) + '</td>' + (metered ? tmatDeltaCell(f) : '') +
@@ -159,26 +333,6 @@
     });
     h.push('</table></div>');
     return h.join('');
-  }
-
-  function seqSummary(plan) {
-    if (!plan) return '';
-    const r = plan.result;
-    const bits = ['SEQUENCER'];
-    bits.push(r.moves.length ? 'saves ' + window.TaxiSeq.fmtSec(r.savedSec) + ' of total wait' : 'order already best');
-    bits.push('in trail ' + r.fcfs.trail + ' \u2192 ' + r.best.trail);
-    for (const m of r.moves) bits.push(esc(m.id) + ' ahead of ' + esc(m.ahead.join(', ')));
-    if (plan.lastDep) bits.push('last off ' + esc(plan.lastDep.id) + ' ' + window.TaxiSeq.fmtSec(plan.lastDep.agoSec) + ' ago');
-    return '<div class="dq-seq">' + bits.join(' \u00b7 ') + '</div>';
-  }
-  function renderClocks(sp) {
-    const el = $('clocks');
-    if (!sp) { el.innerHTML = ''; return; }
-    const open = Object.entries(sp.clocks).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]);
-    el.innerHTML = open.length
-      ? '<span class="k" title="time until a departure to this fix is 3 miles in trail behind the last one to it (JO 7110.65 5-5-4)">FIX CLOCKS</span>' +
-        open.map(([k, s]) => '<span>' + esc(k.replace(/^G:/, 'GATE ')) + ' <b>' + window.TaxiSeq.fmtSec(s) + '</b></span>').join('')
-      : '';
   }
 
   function renderRunways() {
@@ -195,60 +349,59 @@
       if (!active && !showEmpty) { idle.push(r.rwy + (r.closed ? ' (closed)' : '')); continue; }
       const fixes = Object.entries(r.fixes || {});
       const mismatch = r.tfdmQueue != null && r.tfdmQueue !== r.taxi.length;
-      // TFDM's closure list can name a runway that is plainly in use (ATL 27R with 19
-      // departures an hour), so a closure on an active runway is shown as what TFDM says,
-      // not as a fact.
+      // A closure TFDM lists on a runway that is plainly in use is shown as what TFDM says.
       const closedTag = !r.closed ? '' : active
-        ? '<span class="tag soft" title="TFDM lists this runway as closed, but flights are using it">TFDM: CLOSED</span>'
-        : '<span class="tag">CLOSED</span>';
-      cards.push('<div class="dq-rwy' + (r.closed && !active ? ' closed' : '') + '">' +
-        '<div class="dq-rh"><b>' + esc(r.rwy) + '</b>' + closedTag +
-        '<span class="st">TAXI <em>' + r.taxi.length + '</em></span>' +
-        '<span class="st">GATE <em>' + r.gate + '</em></span>' +
-        '<span class="st" title="TFDM\'s own runway queue count">TFDM Q <em class="' + (mismatch ? 'mis' : '') + '">' + (r.tfdmQueue != null ? r.tfdmQueue : '--') + '</em></span>' +
-        '<span class="st">DEP/HR <em>' + r.departedLastHour + '</em></span>' +
-        '<span class="st" title="median measured ramp-to-runway, last hour">TAXI <em>' + (r.taxiMedian != null ? min(r.taxiMedian, 1) : '--') + '</em></span></div>' +
-        (fixes.length ? '<div class="dq-fix" title="departure fixes queued on this runway, taxiing plus gate">' +
+        ? '<span class="tag soft" title="TFDM lists this runway as closed, but flights are using it">TFDM: Closed</span>'
+        : '<span class="tag">Closed</span>';
+      cards.push('<div class="sm-rwy' + (r.closed && !active ? ' closed' : '') + '">' +
+        '<div class="sm-rh"><b>' + esc(r.rwy) + '</b>' + closedTag +
+        '<span class="st">Taxiing <em>' + r.taxi.length + '</em></span>' +
+        '<span class="st" title="TFDM\'s own runway queue length">TFDM queue <em class="' + (mismatch ? 'mis' : '') + '">' + (r.tfdmQueue != null ? r.tfdmQueue : '--') + '</em></span>' +
+        '<span class="st">At stand <em>' + r.gate + '</em></span>' +
+        '<span class="st">Dep/hr <em>' + r.departedLastHour + '</em></span>' +
+        '<span class="st" title="median measured ramp-to-runway, last hour">Taxi <em>' + (r.taxiMedian != null ? min(r.taxiMedian, 1) : '--') + '</em></span></div>' +
+        (fixes.length ? '<div class="sm-fix" title="departure fixes queued on this runway, taxiing plus at stand">' +
           fixes.map(([k, v]) => '<span>' + esc(k) + '<i>' + v + '</i></span>').join('') + '</div>' : '') +
         (sp && sp.plans[r.rwy] ? seqSummary(sp.plans[r.rwy]) : '') +
         taxiTable(r.taxi, sp ? sp.plans[r.rwy] : null) + '</div>');
     }
     const un = Array.from(d.unassigned || []);
-    if (un.length) cards.push('<div class="dq-rwy"><div class="dq-rh"><b>--</b><span class="st">no runway assigned or predicted</span></div>' + taxiTable(un) + '</div>');
-    $('rwys').innerHTML = cards.length ? cards.join('') : '<div class="dq-empty">No departure activity in the window.</div>';
+    if (un.length) cards.push('<div class="sm-rwy"><div class="sm-rh"><b>--</b><span class="st">no runway assigned or predicted</span></div>' + taxiTable(un) + '</div>');
+    $('rwys').innerHTML = cards.length ? cards.join('') : '<div class="sm-empty">No departure activity in the window.</div>';
     $('idle').textContent = idle.length ? 'No activity: ' + idle.join('  ') : '';
   }
 
   function renderGate() {
     const rows = Array.from(data.gate || []);
-    if (!rows.length) { $('gate').innerHTML = '<tr><td class="dim">No flights at the gate in the window.</td></tr>'; return; }
+    if (!rows.length) { $('gate').innerHTML = '<tr><td class="empty">No departures at stand in the window.</td></tr>'; return; }
     // TOBT, TMAT and metering hold exist only for flights in a surface metering program, so
     // their columns appear only when some flight carries them.
     const has = (k) => rows.some((f) => f[k] != null);
     const cTobt = has('tobt'), cTmat = has('tmat'), cHold = has('meteringHold'), cEobt = has('eobt');
-    const h = ['<tr><th title="initial off-block time: the first EOBT the operator gave">IOBT</th>' +
+    const h = ['<tr><th>ACID</th><th>Type</th><th>Dest</th><th>State</th>' +
+      '<th title="initial off-block time: the first EOBT the operator gave">IOBT</th>' +
       (cEobt ? '<th title="earliest off-block time (operator)">EOBT</th>' : '') +
       (cTobt ? '<th title="target off-block time = TMAT minus ramp transit time">TOBT</th>' : '') +
-      (cTmat ? '<th title="target movement area entry time (surface metering)">TMAT</th>' : '') +
-      (cHold ? '<th title="metering hold, minutes">HOLD</th>' : '') +
-      '<th>CALLSIGN</th><th>TYPE</th><th>DEST</th><th>RWY</th><th>FIX</th><th>SPOT</th>' +
-      '<th title="clearance delivered">CLR</th><th title="estimated takeoff time (TFDM runway schedule)">ETOT</th>' +
-      '<th title="total estimated taxi-out, stand to takeoff, minutes">EXOT</th><th title="TFDM delay, minutes">DLY</th><th></th></tr>'];
+      (cTmat ? '<th title="target movement area entry time">TMAT</th>' : '') +
+      (cHold ? '<th title="metering hold: TOBT minus EOBT, minutes">Hold</th>' : '') +
+      '<th>Rwy</th><th>Fix</th><th>Spot</th>' +
+      '<th title="clearance delivered">CLR</th><th title="estimated takeoff time">ETOT</th>' +
+      '<th title="total estimated taxi-out, stand to takeoff, minutes">EXOT</th><th title="TFDM delay, minutes">Dly</th><th>TMI</th></tr>'];
     for (const f of rows) {
-      h.push('<tr><td>' + hhmm(f.offBlock) + '</td>' +
+      h.push('<tr><td class="cs">' + esc(f.cs) + exemptTag(f) + '</td><td>' + esc(f.type) + '</td><td>' + esc(lid(f.dest)) + '</td>' +
+        stateCell(f) + '<td>' + hhmm(f.offBlock) + '</td>' +
         (cEobt ? '<td>' + hhmm(f.eobt) + '</td>' : '') +
         (cTobt ? '<td class="tm">' + hhmm(f.tobt) + '</td>' : '') +
         (cTmat ? '<td class="tm">' + hhmm(f.tmat) + '</td>' : '') +
-        (cHold ? '<td class="n hold">' + min(f.meteringHold) + '</td>' : '') +
-        '<td class="cs">' + esc(f.cs) + '</td><td>' + esc(f.type) + '</td>' +
-        '<td>' + esc(lid(f.dest)) + '</td><td>' + esc(f.rwy) + '</td><td>' + esc(f.fix) + '</td><td>' + esc(f.spot) + '</td>' +
+        (cHold ? '<td class="n">' + min(f.meteringHold) + '</td>' : '') +
+        '<td>' + esc(f.rwy) + '</td><td>' + esc(f.fix) + '</td><td>' + esc(f.spot) + '</td>' +
         '<td class="' + (f.clearance ? 'ok' : 'dim') + '">' + (f.clearance ? hhmm(f.clearance) : '--') + '</td>' +
         '<td>' + hhmm(f.est) + '</td><td class="n dim">' + min(f.tfdmTaxiOut) + '</td>' + delayCell(f.delay) + tmiCell(f) + '</tr>');
     }
     $('gate').innerHTML = h.join('');
   }
 
-  function renderTaxiOut() {
+  function renderDeparted() {
     const t = data.taxiOut || {};
     const bins = t.bins || [];
     const max = Math.max(1, ...bins.map((b) => b.n));
@@ -256,159 +409,217 @@
     $('trend').innerHTML = bins.map((b) => {
       const start = new Date(b.t).getTime();
       const cur = nowMs >= start && nowMs < start + 900000;
-      return '<div class="dq-bin' + (cur ? ' now' : '') + '" title="' + b.n + ' departures' + (b.avg != null ? ', avg taxi ' + min(b.avg, 1) + ' min' : '') + '">' +
+      return '<div class="b' + (cur ? ' now' : '') + '" title="' + b.n + ' departures' + (b.avg != null ? ', avg taxi ' + min(b.avg, 1) + ' min' : '') + '">' +
         '<span class="avg">' + (b.avg != null ? min(b.avg, 1) : '') + '</span>' +
         '<span class="n">' + (b.n || '') + '</span>' +
-        '<div class="bar" style="height:' + Math.round(70 * b.n / max) + '%"></div>' +
+        '<div class="bar" style="height:' + Math.round(65 * b.n / max) + '%"></div>' +
         '<span class="t">' + hhmm(b.t) + '</span></div>';
     }).join('');
 
     const rows = Array.from(data.departed || []);
-    if (!rows.length) { $('dep').innerHTML = '<tr><td class="dim">No departures in the window.</td></tr>'; return; }
-    const h = ['<tr><th title="runway entry">OFF</th><th>CALLSIGN</th><th>TYPE</th><th>DEST</th><th>RWY</th><th>FIX</th>' +
-      '<th title="movement-area entry">RAMP</th><th title="measured ramp exit to runway, minutes">TAXI</th>' +
-      '<th title="TFDM total estimated taxi-out (EXOT), stand to takeoff, minutes">EXOT</th><th title="TFDM delay, minutes">DLY</th></tr>'];
+    if (!rows.length) { $('dep').innerHTML = '<tr><td class="empty">No departures in the window.</td></tr>'; return; }
+    const h = ['<tr><th title="runway entry">Off</th><th>ACID</th><th>Type</th><th>Dest</th><th>Rwy</th><th>Fix</th>' +
+      '<th title="movement-area entry">AMAT</th><th title="runway queue entry">AQET</th><th title="measured movement-area entry to runway, minutes">Taxi</th>' +
+      '<th title="TFDM total estimated taxi-out (EXOT), stand to takeoff, minutes">EXOT</th><th title="movement-area entry minus TMAT, minutes">TMAT &Delta;</th><th title="TFDM delay, minutes">Dly</th></tr>'];
     for (const f of rows) {
-      h.push('<tr><td>' + hhmm(f.rwyEntry) + '</td><td class="cs">' + esc(f.cs) + '</td><td>' + esc(f.type) + '</td>' +
+      h.push('<tr><td>' + hhmm(f.rwyEntry) + '</td><td class="cs">' + esc(f.cs) + exemptTag(f) + '</td><td>' + esc(f.type) + '</td>' +
         '<td>' + esc(lid(f.dest)) + '</td><td>' + esc(f.rwy) + '</td><td>' + esc(f.fix) + '</td>' +
-        '<td>' + hhmm(f.moveArea) + '</td><td class="n ' + taxiCls(f.taxiMin) + '">' + min(f.taxiMin, 1) + '</td>' +
-        '<td class="n dim">' + min(f.tfdmTaxiOut) + '</td>' + delayCell(f.delay) + '</tr>');
+        '<td>' + hhmm(f.moveArea) + '</td><td>' + hhmm(f.queueEntry) + '</td><td class="n ' + taxiCls(f.taxiMin) + '">' + min(f.taxiMin, 1) + '</td>' +
+        '<td class="n dim">' + min(f.tfdmTaxiOut) + '</td>' + tmatDeltaCell(f) + delayCell(f.delay) + '</tr>');
     }
     $('dep').innerHTML = h.join('');
   }
 
-  // ── Surface metering program (TTP SMP service) ──
+  // ── SMP Manager ──
   function renderSmp() {
-    const list = Array.from(data.smps || []);
-    const el = $('smp');
-    const ended = (p) => /TERMINAT|REJECT|CANCEL|EXPIRE|COMPLETE/i.test(p.status || '');
-    const live = list.filter((p) => !ended(p));
-    el.className = 'dq-smp' + (live.length ? ' on' : '');
-    if (!list.length) {
-      el.innerHTML = '<span class="smp-h">SURFACE METERING</span><span class="smp-off">No surface metering program published for this airport.</span>';
-      return;
+    const progs = Array.from((data.smp && data.smp.programs) || []);
+    if (!progs.length) {
+      $('smpt').innerHTML = '<tr><td class="empty">No surface metering program has been published for this airport' +
+        (data.smp ? '' : ' since the server started') + '. TFDM publishes proposed, active and deleted programs on its SMP service.</td></tr>';
+    } else {
+      // Programs first, each followed by its proposed adjustments.
+      const base = progs.filter((p) => !p.adjustmentType && !p.adjustmentStatus);
+      const adj = progs.filter((p) => p.adjustmentType || p.adjustmentStatus);
+      const order = [];
+      for (const p of base) { order.push(p); for (const a of adj) if (a.id === p.id) order.push(a); }
+      for (const a of adj) if (!order.includes(a)) order.push(a);
+      const h = ['<tr><th>SMP ID</th><th>Status</th><th>Constraint Type</th><th>Constraint</th><th>Start</th><th>End</th>' +
+        '<th title="number of flights affected">Flights</th>' +
+        '<th title="average metering hold with / without the SMP, minutes">Avg Hold</th>' +
+        '<th title="maximum metering hold with / without the SMP, minutes">Max Hold</th>' +
+        '<th title="average time in queue with / without the SMP, minutes">Avg Queue</th>' +
+        '<th title="gate conflicts with / without the SMP">Gate Conflicts</th>' +
+        '<th>Ext. Prob.</th><th>Reason</th></tr>'];
+      const pair = (a, b, digits) => a == null && b == null ? '' : (a == null ? '-' : min(a, digits)) + ' / ' + (b == null ? '-' : min(b, digits));
+      for (const p of order) {
+        const isAdj = !!(p.adjustmentType || p.adjustmentStatus);
+        const st = isAdj ? p.adjustmentStatus : p.status;
+        const cls = p.ended ? 'dim' : st === 'ACTIVE' ? 'active' : '';
+        h.push('<tr class="' + cls + '"><td class="cs">' + (isAdj ? '&#8627; ' + esc(title(p.adjustmentType || 'Adjustment')) : esc(p.id)) + '</td>' +
+          '<td class="' + (st === 'RECOMMENDED' ? 'warn' : '') + '">' + esc(title(st)) + '</td>' +
+          '<td>' + esc(title(p.constraintType)) + '</td><td>' + esc(p.constraint) + '</td>' +
+          '<td>' + (p.start ? hhmm(p.start) + 'Z' : '') + '</td><td>' + (p.end ? hhmm(p.end) + 'Z' : '') + '</td>' +
+          '<td class="n">' + esc(p.flightsAffected) + '</td>' +
+          '<td class="n">' + pair(p.avgHold, p.avgHoldWithout) + '</td>' +
+          '<td class="n">' + pair(p.maxHold, p.maxHoldWithout) + '</td>' +
+          '<td class="n">' + pair(p.avgQueue, p.avgQueueWithout) + '</td>' +
+          '<td class="n">' + esc(p.gateConflicts == null && p.gateConflictsWithout == null ? '' : (p.gateConflicts || '-') + ' / ' + (p.gateConflictsWithout || '-')) + '</td>' +
+          '<td>' + esc(title(p.extensionProbability)) + '</td><td>' + esc(p.reason) + '</td></tr>');
+      }
+      $('smpt').innerHTML = h.join('');
     }
-    el.innerHTML = '<span class="smp-h">SURFACE METERING</span>' + list.map((p) => {
-      const kv = (k, v, cls) => v == null || v === '' ? '' : '<span><span class="k">' + k + '</span><span class="v ' + (cls || '') + '">' + v + '</span></span>';
-      const st = (p.status || '').toUpperCase();
-      return '<div class="smp-row">' +
-        kv('PROGRAM', esc(p.id)) +
-        kv('STATUS', esc(st || '--'), ended(p) ? 'st-ended' : 'st-' + st.replace(/[^A-Z]/g, '')) +
-        kv('CONSTRAINT', esc([p.constraintType, p.constraint].filter(Boolean).join(' '))) +
-        kv('START', p.start ? hhmm(p.start) + 'Z' : null) + kv('END', p.end ? hhmm(p.end) + 'Z' : null) +
-        kv('TARGET QUEUE', p.targetQueue != null ? esc(p.targetQueue) + (p.targetQueueLower != null || p.targetQueueUpper != null
-          ? ' <small>(' + esc(p.targetQueueLower || '?') + '-' + esc(p.targetQueueUpper || '?') + ')</small>' : '') : null) +
-        kv('FLIGHTS', esc(p.flightsAffected)) +
-        kv('AVG HOLD', p.avgHold != null ? min(p.avgHold) + ' min' : null) +
-        kv('MAX HOLD', p.maxHold != null ? min(p.maxHold) + ' min' : null) +
-        kv('EXTENSION', esc(p.extensionProbability)) +
-        kv('REASON', esc(p.reason)) + '</div>';
-    }).join('');
+    renderParams();
+    const notes = [];
+    for (const n of (data.smp && data.smp.notifications) || [])
+      notes.push('<div><b>' + hhmm(n.at) + 'Z</b>' + esc(title(n.kind.replace(/([a-z])([A-Z])/g, '$1 $2')).replace(/^Smp\b/, 'SMP').replace(/\bTmat\b/, 'TMAT')) + (n.text ? ': ' + esc(n.text) : '') + '</div>');
+    for (const n of (data.info && data.info.notifications) || [])
+      notes.push('<div><b>' + hhmm(n.at) + 'Z</b>' + esc(n.text) + '</div>');
+    $('notes').innerHTML = notes.length ? notes.join('') : '<div class="sm-empty">No notifications.</div>';
   }
 
-  // ── Queue chart: actual queue length (past) over predicted takeoffs (future), one time axis ──
-  function renderChart() {
-    const d = data;
-    const sel = $('chartRwy');
-    const rwys = d.runways.map((r) => r.rwy);
-    const cur = sel.value;
-    sel.innerHTML = '<option value="">ALL RUNWAYS</option>' + rwys.map((r) => '<option' + (r === cur ? ' selected' : '') + '>' + esc(r) + '</option>').join('');
-    const rwy = rwys.includes(cur) ? cur : '';
-    const hist = Array.from(d.history || []);
-    const sched = Array.from(d.schedule || []);
-    if (!hist.length && !sched.length) { $('chart').innerHTML = '<div class="dq-chart-empty">No queue history or schedule yet. The server samples the queue once a minute.</div>'; return; }
+  // Grouped as the Surface Manager's Edit SMP Parameters dialog groups them; here read only.
+  const PARAM_GROUPS = [
+    ['SMP Planning', [['planningHorizon', 'Planning Horizon'], ['staticTimeHorizon', 'Static Time Horizon'],
+      ['unscheduledDemandBuffer', 'Unscheduled Demand Buffer (flts/hr)'],
+      ['unscheduledFlightsLowerThreshold', 'UDB Under Notification Threshold'], ['unscheduledFlightsUpperThreshold', 'UDB Over Notification Threshold']]],
+    ['SMP Exemptions', [['cfrMeteringExempt', 'CFR Flights Without a Time Exempt']]],
+    ['SMP Adjustments', [['compressionAutomaticAffirmation', 'Compression Automatic Affirmation'],
+      ['reassignmentAutomaticAffirmation', 'Reassignment Automatic Affirmation'], ['extensionEvaluationInterval', 'Extension Evaluation Interval'],
+      ['deferralLeadTime', 'SMP Deferral Lead Time'], ['averageMeteringHoldThreshold', 'Avg Metering Hold Threshold (%)'],
+      ['flightsAffectedThreshold', 'Flights Affected Threshold (%)'], ['reclamationWindow', 'Reclamation Window'],
+      ['protectionPeriod', 'Protection Period'], ['flightSuspensionTime', 'Flight Suspension Time'],
+      ['flightSuspensionWarningTime', 'Flight Suspension Warning Time']]],
+    ['TMAT Adjustments', [['tmatComplianceWindow', 'TMAT Compliance Window'], ['compressionMinimumTMATAdjustmentTime', 'Compression Minimum Time'],
+      ['minimumTMATAdjustmentTime', 'Reassignment of TMATs Minimum Time'], ['controlledTimeOfDepartureBuffer', 'Controlled Time of Departure Buffer']]],
+  ];
+  function paramVal(v) {
+    if (v === 'true') return 'Yes';
+    if (v === 'false') return 'No';
+    const m = isoMin(v);
+    return m != null ? min(m) + ' min' : v;
+  }
+  function renderParams() {
+    const p = (data.smp && data.smp.parameters) || null;
+    const fx = Object.entries((data.smp && data.smp.fixPercent) || {});
+    if (!p && !fx.length) { $('params').innerHTML = '<div class="sm-empty">TFDM has not published SMP parameters for this airport.</div>'; return; }
+    const used = new Set();
+    const out = [];
+    for (const [g, items] of PARAM_GROUPS) {
+      const rows = items.filter(([k]) => p && p[k] != null).map(([k, lbl]) => { used.add(k); return '<div class="row"><b>' + esc(lbl) + '</b><span>' + esc(paramVal(p[k])) + '</span></div>'; });
+      if (rows.length) out.push('<fieldset><legend>' + g + '</legend>' + rows.join('') + '</fieldset>');
+    }
+    const rest = p ? Object.keys(p).filter((k) => !used.has(k)) : [];
+    if (rest.length) out.push('<fieldset><legend>Other</legend>' + rest.map((k) => '<div class="row"><b>' + esc(k.replace(/([a-z])([A-Z])/g, '$1 $2')) + '</b><span>' + esc(paramVal(p[k])) + '</span></div>').join('') + '</fieldset>');
+    if (fx.length) out.push('<fieldset><legend>Departure Fix Queue %</legend>' + fx.map(([k, v]) => '<div class="row"><b>' + esc(k) + '</b><span>' + esc(v) + '</span></div>').join('') + '</fieldset>');
+    $('params').innerHTML = out.join('');
+  }
 
-    const now = new Date(d.ts).getTime();
-    const t0 = Math.min(now - 2 * 3600e3, hist.length ? new Date(hist[0].t).getTime() : now);
-    const t1 = now + d.aheadMin * 60e3;
-    const W = 1000, L = 34, R = 10, H1 = 120, H2 = 90, GAP = 26, T = 14, B = 18;
-    const H = T + H1 + GAP + H2 + B;
-    const x = (t) => L + (W - L - R) * (t - t0) / (t1 - t0);
-    const qv = (h, k) => rwy ? (k === 'taxi' ? (h.rwy || {})[rwy] || 0 : (h.tfdmRwy || {})[rwy]) : h[k];
-    const qVals = hist.map((h) => qv(h, 'taxi')).concat(hist.map((h) => qv(h, 'tfdm')).filter((v) => v != null));
-    const smp = (d.smps || []).find((p) => p.targetQueue != null || p.targetQueueUpper != null);
-    const tq = smp ? +smp.targetQueue : null, tlo = smp ? +smp.targetQueueLower : null, thi = smp ? +smp.targetQueueUpper : null;
-    const qMax = Math.max(4, ...qVals, ...(isFinite(thi) ? [thi + 1] : []));
-    const y1 = (v) => T + H1 - H1 * v / qMax;
-    const sv = sched.map((b) => rwy ? (b.rwy || {})[rwy] || 0 : b.n);
-    const adr15 = !rwy && d.info && +d.info.adr ? +d.info.adr / 4 : null;
-    const sMax = Math.max(4, ...sv, adr15 || 0);
-    const top2 = T + H1 + GAP;
-    const y2 = (v) => top2 + H2 - H2 * v / sMax;
-    const o = [];
-    o.push('<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="queue length and predicted takeoffs">');
-    // hour grid + labels
-    for (let t = Math.ceil(t0 / 3600e3) * 3600e3; t <= t1; t += 3600e3) {
-      o.push('<line class="grid" x1="' + x(t) + '" x2="' + x(t) + '" y1="' + T + '" y2="' + (H - B) + '"/>');
-      o.push('<text class="lbl" x="' + x(t) + '" y="' + (H - 4) + '" text-anchor="middle">' + hhmm(new Date(t)) + 'Z</text>');
-    }
-    // top panel
-    o.push('<text class="ttl" x="' + L + '" y="' + (T - 3) + '">QUEUE LENGTH' + (rwy ? ' ' + esc(rwy) : '') + '</text>');
-    for (let v = 0; v <= qMax; v += Math.max(1, Math.ceil(qMax / 4))) {
-      o.push('<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y1(v) + '" y2="' + y1(v) + '"/><text class="lbl" x="' + (L - 4) + '" y="' + (y1(v) + 3) + '" text-anchor="end">' + v + '</text>');
-    }
-    if (smp && smp.start) {
-      const a = Math.max(t0, new Date(smp.start).getTime()), b = Math.min(t1, smp.end ? new Date(smp.end).getTime() : t1);
-      if (isFinite(tlo) && isFinite(thi) && b > a) o.push('<rect class="band" x="' + x(a) + '" width="' + (x(b) - x(a)) + '" y="' + y1(thi) + '" height="' + (y1(tlo) - y1(thi)) + '"/>');
-      if (isFinite(tq) && b > a) o.push('<line class="target" x1="' + x(a) + '" x2="' + x(b) + '" y1="' + y1(tq) + '" y2="' + y1(tq) + '"/>');
-    }
-    const line = (k, cls) => {
-      const pts = hist.map((h) => [new Date(h.t).getTime(), qv(h, k)]).filter((p) => p[1] != null);
-      if (pts.length < 2) return;
-      o.push('<polyline class="' + cls + '" points="' + pts.map((p) => x(p[0]).toFixed(1) + ',' + y1(p[1]).toFixed(1)).join(' ') + '"/>');
+  // ── Airport Configuration table: the real table's columns, less those the feed does not carry
+  // (Op Cond, Blocking, RDR Acc, RwyUDB). RDR Obs is departures off the runway in the last hour. ──
+  function renderConfig() {
+    const i = data.info;
+    const c = smpCfg();
+    const closed = new Set(((i && i.closed) || []).map((r) => r.toUpperCase()));
+    const obs = Object.fromEntries(data.runways.map((r) => [r.rwy, r.departedLastHour]));
+    const udb = data.smp && data.smp.parameters && data.smp.parameters.unscheduledDemandBuffer;
+    const h = ['<tr><th>Status</th><th>Start Time</th><th>Name</th><th>Runway(s)</th><th>Rwy Closure</th>' +
+      '<th title="runway arrival rate">RAR</th><th title="runway departure rate">RDR</th><th title="departures off this runway in the last hour">RDR Obs</th>' +
+      '<th>AAR</th><th>ADR</th><th title="unscheduled demand buffer, flights per hour">UDB (flts/hr)</th>' +
+      '<th>Metering Mode</th><th title="target queue length">TQL</th><th title="target queue length lower threshold">TQLLT</th><th title="target queue length upper threshold">TQLUT</th></tr>'];
+    const rows = (cfg, status, ref) => {
+      const rws = cfg.runways && cfg.runways.length ? cfg.runways : [{ rwy: '' }];
+      const refRw = ref ? Object.fromEntries((ref.runways || []).map((r) => [r.rwy, r])) : null;
+      // In a scheduled configuration, values that differ from the active one show in red.
+      const chg = (v, was) => ref && String(v || '') !== String(was || '') ? ' class="chg"' : '';
+      rws.forEach((r, ix) => {
+        const res = resourceFor(r.rwy) || (ix === 0 ? resourceFor(null) : null);
+        const was = refRw ? refRw[r.rwy] || {} : {};
+        h.push('<tr class="' + (status === 'Active' ? 'active' : '') + '">' +
+          '<td>' + (ix === 0 ? status : '') + '</td>' +
+          '<td>' + (ix === 0 && cfg.start ? hhmm(cfg.start) + 'Z' : '') + '</td>' +
+          '<td>' + (ix === 0 ? esc(cfg.name || cfg.id || '') : '') + '</td>' +
+          '<td' + (ref && !refRw[r.rwy] ? ' class="chg"' : '') + '>' + esc(r.rwy) + '</td>' +
+          '<td>' + (r.rwy && closed.has(r.rwy.toUpperCase()) ? 'Closed' : '') + '</td>' +
+          '<td class="n"' + chg(r.rar, was.rar) + '>' + esc(r.rar || '') + '</td>' +
+          '<td class="n"' + chg(r.rdr, was.rdr) + '>' + esc(r.rdr || '') + '</td>' +
+          '<td class="n">' + (status === 'Active' && r.rwy && obs[r.rwy] != null ? obs[r.rwy] : '') + '</td>' +
+          '<td class="n"' + (ix === 0 ? chg(cfg.aar, ref && ref.aar) : '') + '>' + (ix === 0 ? esc(cfg.aar || '') : '') + '</td>' +
+          '<td class="n"' + (ix === 0 ? chg(cfg.adr, ref && ref.adr) : '') + '>' + (ix === 0 ? esc(cfg.adr || '') : '') + '</td>' +
+          '<td class="n">' + (ix === 0 && status === 'Active' && udb != null ? esc(udb) : '') + '</td>' +
+          '<td>' + (ix === 0 && status === 'Active' && c ? esc(title(c.mode)) : '') + '</td>' +
+          '<td class="n">' + (status === 'Active' && res ? esc(res.tql || '') : '') + '</td>' +
+          '<td class="n">' + (status === 'Active' && res ? esc(res.lower || '') : '') + '</td>' +
+          '<td class="n">' + (status === 'Active' && res ? esc(res.upper || '') : '') + '</td></tr>');
+      });
     };
-    line('tfdm', 'l-tfdm');
-    line('taxi', 'l-taxi');
-    o.push('<line class="ax" x1="' + L + '" x2="' + (W - R) + '" y1="' + (T + H1) + '" y2="' + (T + H1) + '"/>');
-    // bottom panel: predicted takeoffs per 15 min
-    o.push('<text class="ttl" x="' + L + '" y="' + (top2 - 3) + '">PREDICTED TAKEOFFS / 15 MIN (ETOT)' + (rwy ? ' ' + esc(rwy) : '') + '</text>');
-    sched.forEach((b, i) => {
-      const a = new Date(b.t).getTime(), w = x(a + 15 * 60e3) - x(a);
-      const v = sv[i];
-      if (v) o.push('<rect class="bar" x="' + (x(a) + 1).toFixed(1) + '" width="' + Math.max(1, w - 2).toFixed(1) + '" y="' + y2(v).toFixed(1) + '" height="' + (top2 + H2 - y2(v)).toFixed(1) + '"><title>' + hhmm(b.t) + 'Z: ' + v + '</title></rect>');
-      if (v) o.push('<text class="lbl" x="' + (x(a) + w / 2).toFixed(1) + '" y="' + (y2(v) - 2).toFixed(1) + '" text-anchor="middle">' + v + '</text>');
-    });
-    if (adr15) o.push('<line class="adr" x1="' + x(now) + '" x2="' + (W - R) + '" y1="' + y2(adr15) + '" y2="' + y2(adr15) + '"><title>ADR ' + d.info.adr + '/h = ' + adr15 + ' per 15 min</title></line>');
-    o.push('<line class="ax" x1="' + L + '" x2="' + (W - R) + '" y1="' + (top2 + H2) + '" y2="' + (top2 + H2) + '"/>');
-    o.push('<line class="now" x1="' + x(now) + '" x2="' + x(now) + '" y1="' + T + '" y2="' + (H - B) + '"/>');
-    // legend
-    const lg = [['l-taxi', 'taxiing (from timestamps)'], ['l-tfdm', 'TFDM queue count']];
-    if (smp) lg.push(['target', 'SMP target queue'], ['band', 'target range']);
-    if (adr15) lg.push(['adr', 'ADR per 15 min']);
-    let lx = W - R - 4;
-    for (let i = lg.length - 1; i >= 0; i--) {
-      const [cls, txt] = lg[i];
-      lx -= txt.length * 6 + 26;
-      o.push(cls === 'band' ? '<rect class="band" x="' + lx + '" y="' + (T - 11) + '" width="16" height="8"/>'
-        : '<line class="' + cls + '" x1="' + lx + '" x2="' + (lx + 16) + '" y1="' + (T - 7) + '" y2="' + (T - 7) + '"/>');
-      o.push('<text class="lbl leg" x="' + (lx + 20) + '" y="' + (T - 3) + '">' + txt + '</text>');
+    const cur = i && (i.current || (i.config ? { name: i.config, aar: i.aar, adr: i.adr } : null));
+    if (cur) rows(cur, 'Active', null);
+    for (const s of (i && i.scheduled) || []) rows(s, 'Scheduled', cur);
+    if (!cur && !(i && i.scheduled && i.scheduled.length)) h.push('<tr><td class="empty" colspan="15">TFDM has not published an airport configuration for this airport.</td></tr>');
+    $('cfg').innerHTML = h.join('');
+
+    const cl = (i && i.closures) || [];
+    $('closures').innerHTML = cl.length
+      ? '<tr><th>Name</th><th>State</th><th>Kind</th><th>Regions</th><th>Start</th></tr>' + cl.map((x) =>
+        '<tr><td class="cs">' + esc(x.name || x.id) + '</td><td>' + esc(title(x.state)) + '</td><td>' + esc((x.kinds || []).filter((k) => k !== 'closed').map(title).join(', ')) + '</td>' +
+        '<td>' + esc((x.regions || []).join(' ')) + '</td><td>' + (x.start ? hhmm(x.start) + 'Z' : '') + '</td></tr>').join('')
+      : '<tr><td class="empty">No closures published.</td></tr>';
+  }
+
+  function renderTmis() {
+    const t = Array.from(data.tmis || []);
+    $('tmis').innerHTML = t.length
+      ? '<tr><th>Name</th><th>Type</th><th>Status</th><th>Element</th><th>Restriction</th><th>MIT</th><th>MINIT</th><th>Provider</th><th>Start</th><th>Reason</th></tr>' +
+        t.map((x) => '<tr><td class="cs">' + esc(x.name) + '</td><td>' + esc(x.type) + '</td><td>' + esc(x.status) + '</td>' +
+          '<td>' + esc(x.controlledElement) + '</td><td>' + esc(x.restriction) + '</td>' +
+          '<td class="n">' + esc(x.milesInTrail) + '</td><td class="n">' + esc(x.minutesInTrail) + '</td>' +
+          '<td>' + esc(x.providingFacility) + '</td><td>' + (x.startTime ? hhmm(x.startTime) + 'Z' : '') + (x.ufn ? ' UFN' : '') + '</td>' +
+          '<td>' + esc(x.reason) + '</td></tr>').join('')
+      : '<tr><td class="empty">No terminal traffic management restrictions published.</td></tr>';
+  }
+
+  function badges() {
+    const n = { smp: livePrograms().length, tmi: (data.tmis || []).length };
+    for (const b of document.querySelectorAll('#wstabs button')) {
+      const k = b.dataset.ws;
+      let el = b.querySelector('.badge');
+      if (n[k]) {
+        if (!el) { el = document.createElement('span'); el.className = 'badge'; b.appendChild(el); }
+        el.textContent = n[k];
+      } else if (el) el.remove();
     }
-    o.push('</svg>');
-    $('chart').innerHTML = o.join('');
   }
 
   function render() {
     if (!data) return;
     renderStrip();
-    renderSmp();
-    renderChart();
+    renderGraphs();
+    renderSched();
     renderRunways();
     renderGate();
-    renderTaxiOut();
+    renderDeparted();
+    renderSmp();
+    renderConfig();
+    renderTmis();
+    badges();
     $('note').innerHTML =
-      'Phases come from TFDM\'s own timestamps: <b>taxiing</b> means the flight has entered the movement area and not yet the runway, ' +
-      '<b>departed</b> means it has entered the runway. TFDM does not close out every flight, so one that entered the movement area more than ' +
-      data.staleMin + ' minutes ago and never reached a runway is left off. Queue order is TFDM\'s departure sequence where it gives one, then the departure estimate; the gate list is ordered by departure estimate, since TOBT is often hours stale. ' +
-      '<b>IN TRAIL</b> marks a flight with the same departure fix as the one ahead of it. TFDM Q is TFDM\'s own per-runway queue count, shown beside ours ' +
-      '(amber where they differ). Measured taxi-out runs from the ramp to the runway; EXOT is TFDM\'s total estimated taxi-out from the stand, so the two are not the same quantity. ' +
-      'Times use the TFDM terms: IOBT is the first off-block time the operator gave, ETOT is TFDM\'s estimated takeoff time, and TOBT/TMAT (target off-block and target movement-area entry) exist only during a surface metering program. ' +
-      'The queue chart\'s past half is sampled once a minute by this server, since TFDM publishes no history; the future half is TFDM\'s own runway schedule. ' +
-      'The server drops a TFDM flight 30 minutes after its last message, so departures older than about that are gone and early bins in a long window read empty. ' +
-      ($('seq').checked ? '<b>SEQUENCER</b> (ported from vatflow, by Matt) suggests an order for each runway\'s taxi queue so successive departures split onto different courses: ' +
+      'Laid out after the TFDM Surface Manager. Flight states, queue lengths, the predicted queue, configurations, closures, SMPs and their parameters are TFDM\'s own, as published on its SWIM services. ' +
+      'Where TFDM did not stamp a time, a flight\'s place is taken from its timestamps: <b>taxiing</b> means it has entered the movement area (or TFDM\'s state says it has pushed) and not yet the runway. ' +
+      'TFDM does not close out every flight, so one that entered the movement area more than ' + data.staleMin + ' minutes ago and never reached a runway is left off. ' +
+      'Queue order is TFDM\'s departure sequence where it gives one, then ETOT. <b>IN TRAIL</b> marks a flight with the same departure fix as the one ahead. ' +
+      'The dashed line on each graph is our own count of taxiing flights, sampled once a minute by this server, since TFDM publishes no queue history. ' +
+      'TOBT, TMAT and metering hold exist only during a surface metering program; hold is TOBT minus EOBT. RDR Obs is our count of departures off the runway in the last hour. ' +
+      'The server drops a TFDM flight 30 minutes after its last message, so older departures are gone. Aircraft type comes from TFMS. ' +
+      ($('seq').checked ? '<b>Sequencer</b> (ported from vatflow, by Matt) is not part of TFDM: it suggests an order for each runway\'s taxi queue so successive departures split onto different courses: ' +
         '1 mile when courses diverge 15\u00b0 or more, 3 miles in trail otherwise, 2 minutes behind a heavy and 3 behind a super, and never less than about 45 s of runway separation (JO 7110.65 5-8-3, 5-5-4, 3-9-6). ' +
-        'Nobody is moved more than two places from first come, first served. The course is the bearing from the field to the departure fix, and the fix chip\'s hue is that course. ' +
-        'TFDM sends no surface position, so a flight is taken to reach the runway one median taxi-out after it entered the movement area; RNAV SID pairs are not detected, so the 15\u00b0 rule is used for all. The real tower order is the controller\'s, not this. ' : '') +
-      'Aircraft type comes from TFMS. ' + data.counts.records + ' TFDM records held for this airport.';
+        'Nobody is moved more than two places from first come, first served. The fix chip\'s hue is the course from the field to the departure fix. ' +
+        'TFDM sends no surface position, so a flight is taken to reach the runway one median taxi-out after it entered the movement area. The real tower order is the controller\'s. ' : '') +
+      data.counts.records + ' TFDM records held for this airport.';
+  }
+
+  function tick() {
+    const d = new Date();
+    $('clock').textContent = String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0') + ':' + String(d.getUTCSeconds()).padStart(2, '0') + 'Z';
   }
 
   $('form').addEventListener('submit', (e) => {
@@ -422,8 +633,17 @@
   $('ahead').addEventListener('change', () => { setUrl(); load(); });
   $('empty').addEventListener('change', () => { setUrl(); render(); });
   $('seq').addEventListener('change', () => { setUrl(); render(); });
-  $('chartRwy').addEventListener('change', () => render());
+  $('wstabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-ws]');
+    if (b) showWs(b.dataset.ws);
+  });
+  window.addEventListener('hashchange', () => {
+    const h = location.hash.slice(1);
+    if (WS.includes(h) && h !== ws) showWs(h);
+  });
 
-  setUrl();
+  showWs(ws);
+  tick();
+  setInterval(tick, 1000);
   load();
 })();

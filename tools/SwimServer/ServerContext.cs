@@ -58,6 +58,8 @@ class ServerContext
     public FlowOutcomeRecorder? Flow { get; init; }
     /// <summary>Per-flight EDCT outcome recorder behind the compliance report. Null in tests.</summary>
     public CtlOutcomeRecorder? Ctl { get; init; }
+    /// <summary>Airborne holding, landings and finals load per arrival field. Null in tests.</summary>
+    public ArrivalWatch? Arrivals { get; init; }
     /// <summary>OurAirports/NASR airport lookup (for an airport's time zone). Null in tests.</summary>
     public Func<string?, AirportDirectory.Airport?>? FindAirport { get; init; }
 

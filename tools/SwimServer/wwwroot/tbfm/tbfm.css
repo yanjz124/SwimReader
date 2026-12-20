@@ -333,3 +333,22 @@ h2.sec {
 
 .sortbar .sortbtn:hover { color: #cccc44; border-color: #555; }
 .sortbar .sortbtn.on { background: #161602; color: #cccc44; border-color: #cccc44; }
+
+/* Holding and landings seen on radar (ArrivalWatch) */
+.arrw { padding: 4px 18px 8px; font-size: 12px; }
+.arrw .k { display: block; font-size: 9px; color: #777; letter-spacing: 1px; }
+.aw-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.aw-box { background: #161616; border: 1px solid #2a2a2a; padding: 6px 10px; min-width: 110px; }
+.aw-box b { font-size: 18px; color: #ddd; }
+.aw-box b.warn { color: #ff9944; }
+.aw-bars { display: flex; gap: 3px; align-items: flex-end; height: 44px; }
+.aw-slot { position: relative; width: 22px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; font-size: 9px; color: #999; }
+.aw-slot i { display: block; background: #4a7; min-height: 1px; }
+.aw-slot.part i { background: #354; }
+.aw-slot span { position: absolute; top: 0; left: 0; right: 0; }
+.aw-slot em { font-style: normal; color: #555; }
+.aw-band { margin-right: 8px; white-space: nowrap; }
+.aw-band .k { display: inline; }
+.aw-t { margin: 4px 0; }
+.aw-past { margin-top: 6px; color: #aaa; }
+.aw-past .k { display: inline; margin-right: 6px; }

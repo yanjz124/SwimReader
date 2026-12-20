@@ -1,5 +1,5 @@
-using SwimServer;
 using System.Text.RegularExpressions;
+using SwimServer;
 using Xunit;
 
 namespace SwimServer.Tests;

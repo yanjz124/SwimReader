@@ -15,7 +15,7 @@ using SwimServer;
 /// Three TDES root element types:
 ///   TDLSCSPMessage            — CPDLC clearance datalink (PDC/DCL)
 ///   TowerDepartureEventMessage — gate, taxi, takeoff event times
-///   DATISData                  — D-ATIS (ignored, airport-level)
+///   DATISData                  — D-ATIS, handed to <see cref="Datis"/> (airport-level)
 /// </summary>
 class TdlsBridge
 {
@@ -31,6 +31,9 @@ class TdlsBridge
     /// <summary>If set, every incoming message is appended to a daily JSONL file under this dir.</summary>
     public string? HistoryDir { get; set; }
 
+    /// <summary>Where <c>DATISData</c> goes. Null = ignored, as before.</summary>
+    public DatisStore? Datis { get; set; }
+
     public TdlsBridge(JsonSerializerOptions jsonOpts) => _jsonOpts = jsonOpts;
 
     // ── Message processing ─────────────────────────────────────────────────────
@@ -44,10 +47,10 @@ class TdlsBridge
         if (!topic.StartsWith("TDES/", StringComparison.OrdinalIgnoreCase)) return null;
         var root = AsdexBridge.ParseXml(body, "TDLS")?.Root;
         if (root is null) return null;
-        return () => Apply(root);
+        return () => Apply(root, topic);
     }
 
-    private void Apply(XElement root)
+    private void Apply(XElement root, string topic)
     {
         try
         {
@@ -60,7 +63,9 @@ class TdlsBridge
                 case "TowerDepartureEventMessage":
                     ProcessDeparture(root);
                     break;
-                    // DATISData — airport-level, skip
+                case "DATISData":
+                    Datis?.Process(root, topic);
+                    break;
             }
         }
         catch (Exception ex)

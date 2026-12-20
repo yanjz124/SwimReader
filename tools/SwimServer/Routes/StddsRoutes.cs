@@ -27,5 +27,35 @@ static class StddsRoutes
                 runways = rwys.Select(r => ApdsRvr.ToJson(r, now)),
             }, ctx.JsonOpts);
         });
+
+        // D-ATIS from TDES (DatisStore). The directory leaves the text out; one airport has it all.
+        app.MapGet("/api/datis", () =>
+        {
+            var now = DateTime.UtcNow;
+            return Results.Json(new
+            {
+                messages = ctx.Datis.Messages,
+                rejected = ctx.Datis.Rejected,
+                airports = ctx.Datis.All().Select(x => new
+                {
+                    airport = x.Latest.Airport,
+                    type = x.Latest.Type,
+                    letter = x.Latest.Letter,
+                    issuedAt = x.Latest.IssuedAt,
+                    ageSec = (int)(now - x.Latest.At).TotalSeconds,
+                }),
+            }, ctx.JsonOpts);
+        });
+
+        app.MapGet("/api/datis/{airport}", (string airport, bool? raw) =>
+        {
+            var now = DateTime.UtcNow;
+            return Results.Json(new
+            {
+                airport = airport.ToUpperInvariant(),
+                link = ctx.StddsStatus.SiteState("TDES", airport, now),
+                atis = ctx.Datis.ForAirport(airport).Select(x => DatisStore.ToJson(x.Latest, x.History, now, raw == true)),
+            }, ctx.JsonOpts);
+        });
     }
 }

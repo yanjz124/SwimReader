@@ -245,6 +245,7 @@ function render(d) {
     drawRunways(d);
     $('rwyList').innerHTML = componentsHtml(d);
     renderRvr(d.rvr);
+    renderDatis(d.datis);
     drawTrend(d.history || []);
 
     const notes = [];
@@ -497,6 +498,42 @@ function renderRvr(rvr) {
             ${rvrCell(r.midpointFt, r.midpointTrend, r.midpointCode)}
             ${rvrCell(r.rolloutFt, r.rolloutTrend, r.rolloutCode)}
           </div>`).join('');
+}
+
+// ── D-ATIS (STDDS TDES) ─────────────────────────────────────────────────────
+// The broadcast split into header / weather / runways / NOTAMs by DatisParse (ported from
+// vatflow), so a closure or wind shear advisory stands out instead of sitting in a wall of text.
+function datisHtml(a) {
+    const segs = window.DatisParse ? window.DatisParse.parseAtis(a.text) : [{ kind: 'notam', text: a.text, category: 'general', categoryLabel: '' }];
+    const label = (a.type === 'COMBINED' ? '' : a.type + ' ') + 'INFO ' + (a.letter || '?');
+    const when = a.issuedAt ? new Date(a.issuedAt).toISOString().slice(11, 16).replace(':', '') + 'Z · ' : '';
+    const rows = segs.filter(s => s.kind !== 'header' && s.kind !== 'closing').map(s => s.kind === 'notam'
+        ? `<div class="dseg notam c-${esc(s.category)}"><span class="cat">${esc(s.categoryLabel)}</span>${esc(s.text)}</div>`
+        : `<div class="dseg ${s.kind}"><span class="cat">${s.kind === 'weather' ? 'WX' : 'RWYS'}</span>${esc(s.text)}</div>`).join('');
+    const hist = (a.history || []).length
+        ? `<details class="dhist"><summary>earlier: ${a.history.map(h => esc(h.letter || '?')).join(' ')}</summary>`
+          + a.history.map(h => `<div class="dold"><b>${esc(h.letter || '?')}</b> ${esc(h.text)}</div>`).join('') + '</details>'
+        : '';
+    return `<div class="datis${a.stale ? ' stale' : ''}">
+        <div class="dhead"><b>${esc(label)}</b><span>${when}received ${ago(a.receivedAt)}</span></div>
+        ${rows}
+        <details class="draw"><summary>full text</summary><div>${esc(a.text)}</div></details>
+        ${hist}
+      </div>`;
+}
+
+function renderDatis(list) {
+    list = list || [];
+    $('datisPanel').hidden = !list.length;
+    if (!list.length) return;
+    const stale = list.every(a => a.stale);
+    $('datisSrc').textContent = stale ? 'STALE · TDES' : 'TDES';
+    $('datisSrc').className = 'src' + (stale ? ' warn' : '');
+    // Keep any <details> the reader opened across the 20-60 s refresh.
+    const open = [...$('datisList').querySelectorAll('details[open]')].map(d => d.dataset.k);
+    $('datisList').innerHTML = list.map(datisHtml).join('');
+    $('datisList').querySelectorAll('.datis').forEach((el, i) =>
+        el.querySelectorAll('details').forEach((d, j) => { d.dataset.k = i + ':' + j; if (open.includes(d.dataset.k)) d.open = true; }));
 }
 
 // ── 6-hour trend ────────────────────────────────────────────────────────────

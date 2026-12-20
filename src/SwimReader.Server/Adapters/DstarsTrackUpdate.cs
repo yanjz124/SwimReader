@@ -45,6 +45,11 @@ public sealed class DstarsTrackUpdate
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Source { get; init; }
+
+    // TAIS <adsb> (1/0) passed through for the STARS ADS-B indicators (TI 6191.409 Rev 30
+    // Fig. 2-20 field 1, §4.14.10). Not a DGScope field; DGScope clients ignore it.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Adsb { get; init; }
 }
 
 public sealed class DstarsGeoPoint

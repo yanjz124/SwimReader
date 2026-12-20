@@ -306,17 +306,18 @@ shape.
   time, number of aircraft or Mode S equipage, so those fields are left out,
   and the format is chosen from which fixes the plan carries. "MORE" with
   Enter cycling through duplicates, and the modify mode the command starts,
-  are not built. MULTI FUNC Z (track information, Table 6-19) is not built:
+  are not built. MULTI FUNC Z (track information, Table 6-1 in Rev 30, Table 6-19 in Rev 25) is not built:
   its heading is magnetic and most fields (sensor history, uncertainty,
   eligibility) are not in the feed.
 
 ### G23 — LA/CA/MCI list and list commands follow TI 6191.409 (2026-12-20)
-- **What:** the LA/CA/MCI list is laid out as Figure 2-28 (ACID, altitude or
+- **What:** the LA/CA/MCI list is laid out as Figure 2-31 of Rev 30 (Figure 2-28 in Rev 25) (ACID, altitude or
   CST, abbreviation last; `A*B` pairs; newest alert on top; only flights whose
   full data block is shown here; title `CA/MCI` with MSAW inhibited). DGScope
   printed the abbreviation first. F7 T C / F7 T M + slew move the Coast/Suspend
   and LA/CA/MCI lists; F7 T C n sizes the Coast/Suspend list, with the
-  `MORE: n/m` line when it overflows (§2.15, §4.9.6, §4.9.15).
+  `MORE: n/m` line when it overflows (§2.15, §4.9.6, §4.9.15). The LA/CA/MCI list holds at
+  most 50 entries (Rev 30 §2.15.3).
 - **Not built:** the VFR and Flight Plan lists (F7 T V, F7 T) answer ILL FNCT:
   they hold flight plans not yet tracked, which TAIS does not publish. The
   default Coast/Suspend size is adaptation; ours is 100. Lists are not pushed
@@ -352,4 +353,60 @@ shape.
   F11 CA, Page Up MAP, Page Down RANGE...). Only F12 (AR) and Insert (SIGN ON) follow it
   so far; F1-F11 keep the CRC / DGScope layout.
 
-(Phase implementations will append G26+ as discovered.)
+### Which manual: TI 6191.409 Rev 30 (2026-12-20)
+G21-G25 were written against Rev 25 (2016). They were rechecked against **Rev 30** (20 Aug
+2019, STARS S6.00R8) and TI 6191.410 Rev 30 (the quick reference). The section, table and
+Appendix D numbers they cite are the same in Rev 30, except the track data table (G22). Figure numbers moved by two or three
+(the FDB is Fig. 2-20, the SDB is the new Fig. 2-21, the PDB is Fig. 2-22, the LDB Fig. 2-23,
+the SSA Fig. 2-24, the LA/CA/MCI list Fig. 2-31), and code comments now cite Rev 30. Rev 30
+keeps the RPO key table in Appendix D with F12 = AR, so G25 stands. Neither PDF is in the
+repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesseract`).
+
+### G26 — ADS-B indicators follow Rev 30 (2026-12-20)
+- **Manual:** Fig. 2-20 field 1 and Fig. 2-22: a filled circle before the ACID (FDB) or the
+  altitude (PDB) means the aircraft is not ADS-B equipped, a hollow circle means ADS-B data
+  loss. Field 3 `ADB` is the data loss indicator, removed by a slew (§5.7.7) and, by default,
+  after 10 s. Field 6 `DA` is an ADS-B duplicate target address, removed by a slew of the
+  owned track (§5.7.8). `MULTI FUNC A D S * [E|I]` Enter toggles the indicators (not DA) at
+  this display, with `ADS` in the SSA's `TW OFF:` line while off (§4.14.10, Table 2-19).
+- **Ours:** the input is the TAIS `<adsb>` flag, now passed to the scope as `Adsb`. Its
+  meaning is read as "ADS-B contributes to this track"; the TAIS spec is not in the repo, so
+  that is **unverified**. Because a feed that never sets the flag would otherwise mark every
+  aircraft not equipped, nothing is drawn until the scope has received at least one track
+  with the flag set. "Not equipped" means a track that has never had the flag; one that had
+  it and lost it is a loss. The circles are drawn shapes in the cell left of the block, so
+  the ACID stays in column 0 over the altitude. DA is two live tracks with one Mode S code
+  more than 3 NM apart (one facility briefly carrying two track numbers for one aircraft is
+  not this condition). Slew removal is local to this browser.
+- **Not built:** the ADS-B Ground Station list (§6.25) and the SSA's ADS-B station status:
+  not in the feed. Replay recordings do not carry the flag, so replay shows no indicators.
+
+### G27 — Secondary data block from TBFM (2026-12-20)
+- **Manual:** the SDB is new in Rev 30 (§2.12, Fig. 2-21, §6.13.29-30). `FLT DATA` (F9) +
+  right-button slew toggles one track's SDB (ILL TRK without a Full data block); a right
+  slew with nothing pending removes it (ILL TRK if none). One at a time, on the side of the
+  FDB away from the leader, both inside a box; not drawn when it has no data. Its fields are
+  TSAS tools from TBFM: E + time to the runway ETA, S + time to the runway STA (m:ss under
+  ten minutes), speed advisory fix, IAS.
+- **Ours:** E and S come from TBFM MIS (`/api/tbfm/eram`), the record for this callsign and
+  destination with a runway schedule, polled every 15 s only while an SDB is up. A right
+  click that does not drag is the right-button slew; a drag still pans. Live only.
+- **Not built:** the speed advisory fix and IAS (TBFM MIS has neither), and the rest of TSAS
+  (§6.29): slot markers, trajectories, timelines, the TSAS sequence number in field 0, the
+  RNP `>`, early/late and advised airspeed in field 7, the TBFM runway in field 6, the TSAS
+  DCB submenu and status list. TSAS exists only at adapted sites and its tools come from
+  TBFM data our feed does not carry (advisories, slots).
+
+### G28 — Other Rev 26-30 changes, checked (2026-12-20)
+- **Built or already matching:** Lost Link 7400 `LL` SPC; RANGE 6-512 (the wheel zoom now
+  also stops at 512); three clock phases for timesharing; LA/CA/MCI list cap of 50; VFR on
+  top shows `P` when the feed's flight rules say so (Table 2-14); the aircraft category is
+  shown as TAIS sends it, which at RECAT sites is the A-F wake category (Table 2-13).
+- **Not built:** the RNAV caret next to the category (TAIS publishes no RNAV flag); field 2
+  `Δ`/`+`/`▼` (per-track CA and FMA inhibit are not implemented); RBL bearing `777` (it marks
+  an endpoint off the radar tileset, which has no meaning here); restriction area colors
+  (DoD sites only); four-character exit fixes, ECID formats, Force PO coloring, PCT `*BBBB`,
+  multiple-airport satellite lists, `WHO` in the LDB, `NOM`/`ISR`/`TRK`/`ZZ` (sensor and
+  fusion states the feed does not carry).
+
+(Phase implementations will append G29+ as discovered.)

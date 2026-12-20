@@ -112,6 +112,7 @@ const prefSet = {
   AltitudeFilterUnAssociatedMax: 99900,
   AltitudeFilterUnAssociatedMin: -9900,
   LdbBeaconCodesInhibited: false,
+  AdsbIndicatorsInhibited: false,   // MULTI FUNC A D S * [E|I] (TI 6191.409 Rev 30 §4.14.10)
   // PrefSet.cs:47 → BrightnessSettings: 15 separate fields per cs:72-152.
   // Each defaults to 100 (the WPF property getters return 100 when unset).
   // Compass defaults to 100 in WPF; the user's RDU profile turns it to 0 —
@@ -1167,6 +1168,7 @@ function handleTrackUpdate(u) {
   if (u.ModeSCode != null)    t.ModeSCode = u.ModeSCode;
   if (u.IsOnGround != null)   t.IsOnGround = u.IsOnGround;
   if (u.Ident != null)        t.Ident = u.Ident;
+  if (u.Adsb != null)         noteAdsb(t, u.Adsb);
   // Snapshot-seeded history (server-side cache) — only present on connect.
   // Newest-first {Latitude,Longitude} list; seed so the trail shows instantly
   // instead of taking HistoryRate×N seconds to build. radarSweep continues it.
@@ -1436,7 +1438,7 @@ const ClockPhase = {
 };
 ClockPhase.start();
 
-// buildLineZero — field 0 of the data block (TI 6191.409 Fig. 2-18/2-20, "Special Conditions
+// buildLineZero — field 0 of the data block (TI 6191.409 Rev 30 Fig. 2-20/2-23, "Special Conditions
 // and Safety Alerts (in Red) and Cautions (in Yellow)"), drawn on its own line above the ACID:
 //   - LA (MSAW) and CA, red
 //   - primary SPCs from the squawk, red: HJ 7500, RF 7600, EM 7700, LL 7400
@@ -1471,6 +1473,74 @@ function buildLineZero(t) {
 // alignment for W/NW/SW leader directions is handled by the caller via
 // ctx.textAlign (the only canvas-specific deviation — DGScope pads strings
 // with PadLeft(9) instead).
+// ── ADS-B indicators — TI 6191.409 Rev 30 Fig. 2-20/2-22, §4.14.10, §5.7.7-5.7.8 ──────────────
+// "●" before the ACID (FDB) or altitude (PDB): aircraft not ADS-B equipped. "○": ADS-B data loss.
+// "ADB" in field 3: ADS-B data loss, cleared by a slew or after an adaptable time (default 10 s),
+// shown again on a new loss. "DA" in field 6: two tracks claiming one ADS-B target address.
+// The input is the TAIS <adsb> flag, read as "ADS-B contributes to this track". That meaning is
+// not verified against the TAIS spec, so nothing is drawn until this facility has sent at least
+// one track with the flag set (a feed that never sets it would otherwise mark every aircraft ●).
+// A track that has had ADS-B and lost it is a loss (○ / ADB); one that never had it is ● .
+const ADB_SHOW_MS = 10000;
+let _adsbFlagSeen = false;
+function noteAdsb(t, on) {
+  if (on) {
+    _adsbFlagSeen = true;
+    t._adsbEver = true;
+    t._adsbLost = false;
+    t._adbUntil = 0;
+  } else if (t.Adsb === true || (t._adsbEver && !t._adsbLost)) {
+    t._adsbLost = true;
+    t._adbUntil = scopeNow() + ADB_SHOW_MS;
+  }
+  t.Adsb = on;
+}
+function adsbIndicatorsOn() {
+  return _adsbFlagSeen && !prefSet.AdsbIndicatorsInhibited;
+}
+// "filled" | "hollow" | null
+function adsbGlyph(t) {
+  if (!adsbIndicatorsOn() || t.Adsb !== false) return null;
+  return t._adsbLost ? "hollow" : "filled";
+}
+function adbShown(t) {
+  return adsbIndicatorsOn() && !!t._adsbLost && scopeNow() < (t._adbUntil || 0);
+}
+window.starsAdsb = { glyph: adsbGlyph, adb: adbShown };
+// Duplicate ADS-B address: two live tracks with one Mode S code more than 3 NM apart. One
+// facility can briefly carry two track numbers for one aircraft at one spot, which is not this
+// condition, hence the distance. Removed per track by a slew of the owned track (§5.7.8).
+let _daFrame = -1, _daSet = new Set();
+function daShown(t) {
+  if (!t.ModeSCode) return false;
+  const frame = Math.floor(scopeNow() / 1000);
+  if (frame !== _daFrame) {
+    _daFrame = frame;
+    _daSet = new Set();
+    const byCode = new Map();
+    const now = scopeNow();
+    for (const o of tracks.values()) {
+      if (!o.ModeSCode || !o.Location) continue;
+      if (now - (o.lastPosUpdate ?? o.lastUpdate ?? 0) > 24000) continue;
+      const list = byCode.get(o.ModeSCode) || [];
+      list.push(o); byCode.set(o.ModeSCode, list);
+    }
+    for (const list of byCode.values()) {
+      if (list.length < 2) continue;
+      for (const a of list) for (const b of list) {
+        if (a === b) continue;
+        const dLat = (a.Location.Latitude - b.Location.Latitude) * 60;
+        const dLon = (a.Location.Longitude - b.Location.Longitude) * 60 * Math.cos(a.Location.Latitude * Math.PI / 180);
+        if (Math.hypot(dLat, dLon) > 3) { _daSet.add(a.Guid); break; }
+      }
+    }
+  }
+  const on = _daSet.has(t.Guid);
+  if (!on) t._daRemoved = false;      // a new duplicate condition shows again
+  return on && !t._daRemoved;
+}
+window.starsDaShown = daShown;
+
 function buildDataBlock(t, fp) {
   // ── Field formatters — Aircraft.cs:344-360 ──────────────────────────────
   // Altitude is rounded to flight-level hundreds; "RDR" when AltitudeType
@@ -1480,11 +1550,12 @@ function buildDataBlock(t, fp) {
     ? (() => { if (dbAlt % 100 > 50) dbAlt = ((dbAlt / 100) | 0) * 100 + 100;
                return String((dbAlt / 100) | 0).padStart(3, "0"); })()
     : "RDR";
-  // FDB field 3 / PDB field 1 (TI 6191.409 Fig. 2-18, 2-19): "CST = Coasting track" takes the
+  // FDB field 3 / PDB field 1 (TI 6191.409 Rev 30 Fig. 2-20, 2-22): "CST = Coasting track" takes the
   // altitude's place. The LDB's altitude field lists no CST, so it keeps modeCAlt. Keyed on the
   // last position report rather than isCoasting()'s last *movement*, so a target parked on the
   // ground (frozen position, still reporting) doesn't read CST.
-  const altstring = (scopeNow() - (t.lastPosUpdate ?? t.lastUpdate ?? scopeNow())) > 24000 ? "CST" : modeCAlt;
+  const coasting = (scopeNow() - (t.lastPosUpdate ?? t.lastUpdate ?? scopeNow())) > 24000;
+  const altstring = coasting ? "CST" : (adbShown(t) ? "ADB" : modeCAlt);
   // "If a track is in a low altitude or conflict situation, the Mode-C altitude is displayed
   // instead of any controller-entered or flight plan data" (§2.12, Alternating fields): the
   // altitude stops time-sharing with the scratchpads while LA or CA is up.
@@ -1568,10 +1639,14 @@ function buildDataBlock(t, fp) {
     let line1 = "";
     if (fp?.Callsign && !t.ShowCallsignWithNoSquawk) line1 = fp.Callsign;
     else if (t.Squawk) line1 = t.Squawk;
-    // Field 2, right after the ACID: alert inhibit indicators. "*" = MSAW inhibited (Fig. 2-18).
+    // Field 2, right after the ACID: alert inhibit indicators. "*" = MSAW inhibited (Rev 30 Fig. 2-20).
     // ("Δ" CA inhibited and "+" both are not shown: per-track CA inhibit isn't implemented.)
     if (line1 && t._msawInhibited) line1 += "*";
     lines.push(line1);
+    // ●/○ before the ACID (Rev 30 Fig. 2-20 field 1). Drawn in the cell left of the block so the
+    // ACID stays in column 0 over the altitude, as in the figure's format line.
+    const g = line1 ? adsbGlyph(t) : null;
+    if (g) lines.adsbGlyph = { line: 0, filled: g === "filled" };
 
     // ── FDB line 2 — Aircraft.cs:511-515 (when FDB), else cs:541-554 ─────
     if (dataBlockMode(t, fp) === "FDB") {
@@ -1583,9 +1658,13 @@ function buildDataBlock(t, fp) {
       //   else if ATPAMileageNow → mileage.toFixed(2)
       //   else                   → " "
       const assigned = fp?.AssignedSquawk ? String(fp.AssignedSquawk).padStart(4, "0") : "";
-      if (assigned && t.Squawk !== assigned) lines.push(`${t.Squawk ?? ""} ${assigned}`);
-      else if (t.ATPAMileageNow != null)     lines.push(Number(t.ATPAMileageNow).toFixed(2));
-      else                                    lines.push(" ");
+      // Field 6 conditions timeshare when more than one applies (Rev 30 Fig. 2-20); "DA" is the
+      // ADS-B duplicate target address condition.
+      const f6 = [];
+      if (assigned && t.Squawk !== assigned) f6.push(`${t.Squawk ?? ""} ${assigned}`);
+      else if (t.ATPAMileageNow != null)     f6.push(Number(t.ATPAMileageNow).toFixed(2));
+      if (daShown(t)) f6.push("DA");
+      lines.push(f6.length ? f6[ClockPhase.phase % f6.length] : " ");
     } else {
       // ShowCallsignWithNoSquawk but not FDB — Aircraft.cs:541-554.
       // Line 2 is the altstring + handoff + vfr + cat triplet (no time-share).
@@ -1599,7 +1678,7 @@ function buildDataBlock(t, fp) {
   } else {
     // ── LDB — Aircraft.cs:581-630 ───────────────────────────────────────
     const isPdb = !t.ShowCallsignWithNoSquawk && !!fp?.Callsign && !!(fp.Owner || t.PositionInd);
-    // LDB line 2 (TI 6191.409 Fig. 2-20): field 3 Mode-C altitude, field 4 two blanks, field 5
+    // LDB line 2 (TI 6191.409 Rev 30 Fig. 2-23): field 3 Mode-C altitude, field 4 two blanks, field 5
     // ground speed — "2234 / 120 15". The flight-rules and category characters DGScope put
     // here belong to a flight plan, which an unassociated track does not have.
     const ldbLine2 = `${modeCAlt}  ${speed10}`;
@@ -1619,7 +1698,7 @@ function buildDataBlock(t, fp) {
       // an FDB, altitude and ground speed ("072 28"), the altitude time-sharing
       // with the scratchpads. DGScope has no PDB tier and drew these as an LDB
       // (beacon code over altitude), which is what an UNassociated track looks like.
-      // TI 6191.409 Fig. 2-19: field 1 is "Mode-C altitude or Pilot reported altitude or
+      // TI 6191.409 Rev 30 Fig. 2-22: field 1 is "Mode-C altitude or Pilot reported altitude or
       // Scratchpad #1" (scratchpad 2 is an FDB-only field), field 2 the receiving handoff TCP,
       // field 3 ground speed followed by "V" for VFR and the aircraft category ("085 H"), and
       // field 4 "ID" when Ident is received.
@@ -1632,12 +1711,15 @@ function buildDataBlock(t, fp) {
         ? `${speed10}${pdbRules || " "}${pdbCat}`
         : `${pdbRules}${pdbCat}`;
       lines.push((t.Ident ? `${left}${handoffchar}${f3.padEnd(4)}ID` : `${left}${handoffchar}${f3}`).trimEnd());
+      // ●/○ before the altitude (Rev 30 Fig. 2-22).
+      const g = adsbGlyph(t);
+      if (g) lines.adsbGlyph = { line: 0, filled: g === "filled" };
     } else {
       // Normal LDB (cs:611-628): squawk + altitude + blank. With no beacon code
       // (often ADS-B-only surface targets) the code line is dropped so the altitude
       // sits at the leader end, as in CRC's altitude-only LDB ("030", Table 9) —
       // an empty first line left the leader pointing at nothing.
-      // "ID" follows the beacon code when SPI is received (Fig. 2-20, field 1; the manual has it
+      // "ID" follows the beacon code when SPI is received (Rev 30 Fig. 2-23, field 1; the manual has it
       // flash, drawn steady here like the FDB's ID).
       if (t.Squawk) lines.push(t.Ident ? `${t.Squawk} ID` : t.Squawk);
       lines.push(ldbLine2);
@@ -2005,6 +2087,19 @@ function drawDataBlockAndLeader(t, fp, posNow) {
     ctx.fillStyle = normColor;
     ctx.fillText(lines[i], textX, y);
   }
+  if (lines.adsbGlyph) {
+    // A drawn circle rather than a ●/○ character: the data block font has no such glyph and a
+    // fallback font would not keep the monospace columns.
+    const gy = L.baseline1 + lines.adsbGlyph.line * charHeight - m.cap / 2;
+    const gx = textX - m.adv * 0.6;
+    const r = Math.max(1.5, m.cap * 0.32);
+    ctx.beginPath();
+    ctx.arc(gx, gy, r, 0, Math.PI * 2);
+    if (lines.adsbGlyph.filled) { ctx.fillStyle = normColor; ctx.fill(); }
+    else { ctx.strokeStyle = normColor; ctx.lineWidth = 1; ctx.stroke(); }
+    ctx.fillStyle = normColor;
+  }
+  drawSecondaryDataBlock(t, fp, lines, L, m, dir, normColor, line0.length > 0);
 
   // Leader line — from the position-symbol edge to the middle of line 1 (dbLayout).
   // LeaderLength 0 still draws a short leader, as in CRC Fig. 33.
@@ -2015,6 +2110,87 @@ function drawDataBlockAndLeader(t, fp, posNow) {
   ctx.lineTo(leaderEndX, leaderEndY);
   ctx.stroke();
   ctx.textBaseline = "top";   // leave the state as this function always did
+}
+
+// ── Secondary data block — TI 6191.409 Rev 30 §2.12 (Fig. 2-21), §6.13.29-30 ──────────────
+// FLT DATA + slew with the right button toggles one track's SDB; a right-button slew with nothing
+// pending removes it. Only one SDB at a time. It sits on the side of the FDB away from the leader,
+// lines 2-3 beside FDB lines 2-3, and a box encloses FDB and SDB; with no data it is not drawn.
+// Its fields are TSAS tools that real STARS gets from TBFM. Here they come from TBFM MIS
+// (/api/tbfm/eram), the record with a runway schedule for this callsign and destination:
+//   field 2  "E" + time left to the runway ETA     field 3  "S" + time left to the runway STA
+//   (minutes, with m:ss under ten minutes). Field 4 (speed advisory fix) and field 5 (IAS) are
+//   blank: TBFM MIS carries no speed advisories and no IAS.
+const TBFM_POLL_MS_STARS = 15000;
+let _tbfmByCs = new Map();
+async function pollTbfmForSdb() {
+  if (!window.starsState?.sdbGuid || REPLAY_MODE || INCIDENT_ID) {
+    if (_tbfmByCs.size) _tbfmByCs = new Map();
+    return;
+  }
+  try {
+    const r = await fetch("/api/tbfm/eram");
+    if (!r.ok) return;
+    const j = await r.json();
+    const by = new Map();
+    for (const f of (j.flights || [])) {
+      if (!f.aid || !(f.staRwy || f.etaRwy)) continue;
+      const list = by.get(f.aid) || [];
+      list.push(f); by.set(f.aid, list);
+    }
+    _tbfmByCs = by;
+  } catch { /* keep the last answer */ }
+}
+setInterval(pollTbfmForSdb, TBFM_POLL_MS_STARS);
+window.starsPollTbfmForSdb = pollTbfmForSdb;
+
+function sdbTimeLeft(prefix, iso) {
+  if (!iso) return "";
+  const sec = Math.round((Date.parse(iso) - scopeNow()) / 1000);
+  if (!(sec >= 0)) return "";
+  if (sec < 600) return `${prefix}${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  return `${prefix}${Math.floor(sec / 60)}`;
+}
+// [line2, line3] of the SDB, or null when it has no data.
+function secondaryDataBlockLines(t, fp) {
+  const cs = fp?.Callsign;
+  if (!cs) return null;
+  const list = _tbfmByCs.get(cs);
+  if (!list) return null;
+  const dest = String(fp.Destination || "").toUpperCase().replace(/^K(?=[A-Z0-9]{3}$)/, "");
+  let best = null;
+  for (const f of list) {
+    if (dest && f.apt && f.apt !== dest) continue;
+    if (!best || (f.ageSec ?? 1e9) < (best.ageSec ?? 1e9)) best = f;
+  }
+  if (!best) return null;
+  const e = sdbTimeLeft("E", best.etaRwy), st = sdbTimeLeft("S", best.staRwy);
+  if (!e && !st) return null;
+  return [`${e.padEnd(5)} ${st}`.trimEnd(), ""];
+}
+window.starsSdbLines = secondaryDataBlockLines;
+
+function drawSecondaryDataBlock(t, fp, lines, L, m, dir, color, hasLine0) {
+  if (window.starsState?.sdbGuid !== t.Guid || dataBlockMode(t, fp) !== "FDB") return;
+  const sdb = secondaryDataBlockLines(t, fp);
+  if (!sdb) return;
+  const fdbLeftOfTarget = leaderDirToVector(dir).x < 0;
+  const gap = 2 * m.adv;
+  const sdbW = Math.max(...sdb.map(l => l.length)) * m.adv;
+  const sx = fdbLeftOfTarget ? L.rect.x - gap - sdbW : L.rect.x + L.rect.w + gap;
+  ctx.fillStyle = color;
+  for (let i = 0; i < sdb.length; i++) {
+    if (sdb[i]) ctx.fillText(sdb[i], sx, L.baseline1 + (i + 1) * m.lineH);
+  }
+  // Bounding box around FDB (with line 0 when shown) and SDB.
+  const pad = m.adv * 0.4;
+  const top = L.rect.y - (hasLine0 ? m.lineH : 0) - pad;
+  const x0 = Math.min(L.rect.x, sx) - pad;
+  const x1 = Math.max(L.rect.x + L.rect.w, sx + sdbW) + pad;
+  const y1 = L.rect.y + Math.max(L.rect.h, 3 * m.lineH) + pad;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(Math.round(x0) + 0.5, Math.round(top) + 0.5, Math.round(x1 - x0), Math.round(y1 - top));
 }
 
 // ── Position symbol render ──────────────────────────────────────────────────
@@ -2966,6 +3142,15 @@ cv.addEventListener("mousemove", (e) => {
   ctr.Latitude  += ( dy_px * view.scale) / 60;
   ctr.Longitude -= ( dx_px * view.scale) / (60 * latFactor);
 });
+// A right-button click that did not drag is a right-button slew: FLT DATA + slew toggles a
+// track's Secondary data block, and with nothing pending it removes one (TI 6191.409 Rev 30
+// §6.13.29-30). Runs before the window handler below clears downAt.
+cv.addEventListener("mouseup", (e) => {
+  if (e.button !== 2 || !downAt) return;
+  if (Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > PAN_THRESHOLD) return;
+  const hit = pickAircraft(e.clientX, e.clientY);
+  if (hit) window.previewRightClick?.(hit);
+});
 window.addEventListener("mouseup", () => {
   if (panning) _afterPrefChange();   // persist the new screen center once the drag ends
   panning = false; panButton = -1; downAt = null;
@@ -3017,7 +3202,7 @@ cv.addEventListener("wheel", (e) => {
   // RadarWindow.cs cycles Range via DCB buttons; mouse-wheel here is a web-only
   // convenience (G7). Doubles/halves rounded to nearest integer NM.
   const step = e.deltaY < 0 ? 0.85 : 1.18;
-  prefSet.Range = Math.max(1, Math.min(400, Math.round(prefSet.Range * step)));
+  prefSet.Range = Math.max(1, Math.min(512, Math.round(prefSet.Range * step)));   // RANGE tops out at 512 (Rev 30)
   recomputeScale();
   _afterPrefChange();
 }, { passive: false });
@@ -3334,6 +3519,7 @@ function savePrefsToLocalStorage() {
       AltitudeFilterUnAssociatedMin: prefSet.AltitudeFilterUnAssociatedMin,
       AltitudeFilterUnAssociatedMax: prefSet.AltitudeFilterUnAssociatedMax,
       LdbBeaconCodesInhibited: prefSet.LdbBeaconCodesInhibited,
+      AdsbIndicatorsInhibited: prefSet.AdsbIndicatorsInhibited,
       Brightness: { ...prefSet.Brightness },
       CharSize: { ...prefSet.CharSize },
       // NOT persisted: ScreenCenterPoint, RangeRingLocation — these are

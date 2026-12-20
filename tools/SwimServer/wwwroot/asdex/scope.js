@@ -14,7 +14,7 @@ let haloPoints = [], haloPointsT = -Infinity;
 
 document.addEventListener('mousemove', e => {
     // Hide crosshair if over status bar, UI panels, or popups
-    const overUI = !!e.target.closest('.nav-home, #statusbar, #flight-list, #holdbar-panel, #replay-panel, #ldr-dir-overlay, #zulu-clock, #cmd-overlay, #fp-popup, #cs-list');
+    const overUI = !!e.target.closest('.nav-home, #statusbar, #flight-list, #holdbar-panel, #replay-panel, #ldr-dir-overlay, #zulu-clock, #cmd-overlay, #fp-popup, #cs-list, #dcb');
     pendingPointer = { x: e.clientX, y: e.clientY, overUI };
     if (!pointerFrame) pointerFrame = requestAnimationFrame(applyPointer);
 });
@@ -271,9 +271,7 @@ dnBtn.addEventListener('click', () => {
     asdexColors = isNightMode ? ASDEX_NIGHT : ASDEX_DAY;
     dnBtn.textContent = isNightMode ? 'NIGHT' : 'DAY';
     // Restyle surface polygons
-    const bg = asdexColors.bg;
-    document.getElementById('map').style.background = bg;
-    document.body.style.background = bg;
+    applyBrite();   // the background, scaled by its BRITE setting
     if (surfaceLayer) {
         surfaceLayer.setStyle(feature => {
             const sfc = (feature.properties && feature.properties.asdex) || 'structure';
@@ -331,14 +329,16 @@ const map = L.map('map', {
     center: [38.85, -77.04],
     zoom: 14,
     zoomControl: false,
-    zoomSnap: 0.25,
+    zoomSnap: 0,          // RANGE sets an exact range, so the zoom is continuous
     zoomDelta: 0.25,
+    scrollWheelZoom: false,   // the wheel is handled below: zoom about the center, Alt about the cursor, Shift rotates
     attributionControl: false,
     dragging: false,
     doubleClickZoom: false,
     keyboard: false
 });
 mapReady = true;
+map.createPane('surface').style.zIndex = 350;
 
 // Right-click drag panning
 (function() {
@@ -403,6 +403,7 @@ fetch(`/asdex/maps/${AIRPORT}.geojson`)
         });
         
         surfaceLayer = L.geoJSON(geojson, {
+            pane: 'surface',
             style: feature => {
                 const sfc = (feature.properties && feature.properties.asdex) || 'structure';
                 return {
@@ -427,10 +428,6 @@ fetch(`/asdex/maps/${AIRPORT}.geojson`)
         }).addTo(map);
         if (SHARED_VIEW?.view) { map.setView([SHARED_VIEW.view.lat, SHARED_VIEW.view.lng], SHARED_VIEW.view.zoom, { animate: false }); centeredOnce = true; }
     });
-// A shared link's day/night wins over the hour-of-day default. Clicking the toggle
-// restyles the surface and sets the map background, so it's done after the map is up.
-if (SHARED_VIEW && SHARED_VIEW.night !== undefined && SHARED_VIEW.night !== isNightMode) dnBtn.click();
-
 // ── State ────────────────────────────────────────────────────────────────────
 const markers  = {};   // trackId → L.marker
 const hashes   = {};   // trackId → hash string for change detection
@@ -445,8 +442,8 @@ const DB_ORDERS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 // lx/ly = leader line tip. wl/wt = db-wrap top-left. tf = CSS transform that
 // anchors the correct edge/corner of the db to the (wl, wt) point so the gap
 // between leader tip and nearest db edge is uniform (GAP px) in every direction.
-(function () {
-    const CX = 9, CY = 9, LDR = 22, GAP = 0;
+function buildDbPos(LDR) {
+    const CX = 9, CY = 9, GAP = 0;
     const D = Math.round(LDR / Math.SQRT2); // diagonal component ≈ 10
     window.DB_POS = {
         N:  { lx: CX,     ly: CY-LDR, wl: CX,     wt: CY-LDR-GAP, tf: 'translate(-50%,-100%)' },
@@ -458,7 +455,8 @@ const DB_ORDERS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
         W:  { lx: CX-LDR, ly: CY,     wl: CX-LDR-GAP, wt: CY,     tf: 'translate(-100%,-50%)' },
         NW: { lx: CX-D,   ly: CY-D,   wl: CX-D-GAP, wt: CY-D-GAP, tf: 'translate(-100%,-100%)' },
     };
-})();
+}
+buildDbPos(22);   // LDR LNG 2; the DCB rebuilds it when the length changes
 
 // Apply a DB_POS entry to a db-wrap element.
 function setWrap(wrap, pos, forceVisible) {
@@ -807,6 +805,22 @@ function openFpPopup(t) {
 document.addEventListener('keydown', e => {
     // Don't intercept if typing in an input field
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+    // The DCB first: a selected value takes digits, Enter and Esc; Esc or Backspace leaves a submenu.
+    if (window.AsdexDcb && (AsdexDcb.isEditing() || (!cmdText && pendingLdrDir === null))) {
+        if (AsdexDcb.handleKey(e)) { e.preventDefault(); return; }
+    }
+    if (!cmdText) {
+        // CRC keys: F6 DB on/off, F8 map reposition, F9 undo, F10 day/nite, Ctrl+Home default,
+        // and / starts LDR LNG.
+        const S = window.AsdexScope, act = (fn) => { S.pushUndo(); fn(); S.saved(); AsdexDcb.render(); e.preventDefault(); };
+        if (e.key === 'F6')  { act(S.toggle.db); return; }
+        if (e.key === 'F8')  { S.mapRpos(); AsdexDcb.render(); e.preventDefault(); return; }
+        if (e.key === 'F9')  { S.undo(); AsdexDcb.render(); e.preventDefault(); return; }
+        if (e.key === 'F10') { act(S.toggleNight); return; }
+        if (e.key === 'Home' && e.ctrlKey) { act(S.defaults); return; }
+        if (e.key === '/' && pendingLdrDir === null) { AsdexDcb.edit('ldr'); e.preventDefault(); return; }
+    }
 
     if (e.key === 'Escape') {
         if (cmdText)                { hideCmd();        e.preventDefault(); return; }
@@ -1383,9 +1397,11 @@ function makeIcon(t) {
     if (cs && cat !== 'unknown') {
         if (cat !== 'vehicle') {
             // Line 1: {callsign} {altitude?} {sensors?}
-            const parts1 = [cs, alt, sens].filter(Boolean).join(' ');
+            // A partial data block (DB EDIT FULL/PART) is the ID or beacon code alone; field E
+            // still shows CST on a coasted track.
+            const parts1 = (dbFull ? [cs, alt, sens] : [cs, coastNo != null ? 'CST' : '']).filter(Boolean).join(' ');
             // Line 2: {type?} {cat?} {fix?} {velocity?}
-            const parts2 = [typ, catLetter, fix, spd].filter(Boolean).join(' ');
+            const parts2 = dbFull ? [typ, catLetter, fix, spd].filter(Boolean).join(' ') : '';
             dbHtml = `<div class="db" style="${dbStyle}">
                 <div class="db-line1">${parts1}</div>
                 ${parts2 ? `<div class="db-line2">${parts2}</div>` : ''}
@@ -1397,7 +1413,7 @@ function makeIcon(t) {
 
     const posKey = effDbPos(t.trackId);
     const pos = DB_POS[posKey];
-    const hideStyle = hiddenDbs.has(t.trackId) ? ';display:none' : '';
+    const hideStyle = (!dbAllOn || hiddenDbs.has(t.trackId)) ? ';display:none' : '';
     const showLdr = cs && cat !== 'unknown';
     const ldrHtml = showLdr ? `<svg class="ldr" width="18" height="18" viewBox="0 0 18 18" style="position:absolute;left:0;top:0;overflow:visible${hideStyle}">
             <line x1="9" y1="9" x2="${pos.lx}" y2="${pos.ly}" stroke="#00cc00" stroke-width="0.5" opacity="0.6"/>
@@ -1446,6 +1462,8 @@ function applyTrack(t) {
         }
     }
     hashes[tid] = h;
+    recordHistory(t);
+    scheduleTrails();
 }
 
 function removeTrack(trackId) {
@@ -1453,6 +1471,8 @@ function removeTrack(trackId) {
     delete hashes[trackId];
     delete trackData[trackId];
     coastNumbers.release(trackId);
+    delete trackHistory[trackId];
+    scheduleTrails();
     delete autoDbPositions[trackId];
     delete autoDbMovedAt[trackId];
 }
@@ -1531,6 +1551,290 @@ let _replayClockTime = null;
     });
 })();
 
+// ── Display Control Bar settings, history trails and vectors ────────────────
+// The DCB itself (asdex/dcb.js) draws the buttons; everything it changes lives here. Settings are
+// kept in localStorage 'asdex-dcb', so SHARE carries them like the other asdex- keys.
+const DB_CHAR_PX  = { 1: 12, 2: 15, 3: 17, 4: 19, 5: 22, 6: 25 };
+const DCB_CHAR_PX = { 1: 11, 2: 13, 3: 15 };
+const LIST_CHAR_PX = { 1: 10, 2: 13, 3: 15, 4: 17, 5: 20, 6: 23 };
+const DCB_DEFAULTS = {
+    vectorOn: false, vectorLen: 10,    // VECTOR: seconds of travel (CRC gives no unit)
+    histOn: false, histN: 7,           // HISTORY 1-7
+    ldr: 2,                            // LDR LNG 1-15
+    dbOn: true, dbFull: true,          // DB ON/OFF, DB EDIT FULL/PART
+    coastOn: true,                     // TOOLS > COAST: the Coast/Suspend list
+    char: { db: 2, dcb: 2, cs: 2, preview: 2 },
+    brite: { holdbars: 95, surface: 95, bg: 95, track: 95, db: 95, lists: 95, dcb: 95 },
+    dcbPos: 'top',
+};
+function dcbClone(o) { return JSON.parse(JSON.stringify(o)); }
+let dcbCfg = dcbClone(DCB_DEFAULTS);
+let dcbSavedState = {};
+try {
+    const s = JSON.parse(localStorage.getItem('asdex-dcb') || '{}');
+    for (const k of Object.keys(DCB_DEFAULTS)) {
+        if (s[k] === undefined) continue;
+        dcbCfg[k] = (typeof DCB_DEFAULTS[k] === 'object') ? Object.assign(dcbClone(DCB_DEFAULTS[k]), s[k]) : s[k];
+    }
+    dcbSavedState = { collapsed: !!s.collapsed };
+} catch (_) { /* defaults */ }
+let dbAllOn = dcbCfg.dbOn;
+let dbFull = dcbCfg.dbFull;
+let csFontSize = LIST_CHAR_PX[dcbCfg.char.cs] || 13;
+const ldrPx = (n) => 8 + 7 * n;      // LDR LNG 2 = the 22 px the scope has always drawn
+buildDbPos(ldrPx(dcbCfg.ldr));
+if (!SHARED_VIEW?.font) { dbFontSize = DB_CHAR_PX[dcbCfg.char.db] || 15; fontInput.value = dbFontSize; }
+
+function saveDcb() {
+    const st = window.AsdexDcb ? AsdexDcb.state() : dcbSavedState;
+    localStorage.setItem('asdex-dcb', JSON.stringify(Object.assign({}, dcbCfg, { collapsed: !!st.collapsed })));
+}
+const briteFactor = (k) => Math.min(1, (dcbCfg.brite[k] || 95) / 95);
+
+// Redraw every target: data block settings are baked into the icon HTML.
+function rerenderTracks() {
+    dbToggleVer++;
+    for (const tid of Object.keys(hashes)) hashes[tid] = '';
+    for (const t of Object.values(trackData)) applyTrack(t);
+    scheduleTrails();
+}
+
+// ── History trails and vectors ──
+// A target's last positions and its velocity vector, both in the target's own color (manual).
+// One canvas over the map in its own pane, so they rotate and pan with it.
+const trackHistory = {};   // trackId → [{lat, lon}], oldest first, current position last
+function recordHistory(t) {
+    const h = trackHistory[t.trackId] || (trackHistory[t.trackId] = []);
+    const last = h[h.length - 1];
+    if (last && map.distance([last.lat, last.lon], [t.lat, t.lon]) < 3) return;   // not moved
+    h.push({ lat: t.lat, lon: t.lon });
+    if (h.length > 8) h.shift();
+}
+
+function targetColor(t) {
+    if (isCoasting(t)) return AsdexTargets.PALETTE.day.cs;
+    return AsdexTargets.colors(isNightMode)[targetCategory(t)] || '#ffffff';
+}
+
+map.createPane('trails').style.zIndex = 450;
+map.getPane('trails').style.pointerEvents = 'none';
+const TrailLayer = L.Layer.extend({
+    onAdd(m) {
+        this._c = L.DomUtil.create('canvas', 'asdex-trails');
+        m.getPane('trails').appendChild(this._c);
+        m.on('move zoom viewreset resize moveend zoomend', this._reset, this);
+        this._reset();
+    },
+    onRemove(m) {
+        m.off('move zoom viewreset resize moveend zoomend', this._reset, this);
+        this._c.remove();
+    },
+    _reset() {
+        const s = map.getSize(), dpr = window.devicePixelRatio || 1;
+        L.DomUtil.setPosition(this._c, map.containerPointToLayerPoint([0, 0]));
+        if (this._c.width !== Math.round(s.x * dpr) || this._c.height !== Math.round(s.y * dpr)) {
+            this._c.width = Math.round(s.x * dpr); this._c.height = Math.round(s.y * dpr);
+            this._c.style.width = s.x + 'px'; this._c.style.height = s.y + 'px';
+        }
+        this.draw();
+    },
+    draw() {
+        const c = this._c; if (!c) return;
+        const ctx = c.getContext('2d'), dpr = window.devicePixelRatio || 1;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, c.width, c.height);
+        if (!dcbCfg.histOn && !dcbCfg.vectorOn) return;
+        const f = briteFactor('track');
+        for (const tid of Object.keys(markers)) {
+            const t = trackData[tid];
+            if (!t) continue;
+            const col = targetColor(t);
+            ctx.fillStyle = col; ctx.strokeStyle = col;
+            if (dcbCfg.histOn) {
+                const h = trackHistory[tid] || [];
+                const n = Math.min(dcbCfg.histN, h.length - 1);
+                for (let i = 0; i < n; i++) {
+                    const p = map.latLngToContainerPoint([h[h.length - 2 - i].lat, h[h.length - 2 - i].lon]);
+                    ctx.globalAlpha = f * (1 - i / (n + 1));
+                    ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, 2 * Math.PI); ctx.fill();
+                }
+            }
+            if (dcbCfg.vectorOn && !isCoasting(t) && t.hdg != null && (t.spdKts || 0) >= 1) {
+                const d = t.spdKts * 1852 / 3600 * dcbCfg.vectorLen;     // meters
+                const rad = t.hdg * Math.PI / 180;
+                const lat2 = t.lat + d * Math.cos(rad) / 111320;
+                const lon2 = t.lon + d * Math.sin(rad) / (111320 * Math.cos(t.lat * Math.PI / 180));
+                const a = map.latLngToContainerPoint([t.lat, t.lon]), b = map.latLngToContainerPoint([lat2, lon2]);
+                ctx.globalAlpha = f; ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            }
+        }
+        ctx.globalAlpha = 1;
+    },
+});
+const trailLayer = new TrailLayer().addTo(map);
+let trailFrame = 0;
+function scheduleTrails() {
+    if (trailFrame) return;
+    trailFrame = requestAnimationFrame(() => { trailFrame = 0; trailLayer.draw(); });
+}
+
+// ── RANGE: the width of the screen in hundreds of feet ──
+function currentRange() {
+    const s = map.getSize(), y = s.y / 2;
+    const m = map.distance(map.containerPointToLatLng([s.x / 2 - 50, y]), map.containerPointToLatLng([s.x / 2 + 50, y])) / 100;
+    return Math.round(window.innerWidth * m * 3.28084 / 100);
+}
+function setRange(v) {
+    const cur = currentRange();
+    if (!cur || !v) return;
+    map.setZoom(map.getZoom() + Math.log2(cur / v), { animate: false });
+}
+
+// The screen point (clientX/Y) as a point in the (possibly rotated, enlarged) map container.
+function screenToContainer(x, y) {
+    const s = map.getSize();
+    const [dx, dy] = screenToMap(x - window.innerWidth / 2, y - window.innerHeight / 2);
+    return L.point(s.x / 2 + dx, s.y / 2 + dy);
+}
+
+// ── MAP RPOS: the next left-click on the map becomes its center ──
+let rposArmed = false, rposSwallowClick = false;
+document.addEventListener('mousedown', (e) => {
+    if (!rposArmed || e.button !== 0) return;
+    if (e.target.closest('#dcb, #statusbar, #flight-list, #holdbar-panel, #fp-popup, #replay-panel, #cs-list')) return;
+    rposArmed = false; rposSwallowClick = true;
+    e.preventDefault(); e.stopPropagation();
+    map.setView(map.containerPointToLatLng(screenToContainer(e.clientX, e.clientY)), map.getZoom(), { animate: false });
+    saveDcb();
+    if (window.AsdexDcb) AsdexDcb.render();
+}, true);
+document.addEventListener('click', (e) => {
+    if (!rposSwallowClick) return;
+    rposSwallowClick = false; e.stopPropagation(); e.preventDefault();
+}, true);
+
+// ── Brightness and character size ──
+function scaleHex(hex, f) {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+    if (!m) return hex;
+    return '#' + [m[1], m[2], m[3]].map((x) => Math.round(parseInt(x, 16) * f).toString(16).padStart(2, '0')).join('');
+}
+function applyBrite() {
+    const r = document.documentElement.style;
+    r.setProperty('--br-track', briteFactor('track'));
+    r.setProperty('--br-db', briteFactor('db'));
+    r.setProperty('--br-lists', briteFactor('lists'));
+    r.setProperty('--br-dcb', briteFactor('dcb'));
+    const sf = briteFactor('surface');
+    map.getPane('surface').style.filter = sf < 1 ? `brightness(${sf})` : '';
+    const hb = map.getPane('holdbar');
+    if (hb) hb.style.opacity = briteFactor('holdbars');
+    const bg = scaleHex(asdexColors.bg, briteFactor('bg'));
+    document.getElementById('map').style.background = bg;
+    document.body.style.background = bg;
+    scheduleTrails();
+}
+function applyChar() {
+    const el = window.AsdexDcb && AsdexDcb.element();
+    if (el) el.style.fontSize = (DCB_CHAR_PX[dcbCfg.char.dcb] || 13) + 'px';
+    csFontSize = LIST_CHAR_PX[dcbCfg.char.cs] || 13;
+    const pv = (LIST_CHAR_PX[dcbCfg.char.preview] || 13) + 'px';
+    for (const id of ['cmd-overlay', 'ldr-dir-overlay']) document.getElementById(id).style.fontSize = pv;
+    if (window.CsList) CsList.render();
+}
+function applyDcbPos() {
+    const el = window.AsdexDcb && AsdexDcb.element();
+    if (!el) return;
+    for (const p of ['top', 'left', 'right', 'bottom']) el.classList.toggle('dcb-' + p, dcbCfg.dcbPos === p);
+    el.classList.toggle('dcb-vert', dcbCfg.dcbPos === 'left' || dcbCfg.dcbPos === 'right');
+    document.body.dataset.dcb = dcbCfg.dcbPos;
+}
+
+// ── UNDO and DEFAULT ──
+const dcbUndo = [];
+function snapshot() {
+    const c = map.getCenter();
+    return { lat: c.lat, lng: c.lng, zoom: map.getZoom(), rot: mapRotation, cfg: dcbClone(dcbCfg) };
+}
+function applyCfg(prev) {
+    const ldrChanged = prev.ldr !== dcbCfg.ldr;
+    dbAllOn = dcbCfg.dbOn; dbFull = dcbCfg.dbFull;
+    if (ldrChanged) buildDbPos(ldrPx(dcbCfg.ldr));
+    dbFontSize = DB_CHAR_PX[dcbCfg.char.db] || 15; fontInput.value = dbFontSize;
+    applyBrite(); applyChar(); applyDcbPos();
+    if (window.CsList) CsList.show(dcbCfg.coastOn);
+    rerenderTracks();
+}
+function restore(s) {
+    const prev = dcbCfg;
+    dcbCfg = s.cfg;
+    applyRotation(s.rot); rotInput.value = s.rot || 360;
+    map.setView([s.lat, s.lng], s.zoom, { animate: false });
+    applyCfg(prev);
+    saveDcb();
+}
+function dcbDefaults() {
+    const prev = dcbCfg;
+    dcbCfg = Object.assign(dcbClone(DCB_DEFAULTS), { dcbPos: prev.dcbPos });
+    applyRotation(0); rotInput.value = 360;
+    if (surfaceLayer) map.fitBounds(surfaceLayer.getBounds(), { padding: [20, 20], animate: false });
+    applyCfg(prev);
+    saveDcb();
+}
+
+// The object asdex/dcb.js works through.
+window.AsdexScope = {
+    get: {
+        range: currentRange,
+        rotate: () => Math.round(mapRotation) % 360,
+        night: () => isNightMode,
+        vectorOn: () => dcbCfg.vectorOn, vectorLen: () => dcbCfg.vectorLen,
+        histOn: () => dcbCfg.histOn, histN: () => dcbCfg.histN,
+        ldr: () => dcbCfg.ldr,
+        dbOn: () => dcbCfg.dbOn,
+        coastOn: () => dcbCfg.coastOn,
+        char: (k) => dcbCfg.char[k],
+        brite: (k) => dcbCfg.brite[k],
+        dbField: (k) => (k === 'full' ? dcbCfg.dbFull : dbTogMap[k]()),
+    },
+    set: {
+        range: setRange,
+        rotate: (v) => { applyRotation(v); rotInput.value = v || 360; scheduleTrails(); },
+        vectorLen: (v) => { dcbCfg.vectorLen = v; scheduleTrails(); },
+        histN: (v) => { dcbCfg.histN = v; scheduleTrails(); },
+        ldr: (v) => { dcbCfg.ldr = v; buildDbPos(ldrPx(v)); rerenderTracks(); },
+        char: (k, v) => {
+            dcbCfg.char[k] = v;
+            if (k === 'db') { dbFontSize = DB_CHAR_PX[v] || 15; fontInput.value = dbFontSize; rerenderTracks(); }
+            applyChar();
+        },
+        brite: (k, v) => { dcbCfg.brite[k] = v; applyBrite(); },
+        dcbPos: (p) => { dcbCfg.dcbPos = p; applyDcbPos(); },
+    },
+    toggle: {
+        vector: () => { dcbCfg.vectorOn = !dcbCfg.vectorOn; scheduleTrails(); },
+        history: () => { dcbCfg.histOn = !dcbCfg.histOn; scheduleTrails(); },
+        db: () => { dcbCfg.dbOn = dbAllOn = !dcbCfg.dbOn; rerenderTracks(); },
+        coast: () => { dcbCfg.coastOn = !dcbCfg.coastOn; if (window.CsList) CsList.show(dcbCfg.coastOn); },
+        dbField: (k) => {
+            if (k === 'full') { dcbCfg.dbFull = dbFull = !dcbCfg.dbFull; rerenderTracks(); return; }
+            const nv = !dbTogMap[k]();
+            dbTogSet[k](nv);
+            document.querySelector(`.db-tog[data-field="${k}"]`)?.classList.toggle('on', nv);
+            saveDbToggles();
+        },
+    },
+    mapRpos: () => { rposArmed = !rposArmed; },
+    isRposArmed: () => rposArmed,
+    undo: () => { const s = dcbUndo.pop(); if (s) restore(s); },
+    defaults: dcbDefaults,
+    toggleNight: () => dnBtn.click(),
+    coastRpos: () => { if (window.CsList) { dcbCfg.coastOn = true; CsList.show(true); CsList.startMove(); } },
+    pushUndo: () => { dcbUndo.push(snapshot()); if (dcbUndo.length > 20) dcbUndo.shift(); },
+    saved: saveDcb,
+};
+
 // ── Coast/Suspend list ──────────────────────────────────────────────────────
 // Header: "COAST/SUSPEND", the Zulu date (MM/DD/YY) and time (HHMM/SS). Then one line per
 // coasted track, `C nnn ID`, by number; ID is the callsign, else the beacon code. Five entries
@@ -1570,7 +1874,7 @@ window.CsList = (function () {
         const p2 = (v) => String(v).padStart(2, '0');
         el.querySelector('.cs-date').textContent = `${p2(d.getUTCMonth() + 1)}/${p2(d.getUTCDate())}/${p2(d.getUTCFullYear() % 100)}`;
         el.querySelector('.cs-time').textContent = `${p2(d.getUTCHours())}${p2(d.getUTCMinutes())}/${p2(d.getUTCSeconds())}`;
-        el.style.fontSize = Math.max(10, dbFontSize - 2) + 'px';
+        el.style.fontSize = csFontSize + 'px';
 
         const all = entries();
         let size = PAGE;
@@ -1619,8 +1923,38 @@ window.CsList = (function () {
 
     render();
     setInterval(render, 1000);
-    return { render, element: el };
+    // TOOLS > COAST shows or hides the list; COAST RPOS picks it up as a middle-click does.
+    function show(on) { el.style.display = on ? '' : 'none'; }
+    function startMove() { moving = true; }
+    return { render, element: el, show, startMove };
 })();
+
+// ── Display Control Bar ──────────────────────────────────────────────────────
+AsdexDcb.init(AsdexScope, dcbSavedState);
+applyBrite(); applyChar(); applyDcbPos();
+CsList.show(dcbCfg.coastOn);
+map.on('zoomend moveend', () => { if (!AsdexDcb.isEditing()) AsdexDcb.render(); });
+
+// The wheel: a selected DCB value takes it; otherwise plain zooms about the screen center,
+// Alt zooms about the cursor and Shift rotates (CRC).
+window.addEventListener('wheel', (e) => {
+    if (AsdexDcb.handleWheel(e)) { e.preventDefault(); return; }
+    if (e.target.closest('#flight-list, #holdbar-panel, #fp-popup, #replay-panel, #statusbar, #dcb')) return;
+    e.preventDefault();
+    const up = (e.deltaY || e.deltaX) < 0;
+    if (e.shiftKey) {
+        AsdexScope.set.rotate((Math.round(mapRotation) + (up ? 5 : -5) + 360) % 360);
+        AsdexDcb.render();
+        return;
+    }
+    const z = map.getZoom() + (up ? 0.25 : -0.25);
+    if (e.altKey) map.setZoomAround(screenToContainer(e.clientX, e.clientY), z, { animate: false });
+    else map.setZoom(z, { animate: false });
+}, { passive: false });
+
+// A shared link's day/night wins over the hour-of-day default. Clicking the toggle
+// restyles the surface and sets the map background, so it's done after the map is up.
+if (SHARED_VIEW && SHARED_VIEW.night !== undefined && SHARED_VIEW.night !== isNightMode) dnBtn.click();
 
 // ── WebSocket ────────────────────────────────────────────────────────────────
 let ws = null;

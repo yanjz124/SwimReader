@@ -1638,6 +1638,30 @@ and it is listed in the COAST/SUSPEND list (`window.CsList`, bottom right: 5 per
 header to expand, middle-click it to move). The server still purges at 45 s.
 Unknowns never coast (they come and go too often to number).
 
+### Display Control Bar, history trails and vectors
+
+`asdex/dcb.js` (`window.AsdexDcb`) draws the DCB as CRC documents the fielded ASDE-X one
+(`docs/crc-asdex-reference.md`, `docs/img/asdex/dcb/`), not the 2001 prototype's: 14 columns of
+two rows, with TOOLS, BRITE, CHAR SIZE and DB EDIT submenus. It owns only the buttons and the
+editing state; everything it changes is in `scope.js` behind `window.AsdexScope`. A value button
+(RANGE, ROTATE, VECTOR, LDR LNG, HISTORY, brightness, sizes) is selected by a click, then the wheel
+or typed digits change it, Enter or a click accepts and Esc puts the old value back. Buttons SWIM
+cannot back (SAFETY LOGIC, TEMP DATA, LOCAL, DB AREA, TRK SUSP, INIT/TERM CNTL, OPER MODE, PREF,
+window buttons) are drawn in CRC's lighter "not simulated" gray and do nothing. Keys: F6 DB,
+F8 MAP RPOS, F9 UNDO, F10 DAY/NITE, Ctrl+Home DEFAULT, `/` LDR LNG. The wheel zooms about the
+center, Alt+wheel about the cursor, Shift+wheel rotates. Menus are rebuilt every render, so the
+cell being edited is matched by `key`, never by identity.
+
+- **RANGE is the screen width in hundreds of feet**, computed from the map scale, so DEFAULT (fit
+  the surface) can read above 300.
+- **VECTOR is read as seconds of travel**: CRC gives the 1-20 range and no unit.
+- History dots and vectors are drawn in the target's own color (manual), on one canvas
+  (`TrailLayer`, pane `trails`). A history point is recorded only when the target moved 3 m.
+- Settings live in `localStorage['asdex-dcb']`, so SHARE carries them. The status bar's FONT, ROT
+  and ALT..VEL controls are hidden (`.dcb-dup`) but kept, because SHARE reads FONT and ROT.
+- Brightness 95 is full; above that changes nothing. It works by opacity/filter per element class
+  (`--br-*` variables), and BAKGND scales the background color.
+
 ### Directory Page (`asdex.html`)
 
 - Polls `GET /api/asdex` every 5 seconds

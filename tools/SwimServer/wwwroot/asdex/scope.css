@@ -233,3 +233,46 @@ body { background: #393939; overflow: hidden; height: 100vh; }
 #cs-list .cs-head { text-align: center; cursor: pointer; }
 #cs-list .cs-body { margin-top: 0.4em; }
 #cs-list .cs-arrow { cursor: pointer; margin-left: 1ch; }
+
+/* ── Display Control Bar (asdex/dcb.js) ──
+   CRC's ASDE-X DCB: 14 columns of two rows, gray buttons with the active choice in yellow, and the
+   lighter gray it uses for buttons that are not simulated. Docked top by default; TOOLS moves it. */
+#dcb {
+    position: fixed; z-index: 640; display: grid;
+    grid-template-columns: repeat(14, minmax(0, 1fr)); grid-template-rows: repeat(2, 2.6em);
+    gap: 1px; background: #000; padding: 1px;
+    font-family: 'Consolas', monospace; font-size: 13px; color: #ddd;
+    user-select: none; cursor: default; filter: brightness(var(--br-dcb, 1));
+}
+#dcb.dcb-top    { top: 0; left: 0; right: 0; }
+#dcb.dcb-bottom { bottom: 27px; left: 0; right: 0; }
+#dcb.dcb-vert   { grid-template-columns: repeat(2, 5.6em); grid-template-rows: repeat(14, minmax(0, 1fr)); top: 0; bottom: 27px; }
+#dcb.dcb-left   { left: 0; }
+#dcb.dcb-right  { right: 0; }
+#dcb.dcb-collapsed { grid-template-columns: 5.6em; grid-template-rows: 2.6em; right: auto; bottom: auto; }
+#dcb.dcb-collapsed.dcb-bottom { bottom: 27px; top: auto; }
+#dcb .dcb-cell {
+    background: #3c3c3c; border: 1px solid #5a5a5a; display: flex; align-items: center;
+    justify-content: center; text-align: center; line-height: 1.1; font-size: 0.85em;
+    cursor: pointer; overflow: hidden; white-space: nowrap;
+}
+#dcb .dcb-cell:hover { border-color: #9a9a9a; }
+#dcb .dcb-empty { background: #1e1e1e; border-color: #1e1e1e; cursor: default; }
+#dcb .dcb-na { background: #6a6a6a; color: #bdbdbd; cursor: default; }
+#dcb .dcb-na:hover { border-color: #5a5a5a; }
+#dcb .dcb-y { color: #f5d400; }
+#dcb .dcb-edit, #dcb .dcb-armed { background: #1d4f1d; border-color: #6ded80; }
+
+/* BRITE: track symbols, data blocks and the lists */
+.ac-icon svg.sym { opacity: var(--br-track, 1); }
+.ac-icon .db-wrap, .ac-icon .ldr { opacity: var(--br-db, 1); }
+#cs-list, #cmd-overlay, #ldr-dir-overlay, #zulu-clock { opacity: var(--br-lists, 1); }
+.asdex-trails { position: absolute; pointer-events: none; }
+
+/* With the bar docked top, the clock and the preview area sit under it. */
+body[data-dcb="top"] #zulu-clock { top: 90px; }
+body[data-dcb="top"] #ldr-dir-overlay, body[data-dcb="top"] #cmd-overlay { top: 95px; }
+body[data-dcb="left"] #ldr-dir-overlay, body[data-dcb="left"] #cmd-overlay { left: 200px; }
+
+/* The DCB replaces these status bar controls; the elements stay because SHARE reads them. */
+#statusbar .dcb-dup { display: none; }

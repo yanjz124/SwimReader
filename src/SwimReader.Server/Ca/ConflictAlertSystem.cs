@@ -9,7 +9,10 @@ namespace SwimReader.Server.Ca
     /// (runs against the Aircraft/Radar/GeoPoint shims in this namespace). The ONLY change from
     /// the source is the Active setter: DGScope's version reset RadarWindow.Aircraft, a global
     /// that doesn't exist server-side; Calculate() clears the flags on every pass regardless, so
-    /// the reset is dropped. Everything below (Calculate/InConflict/IsSuppressed) is verbatim.
+    /// the reset is dropped. Second change: <see cref="LateralFor"/> lets the caller give each track
+    /// its area type's lateral standard (TI 6191.409 §2.16.3, see CaAreaMap); a pair is checked
+    /// against the smaller of its two tracks' standards. Unset, the flat HorizontalSeparation applies
+    /// exactly as in DGScope. Everything else below is verbatim.
     ///
     /// Short Term Conflict Alert (STCA / CA) per CRC STARS. For each associated track owned by
     /// this facility, the engine projects position 5 seconds ahead and compares against every
@@ -23,6 +26,8 @@ namespace SwimReader.Server.Ca
         public int LookAheadSeconds { get; set; } = 5;
         public double HorizontalSeparation { get; set; } = 3;   // NM
         public int VerticalSeparation { get; set; } = 1000;     // ft
+        // Per-track lateral standard (NM) by CA area type; null = HorizontalSeparation for all.
+        public Func<Aircraft, double>? LateralFor { get; set; }
         // True when any track has an unacknowledged conflict (drives the aural alert).
         public bool UnacknowledgedAlert { get; private set; }
 
@@ -94,7 +99,8 @@ namespace SwimReader.Server.Ca
             var apred = aloc.FromPoint(a.GroundSpeed * LookAheadSeconds / 3600d, a.ExtrapolateTrack());
             var bpred = bloc.FromPoint(b.GroundSpeed * LookAheadSeconds / 3600d, b.ExtrapolateTrack());
             double predHoriz = apred.DistanceTo(bpred);
-            bool within = curHoriz < HorizontalSeparation || predHoriz < HorizontalSeparation;
+            double sep = LateralFor is null ? HorizontalSeparation : Math.Min(LateralFor(a), LateralFor(b));
+            bool within = curHoriz < sep || predHoriz < sep;
             bool notIncreasing = predHoriz <= curHoriz;
             return within && notIncreasing;
         }

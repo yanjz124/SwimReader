@@ -425,4 +425,26 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   is not checked. No CAPACITY - PAIR (the pair limit is adaptation). Clicking a server CA now
   acknowledges it: `starsAckCA` read only the local fallback scan's pairs, so it acked nothing.
 
-(Phase implementations will append G30+ as discovered.)
+### G30 — CA separation by area type and CA suppression zones, TI 6191.409 §2.16.3, §4.9.10/14, §8.4-8.5 (2026-12-20)
+- **Built:** the server classifies every track into the manual's four area types (type 1 runway,
+  type 2 approach, type 3 near, type 4 far, `src/SwimReader.Server/Ca/CaAreas.cs`) and checks each
+  pair against the smaller of its two tracks' lateral standards. The type 1 and type 2 zones are
+  per runway, as §8.4 places them on the runway capture box. Commands: `<CA> Q Q [apt]` toggles the
+  CA Suppression zone list (Fig. 4-10, `BOS CA ZONE STATUS` / `ARPT CLR` / one line per type 2
+  zone), `<CA> Q Q` + slew moves it, `<CA> Q apt [zone] S|C` suppresses or clears the airport's
+  type 1 zones or one type 2 zone, `<CA> Q Z` clears them all; SSA `CA ZONE` while any zone is set.
+  A track in a set zone takes no CA or MCI alert.
+- **Ours, because it is adaptation:** every number. Type 1 is the cutoff point (1 NM out) to 2 NM
+  down the runway, 0.5 NM either side, below field + 1,000 ft; type 2 the cutoff to the initiate
+  point (10 NM out), 1 NM either side, below the 3° glideslope + 1,500 ft; type 3 within 15 NM of
+  a runway threshold below field + 6,000 ft; type 4 the rest. Lateral standards from JO 7110.65
+  5-5-4: 1 NM in type 1 (7110.65 has no radar standard on the runway), 2.5 NM in type 2, 3 NM in
+  types 3 and 4 (5-5-4's 5 NM applies beyond 40 NM of the antenna, and the antennas are not known
+  here). Vertical stays 1,000 ft. Zones exist only for K/P four-letter airports in the runway DB;
+  type 2 zones are named by runway id, not an adapted name. Defaults: type 2 zones SET, type 1 CLR
+  (as Fig. 4-10 shows BOS). The default airport for `CA Q Q` is the zone airport nearest the scope
+  center. Zone state is local to this scope like G29, and the supervisor privilege is not checked.
+- **Replaced:** DGScope's auto-built 30 NM final-approach corridors, which suppressed CA on every
+  final from the threshold out. A profile's own `ConflictAlertSuppressionVolumes` still apply.
+
+(Phase implementations will append G31+ as discovered.)

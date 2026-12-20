@@ -8,7 +8,7 @@ namespace SwimReader.Server.Ca;
 /// side of the extended centerline), from the threshold out Length NM, vertically from
 /// field elevation up to HeightAboveGlideslope above the glideslope. Without these,
 /// sequenced/parallel approaches trip CA constantly. DGScope loads them from the profile
-/// XML (ConflictAlertSuppressionVolumes); we also auto-generate them from runway data.
+/// XML (ConflictAlertSuppressionVolumes); only a profile's volumes are used now (see CaAreaMap).
 /// </summary>
 public class CASuppressionVolume
 {

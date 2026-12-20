@@ -2095,6 +2095,16 @@ the LA/CA/MCI list and acknowledgement read. Field 2 gets `Δ` / `+`, the SSA `C
 `CA`, `MCI`, and there is an MCI SUPPRESSION list (F7 T Q). Local to this scope, though the manual
 makes them system-wide; KNOWN-DEVIATIONS G29.
 
+### CA area types and suppression zones (TI 6191.409 §2.16.3, §8.4-8.5)
+`Ca/CaAreas.cs` (`CaAreaMap`, pinned by `CaAreaTests`) puts each track in the manual's type 1
+(runway), 2 (approach), 3 (near) or 4 (far) area from the runway DB, and `ConflictAlertSystem`
+checks a pair against the smaller of its two lateral standards (`LateralFor`: 1 / 2.5 / 3 / 3 NM,
+from JO 7110.65 5-5-4; the area geometry is ours, KNOWN-DEVIATIONS G30). This replaced DGScope's
+auto-built 30 NM final corridors, which blanked CA on every final. UT=4 now carries `Zones` (the
+zone tag `BOS 04R 2` of each conflicting track) and, every 15 s, `ZoneList`; `cainhib.js` keeps
+which zones are suppressed (`CA Q`, `CA Q Q`, `CA Q Z`) and the CA Suppression zone list is drawn
+in `ssa.js`.
+
 ### The STARS picker keyed live traffic on the wrong id (Palm Beach read as dead)
 
 `/stars` showed PBI with no track count, no position chips, and — in REPLAY — grayed out as having

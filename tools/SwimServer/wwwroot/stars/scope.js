@@ -1098,6 +1098,8 @@ function handleCA(u) {
   _lastServerCA = Date.now();
   // [guidA, guidB, "CA"|"MCI"] — MCI when one of the pair is an unowned (unassociated) target.
   // Feeds the LA/CA/MCI list in ssa.js (DGScope RenderLACAMCIList).
+  // Zones / ZoneList: CA suppression zones (TI 6191.409 §8.4), applied in cainhib.js.
+  window.StarsCaInhibit?.setZones(u.Zones || {}, u.ZoneList);
   if (Array.isArray(u.Pairs)) { applyCaPairs(u.Pairs); return; }
   // An older server sends only the guid set: no pairs, so no pair-wise inhibit is possible.
   window.caPairsRaw = window.caPairs = [];

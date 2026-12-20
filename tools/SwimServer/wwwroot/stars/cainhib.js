@@ -8,6 +8,14 @@
 //   <CA> C [E|I] Enter                      §7.13  pairs where both tracks are ours  → SSA "CA INHIB"
 //   <CA> M [code] <slew> | M␣ACID [code] Enter §7.17  MCI suppression against a beacon code  → Δ
 //   <CA> A E|I Enter, <CA> M E|I Enter      §8.1 / §8.2  CA / MCI processing           → SSA "CA" / "MCI"
+//   <CA> Q Q [apt] Enter | <CA> Q Q <slew>   §4.9.14 / §4.9.10  CA Suppression zone list: toggle / move
+//   <CA> Q apt [zone] S|C Enter             §8.4   suppress / clear type 1 zones, or one type 2 zone
+//   <CA> Q Z Enter                          §8.5   clear every zone                    → SSA "CA ZONE"
+//
+// Zones: the server tags each conflicting track with its type 1 / type 2 zone ("BOS 04R 2") and
+// sends the facility's zone list; which zones are suppressed is kept here. Zone defaults are
+// adaptation and not published: ours start with type 2 zones SET and type 1 zones CLR, the state
+// the manual's Fig. 4-10 shows for BOS.
 //
 // The manual makes every one of these system-wide. Nothing here is sent back to the feed, so they
 // act on this scope only. CA itself is DGScope's engine on the server (UpdateType 4); this module
@@ -22,17 +30,54 @@
     pos: false,            // §7.13 CA inhibited for pairs owned by this position
     caOn: true,            // §8.1
     mciOn: true,           // §8.2
+    z1: new Map(),         // §8.4 airport -> type 1 zones suppressed (default false)
+    z2: new Map(),         // §8.4 "APT RWY" -> type 2 zone suppressed (default z2Default)
+    z2Default: true,
+    tags: new Map(),       // guid -> "APT RWY T" (server, conflicting tracks only)
+    zoneList: {},          // APT -> { Lat, Lon, Rwys: [...] } (server)
+    listApt: null,         // airport whose CA Suppression zone list is shown, null = hidden
+    lastApt: null,         // last airport named in CA Q Q (§4.9.10)
   };
 
   const pk = (a, b) => { a = String(a); b = String(b); return a < b ? a + "|" + b : b + "|" + a; };
   const has = (k, g) => { const [a, b] = k.split("|"); return a === String(g) || b === String(g); };
   const other = (k, g) => { const [a, b] = k.split("|"); return a === String(g) ? b : a; };
 
+  const aptKey = a => { a = String(a || "").trim().toUpperCase(); return /^K[A-Z]{3}$/.test(a) ? a.slice(1) : a; };
+  const z2Set = (apt, rwy) => { const k = apt + " " + rwy; return S.z2.has(k) ? S.z2.get(k) : S.z2Default; };
+  // A track in a SET zone takes no CA or MCI alert (§8.4: "CA/MCI alerts in specified areas").
+  function inSetZone(g) {
+    const tag = S.tags.get(String(g));
+    if (!tag) return false;
+    const [apt, rwy, type] = tag.split(" ");
+    return type === "1" ? !!S.z1.get(apt) : z2Set(apt, rwy);
+  }
+  function anyZoneSet() {
+    for (const [apt, z] of Object.entries(S.zoneList)) {
+      if (S.z1.get(apt)) return true;
+      for (const r of z.Rwys || []) if (z2Set(apt, r)) return true;
+    }
+    return false;
+  }
+  function setZones(tags, list) {
+    if (tags) S.tags = new Map(Object.entries(tags));
+    if (list) S.zoneList = list;
+  }
+  // Fig. 4-10: "BOS CA ZONE STATUS", "ARPT CLR" (type 1 zones), then each type 2 zone.
+  function zoneListLines() {
+    const z = S.listApt && S.zoneList[S.listApt];
+    if (!z) return null;
+    const st = on => on ? "SET" : "CLR";
+    return [`${S.listApt} CA ZONE STATUS`, `ARPT  ${st(S.z1.get(S.listApt))}`,
+      ...(z.Rwys || []).map(r => `${r.padEnd(5)} ${st(z2Set(S.listApt, r))}`)];
+  }
+
   // ctx: owned(guid) -> bool, squawk(guid) -> "1234"|null
   function suppressed(p, ctx) {
     const [a, b, kind] = p;
     if (!S.caOn) return true;                                   // §8.1: MCI goes with it
     if (kind === "MCI" && !S.mciOn) return true;
+    if (inSetZone(a) || inSetZone(b)) return true;
     if (S.track.has(String(a)) || S.track.has(String(b))) return true;
     if (S.pair.has(pk(a, b))) return true;
     if (S.pos && ctx.owned(a) && ctx.owned(b)) return true;
@@ -107,6 +152,9 @@
       if (S.mciOn === on) return R("NO CHANGE");
       S.mciOn = on; return {};
     }
+
+    // §4.9.10 / §4.9.14 / §8.4 / §8.5: CA Suppression zones.
+    if (verb[0] === "Q") return zoneCommand(verb, parts, g, env, R);
 
     if (!S.caOn) return R("ILL FNCT - CA OFF");
 
@@ -194,16 +242,68 @@
     return R("FORMAT");
   }
 
+  // env.defaultApt(): the TCP's default airport (the zone airport nearest the scope's center here).
+  // Returns { response } or { move: true } when the list should go to the slewed location.
+  function zoneCommand(verb, parts, g, env, R) {
+    const known = a => S.zoneList[a] && (S.zoneList[a].Rwys || []).length ? a : null;
+    if (verb.startsWith("QQ")) {                                 // list
+      let apt = verb.slice(2) || parts[1] || "";
+      if (parts.length > (verb.length > 2 ? 1 : 2)) return R("FORMAT");
+      if (env.clicked != null) return R("FORMAT");
+      if (!env.enter) {                                          // §4.9.10: slew a location
+        S.listApt = S.listApt || S.lastApt || known(aptKey(env.defaultApt?.()));
+        return S.listApt ? { move: true } : R("ILL AIRPORT");
+      }
+      if (!apt) {
+        if (S.listApt) { S.listApt = null; return {}; }
+        apt = env.defaultApt?.() || "";
+      }
+      const a = known(aptKey(apt));
+      if (!a) return R("ILL AIRPORT");
+      S.listApt = a; S.lastApt = a;
+      return {};
+    }
+    if (verb === "QZ") {                                         // §8.5
+      if (!env.enter || g != null || parts.length > 1) return R("FORMAT");
+      if (!anyZoneSet()) return R("NO CHANGE");
+      S.z1.clear(); S.z2.clear(); S.z2Default = false;
+      return {};
+    }
+    // §8.4 CA Q apt [zone] S|C
+    if (!env.enter || g != null) return R("FORMAT");
+    const toks = [verb.slice(1), ...parts.slice(1)].filter(Boolean);
+    if (toks.length < 2 || toks.length > 3) return R("FORMAT");
+    const sc = toks[toks.length - 1];
+    if (sc !== "S" && sc !== "C") return R("FORMAT");
+    const apt = known(aptKey(toks[0]));
+    if (!apt) return R("ILL AIRPORT");
+    const on = sc === "S";
+    if (toks.length === 3) {
+      const rwy = toks[1];
+      if (!(S.zoneList[apt].Rwys || []).includes(rwy)) return R("ILL TYPE 2 ZONE");
+      if (z2Set(apt, rwy) === on) return R("NO CHANGE");
+      S.z2.set(apt + " " + rwy, on);
+    } else {
+      if (!!S.z1.get(apt) === on) return R("NO CHANGE");
+      S.z1.set(apt, on);
+    }
+    return {};
+  }
+
   // Lines for the SSA system off indicators (§2.12, Table "System off indicators").
   function ssaOff(tcp) {
     const out = [];
     if (!S.caOn) out.push("CA");
     if (!S.mciOn) out.push("MCI");
     if (S.pos) out.push("CA INHIB" + (tcp ? " " + tcp : ""));
+    if (anyZoneSet()) out.push("CA ZONE");                     // §8.5, System off indicators
     return out;
   }
 
-  const api = { state: S, filter, delta, sweep, command, ssaOff, MCI_DEFAULT,
-    reset() { S.track.clear(); S.pair.clear(); S.mci.clear(); S.pos = false; S.caOn = true; S.mciOn = true; } };
+  const api = { state: S, filter, delta, sweep, command, ssaOff, setZones, zoneListLines, MCI_DEFAULT,
+    reset() {
+      S.track.clear(); S.pair.clear(); S.mci.clear(); S.pos = false; S.caOn = true; S.mciOn = true;
+      S.z1.clear(); S.z2.clear(); S.z2Default = true; S.tags.clear(); S.zoneList = {}; S.listApt = null; S.lastApt = null;
+    } };
   root.StarsCaInhibit = api;
 })(typeof window !== "undefined" ? window : globalThis);

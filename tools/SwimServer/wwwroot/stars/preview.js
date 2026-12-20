@@ -393,11 +393,26 @@ function cmdConflictAlert(rest, clicked, enter) {
     }
     return null;
   };
+  // The TCP's default airport is adaptation; ours is the zone airport nearest the scope's center.
+  const defaultApt = () => {
+    const c = prefSet.ScreenCenterPoint;
+    let best = null, bd = Infinity;
+    for (const [apt, z] of Object.entries(CI.state.zoneList || {})) {
+      if (!c) return apt;
+      const d = (z.Lat - c.Latitude) ** 2 + ((z.Lon - c.Longitude) * Math.cos(c.Latitude * Math.PI / 180)) ** 2;
+      if (d < bd) { bd = d; best = apt; }
+    }
+    return best;
+  };
   const r = CI.command({
     rest, enter, clicked: clicked ? String(clicked.Guid) : null,
-    raw: window.caPairsRaw || [], owned, find,
+    raw: window.caPairsRaw || [], owned, find, defaultApt,
   });
   if (r.response) setResponse(r.response);
+  if (r.move) {                                                 // §4.9.10 CA Q Q <slew>
+    const m = window.mouseScreen?.();
+    if (m) prefSet.CaZoneListLocation = { X: m.x, Y: m.y };
+  }
   window.starsApplyCaPairs?.();
   window.refreshSsa?.();
 }

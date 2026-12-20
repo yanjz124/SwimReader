@@ -292,7 +292,8 @@ function refreshSsa() {
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
 
   const caList = renderLaCaMciList(el) || el;
-  const below = renderCoastList(renderMciSuppList(caList) || caList);
+  const mciEl = renderMciSuppList(caList) || caList;
+  const below = renderCoastList(renderCaZoneList(mciEl) || mciEl);
   window.StarsRestrict?.renderLists();     // GEO RESTRICTIONS list + workstation notes (§6.6, §6.15)
 
   // Keep the preview (MCA) pinned just below the SSA so it follows when the SSA
@@ -425,6 +426,27 @@ function renderMciSuppList(aboveEl) {
   el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
   return placeList(el, "MciSuppListLocation", aboveEl) ? null : el;
+}
+
+// CA Suppression zone list — TI 6191.409 §4.9.14, Figure 4-10. Toggled with CA Q Q [apt], moved
+// with CA Q Q + slew (§4.9.10).
+function renderCaZoneList(aboveEl) {
+  let el = document.getElementById("cazone");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "cazone";
+    el.style.cssText = "position:fixed;background:transparent;font-family:FixedDemiBold, ui-monospace, monospace;" +
+      "white-space:pre;line-height:1.3;padding:4px 8px;z-index:17;pointer-events:none;";
+    document.body.appendChild(el);
+  }
+  const lines = window.StarsCaInhibit?.zoneListLines();
+  if (!lines) { el.style.display = "none"; return null; }
+  el.style.display = "";
+  el.innerHTML = lines.map(escapeHtml).join("<br>");
+  const b = prefSet.Brightness.Lists / 100;
+  el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
+  el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
+  return placeList(el, "CaZoneListLocation", aboveEl) ? null : el;
 }
 
 // A list moved with F7 T (§4.9.6) keeps its top-left corner in prefSet[locKey] (screen px) and

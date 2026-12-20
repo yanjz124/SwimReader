@@ -6,11 +6,9 @@ namespace SwimReader.Server.Ca;
 public readonly record struct RunwayEnd(string Apt, string Ident, double Lat, double Lon, int Elev, double Hdg);
 
 /// <summary>
-/// Loads the bundled OurAirports runway DB (trimmed to one record per landing end) and builds
-/// DGScope <see cref="CASuppressionVolume"/> final-approach corridors on demand. DGScope loads these
-/// from the facility profile XML; most watched facilities have no profile yet, so we auto-generate a
-/// corridor per runway end near the facility so CA stops false-triggering on sequenced/parallel finals.
-/// A 1° lat/lon grid keeps bounding-box queries cheap.
+/// Loads the bundled OurAirports runway DB (trimmed to one record per landing end). The CA area map
+/// (<see cref="CaAreaMap"/>) is built from the ends near a facility. A 1° lat/lon grid keeps
+/// bounding-box queries cheap.
 /// </summary>
 public sealed class RunwayDb
 {
@@ -54,27 +52,5 @@ public sealed class RunwayDb
                         if (e.Lat >= minLat && e.Lat <= maxLat && e.Lon >= minLon && e.Lon <= maxLon)
                             result.Add(e);
         return result;
-    }
-
-    /// <summary>Build faithful CA suppression corridors (DGScope defaults) for the box.</summary>
-    public List<CASuppressionVolume> VolumesInBox(double minLat, double minLon, double maxLat, double maxLon)
-    {
-        var vols = new List<CASuppressionVolume>();
-        foreach (var e in EndsInBox(minLat, minLon, maxLat, maxLon))
-        {
-            vols.Add(new CASuppressionVolume
-            {
-                Name = $"{e.Apt} {e.Ident}",
-                Active = true,
-                RunwayThreshold = new GeoPoint(e.Lat, e.Lon),
-                TrueHeading = (int)Math.Round(e.Hdg),
-                Length = 30,
-                HalfWidth = 2,
-                FieldElevation = e.Elev,
-                GlideslopeAngle = 3.0,
-                HeightAboveGlideslope = 1500,
-            });
-        }
-        return vols;
     }
 }

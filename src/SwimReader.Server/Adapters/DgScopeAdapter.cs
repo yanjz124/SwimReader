@@ -89,14 +89,17 @@ public sealed class DgScopeAdapter : BackgroundService
     private readonly Ca.ConflictAlertSystem _ca = new();
     private readonly Ca.Radar _caRadar = new();
 
-    // Runway DB → CA final-approach suppression corridors, so CA stops false-triggering on
-    // sequenced/parallel approaches. DGScope loads these from the facility profile; we auto-build
-    // them per facility from the runways near its live tracks (cached; rebuilt when the box drifts).
+    // Runway DB → CA area types (TI 6191.409 §2.16.3: runway / approach / near / far, each with its
+    // own separation standard) and the type 1 / type 2 CA suppression zones (§8.4), built per
+    // facility from the runways near its live tracks (cached; rebuilt when the box drifts). Which
+    // zones are suppressed is the scope's state: the server tags each conflicting track with its zone.
     private readonly Ca.RunwayDb _runways = Ca.RunwayDb.Load(
         Path.Combine(AppContext.BaseDirectory, "Ca", "data", "runways.csv"));
     private readonly ConcurrentDictionary<string,
-        (double MinLat, double MinLon, double MaxLat, double MaxLon, DateTime Built, List<Ca.CASuppressionVolume> Vols)>
-        _caSuppression = new(StringComparer.OrdinalIgnoreCase);
+        (double MinLat, double MinLon, double MaxLat, double MaxLon, DateTime Built, Ca.CaAreaMap Map)>
+        _caAreas = new(StringComparer.OrdinalIgnoreCase);
+    // Last time each facility was sent its CA suppression zone list (sent every 15 s, not every pass).
+    private readonly ConcurrentDictionary<string, DateTime> _caZoneListSent = new(StringComparer.OrdinalIgnoreCase);
 
     // ── MSAW — DGScope's engine, driven by profile volumes (UT=5 → JS "LA") ───────
     private readonly Msaw.MSAW _msaw = new();
@@ -527,13 +530,21 @@ public sealed class DgScopeAdapter : BackgroundService
                     // profile with ConflictAlertActive=false (and CRC's `<CA>AI` inhibit, which
                     // that setting backs) silently did nothing. MSAW and ATPA below were already
                     // gated on their profile flags; CA was the one that wasn't.
+                    var areaMap = AreasFor(facility, list);
+                    var areaOf = new Dictionary<Guid, Ca.CaArea>();
                     if (_ca.Active)
                     {
-                        // Runway-derived corridors as the baseline; profile CA volumes add to them.
-                        var suppression = SuppressionVolumesFor(facility, list);
-                        if (profile is { ConflictAlertSuppressionVolumes.Count: > 0 })
-                            suppression = suppression.Concat(profile.ConflictAlertSuppressionVolumes).ToList();
-                        _ca.SuppressionVolumes = suppression;
+                        // Area types set each track's lateral standard. The auto-built DGScope final
+                        // corridors that used to blank CA on every final are gone: type 1 / type 2
+                        // zones are suppressed (or not) on the scope, per §8.4. A profile's own
+                        // suppression volumes are facility adaptation and still apply here.
+                        foreach (var a in list)
+                            if (a.Location is not null && a.Altitude.AltitudeType != Ca.AltitudeType.Unknown)
+                                areaOf[a.Guid] = areaMap.Classify(a.Location, a.TrueAltitude);
+                        _ca.LateralFor = a => areaOf.TryGetValue(a.Guid, out var ar)
+                            ? Ca.CaAreaMap.LateralNm(ar.Type) : _ca.HorizontalSeparation;
+                        _ca.SuppressionVolumes = profile is { ConflictAlertSuppressionVolumes.Count: > 0 }
+                            ? profile.ConflictAlertSuppressionVolumes : new List<Ca.CASuppressionVolume>();
                         _ca.Calculate(list, _caRadar);
                     }
                     else
@@ -556,8 +567,22 @@ public sealed class DgScopeAdapter : BackgroundService
                             if (seenPair.Add(ids[0] + "|" + ids[1]))
                                 pairs.Add(new[] { a.Guid.ToString(), b.Guid.ToString(), a.Associated && b.Associated ? "CA" : "MCI" });
                         }
+                    // Zones: the type 1 / type 2 zone ("BOS 04R 2") of each conflicting track, so the
+                    // scope can apply its suppression zone state. ZoneList: the facility's zones for
+                    // the CA Suppression zone list (§4.9.14), every 15 s.
+                    var zones = new Dictionary<string, string>();
+                    foreach (var a in list.Where(x => x.ConflictAlert))
+                        if (areaOf.TryGetValue(a.Guid, out var ar) && ar.Tag is { } tag)
+                            zones[a.Guid.ToString()] = tag;
+                    object? zoneList = null;
+                    if (!_caZoneListSent.TryGetValue(facility, out var sentAt) || DateTime.UtcNow - sentAt > TimeSpan.FromSeconds(15))
+                    {
+                        _caZoneListSent[facility] = DateTime.UtcNow;
+                        zoneList = areaMap.ZoneList().ToDictionary(kv => kv.Key,
+                            kv => new { Lat = kv.Value.Lat, Lon = kv.Value.Lon, Rwys = kv.Value.Rwys });
+                    }
                     _clients.Broadcast(
-                        JsonSerializer.Serialize(new { UpdateType = 4, Guids = caGuids, Pairs = pairs }, JsonOptions), facility);
+                        JsonSerializer.Serialize(new { UpdateType = 4, Guids = caGuids, Pairs = pairs, Zones = zones, ZoneList = zoneList }, JsonOptions), facility);
 
                     // ── MSAW ────────────────────────────────────────────────────
                     // Only runs where the facility profile defines MSAW volumes (terrain/airspace
@@ -597,12 +622,9 @@ public sealed class DgScopeAdapter : BackgroundService
         }
     }
 
-    private static readonly List<Ca.CASuppressionVolume> _emptyVols = new();
-
-    // Build (or reuse) the CA final-approach suppression corridors for a facility. Corridors come from
-    // runway ends near the facility's live approach traffic; cached and only rebuilt when the coarse
-    // bounding box drifts or after 5 min. Faithful to DGScope's CASuppressionVolume geometry/defaults.
-    private List<Ca.CASuppressionVolume> SuppressionVolumesFor(string facility, List<Ca.Aircraft> list)
+    // Build (or reuse) the CA area map for a facility from the runway ends near its live approach
+    // traffic; cached and only rebuilt when the coarse bounding box drifts or after 5 min.
+    private Ca.CaAreaMap AreasFor(string facility, List<Ca.Aircraft> list)
     {
         // Bounding box of approach-relevant tracks (positioned, below 18,000 ft).
         double minLat = double.MaxValue, minLon = double.MaxValue, maxLat = double.MinValue, maxLon = double.MinValue;
@@ -615,29 +637,29 @@ public sealed class DgScopeAdapter : BackgroundService
             minLon = Math.Min(minLon, a.Location.Longitude); maxLon = Math.Max(maxLon, a.Location.Longitude);
             n++;
         }
-        if (n == 0) return _emptyVols;
-        // Expand by ~0.75° (~45 NM) so a 30 NM corridor whose threshold sits just outside the
-        // track cluster is still included, and round to 0.5° so the box is stable.
+        if (n == 0) return Ca.CaAreaMap.Empty;
+        // Expand by ~0.75° (~45 NM) so a runway whose threshold sits just outside the track
+        // cluster is still included, and round to 0.5° so the box is stable.
         minLat = Math.Floor((minLat - 0.75) * 2) / 2; minLon = Math.Floor((minLon - 0.75) * 2) / 2;
         maxLat = Math.Ceiling((maxLat + 0.75) * 2) / 2; maxLon = Math.Ceiling((maxLon + 0.75) * 2) / 2;
 
-        bool fresh = _caSuppression.TryGetValue(facility, out var cached)
+        bool fresh = _caAreas.TryGetValue(facility, out var cached)
                      && (DateTime.UtcNow - cached.Built) < TimeSpan.FromMinutes(5);
         // Reuse while the fresh cached box still contains the current one — makes the box grow
         // monotonically (a track leaving never forces a rebuild), so outliers don't thrash it.
         if (fresh && minLat >= cached.MinLat && minLon >= cached.MinLon
                   && maxLat <= cached.MaxLat && maxLon <= cached.MaxLon)
-            return cached.Vols;
+            return cached.Map;
         if (fresh)   // union with the still-fresh box so we only ever expand
         {
             minLat = Math.Min(minLat, cached.MinLat); minLon = Math.Min(minLon, cached.MinLon);
             maxLat = Math.Max(maxLat, cached.MaxLat); maxLon = Math.Max(maxLon, cached.MaxLon);
         }
-        var vols = _runways.VolumesInBox(minLat, minLon, maxLat, maxLon);
-        _caSuppression[facility] = (minLat, minLon, maxLat, maxLon, DateTime.UtcNow, vols);
-        _logger.LogDebug("CA suppression: {N} corridors for {Facility} (box {A},{B},{C},{D})",
-            vols.Count, facility, minLat, minLon, maxLat, maxLon);
-        return vols;
+        var map = new Ca.CaAreaMap(_runways.EndsInBox(minLat, minLon, maxLat, maxLon));
+        _caAreas[facility] = (minLat, minLon, maxLat, maxLon, DateTime.UtcNow, map);
+        _logger.LogDebug("CA areas: {N} zone airports for {Facility} (box {A},{B},{C},{D})",
+            map.ZoneList().Count, facility, minLat, minLon, maxLat, maxLon);
+        return map;
     }
 
     /// <summary>

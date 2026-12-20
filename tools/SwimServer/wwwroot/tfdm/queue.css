@@ -3,42 +3,49 @@
  * Palette and layout follow the real Surface Manager as shown in the TFDM User Guide (March 2024)
  * and the FAA Surface CDM tech talks: a warm gray workspace, a mid-gray title bar, panels titled
  * by an orange tab, column headers in a lighter gray, the active airport configuration in green,
- * changed values in red, and workspace tabs along the bottom edge. Shades are measured off those
- * screenshots; they are not published values. */
+ * changed values in red, and workspace tabs along the bottom edge. Shades are measured off the
+ * Surface Manager screens in the SMP Part 1 and Part 2 tech talks (CLT Airport Configuration, Edit
+ * SMP Parameters): title bar #7f7f7f with black text, menu bar #47423e, panel title strip #756f63
+ * with orange text and a drop arrow, column headers #888177, data cells #808080 with white text,
+ * active configuration cells #004426, dark inputs #494440, bottom tab bar #59544e. They are
+ * measured, not published values. */
 body.sm-page {
-    --bg: #534e48; --panel: #494440; --deep: #3e3935; --line: #706b66; --hdr: #7f7f7f;
-    --text: #ece8e2; --muted: #bdb6ad; --dim: #8f877e; --orange: #e8962e; --green: #5f8f3e;
-    --red: #ff6a55; --amber: #f2c14e; --cyan: #34d3e6; --blue: #5a86e0;
+    --bg: #534e48; --panel: #534e48; --deep: #403d38; --line: #6b665f; --hdr: #888177;
+    --menu: #47423e; --ptitle: #756f63; --cell: #808080; --cell2: #7a7a7a; --input: #494440;
+    --text: #f1ece8; --muted: #cfc8bd; --dim: #a39b90; --orange: #ef8a3c; --green: #004426;
+    --red: #ff3b3b; --amber: #f2c14e; --cyan: #34d3e6; --blue: #5a86e0;
     background: var(--bg); color: var(--text); margin: 0;
-    font-family: Arial, Helvetica, sans-serif; font-size: 12px;
+    font-family: 'Noto Sans', 'DejaVu Sans', 'Segoe UI', Arial, sans-serif; font-size: 12px;
     padding-bottom: 34px;   /* room for the workspace tabs */
 }
 .sm-page .dim { color: var(--dim); }
 .sm-page a { color: #ffd38a; }
 
 header.sm-title {
-    background: var(--hdr); color: #fff; border-bottom: 1px solid #5c5852;
-    padding: 5px 14px 5px 100px; font-size: 13px; gap: 4px 6px;
+    background: #7f7f7f; color: #000; border-bottom: 1px solid #5c5852;
+    padding: 3px 14px 3px 100px; font-size: 17px; gap: 4px 6px;
 }
-header.sm-title .sm-app { font-weight: bold; }
-header.sm-title #aptname { font-weight: bold; letter-spacing: .5px; }
+header.sm-title .sm-app, header.sm-title #aptname { font-weight: normal; }
+header.sm-title .sm-clock { font-size: 13px; }
 header.sm-title .sm-clock { margin-left: auto; font-family: Consolas, 'Courier New', monospace; }
+header.sm-title .nav-home { font-size: 12px; }
 .sm-page .aptnav { background: var(--deep); border-bottom-color: var(--line); }
 .sm-page .aptnav .aptnav-id { color: #fff; border-right-color: var(--line); }
 .sm-page .aptnav a { color: var(--muted); }
 .sm-page .aptnav a.on { color: #fff; border-bottom-color: var(--orange); }
 
-.sm-bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 6px 14px;
-          background: var(--panel); border-bottom: 1px solid var(--line); color: var(--muted); }
+.sm-bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 4px 14px;
+          background: var(--menu); border-bottom: 1px solid #3a3632; color: var(--text); }
 .sm-bar label { display: flex; gap: 6px; align-items: center; }
 .sm-bar input, .sm-bar select, .sm-bar button {
-    background: #f3f1ed; color: #222; border: 1px solid #2c2925; font: inherit; padding: 2px 5px; border-radius: 2px; }
+    background: var(--input); color: var(--text); border: 1px solid #2f2b27; font: inherit; padding: 2px 5px; border-radius: 0; }
 .sm-bar #apt { width: 64px; text-transform: uppercase; font-weight: bold; }
 .sm-bar input[type=checkbox] { padding: 0; }
-.sm-bar button { cursor: pointer; background: #d9d5cf; }
+.sm-bar button { cursor: pointer; background: #48433f; border-color: #6b665e; padding: 2px 14px; }
+.sm-bar button:hover { background: #5a554f; }
 .sm-bar .sm-status { margin-left: auto; color: var(--dim); }
 
-.sm-strip { display: flex; flex-wrap: wrap; background: var(--deep); border-bottom: 1px solid var(--line); }
+.sm-strip { display: flex; flex-wrap: wrap; background: var(--deep); border-bottom: 1px solid #2f2c28; }
 .sm-strip .cell { padding: 5px 14px; border-right: 1px solid var(--line); }
 .sm-strip .k { display: block; font-size: 10px; color: var(--muted); }
 .sm-strip .v { font-size: 16px; font-weight: bold; }
@@ -53,26 +60,28 @@ header.sm-title .sm-clock { margin-left: auto; font-family: Consolas, 'Courier N
 main#ws { padding: 8px 10px; }
 .sm-ws[hidden] { display: none; }
 .sm-panel { margin-bottom: 10px; }
-.sm-ptab { display: inline-block; background: var(--orange); color: #1d1a17; font-weight: bold;
-           padding: 3px 12px 3px 10px; border-radius: 3px 3px 0 0; }
-.sm-ptab span { font-weight: normal; margin-left: 8px; color: #3a2a12; }
-.sm-pbody { background: var(--panel); border: 1px solid var(--line); padding: 6px; }
+.sm-ptab { display: flex; align-items: baseline; background: linear-gradient(#7a7468, #6f685e); color: var(--orange);
+           padding: 3px 10px 3px 20px; border-top: 1px solid #8a8378; border-bottom: 1px solid #4b463f; }
+.sm-ptab::after { content: "\25BE"; margin-left: 6px; font-size: 10px; order: 1; }
+.sm-ptab span { margin-left: 8px; color: var(--muted); order: 2; }
+.sm-pbody { background: var(--panel); border: 1px solid #48433d; border-top: 0; padding: 4px; }
 
 .sm-wrap { overflow-x: auto; }
 .sm-t { border-collapse: collapse; width: 100%; white-space: nowrap; }
-.sm-t th { background: var(--hdr); color: #fff; font-weight: bold; text-align: left; padding: 3px 7px;
-           border: 1px solid var(--line); position: sticky; top: 0; }
-.sm-t td { padding: 2px 7px; border: 1px solid #5d5852; background: var(--deep); }
-.sm-t tr:nth-child(even) td { background: #433e3a; }
+.sm-t th { background: linear-gradient(#8e877d, #827b71); color: #f2ebe3; font-weight: normal; text-align: left;
+           padding: 6px 6px; border: 1px solid #5f5a53; position: sticky; top: 0; }
+.sm-t td { padding: 2px 7px; border: 1px solid #6e6e6e; background: var(--cell); color: #f4f4f4; }
+.sm-t tr:nth-child(even) td { background: var(--cell2); }
 .sm-t td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .sm-t td.cs { font-weight: bold; }
-.sm-t td.tm { color: #ffd38a; }
-.sm-t td.ok { color: #9be07a; }
+.sm-t td.tm { color: #fff3c4; }
+.sm-t td.ok { color: #b6f59a; }
 .sm-t td.warn { color: var(--amber); }
 .sm-t td.bad, .sm-t td.chg { color: var(--red); }
 .sm-t tr.active td { background: var(--green); color: #fff; }
-.sm-t tr.it td { background: #4d4636; }
-.sm-t td.empty { color: var(--dim); background: var(--deep); }
+.sm-t tr.active td.bad, .sm-t tr.active td.chg { color: var(--red); }
+.sm-t tr.it td { background: #6e6450; }
+.sm-t td.empty { color: #e0e0e0; background: var(--cell); }
 .sm-t .tag { display: inline-block; font-size: 10px; padding: 0 4px; margin-left: 5px; border-radius: 2px;
              background: #2c2925; color: var(--muted); }
 .sm-t .tag.ex { background: #2a4f6f; color: #cfe6ff; }
@@ -135,22 +144,23 @@ main#ws { padding: 8px 10px; }
 .sm-trend .n, .sm-trend .t { font-size: 10px; color: var(--muted); }
 
 .sm-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
-.sm-params fieldset { border: 1px solid var(--line); margin: 0; padding: 4px 8px 6px; }
-.sm-params legend { color: #ffd38a; font-weight: bold; padding: 0 4px; }
+.sm-params fieldset { border: 1px solid #6f6a63; margin: 0; padding: 4px 8px 6px; }
+.sm-params legend { color: var(--text); padding: 0 4px; }
 .sm-params .row { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
-.sm-params .row b { font-weight: normal; color: var(--muted); }
-.sm-params .row span { background: #f3f1ed; color: #222; padding: 0 5px; min-width: 50px; text-align: right; border: 1px solid #2c2925; }
+.sm-params .row b { font-weight: normal; color: var(--text); }
+.sm-params .row span { background: var(--input); color: var(--text); padding: 0 5px; min-width: 50px; text-align: right; border: 1px solid #2f2b27; }
 .sm-notes div { padding: 2px 0; border-bottom: 1px solid #5d5852; }
 .sm-notes div b { color: #ffd38a; font-weight: normal; margin-right: 8px; }
 
 .sm-note { color: var(--muted); font-size: 11px; line-height: 1.5; padding: 4px 4px 10px; max-width: 1200px; }
 
-.sm-wstabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 2px; padding: 3px 6px 0;
-             background: var(--deep); border-top: 1px solid var(--line); overflow-x: auto; z-index: 5;
+.sm-wstabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 0; padding: 1px 4px 0;
+             background: #59544e; border-top: 1px solid var(--line); overflow-x: auto; z-index: 5;
              padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--appnav-h, 0px)); }
-.sm-wstabs button { font: inherit; color: var(--muted); background: #5b5650; border: 1px solid var(--line);
-                    border-bottom: 0; border-radius: 3px 3px 0 0; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
-.sm-wstabs button.on { background: var(--bg); color: #fff; font-weight: bold; box-shadow: inset 0 2px 0 var(--orange); }
+.sm-wstabs button { font: inherit; font-size: 11px; color: #f5f0ea; background: transparent; border: 1px solid transparent;
+                    border-bottom: 0; border-radius: 0; padding: 3px 7px; cursor: pointer; white-space: nowrap; }
+.sm-wstabs button:hover { background: #625c55; }
+.sm-wstabs button.on { background: #6f685f; border-color: #847d74; color: #fff; }
 .sm-wstabs button .badge { display: inline-block; min-width: 14px; margin-left: 5px; padding: 0 3px; border-radius: 7px;
                            background: var(--orange); color: #1d1a17; font-size: 10px; text-align: center; }
 
@@ -186,3 +196,5 @@ main#ws { padding: 8px 10px; }
 .sm-clocks:empty { display: none; }
 .sm-clocks .k { color: #aaa; }
 .sm-clocks b { color: var(--amber); font-weight: normal; }
+.sm-cfg td { text-align: center; }   /* the real Airport Configuration table centers its values */
+.sm-cfg td.n { text-align: center; }

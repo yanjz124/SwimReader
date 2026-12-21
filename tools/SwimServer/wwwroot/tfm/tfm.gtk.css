@@ -1,0 +1,76 @@
+/* GTK look for our own TFM web pages: the TFM flight list (/tfm), airport configs (/tfm/aptc),
+   flow constrained areas (/tfm/flow) and the route viewer (/tfm/route). The replicas (demand,
+   advisories, RT-FSA, POET, PRD, Diversion Recovery) keep their own looks. Maps stay dark, and so
+   do the data blocks drawn on them. Only under html.gtk: phones keep the dark pages. */
+html.gtk body { font: var(--g-ui); }
+html.gtk header .sub, html.gtk .status-bar, html.gtk .status-bar b, html.gtk .status-bar .dot { color: var(--g-fg2) !important; font: var(--g-ui) !important; letter-spacing: 0 !important; }
+html.gtk .status-bar b, html.gtk .status-bar #count { color: var(--g-fg) !important; font-weight: bold !important; }
+html.gtk .home-link { color: var(--g-link) !important; }
+
+/* Notebook tabs */
+html.gtk .tabs { background: var(--g-bg) !important; border-bottom: 1px solid var(--g-dark) !important; padding: 4px 12px 0; gap: 2px; }
+html.gtk .tabs .tab { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-edge) !important; border-bottom: 0 !important;
+    border-radius: 3px 3px 0 0; font: var(--g-ui) !important; padding: 4px 14px !important; margin-top: 2px; }
+html.gtk .tabs .tab:hover { background: var(--g-btn-hi) !important; }
+html.gtk .tabs .tab.active { background: var(--g-base) !important; font-weight: bold !important; margin-top: 0; padding-bottom: 6px !important; position: relative; top: 1px; }
+
+/* Search and filter rows */
+html.gtk .search-bar, html.gtk .search-row, html.gtk .filter-row { background: var(--g-bg) !important; border-bottom: 1px solid var(--g-edge) !important; }
+html.gtk .search-bar input, html.gtk .search-row input, html.gtk .filter-row input { background: var(--g-base) !important; color: var(--g-fg) !important; border: 1px solid var(--g-entry-edge) !important; font: var(--g-ui) !important; }
+html.gtk .filter-row select { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-dark) !important; border-radius: 3px; font: var(--g-ui) !important; }
+html.gtk .filter-row label { color: var(--g-fg2) !important; }
+
+/* Lists in side panes: GTK tree views */
+html.gtk .tmi-sidebar, html.gtk .sidebar, html.gtk .detail-panel { background: var(--g-base) !important; border-color: var(--g-dark) !important; }
+html.gtk .section-title, html.gtk .sidebar .section-title { background: var(--g-hdr) !important; color: var(--g-fg) !important; border-bottom: 1px solid var(--g-edge) !important;
+    font: bold 11px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .tmi-item, html.gtk .fca-item, html.gtk .flight-info { border-bottom: 1px solid var(--g-line) !important; }
+html.gtk .tmi-item:hover, html.gtk .fca-item:hover, html.gtk .fix-item:hover, html.gtk .sector-item:hover { background: var(--g-hover) !important; }
+html.gtk .tmi-item.selected, html.gtk .fca-item.selected { background: var(--g-sel) !important; border-left-color: var(--g-sel-edge) !important; }
+html.gtk .tmi-item.selected *, html.gtk .fca-item.selected * { color: var(--g-sel-fg) !important; }
+html.gtk .tmi-item .tmi-name, html.gtk .fca-item .fca-name, html.gtk .flight-info .cs, html.gtk .detail-header .callsign { color: var(--g-fg) !important; font-weight: bold; letter-spacing: 0 !important; }
+html.gtk .tmi-item .tmi-id, html.gtk .fca-item .fca-id, html.gtk .tmi-item .tmi-meta .updated, html.gtk .fca-item .fca-meta .updated, html.gtk .flight-info .meta,
+html.gtk .detail-header .meta, html.gtk .fix-item .fix-time, html.gtk .sector-item .sec-time, html.gtk .route-full, html.gtk .empty-sidebar, html.gtk .empty-state { color: var(--g-fg2) !important; }
+html.gtk .tmi-item .tmi-meta .flights, html.gtk .fca-item .fca-meta .flights, html.gtk .flight-table .active, html.gtk .detail-grid .val.active-status { color: var(--g-ok) !important; }
+html.gtk .fix-item, html.gtk .sector-item { border-bottom: 1px solid var(--g-line) !important; }
+html.gtk .fix-item .fix-name, html.gtk .flight-table .time, html.gtk .detail-grid .val.cyan { color: var(--g-teal) !important; }
+html.gtk .sector-item .sec-name, html.gtk .flight-info .route, html.gtk .detail-header .route-text, html.gtk .detail-grid .val { color: var(--g-fg) !important; }
+html.gtk .detail-grid .lbl { color: var(--g-fg2) !important; }
+html.gtk .detail-grid .val.hi { color: var(--g-link) !important; }
+html.gtk .detail-header { border-bottom: 1px solid var(--g-edge) !important; background: var(--g-bg); }
+html.gtk .detail-close, html.gtk .flight-popup .popup-header .close { color: var(--g-fg2) !important; }
+html.gtk .detail-close:hover, html.gtk .flight-popup .popup-header .close:hover { color: var(--g-fg) !important; }
+html.gtk .time-indicator { background: var(--g-fg3) !important; }
+html.gtk .empty-state .big { color: var(--g-fg) !important; letter-spacing: 0 !important; font: bold 18px 'DejaVu Sans', Verdana, sans-serif !important; }
+
+/* Tables */
+html.gtk .flight-table, html.gtk .ois-table { background: var(--g-base); color: var(--g-fg); }
+html.gtk .flight-table th, html.gtk .ois-table thead th { background: var(--g-hdr) !important; color: var(--g-fg) !important; border-bottom: 1px solid var(--g-edge) !important;
+    font: bold 11px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .flight-table th:hover, html.gtk .ois-table thead th.sortable:hover, html.gtk .ois-table thead th.sort-active { background: var(--g-hover) !important; color: var(--g-fg) !important; }
+html.gtk .flight-table td, html.gtk .ois-table tbody tr { border-bottom: 1px solid var(--g-line) !important; color: var(--g-fg); }
+html.gtk .flight-table tr:nth-child(even) td, html.gtk .ois-table tbody tr:nth-child(even) { background: var(--g-alt); }
+html.gtk .flight-table tr:hover td, html.gtk .ois-table tbody tr:hover { background: var(--g-hover) !important; }
+html.gtk .flight-table tr.selected td { background: var(--g-sel) !important; color: var(--g-sel-fg) !important; }
+html.gtk .flight-table .cs { color: var(--g-fg) !important; font-weight: bold; }
+html.gtk td.col-ap { color: var(--g-fg) !important; }
+html.gtk td.col-fac, html.gtk td.col-strat, html.gtk td.col-tm, html.gtk td.col-age, html.gtk td.col-rate.combined { color: var(--g-fg2) !important; }
+html.gtk td.col-rwy { color: var(--g-fg) !important; }
+html.gtk td.col-rate { color: var(--g-link) !important; }
+html.gtk td.col-age.fresh { color: var(--g-ok) !important; }
+html.gtk td.col-age.warn { color: var(--g-warn) !important; }
+html.gtk .wx-badge { border-radius: 3px; border-color: var(--g-edge) !important; }
+html.gtk .wx-badge.VMC { color: var(--g-ok) !important; border-color: var(--g-ok-edge) !important; background: var(--g-ok-bg); }
+html.gtk .wx-badge.IMC { color: var(--g-bad) !important; border-color: var(--g-bad-edge) !important; background: var(--g-bad-bg); }
+html.gtk .wx-badge.MVFR { color: var(--g-warn) !important; border-color: var(--g-warn-edge) !important; background: var(--g-warn-bg); }
+html.gtk .ois-table .empty, html.gtk .empty { color: var(--g-fg2) !important; }
+
+/* Flow: the flight list under the map */
+html.gtk .flight-popup { background: var(--g-base) !important; border-top: 1px solid var(--g-dark) !important; }
+html.gtk .flight-popup .popup-header { background: var(--g-hdr) !important; border-bottom: 1px solid var(--g-edge) !important; }
+html.gtk .flight-popup .popup-header h3 { color: var(--g-fg) !important; font: bold 12px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+
+/* Search buttons and map zoom buttons */
+html.gtk .search-row button { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-dark) !important; border-radius: 3px; font: var(--g-ui) !important; }
+html.gtk .leaflet-control-zoom a { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-dark) !important; }
+html.gtk .leaflet-control-zoom a:hover { background: var(--g-btn-hi) !important; }

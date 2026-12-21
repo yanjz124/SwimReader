@@ -340,9 +340,9 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .view.fixed .vbody { white-space: normal; overflow: visible; padding: 6px 10px 8px; }
 .view.fixed .vtitle .tt { flex: 1; }
 .tmpl { width: 640px; }
-.tmpl .trow, .eqpt .trow { display: flex; gap: 6px; align-items: flex-end; margin: 3px 0; }
+.tmpl .trow, .eqpt .trow, .gfxm .trow { display: flex; gap: 6px; align-items: flex-end; margin: 3px 0; }
 .tmpl .trow.right { justify-content: flex-end; }
-.tmpl .trow.ends, .eqpt .trow.ends { justify-content: space-between; margin-top: 8px; }
+.tmpl .trow.ends, .eqpt .trow.ends, .gfxm .trow.ends { justify-content: space-between; margin-top: 8px; }
 .tmpl .fields .tf { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--dim, #aaa); }
 .tmpl .fields input { background: #000; color: #fff; border: 1px solid #888; font: inherit; padding: 0 2px; }
 .tmpl .fields input:disabled { color: var(--gray); border-color: #444; }
@@ -395,3 +395,12 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .saar .rb.on { background: #ccc; border-color: #ccc; }
 .saar .sch { white-space: normal; }
 .smenu .si.off { color: var(--gray); cursor: default; }
+/* Graphic Menu (TI 6110.101 5.2.2, Fig 5-7) */
+.gfxm { min-width: 260px; }
+.gfxm .gfxid { margin: 2px 0 4px; }
+.gfxm .gfxck { display: flex; gap: 10px; margin-bottom: 4px; }
+.gfxm .gfxck .off { color: var(--gray); }
+.gfxm .gfxcols { display: flex; gap: 16px; border: 1px solid #555; padding: 2px 6px; max-height: 260px; overflow-y: auto; }
+.gfxm .dfx { cursor: pointer; padding: 0 2px; }
+.gfxm .dfx:hover { outline: 1px solid #fff; }
+.gfxm .gfxpts { margin-top: 4px; color: #00e0e0; max-width: 340px; overflow-wrap: anywhere; }

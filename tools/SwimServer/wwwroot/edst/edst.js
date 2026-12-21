@@ -97,6 +97,7 @@
             mca: { x: 8, y: 800, w: 0, h: 0, hidden: false },
             tmpl: { x: 300, y: 110, w: 0, h: 0, hidden: true },
             eqp: { x: 340, y: 150, w: 0, h: 0, hidden: true },
+            gfx: { x: 260, y: 120, w: 0, h: 0, hidden: true },
             ra: { x: 1020, y: 800, w: 0, h: 0, hidden: false },
         },
         gpd: { range: 100, lat: null, lon: null, suppress: false, saved: null,
@@ -928,6 +929,7 @@
                 if (btn === 0) selected = { list, gufi: g };
             } else return;
             save(); rerender();
+            if (!views.gpd.hidden) gpdMenu();     // the GPD's Plan Options/Hold/Graphic follow the pick
             if (e.ftOpen || e.hsEdit) {
                 const inp = body.querySelector(`input[data-ft="${CSS.escape(g)}"], input[data-hsin="${CSS.escape(g)}"]`);
                 if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
@@ -1620,6 +1622,7 @@
         bnd: null, sectors: null,
         drag: null,
     };
+    let gfx = null;     // Graphic Menu in progress (5.2.2): { r, pts: [[lat, lon]], fixes }
     const RANGES = [25, 50, 75, 100, 150, 200, 300, 400];
     const gpdBody = gpdV.querySelector('.vbody');
     gpdBody.classList.add('gpdbody');
@@ -1640,7 +1643,7 @@
             `<span class="mb ${sel ? '' : 'off'}" data-a="hold">Hold...</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="show">Show</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="showall">Show All</span>` +
-            `<span class="mb off" title="Graphic trial routes are not built yet">Graphic...</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="graphic">Graphic...</span>` +
             `<span class="mb" data-a="clean">Clean Up</span>` +
             `<span class="mb off" title="Read only: amendments are not sent to ERAM">Send AM</span>` +
             `<span class="mb off" title="Read only: interim altitudes are not sent to ERAM">Send INT</span>` +
@@ -1730,6 +1733,7 @@
         else if (a === 'showall' && selected) { gpdShow(selected.gufi, 'all'); return; }
         else if (a === 'plan' && selected) { planOptions(b, aclRows.get(selected.gufi)); return; }
         else if (a === 'hold' && selected) { openPm('hold', aclRows.get(selected.gufi), 'acl'); return; }
+        else if (a === 'graphic' && selected) { openGfx(aclRows.get(selected.gufi)); return; }
         else if (a === 'exit') {
             // 5.2.5: exiting the GPD loses the map center and range (Save GPD Map keeps them).
             S.gpd.lat = null; S.gpd.lon = null; S.gpd.range = DEF.gpd.range; setFuture(0);
@@ -1992,8 +1996,9 @@
         gpd.view = { lat0, lon0 };
         const scale = Math.min(w, h) / 2 / S.gpd.range;   // px per NM
         const cosL = Math.cos(lat0 * Math.PI / 180);
-        const P = SwimGeo.flat(lat0, lon0, scale, w, h).P;
-        gpd.P = P; gpd.scale = scale;
+        const proj = SwimGeo.flat(lat0, lon0, scale, w, h);
+        const P = proj.P;
+        gpd.P = P; gpd.inv = proj.inv; gpd.scale = scale;
 
         // Map: center boundaries (bold white for ours), sector boundaries (white).
         g.lineJoin = 'round';
@@ -2063,6 +2068,16 @@
             const [tx, ty] = P(p0[0], p0[1]);
             g.font = '12px ' + cvFont();
             g.fillText(gpd.trial.id, tx + 6, ty + 14);
+        }
+
+        // Graphic route being built (5.2.2): aircraft, then the points picked so far.
+        const gr = gfx && !gfxV.hidden && aclRows.get(gfx.r.gufi);
+        if (gr && gr.lat != null) {
+            const pts = [[gr.lat, gr.lon], ...gfx.pts].map((p) => P(p[0], p[1]));
+            g.strokeStyle = '#00e0e0'; g.lineWidth = 1.5; g.setLineDash([3, 3]);
+            g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
+            g.lineWidth = 1;
+            for (const [x, y] of pts.slice(1)) { g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
         }
 
         // Data blocks (TI 6110.101 5.1): line 0 alerts, ACID, altitude, destination and speed,
@@ -2195,11 +2210,20 @@
         if (d.moved) { save(); return; }
         const rc = cv.getBoundingClientRect();
         const mx = ev.clientX - rc.left, my = ev.clientY - rc.top;
+        // 5.2.2: with the Graphic Menu open, a left click picks a point of the graphic route.
+        if (gfx && !gfxV.hidden && d.btn === 0 && gpd.inv) {
+            const [lat, lon] = gpd.inv(mx, my);
+            gfx.pts.push([lat, lon]);
+            gfxV.style.zIndex = ++zTop;     // picking points keeps the menu on top of the GPD
+            renderGfx(); drawGpd();
+            return;
+        }
         let hit = null, best = 12 * 12;
         for (const h of gpd.hits || []) { const dd = (h.x - mx) ** 2 + (h.y - my) ** 2; if (dd < best) { best = dd; hit = h; } }
         if (!hit) return;
         if (d.btn === 0) { selected = selected && selected.gufi === hit.gufi ? null : { list: 'acl', gufi: hit.gufi }; renderAcl(); gpdMenu(); drawGpd(); }
         else if (d.btn === 1) gpdShow(hit.gufi, 'all');
+        else if (d.btn === 2) openGfx(aclRows.get(hit.gufi));     // 5.2.2: right-click a data block
     });
     cv.addEventListener('wheel', (ev) => {
         ev.preventDefault();
@@ -2207,6 +2231,73 @@
         S.gpd.range = RANGES[Math.max(0, Math.min(RANGES.length - 1, (i < 0 ? 3 : i) + (ev.deltaY > 0 ? 1 : -1)))];
         save(); gpdMenu(); drawGpd();
     }, { passive: false });
+
+    // ── Graphic Menu (TI 6110.101 5.2.2, Fig 5-7) ──────────────────────────
+    // Opened by Graphic... with a GPD entry selected, or by right-clicking its data block (the
+    // manual: the destination field). Left clicks on the map pick the points of a new route; a
+    // rejoin fix from the columns completes it, and the graphic trial plan is drawn on the GPD.
+    // A trial with points is not probed (our probe flies direct to one fix); with no points it is
+    // a direct-to trial and is probed. Include PAR / Append * / Append (+) are amendment options,
+    // grayed because nothing is sent to ERAM.
+    const gfxV = fixedView('gfx', 'Graphic Menu', 'gfxm');
+    gfxV.hidden = true; S.views.gfx.hidden = true;
+    const llTxt = (lat, lon) => {
+        const dm = (v, n) => { const a = Math.abs(v), d = Math.floor(a), m = Math.round((a - d) * 60);
+            return String(m === 60 ? d + 1 : d).padStart(n, '0') + String(m === 60 ? 0 : m).padStart(2, '0'); };
+        return `${dm(lat, 2)}${lat < 0 ? 'S' : 'N'}/${dm(lon, 3)}${lon < 0 ? 'W' : 'E'}`;
+    };
+    function openGfx(r) {
+        if (!r) return;
+        gfx = { r, pts: [], fixes: null };
+        gfxV.hidden = false; S.views.gfx.hidden = false; gfxV.style.zIndex = ++zTop;
+        renderGfx(); drawGpd(); save();
+        routeFixes(r).then((f) => { if (gfx && gfx.r === r) { gfx.fixes = f; renderGfx(); } });
+    }
+    function closeGfx() { gfx = null; gfxV.hidden = true; S.views.gfx.hidden = true; drawGpd(); save(); }
+    function renderGfx() {
+        if (!gfx) return;
+        const r = gfx.r;
+        let cols = '';
+        if (gfx.fixes == null) cols = '<div class="empty">Loading route...</div>';
+        else if (!gfx.fixes.length) cols = '<div class="empty">No route fixes ahead.</div>';
+        else {
+            const half = Math.ceil(gfx.fixes.length / 2), c = [gfx.fixes.slice(0, half), gfx.fixes.slice(half)];
+            cols = `<div class="gfxcols">` + c.map((k) => `<div class="dcol">` + k.map((f) =>
+                `<div class="dfx" data-rj="${esc(f.id)}" title="${esc(f.nm + ' NM' + (f.eta ? ', ' + f.eta + 'Z' : ''))}">${esc(f.id)}</div>`).join('') + `</div>`).join('') + `</div>`;
+        }
+        gfxV.querySelector('.vbody').innerHTML =
+            `<div class="gfxid">${esc(pad3(r.cid))} ${esc(r.acid || '')} ${esc(r.type || '')}</div>` +
+            `<div class="gfxck"><span class="off" title="${esc(RO)}">&#9633; Include PAR</span>` +
+            `<span class="off" title="${esc(RO)}">&#9633; Append *</span><span class="off" title="${esc(RO)}">&#9633; Append &#8853;</span></div>` +
+            cols +
+            `<div class="gfxpts">${gfx.pts.length ? gfx.pts.map((p) => llTxt(p[0], p[1])).join(' ') : 'Pick points on the GPD, then a rejoin fix.'}</div>` +
+            `<div class="trow ends"><span class="pb${gfx.pts.length ? '' : ' off'}" data-g="undo">Undo Point</span><span class="pb" data-g="exit">Exit</span></div>`;
+    }
+    gfxV.querySelector('.vbody').addEventListener('click', async (ev) => {
+        if (!gfx) return;
+        const b = ev.target.closest('[data-g]');
+        if (b && !b.classList.contains('off')) {
+            if (b.dataset.g === 'exit') closeGfx();
+            else { gfx.pts.pop(); renderGfx(); drawGpd(); }
+            return;
+        }
+        const f = ev.target.closest('[data-rj]');
+        if (!f) return;
+        const r = gfx.r, pts = gfx.pts.slice(), fixes = gfx.fixes || [];
+        const i = fixes.findIndex((x) => x.id === f.dataset.rj);
+        closeGfx();
+        if (!pts.length) { runTrial(r, { fix: f.dataset.rj }, `Direct ${f.dataset.rj}`); openGpd(); return; }
+        const desc = 'Graphic ' + pts.map((p) => llTxt(p[0], p[1])).join('..') + '..' + f.dataset.rj;
+        const tr = await runTrial(r, null, desc,
+            { note: 'Drawn on the GPD; graphic trials are not probed (the probe flies direct to one fix)' });
+        const cur = aclRows.get(r.gufi) || r;
+        gpd.trial = {
+            gufi: r.gufi, id: tr.id, route: desc,
+            pts: [[cur.lat, cur.lon, ''], ...pts.map((p) => [p[0], p[1], '']),
+                ...fixes.slice(Math.max(0, i)).filter((x) => x.lat != null).map((x) => [x.lat, x.lon, x.id])],
+        };
+        sendTrial(); renderPlans(); openGpd(); drawGpd();
+    });
     new ResizeObserver(() => drawGpd()).observe(gpdBody);
     gpdTitle(); gpdMenu(); loadMaps();
     if (document.fonts) document.fonts.ready.then(() => { drawGpd(); drawWind(); });

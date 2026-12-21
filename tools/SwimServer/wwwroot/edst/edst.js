@@ -32,6 +32,8 @@
         'ZLA', 'ZLC', 'ZMA', 'ZME', 'ZMP', 'ZNY', 'ZOA', 'ZOB', 'ZSE', 'ZTL'];
 
     const $ = (id) => document.getElementById(id);
+    // Canvas text (GPD, Wind Grid) in the ERAM face, as vEDST draws its GPD.
+    const cvFont = () => getComputedStyle(document.documentElement).getPropertyValue('--tbfont').trim() || 'monospace';
     const esc = SwimUtil.esc;
 
     // ── Sign on ────────────────────────────────────────────────────────────
@@ -89,15 +91,27 @@
             wx: { x: 1200, y: 8, w: 0, h: 0, hidden: true },
             as: { x: 1200, y: 260, w: 0, h: 0, hidden: true },
             sig: { x: 120, y: 60, w: 0, h: 0, hidden: true },
+            gi: { x: 160, y: 100, w: 0, h: 0, hidden: true },
+            saa: { x: 220, y: 80, w: 0, h: 0, hidden: true },
             wind: { x: 300, y: 60, w: 760, h: 600, hidden: true },
             mca: { x: 8, y: 800, w: 0, h: 0, hidden: false },
+            tmpl: { x: 300, y: 110, w: 0, h: 0, hidden: true },
+            eqp: { x: 340, y: 150, w: 0, h: 0, hidden: true },
+            gfx: { x: 260, y: 120, w: 0, h: 0, hidden: true },
             ra: { x: 1020, y: 800, w: 0, h: 0, hidden: false },
         },
-        gpd: { range: 100, lat: null, lon: null, suppress: false },
+        gpd: { range: 100, lat: null, lon: null, suppress: false, saved: null,
+            // Map Options (5.2.5): Map Features layers and AC Display settings.
+            feat: { sector: true, centers: true, saa: false, saaLbl: false, awy: false, apt: false, aptLbl: false,
+                nav: false, navLbl: false, wpt: false, wptLbl: false, scale: true },
+            ac: { altLo: null, altHi: null, offset: false, preview: 0 } },
         keepAll: false, nonAdsb: true, tbBottom: false, tbMore: false,
         wx: { ids: [], lines: 10, font: 2, bright: 80 },
         as: { slots: [], lines: 5, col: 2, font: 1, bright: 76 },
         sig: { lines: 21, font: 2, bright: 80, viewSupp: true, ack: {}, supp: {}, open: {} },
+        // GI Messages View (ch. 9): LINES 3-21, FONT 1-3, BRIGHT 0-100 (Fig 9-3 nominal 10/2/80).
+        gi: { lines: 10, font: 2, bright: 80, ack: {}, del: {} },
+        saa: { adj: false },
         wind: { alt: 290, range: 400, lat: null, lon: null, temp: false, altMenu: false },
         // MCA and RA View Menus (TI 6110.101 Figs 1-16, 1-18).
         mcaV: { paLines: 2, width: 50, font: 2, bright: 80 },
@@ -108,10 +122,11 @@
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
     S = Object.assign(structuredClone(DEF), S || {});
-    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'gi', 'saa', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
+    for (const k of ['feat', 'ac']) S.gpd[k] = Object.assign(structuredClone(DEF.gpd[k]), S.gpd[k] || {});
     // SIG and WIND data (TI 6110.101 ch. 10 and 7), declared here because the toolbar reads it.
-    const WXS = { sig: [], sigOk: null, sigStale: false, wind: null, windOk: null, windAt: 0 };
+    const WXS = { sig: [], sigOk: null, sigStale: false, wind: null, windOk: null, windAt: 0, gi: [], giOk: null };
     let saveT = 0;
     function save() {
         clearTimeout(saveT);
@@ -138,7 +153,7 @@
     const tb = $('toolbar');
     const NA = {
         not: 'NOTAMs are not on our SWIM feeds',
-        gi: 'General Information messages are not on our SWIM feeds', ua: 'The Update Area lists ERAM update messages, which are not on our SWIM feeds',
+        ua: 'The Update Area lists ERAM update messages, which are not on our SWIM feeds',
         status: 'Channel status is ERAM-internal', outage: 'Service outages are ERAM-internal',
         fel: 'Flight events are not on our SWIM feeds',
     };
@@ -157,7 +172,7 @@
             btn('gpd', 'GPD', shown('gpd'), 'Graphic Plan Display') +
             btn('plans', 'PLANS', shown('plans') + (readouts.length || trials.length ? '' : ' empty'), 'Plans Display') +
             btn('wx', 'WX<br>REPORT', 'two ' + shown('wx'), 'Weather Station Report (METARs)') +
-            sigButton() + na('not', 'NOT') + na('gi', 'GI') + na('ua', 'UA') +
+            sigButton() + na('not', 'NOT') + giButton() + na('ua', 'UA') +
             btn('keepall', 'KEEP<br>ALL', 'two ' + (S.keepAll ? 'on' : '')) +
             `<div class="tbgap"></div>` +
             na('status', 'STATUS') + na('outage', 'OUTAGE') +
@@ -198,6 +213,7 @@
             if (id === 'wind') openWind();
         }
         else if (id === 'sig') { showOrSuppress('sig'); pollSig(); }
+        else if (id === 'gi') { showOrSuppress('gi'); pollGi(); }
         else if (id === 'wx' || id === 'as') { showOrSuppress(id); }
         else if (id === 'mca' || id === 'ra') { mcaRaToggle(id); }
         else if (id === 'nonadsb') { S.nonAdsb = !S.nonAdsb; renderAcl(); renderDep(); }
@@ -221,8 +237,8 @@
         const v = document.createElement('section');
         v.className = 'view ' + (cls || '');
         v.dataset.view = id;
-        v.innerHTML = `<div class="vtitle"><span class="min" title="Minimize" data-nodrag>&minus;</span>` +
-            `<span class="tt"></span><span class="wm" title="Lower" data-nodrag></span><span class="max" title="Maximize" data-nodrag></span></div>` +
+        v.innerHTML = `<div class="vtitle"><span class="min" title="Minimize: close the view (its toolbar button brings it back)" data-nodrag>&minus;</span>` +
+            `<span class="tt"></span><span class="icn" title="Minimize" data-nodrag></span><span class="max" title="Maximize / Restore" data-nodrag></span></div>` +
             `<div class="vmenu"></div><div class="vaf"></div><div class="vhead"></div><div class="vbody"></div>`;
         const g = S.views[id];
         const small = /\bsmall\b/.test(cls || '');
@@ -238,8 +254,12 @@
         v.addEventListener('mouseenter', () => { for (const o of Object.values(views)) o.classList.toggle('focus', o === v); });
         v.addEventListener('mouseleave', () => v.classList.remove('focus'));
         v.addEventListener('mousedown', () => { v.style.zIndex = ++zTop; }, true);
-        v.querySelector('.min').addEventListener('click', () => { g.hidden = true; v.hidden = true; save(); renderToolbar(); });
-        v.querySelector('.wm').addEventListener('click', () => lower(id));
+        // Title bar (TI 6110.101 2.2-2.3, 4.1.1, 5.1.1): the view minimize (-) at the left closes
+        // the view; at the right the minimize and maximize/restore buttons. A minimized view comes
+        // back from its toolbar button, which also raises and lowers it (2.3).
+        const hide = () => { g.hidden = true; v.hidden = true; save(); renderToolbar(); };
+        v.querySelector('.min').addEventListener('click', hide);
+        v.querySelector('.icn').addEventListener('click', hide);
         v.querySelector('.max').addEventListener('click', () => {
             if (g.max) { Object.assign(v.style, g.max); g.max = null; }
             else {
@@ -255,7 +275,7 @@
         if (small) {
             // TI 6110.101 ch. 11-12: these views have M, the title and the minimize pick only.
             const t = v.querySelector('.vtitle');
-            t.querySelector('.wm').remove(); t.querySelector('.max').remove();
+            t.querySelector('.icn').remove(); t.querySelector('.max').remove();
             t.insertAdjacentHTML('afterbegin', '<span class="mm" title="View menu" data-nodrag>M</span>');
             t.appendChild(t.querySelector('.min'));
         }
@@ -285,23 +305,65 @@
 
     // ── Menus ──────────────────────────────────────────────────────────────
     const menu = $('menu');
-    function openMenu(anchor, title, items) {
+    function openMenu(anchor, title, items, exit) {
         menu.innerHTML = `<div class="mt">${esc(title)}</div>` + items.map((it, i) =>
             it === '-' ? '<div class="msep"></div>'
-                : `<div class="mi ${it.on ? 'on' : ''} ${it.off ? 'off' : ''}" data-i="${i}">${esc(it.label)}</div>`).join('');
+                : it.input ? `<div class="mi inp ${it.off ? 'off' : ''}" data-i="${i}">${esc(it.label)}` +
+                    `<input data-i="${i}" value="${esc(it.input.value)}" size="${it.input.size || 7}" maxlength="${it.input.max || 7}" spellcheck="false"${it.off ? ' disabled' : ''}></div>`
+                : `<div class="mi ${it.on ? 'on' : ''} ${it.off ? 'off' : ''}" data-i="${i}">${esc(it.label)}</div>`).join('') +
+            // GPD menus close with an Exit button (Figs 5-10, 5-11).
+            (exit ? '<div class="mx"><span class="mexit">Exit</span></div>' : '');
+        // A typed field (Enter applies it; the item keeps the menu open by re-opening it).
+        for (const inp of menu.querySelectorAll('input')) {
+            inp.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                const it = items[+inp.dataset.i];
+                if (it.input.set(inp.value.trim().toUpperCase()) === false) { inp.classList.add('bad'); return; }
+                menu.hidden = true;
+                it.act && it.act();
+            });
+        }
         const r = anchor.getBoundingClientRect();
         menu.style.left = Math.min(r.left, innerWidth - 200) + 'px';
         menu.style.top = (r.bottom + 2) + 'px';
         menu.hidden = false;
         menu.onclick = (e) => {
+            if (e.target.closest('.mexit')) { menu.hidden = true; return; }
             const el = e.target.closest('.mi');
-            if (!el || el.classList.contains('off')) return;
+            if (!el || el.classList.contains('off') || el.classList.contains('inp')) return;
             const it = items[+el.dataset.i];
             menu.hidden = true;
             it.act && it.act();
         };
     }
     document.addEventListener('mousedown', (e) => { if (!menu.hidden && !menu.contains(e.target)) menu.hidden = true; });
+
+    // Tools Menu (ACL 3.5, GPD 5.2.6). Airspace status, stream filters and restrictions need
+    // adapted data SWIM does not carry. The GPD's copy adds Save GPD Map / Saved Map.
+    function toolsMenu(anchor, extra) {
+        openMenu(anchor, 'Tools Menu', [
+            { label: 'Airspace Status...', act: () => openSaa() },
+            { label: 'Airport Stream Filter Status...', off: true },
+            { label: 'Options...', act: () => optionsMenu(anchor) },
+            { label: 'Restrictions...', off: true },
+            ...(extra || []),
+        ], !!extra);
+    }
+    function optionsMenu(anchor) {
+        openMenu(anchor, 'Options Menu', [
+            { label: 'Display Coordination Column', off: true },
+            { label: 'Track Delete Option', off: true },
+            { label: 'IAFDOF Manual', on: S.acl.iafdof, act: () => { S.acl.iafdof = !S.acl.iafdof; save(); renderAcl(); } },
+            { label: 'Non-RVSM Indicator', on: S.acl.nrvsm, act: () => { S.acl.nrvsm = !S.acl.nrvsm; save(); renderAcl(); } },
+            '-',
+            // Not ERAM options: links to the ERAM scope window (station link, ours).
+            { label: 'R-Side: Show Trial Plans', on: S.link.trial, act: () => { S.link.trial = !S.link.trial; save(); sendTrial(true); } },
+            { label: 'R-Side: Fix Pick = Direct-To', on: S.link.fixPick, act: () => { S.link.fixPick = !S.link.fixPick; save(); } },
+            { label: 'R-Side: Follow Flight Picks', on: S.link.pick, act: () => { S.link.pick = !S.link.pick; save(); } },
+        ]);
+    }
+
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu.hidden = true; });
 
     // ── Formatting helpers ─────────────────────────────────────────────────
@@ -414,7 +476,7 @@
             `<span class="mb" data-a="sort">Sort...</span>` +
             `<span class="mb" data-a="tools">Tools...</span>` +
             `<span class="mb" data-a="post">Posting Mode</span>` +
-            `<span class="mb off">Template...</span>` +
+            `<span class="mb" data-a="tmpl">Template...</span>` +
             `<span class="mb gap" data-a="clean">Clean Up</span>`;
     }
     acl.querySelector('.vmenu').addEventListener('click', (e) => {
@@ -450,24 +512,9 @@
         } else if (a === 'hold' && selected) {
             openPm('hold', aclRows.get(selected.gufi), 'acl');
         } else if (a === 'tools') {
-            // Tools Menu (3.5). Airspace status, stream filters and restrictions need adapted
-            // data SWIM does not carry.
-            openMenu(b, 'Tools Menu', [
-                { label: 'Airspace Status...', off: true },
-                { label: 'Airport Stream Filter Status...', off: true },
-                { label: 'Options...', act: () => openMenu(b, 'Options Menu', [
-                    { label: 'Display Coordination Column', off: true },
-                    { label: 'Track Delete Option', off: true },
-                    { label: 'IAFDOF Manual', on: S.acl.iafdof, act: () => { S.acl.iafdof = !S.acl.iafdof; save(); renderAcl(); } },
-                    { label: 'Non-RVSM Indicator', on: S.acl.nrvsm, act: () => { S.acl.nrvsm = !S.acl.nrvsm; save(); renderAcl(); } },
-                    '-',
-                    // Not ERAM options: links to the ERAM scope window (station link, ours).
-                    { label: 'R-Side: Show Trial Plans', on: S.link.trial, act: () => { S.link.trial = !S.link.trial; save(); sendTrial(true); } },
-                    { label: 'R-Side: Fix Pick = Direct-To', on: S.link.fixPick, act: () => { S.link.fixPick = !S.link.fixPick; save(); } },
-                    { label: 'R-Side: Follow Flight Picks', on: S.link.pick, act: () => { S.link.pick = !S.link.pick; save(); } },
-                ]) },
-                { label: 'Restrictions...', off: true },
-            ]);
+            toolsMenu(b);
+        } else if (a === 'tmpl') {
+            openTemplate(selected && selected.list === 'acl' ? aclRows.get(selected.gufi) : null);
         }
     });
     function aclAddFind() {
@@ -483,7 +530,11 @@
 
     function aclHeader() {
         const n = poCount();
-        const hsLbl = S.acl.hs ? 'Hdg/Spd' : 'H/S';
+        // 3.1.3.7: closed, the header stars the side that holds data (*H/S*, *H/S, H/S*).
+        const live = liveRows(aclRows, S.ent);
+        const anyH = live.some((r) => r.hdg || (S.ent[r.gufi] || {}).sh);
+        const anyS = live.some((r) => r.spd || (S.ent[r.gufi] || {}).ss);
+        const hsLbl = S.acl.hs ? 'Hdg/Spd' : `${anyH ? '*' : ''}H/S${anyS ? '*' : ''}`;
         acl.querySelector('.vhead').innerHTML =
             `<span class="c c-bk" title="Bookkeeping"><span style="color:var(--green)">&#9635;</span></span>` +
             `<span class="c c-al"><span style="color:var(--red)">R</span> <span style="color:var(--yellow)">Y</span> <span style="color:var(--orange)">A</span></span>` +
@@ -503,6 +554,7 @@
     const liveRows = (rows, ents) => [...rows.values()].filter((r) => !(ents[r.gufi] || {}).del);
     function aclHoldCol() { return liveRows(aclRows, S.ent).some((r) => (S.ent[r.gufi] || {}).hold); }
     function aclTfmCol() { return liveRows(aclRows, S.ent).some((r) => r.tfm); }
+    function depTfmCol() { return liveRows(depRows, S.dent).some((r) => r.tfm); }
     function holdCell(e) {
         if (!e.hold) return '';
         const h = e.hold;
@@ -547,10 +599,7 @@
     }
 
     function hsCell(r, e) {
-        if (!S.acl.hs) {
-            const hh = (r.hdg || e.sh) ? '*H' : 'H', ss = (r.spd || e.ss) ? 'S*' : 'S';
-            return `<span class="hs" data-hs="1">${esc(hh + '/' + ss)}</span>`;
-        }
+        if (!S.acl.hs) return `<span class="hs" data-hs="1">&nbsp;</span>`;     // closed: the header carries the stars
         const part = (sys, scr, fmt, before) => {
             if (scr) {
                 const star = sys ? '*' : '';
@@ -683,8 +732,7 @@
             `<span class="mb ${selected && selected.list === 'dep' ? '' : 'off'}" data-a="plan">Plan Options...</span>` +
             `<span class="mb" data-a="sort">Sort...</span>` +
             `<span class="mb" data-a="post">Posting Mode</span>` +
-            `<span class="mb off">Template...</span>` +
-            `<span class="mb gap" data-a="clean">Clean Up</span>`;
+            `<span class="mb" data-a="tmpl">Template...</span>`;     // 4.1.2: four buttons, no Clean Up
     }
     dep.querySelector('.vmenu').addEventListener('click', (e) => {
         const b = e.target.closest('[data-a]');
@@ -702,8 +750,8 @@
             S.dep.manual = !S.dep.manual;
             if (!S.dep.manual) for (const e of Object.values(S.dent)) if (e.area === 'manual') e.area = 'normal';
             save(); renderDep();
-        } else if (a === 'clean') {
-            cleanUp(depRows, S.dent); renderDep(); renderToolbar();
+        } else if (a === 'tmpl') {
+            openTemplate(selected && selected.list === 'dep' ? depRows.get(selected.gufi) : null);
         } else if (a === 'plan' && selected && selected.list === 'dep') {
             planOptions(b, depRows.get(selected.gufi), 'dep');
         }
@@ -729,6 +777,7 @@
             `<span class="c c-ty ${S.dep.type ? '' : 'closed'}" data-h="type">${S.dep.type ? 'Type' : 'T'}</span>` +
             `<span class="c c-alt">Alt.</span>` +
             `<span class="c c-cd ${S.dep.code ? '' : 'closed'}" data-h="code">${S.dep.code ? 'Code' : 'C'}</span>` +
+            (depTfmCol() ? `<span class="c c-t"></span>` : '') +     // 4.1.3.5: no header
             `<span class="c c-rm"></span><span class="c c-rt">Route</span>`;
     }
     dep.querySelector('.vhead').addEventListener('mousedown', (e) => {
@@ -754,6 +803,7 @@
             `<span class="c c-ty ${S.dep.type ? '' : 'closed'}">${S.dep.type ? esc(r.type || '') : ''}</span>` +
             `<span class="c c-alt"><span class="alt ${r.nonRvsm ? 'nonrvsm' : ''}">${esc(r.alt || '')}</span></span>` +
             `<span class="c c-cd ${S.dep.code ? '' : 'closed'}">${S.dep.code ? esc(r.code || '') : ''}</span>` +
+            (depTfmCol() ? `<span class="c c-t">${r.tfm ? `<span class="tfm" title="${esc('In the traffic of ATCSCC reroute ' + (r.tfm.name || '') + (r.tfm.tmi ? ' (' + r.tfm.tmi + ')' : ''))}">T</span>` : ''}</span>` : '') +
             `<span class="c c-rm">${r.remarks ? `<span class="rmk ${e.rmkRead ? '' : 'unread'}" data-k="rmk">*</span>` : ''}</span>` +
             `<span class="c c-rt" data-k="rt">${routeCell(r, e)}</span></div>`;
         if (e.ftOpen || ft) {
@@ -880,6 +930,7 @@
                 if (btn === 0) selected = { list, gufi: g };
             } else return;
             save(); rerender();
+            if (!views.gpd.hidden) gpdMenu();     // the GPD's Plan Options/Hold/Graphic follow the pick
             if (e.ftOpen || e.hsEdit) {
                 const inp = body.querySelector(`input[data-ft="${CSS.escape(g)}"], input[data-hsin="${CSS.escape(g)}"]`);
                 if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
@@ -945,7 +996,7 @@
 
     // ── Plans Display (TI 6110.101 ch. 6) ──────────────────────────────────
     // Current plans (FP readouts and messages) first, then trial plans. Menu per Figure 6-1;
-    // Send AM, Show INT, Tools and Template would send to or read from ERAM and are grayed.
+    // Send AM, Show INT and Tools would send to or read from ERAM and are grayed.
     const plans = makeView('plans', 'Plans Display', 'plans');
     plans.querySelector('.vaf').remove();
     plans.querySelector('.vhead').remove();
@@ -959,7 +1010,7 @@
             `<span class="mb off" title="SWIM is read only">Send AM</span>` +
             `<span class="mb off" title="SWIM is read only">Show INT</span>` +
             `<span class="mb off">Tools...</span>` +
-            `<span class="mb off">Template...</span>` +
+            `<span class="mb" data-a="tmpl">Template...</span>` +
             `<span class="mb ${plansSel && plansSel.r ? '' : 'off'}" data-a="icao" title="Append the ICAO flight plan items">ICAO</span>` +
             `<span class="mb gap" data-a="clean">Clean Up</span>`;
     }
@@ -970,6 +1021,7 @@
         const r = plansSel && (aclRows.get(plansSel.gufi) || depRows.get(plansSel.gufi) || plansSel.r);
         if (a === 'clean') { readouts.length = 0; trials.length = 0; plansSel = null; gpd.trial = null; sendTrial(); drawGpd(); renderPlans(); }
         else if (a === 'icao' && plansSel) { plansSel.icao = true; renderPlans(); }
+        else if (a === 'tmpl') openTemplate(r || null);
         else if (a === 'plan' && r) planOptions(b, r, depRows.has(r.gufi) && !aclRows.has(r.gufi) ? 'dep' : 'acl');
         else if (a === 'show' && r) { openGpd(); gpdShow(r.gufi, 'show'); }
         else if (a === 'showall' && r) { openGpd(); gpdShow(r.gufi, 'all'); }
@@ -1066,12 +1118,26 @@
     function planOptions(anchor, r, list) {
         if (!r) return;
         list = list || 'acl';
-        const e = entOf(list, r.gufi);
+        const e = entOf(list === 'dep' ? 'dep' : 'acl', r.gufi);
         const p = r.probe || {};
-        const rerender = () => { save(); (list === 'acl' ? renderAcl : renderDep)(); renderToolbar(); };
+        const rerender = () => { save(); (list === 'dep' ? renderDep : renderAcl)(); renderToolbar(); if (list === 'gpd') drawGpd(); };
         const del = () => { e.del = true; if (selected && selected.gufi === r.gufi) selected = null; rerender(); };
         const keep = { label: 'Keep', on: !!e.kept, act: () => { e.kept = !e.kept; rerender(); } };
-        const items = list === 'dep' ? [
+        const items = list === 'gpd' ? [
+            // Fig 5-6: the GPD's own list (Trial Departure and Resubmit, no Keep).
+            { label: 'Altitude...', act: () => openPm('alt', r, 'acl') },
+            { label: 'Speed...', act: () => openPm('spd', r, 'acl') },
+            { label: 'Route...', act: () => openRouteMenu(r) },
+            { label: 'Previous Route...', off: !r.prevRoute, act: () => openPm('prev', r, 'acl') },
+            e.stop ? { label: 'Resume Probe...', act: () => { delete e.stop; note(r, 'Probe resumed'); rerender(); } }
+                : { label: 'Stop Probe...', off: !!p.x, act: () => openPm('stop', r, 'acl') },
+            { label: 'Trial Restrictions...', off: true },
+            { label: 'Trial Departure...', off: true },
+            { label: 'Resubmit', off: true },
+            { label: 'Plans', act: () => readout(r) },
+            { label: 'Delete', off: !!(p.r || p.y) && !e.stop, act: del },
+            { label: 'Exit' },
+        ] : list === 'dep' ? [
             { label: 'Altitude...', act: () => openPm('alt', r, list) },
             { label: 'Route...', act: () => openRouteMenu(r) },
             { label: 'Previous Route...', off: !r.prevRoute, act: () => openPm('prev', r, list) },
@@ -1442,6 +1508,123 @@
         return tr;
     }
 
+    // ── Flight Plan, Amendment and Equipment Templates (3.2.6-3.2.8) ───────
+    // Read only: the fields can be typed in, but Send is grayed because nothing goes to ERAM.
+    // The Amendment Template opens filled from the selected entry (Table 3-4); with nothing
+    // selected, the blank Flight Plan Template (Table 3-3). Not resizable (3.2.6).
+    const T = window.EdstTemplates;
+    function fixedView(id, title, cls) {
+        const v = makeView(id, title, 'small fixed ' + cls);
+        const t = v.querySelector('.vtitle');
+        t.querySelectorAll('.mm, .min').forEach((n) => n.remove());
+        return v;
+    }
+    const tmplV = fixedView('tmpl', 'Amendment Template', 'tmpl');
+    tmplV.hidden = true; S.views.tmpl.hidden = true;
+    let tmpl = null;    // { r, eqpDone }
+    function openTemplate(r) {
+        tmpl = { r: r || null, eqpDone: false };
+        const f = r ? T.amendFields(r) : {};
+        tmplV.querySelector('.tt').textContent = r ? 'Amendment Template' : 'Flight Plan Template';
+        const fld = (k, label, max) => k === 'eqp'
+            ? `<div class="tf"><span class="tb2" data-t="eqp">EQP...</span><input data-f="eqp" maxlength="${max}" value="${esc(f.eqp || '')}"></div>`
+            : `<div class="tf"><span>${label}</span><input data-f="${k}" maxlength="${max}" value="${esc(f[k] || '')}"></div>`;
+        tmplV.querySelector('.vbody').innerHTML =
+            `<div class="trow right"><span class="tb2 off" title="Flight Plan (More) Template: not built">More...</span></div>` +
+            `<div class="trow fields">${T.FIELDS.map(([k, l, m]) => fld(k, l, m)).join('')}</div>` +
+            `<div class="tl">RTE</div>` +
+            `<textarea data-f="rte" rows="3" maxlength="${T.RTE_MAX}" spellcheck="false">${esc(f.rte || '')}</textarea>` +
+            (r ? `<div class="trow right"><span class="tb2" data-t="createfp">Create FP...</span></div>` : '') +
+            `<div class="tl">RMK</div>` +
+            `<textarea data-f="rmk" rows="2" maxlength="${T.RMK_MAX}" spellcheck="false">${esc(f.rmk || '')}</textarea>` +
+            `<div class="trow ends"><span class="tb2 off" title="Read only: nothing is sent to ERAM">Send</span><span class="tb2" data-t="exit">Exit</span></div>`;
+        for (const el of tmplV.querySelectorAll('input, textarea')) el.addEventListener('input', () => { el.value = el.value.toUpperCase(); });
+        tmplV.hidden = false; S.views.tmpl.hidden = false; tmplV.style.zIndex = ++zTop; save();
+        const first = tmplV.querySelector('input[data-f="aid"]');
+        if (first) first.focus();
+    }
+    tmplV.querySelector('.vbody').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-t]');
+        if (!b || b.classList.contains('off')) return;
+        const t = b.dataset.t;
+        if (t === 'exit') closeTemplate();
+        else if (t === 'eqp') openEquipment();
+        else if (t === 'createfp') {
+            // Create FP: the Flight Plan Template filled from this one; equipment data dropped.
+            const vals = {};
+            for (const el of tmplV.querySelectorAll('[data-f]')) vals[el.dataset.f] = el.value;
+            openTemplate(null);
+            for (const el of tmplV.querySelectorAll('[data-f]')) if (el.dataset.f !== 'eqp') el.value = vals[el.dataset.f] || '';
+        }
+    });
+    function closeTemplate() { tmplV.hidden = true; S.views.tmpl.hidden = true; eqpV.hidden = true; S.views.eqp.hidden = true; tmpl = null; save(); }
+
+    const eqpV = fixedView('eqp', 'Equipment Template', 'eqpt');
+    eqpV.hidden = true; S.views.eqp.hidden = true;
+    let eqp = null;     // { tab, init, cur }
+    function openEquipment() {
+        const r = tmpl && tmpl.r;
+        const init = T.equipState(r && r.icao);
+        eqp = { tab: 'surv', init, cur: structuredClone(init) };
+        renderEquipment();
+        eqpV.hidden = false; S.views.eqp.hidden = false; eqpV.style.zIndex = ++zTop; save();
+    }
+    function renderEquipment() {
+        const r = tmpl && tmpl.r;
+        const c = eqp.cur;
+        const cb = (grp, k, label) => `<label class="ck"><input type="checkbox" data-g="${grp}" data-k="${k}"${c[grp][k] ? ' checked' : ''}> ${esc(label)}</label>`;
+        const rb = (name, val, cur, label) => `<label class="ck"><input type="radio" name="${name}" value="${val}"${cur === val ? ' checked' : ''}> ${esc(label)}</label>`;
+        let body = '';
+        if (eqp.tab === 'surv') {
+            body = `<div class="ecols"><div><u>TRANSPONDER CATEGORY</u>${T.SURV_XPDR.map(([k, l]) => rb('xp', k, c.xpdr, l)).join('')}</div>` +
+                `<div><u>ADS-B CATEGORY</u>${T.SURV_ADSB.map((opts, i) => '<div class="egap">' + opts.map(([k, l]) => rb('ad' + i, k, c.adsb[i], l)).join('') + '</div>').join('')}</div>` +
+                `<div><u>ADS-B CERTIFICATION</u><label class="ck"><input type="checkbox" disabled> 260B (1090)</label><label class="ck"><input type="checkbox" disabled> 282B (UAT)</label></div></div>` +
+                `<div class="etxt">SUR/<input data-x="surText" value="${esc(c.surText)}"></div>`;
+        } else if (eqp.tab === 'nav') {
+            body = `<div class="ecols"><div><u>NAVAIDS</u>${T.NAV_AIDS.map(([k, l]) => cb('nav', k, l)).join('')}</div>` +
+                `<div><u>RNAV</u>${T.NAV_RNAV.map(([k, l]) => cb('nav', k, l)).join('')}</div>` +
+                `<div>${rb('rnp', 'rnav', c.rnp ? 'rnp' : 'rnav', 'RNAV')} ${rb('rnp', 'rnp', c.rnp ? 'rnp' : 'rnav', 'RNP')}` +
+                T.NAV_PHASE.map(([k, l]) => `<label class="ck"><input class="ph" data-p="${k}" maxlength="4" value="${esc(c.phase[k] || '')}"> ${esc(l)}</label>`).join('') + `</div>` +
+                `<div><u>RVSM</u><label class="ck"><input type="checkbox" data-r="rvsm"${c.rvsm ? ' checked' : ''}> W (RVSM)</label></div></div>` +
+                `<div class="etxt">NAV/<input data-x="navText" value="${esc(c.navText)}"></div>`;
+        } else if (eqp.tab === 'comm') {
+            body = `<div class="ecols">${T.COMM.map(([h, list]) => `<div><u>${h}</u>${list.map(([k, l]) => cb('comm', k, l)).join('')}</div>`).join('')}</div>` +
+                `<div class="etxt">DAT/<input data-x="datText" value="${esc(c.datText)}"></div>` +
+                `<div class="etxt">COM/<input data-x="comText" value="${esc(c.comText)}"></div>`;
+        } else {
+            body = `<div class="ecols"><div>${T.APP.map(([k, l]) => cb('app', k, l)).join('')}</div>` +
+                `<div><label class="ck"><input type="checkbox" data-r="std"${c.std ? ' checked' : ''}> S (STANDARD)</label></div></div>`;
+        }
+        const tab = (k, l) => `<span class="tb2 ${eqp.tab === k ? 'on' : ''}" data-e="tab" data-k="${k}">${l}</span>`;
+        eqpV.querySelector('.vbody').innerHTML =
+            `<div class="ehead">${esc(r ? `${pad3(r.cid)} ${r.acid || ''}` : '')}</div>` +
+            `<div class="trow">${tab('surv', 'SURV')}${tab('nav', 'NAV')}${tab('comm', 'COMM')}${tab('app', 'APP/SERV')}<span class="tb2 push" data-e="reset">RESET</span></div>` +
+            `<div class="ebody">${body}</div>` +
+            `<div class="trow ends"><span class="tb2" data-e="ok">OK</span><span class="tb2" data-e="cancel">Cancel</span></div>`;
+    }
+    eqpV.querySelector('.vbody').addEventListener('change', (e) => {
+        const el = e.target, c = eqp.cur;
+        if (el.dataset.g) c[el.dataset.g][el.dataset.k] = el.checked;
+        else if (el.dataset.r) c[el.dataset.r] = el.checked;
+        else if (el.dataset.x) c[el.dataset.x] = el.value.toUpperCase();
+        else if (el.dataset.p) c.phase[el.dataset.p] = el.value;
+        else if (el.name === 'xp') c.xpdr = el.value;
+        else if (/^ad\d$/.test(el.name)) c.adsb[+el.name[2]] = el.value;
+        else if (el.name === 'rnp') c.rnp = el.value === 'rnp';
+    });
+    eqpV.querySelector('.vbody').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-e]');
+        if (!b) return;
+        const a = b.dataset.e;
+        if (a === 'tab') { eqp.tab = b.dataset.k; renderEquipment(); }
+        else if (a === 'reset') { eqp.cur = structuredClone(eqp.init); renderEquipment(); }
+        else {
+            // OK keeps the choices and grays the template's EQP box (Table 3-11); Cancel drops them.
+            if (a === 'ok' && tmpl) { tmpl.eqpDone = true; const i = tmplV.querySelector('input[data-f="eqp"]'); if (i) i.disabled = true; }
+            eqpV.hidden = true; S.views.eqp.hidden = true; save();
+        }
+    });
+
     // ── Graphic Plan Display (TI 6110.101 ch. 5) ───────────────────────────
     const gpdV = makeView('gpd', 'Graphic Plan Display - Current Time', 'gpd');
     gpdV.querySelector('.vaf').remove();
@@ -1454,31 +1637,92 @@
         bnd: null, sectors: null,
         drag: null,
     };
+    let gfx = null;     // Graphic Menu in progress (5.2.2): { r, pts: [[lat, lon]], fixes }
     const RANGES = [25, 50, 75, 100, 150, 200, 300, 400];
     const gpdBody = gpdV.querySelector('.vbody');
     gpdBody.classList.add('gpdbody');
     gpdBody.innerHTML = '<canvas></canvas>';
     const cv = gpdBody.querySelector('canvas');
+    // Menu bar (5.1.2, buttons a-p in the manual's order) and its second row: the range scale and
+    // the Future Time Bar (5.1.2, Fig 5-3).
     function gpdMenu() {
         const sel = selected && selected.list === 'acl' && aclRows.has(selected.gufi);
+        const saved = S.gpd.saved;
+        const ft = gpd.future;
+        // Fig 5-2/5-3: two rows of buttons, Future Time at the right of row 2 with its minute
+        // above the slider, and the range scale on a line of its own below (Map Features can
+        // remove it, and the menu bar shrinks by that line).
         gpdV.querySelector('.vmenu').innerHTML =
+            `<div class="gmrow">` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="plan">Plan Options...</span>` +
-            `<span class="mb off">Hold...</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="hold">Hold...</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="show">Show</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="showall">Show All</span>` +
-            `<span class="mb off">Graphic...</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="graphic">Graphic...</span>` +
             `<span class="mb" data-a="clean">Clean Up</span>` +
-            `<span class="mb off">Send AM</span><span class="mb off">Send INT</span><span class="mb off">Template...</span>` +
+            `<span class="mb off" title="Read only: amendments are not sent to ERAM">Send AM</span>` +
+            `<span class="mb off" title="Read only: interim altitudes are not sent to ERAM">Send INT</span>` +
+            `<span class="mb" data-a="tmpl">Template...</span>` +
+            `<span class="mb" data-a="exit" title="Close the GPD (the map center and range are not kept)">Exit</span>` +
+            `</div><div class="gmrow">` +
             `<span class="mb" data-a="recenter">Recenter</span>` +
-            `<span class="mb" data-a="range" title="Left: closer, middle: farther; or the mouse wheel">Range 0-${S.gpd.range}</span>` +
+            `<span class="mb" data-a="range" title="Left: closer, middle: farther; or the mouse wheel">Range ${S.gpd.range}</span>` +
             `<span class="mb ${S.gpd.suppress ? 'on' : ''}" data-a="supp">${S.gpd.suppress ? 'Restore' : 'Suppress'}</span>` +
-            `<span class="ftb" title="Future Time Bar: project the picture up to 20 minutes ahead">` +
-            `<input type="range" min="0" max="20" step="1" value="${gpd.future}" id="gpdFuture"><span id="gpdFt">${gpd.future ? '+' + gpd.future : 'NOW'}</span></span>`;
-        const f = $('gpdFuture');
-        f.addEventListener('input', () => {
-            gpd.future = +f.value;
-            $('gpdFt').textContent = gpd.future ? '+' + gpd.future : 'NOW';
-            gpdTitle(); drawGpd();
+            `<span class="mb" data-a="mapopt">Map Options...</span>` +
+            `<span class="mb" data-a="tools">Tools...</span>` +
+            `<span class="mb ${saved ? '' : 'off'}" data-a="saved"${saved ? ` title="Range ${saved.range}"` : ''}>Saved Map</span>` +
+            `<span class="ftb" title="Future Time Bar: left-drag the slider, left-click to step a minute toward the cursor, middle-click to jump">` +
+            `<span class="ftl">Future Time</span><span class="ftt" id="gpdFtb">` +
+            `<span class="fth" style="left:${ft * 5}%"><b id="gpdFt">${ft}</b></span></span></span>` +
+            `</div>` + (S.gpd.feat.scale ? `<div class="gmrow gscale"><canvas id="gpdScale" height="16"></canvas></div>` : '');
+        drawScale();
+        ftbWire($('gpdFtb'));
+    }
+    // Future Time Bar (5.1.2): works like a scroll bar.
+    function setFuture(m) {
+        m = Math.max(0, Math.min(20, Math.round(m)));
+        if (m === gpd.future) return;
+        gpd.future = m;
+        const h = gpdV.querySelector('.fth');
+        if (h) h.style.left = (m * 5) + '%';
+        $('gpdFt').textContent = m;
+        gpdTitle(); drawGpd();
+    }
+    // Range scale (5.1.2): a ruler of a tenth of the range (0-25 at Range 250) drawn to the map's
+    // scale, with five increment marks.
+    function drawScale() {
+        const c = $('gpdScale');
+        if (!c || !gpd.scale) return;
+        const nm = S.gpd.range / 10, px = nm * gpd.scale;
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.ceil(px + 60);
+        c.width = w * dpr; c.height = 16 * dpr; c.style.width = w + 'px'; c.style.height = '16px';
+        const g = c.getContext('2d');
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(4.5, 3.5); g.lineTo(4.5 + px, 3.5);
+        for (let i = 0; i <= 5; i++) { const x = Math.round(4 + px * i / 5) + 0.5; g.moveTo(x, 1); g.lineTo(x, 6); }
+        g.stroke();
+        g.font = '11px ' + cvFont();
+        g.fillText('0', 2, 15);
+        const t = String(nm); g.fillText(t, 4 + px - g.measureText(t).width / 2, 15);
+    }
+    function ftbWire(bar) {
+        const at = (ev) => { const r = bar.getBoundingClientRect(); return (ev.clientX - r.left) / r.width * 20; };
+        bar.addEventListener('contextmenu', (ev) => ev.preventDefault());
+        bar.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            const m = at(ev);
+            if (ev.button === 1) { setFuture(m); return; }               // c. jump to the cursor
+            if (ev.button !== 0) return;
+            if (ev.target.closest('.fth')) {                    // a. drag the slider
+                bar.setPointerCapture(ev.pointerId);
+                const mv = (e2) => setFuture(at(e2));
+                const up = () => { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); };
+                bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up);
+                return;
+            }
+            setFuture(gpd.future + (m > gpd.future ? 1 : -1));            // b. one minute toward it
         });
     }
     function gpdTitle() {
@@ -1486,6 +1730,7 @@
             ? `Graphic Plan Display - Future Time +${gpd.future}` : 'Graphic Plan Display - Current Time';
         gpdV.classList.toggle('future', gpd.future > 0);
     }
+    const sameMap = (a) => a && a.range === S.gpd.range && a.lat === S.gpd.lat && a.lon === S.gpd.lon;
     gpdV.querySelector('.vmenu').addEventListener('mousedown', (ev) => {
         const b = ev.target.closest('[data-a]');
         if (!b || b.classList.contains('off')) return;
@@ -1501,9 +1746,152 @@
         else if (a === 'supp') S.gpd.suppress = !S.gpd.suppress;
         else if (a === 'show' && selected) { gpdShow(selected.gufi, 'show'); return; }
         else if (a === 'showall' && selected) { gpdShow(selected.gufi, 'all'); return; }
-        else if (a === 'plan' && selected) { planOptions(b, aclRows.get(selected.gufi)); return; }
+        else if (a === 'plan' && selected) { ev.stopPropagation(); planOptions(b, aclRows.get(selected.gufi), 'gpd'); return; }
+        else if (a === 'hold' && selected) { openPm('hold', aclRows.get(selected.gufi), 'acl'); return; }
+        else if (a === 'graphic' && selected) { openGfx(aclRows.get(selected.gufi)); return; }
+        else if (a === 'exit') {
+            // 5.2.5: exiting the GPD loses the map center and range (Save GPD Map keeps them).
+            S.gpd.lat = null; S.gpd.lon = null; S.gpd.range = DEF.gpd.range; setFuture(0);
+            gpdV.hidden = true; S.views.gpd.hidden = true; save(); renderToolbar(); gpdMenu();
+            return;
+        }
+        else if (a === 'saved' && S.gpd.saved) { Object.assign(S.gpd, { range: S.gpd.saved.range, lat: S.gpd.saved.lat, lon: S.gpd.saved.lon }); }
+        else if (a === 'tmpl') { openTemplate(selected && selected.list === 'acl' ? aclRows.get(selected.gufi) : null); return; }
+        else if (a === 'mapopt') { ev.stopPropagation(); mapOptions(b); return; }
+        else if (a === 'tools') {
+            ev.stopPropagation();   // the menu opens on this press; don't let it close it
+            // 5.2.6 e: "Save GPD Map" until the current map is the saved one, then "Saved Map".
+            toolsMenu(b, [sameMap(S.gpd.saved)
+                ? { label: 'Saved Map', act: () => {} }
+                : { label: 'Save GPD Map', act: () => { saveGpdMap(); } }]);
+            return;
+        }
         save(); gpdMenu(); drawGpd();
     });
+    function saveGpdMap() {
+        // A map never panned is centered on the traffic; keep the center actually shown.
+        if (S.gpd.lat == null && gpd.view) { S.gpd.lat = gpd.view.lat0; S.gpd.lon = gpd.view.lon0; }
+        S.gpd.saved = { range: S.gpd.range, lat: S.gpd.lat, lon: S.gpd.lon };
+        save(); gpdMenu(); drawGpd();
+    }
+
+    // Map Options Menu (5.2.5): Map Features and AC Display.
+    function mapOptions(anchor) {
+        openMenu(anchor, 'Map Options Menu', [
+            { label: 'Map Features...', act: () => mapFeatures(anchor) },
+            { label: 'AC Display Menu...', act: () => acDisplay(anchor) },
+        ], true);
+    }
+    // Map Features (5.2.5 item 1, symbols per Fig 5-4). Labels exist only for fixes,
+    // intersections, airports and SAAs (5.1.3); boundaries and airways have none.
+    const FEAT = [
+        ['sector', 'Sector Boundaries'], ['centers', 'Adjacent Center Boundaries'],
+        ['approach', 'Approach Control Boundaries', 'No approach control boundary source'],
+        ['saa', 'Special Activity Airspace'], ['saaLbl', 'SAA Labels'], ['awy', 'Airways'],
+        ['apt', 'Airports'], ['aptLbl', 'Airport Labels'], ['nav', 'NAVAIDs'], ['navLbl', 'NAVAID Labels'],
+        ['wpt', 'Waypoints'], ['wptLbl', 'Waypoint Labels'], ['scale', 'Range Scale'],
+    ];
+    function mapFeatures(anchor) {
+        openMenu(anchor, 'Map Features Menu', FEAT.map(([k, label, na]) => na ? { label, off: true } : {
+            label, on: !!S.gpd.feat[k],
+            act: () => { S.gpd.feat[k] = !S.gpd.feat[k]; save(); loadFeatures(); gpdMenu(); drawGpd(); mapFeatures(anchor); },
+        }), true);
+    }
+    const altTxt = (lo, hi) => (lo == null && hi == null) ? '' : `${pad3(lo == null ? 0 : lo)}B${pad3(hi == null ? 999 : hi)}`;
+    function acDisplay(anchor) {
+        const ac = S.gpd.ac;
+        const again = () => { save(); drawGpd(); acDisplay(anchor); };
+        openMenu(anchor, 'AC Display Menu', [
+            { label: 'Aircraft List Filter', on: true, off: true },
+            { label: 'Altitude Filter Limits ', input: { value: altTxt(ac.altLo, ac.altHi), size: 7, max: 7, set: (v) => {
+                if (!v) { ac.altLo = null; ac.altHi = null; return true; }
+                const m = /^(\d{1,3})B(\d{1,3})$/.exec(v);
+                if (!m || +m[1] > +m[2]) return false;
+                ac.altLo = +m[1]; ac.altHi = +m[2]; return true;
+            } }, act: again },
+            { label: 'Auto Data Block Offset', on: ac.offset, act: () => { ac.offset = !ac.offset; again(); } },
+            { label: 'Route Preview Time (min) ', input: { value: ac.preview ? String(ac.preview) : '', size: 2, max: 2, set: (v) => {
+                if (!v) { ac.preview = 0; return true; }
+                if (!/^\d{1,2}$/.test(v) || +v > 20) return false;
+                ac.preview = +v; return true;
+            } }, act: again },
+        ], true);
+    }
+
+    // Map features from NASR and the FAA's special use airspace layer, fetched once when first
+    // turned on and kept to this center's neighborhood.
+    const featData = {};
+    function nearCenter() {
+        const rings = myBnd().flatMap((f) => SwimGeo.rings(f.geometry));
+        if (!rings.length) return () => true;
+        let a = 90, b = -90, c = 180, d = -180;
+        for (const r of rings) for (const [lon, lat] of r) { a = Math.min(a, lat); b = Math.max(b, lat); c = Math.min(c, lon); d = Math.max(d, lon); }
+        return (lat, lon) => lat > a - 3 && lat < b + 3 && lon > c - 4 && lon < d + 4;
+    }
+    function loadFeatures() {
+        const f = S.gpd.feat;
+        const get = (k, url, conv) => {
+            if (featData[k] !== undefined) return;
+            featData[k] = null;
+            fetch(url).then((r) => r.ok ? r.json() : null).then((j) => {
+                if (!j) { featData[k] = []; return; }
+                const near = nearCenter();
+                featData[k] = conv(j).filter((p) => p.pts || near(p.lat, p.lon));
+                drawGpd();
+            }).catch(() => { featData[k] = []; });
+        };
+        if (f.apt || f.aptLbl) get('apt', '/api/nasr/airports', (j) => (Array.isArray(j) ? j : []).map((p) => ({ id: p.lid || p.Lid, lat: p.lat ?? p.Lat, lon: p.lon ?? p.Lon })));
+        if (f.nav || f.navLbl) get('nav', '/api/nasr/overlay/navaids', (j) => (Array.isArray(j) ? j : []).map((p) => ({ id: p[0], lat: p[1], lon: p[2] })));
+        if (f.wpt || f.wptLbl) get('wpt', '/api/nasr/overlay/fixes', (j) => (Array.isArray(j) ? j : []).map((p) => ({ id: p[0], lat: p[1], lon: p[2] })));
+        if (f.awy) get('awy', '/api/nasr/airways', (j) => (Array.isArray(j) ? j : []).filter((a) => a.points && a.points.some((q) => nearCenter()(q[0], q[1])))
+            .map((a) => ({ id: a.id, pts: a.points, lat: a.points[0][0], lon: a.points[0][1] })));
+        if (f.saa || f.saaLbl) get('saa', '/api/airspace/sua', (j) => (j.areas || []).filter((a) => a.ring && a.ring.length > 2).map((a) => {
+            let x = 0, y = 0;
+            for (const q of a.ring) { x += q[0]; y += q[1]; }
+            return { id: a.name, type: a.type, ring: a.ring, lat: y / a.ring.length, lon: x / a.ring.length };
+        }));
+    }
+    // Drawn under the traffic, white per Fig 5-4: airports a box, VOR/VORTACs a circle with a dot,
+    // other waypoints a plus, SAAs a solid line, airways thin lines.
+    function drawFeatures(g, P, w, h) {
+        const f = S.gpd.feat;
+        const fam = cvFont();
+        g.font = '11px ' + fam; g.lineWidth = 1; g.setLineDash([]);
+        const on = (x, y) => x > -20 && y > -20 && x < w + 20 && y < h + 20;
+        if (f.awy && featData.awy) {
+            g.strokeStyle = '#9a9a9a';
+            for (const a of featData.awy) {
+                g.beginPath();
+                a.pts.forEach((q, i) => { const [x, y] = P(q[0], q[1]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+                g.stroke();
+            }
+        }
+        if ((f.saa || f.saaLbl) && featData.saa) {
+            g.strokeStyle = '#fff'; g.fillStyle = '#fff';
+            for (const a of featData.saa) {
+                if (f.saa) {
+                    g.beginPath();
+                    a.ring.forEach((q, i) => { const [x, y] = P(q[1], q[0]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+                    g.closePath(); g.stroke();
+                }
+                if (f.saaLbl) { const [x, y] = P(a.lat, a.lon); if (on(x, y)) g.fillText(a.id, x, y); }
+            }
+        }
+        const pts = (k, sym, lbl) => {
+            const list = featData[k];
+            if (!list || (!f[k] && !f[lbl])) return;
+            g.strokeStyle = '#fff'; g.fillStyle = '#fff';
+            for (const p of list) {
+                const [x, y] = P(p.lat, p.lon);
+                if (!on(x, y)) continue;
+                if (f[k]) sym(x, y);
+                if (f[lbl]) g.fillText(p.id, x + 6, y - 4);
+            }
+        };
+        pts('wpt', (x, y) => { g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 4, y); g.moveTo(x, y - 4); g.lineTo(x, y + 4); g.stroke(); }, 'wptLbl');
+        pts('nav', (x, y) => { g.beginPath(); g.arc(x, y, 4, 0, 2 * Math.PI); g.stroke(); g.fillRect(x - 1, y - 1, 2, 2); }, 'navLbl');
+        pts('apt', (x, y) => { g.strokeRect(x - 3.5, y - 3.5, 7, 7); }, 'aptLbl');
+    }
 
     function openGpd() {
         if (gpdV.hidden) { gpdV.hidden = false; S.views.gpd.hidden = false; save(); renderToolbar(); }
@@ -1567,10 +1955,11 @@
         };
         if (gpd.bnd) for (const f of gpd.bnd.features || []) {
             const mine = bndId(f) === FAC;
-            g.strokeStyle = mine ? c.mine : c.other; g.lineWidth = mine ? c.mineW : 1;
+            if (!mine && !c.other) continue;
+            g.strokeStyle = mine ? c.mine : c.other; g.lineWidth = mine ? c.mineW : (c.otherW || 1);
             for (const r of SwimGeo.rings(f.geometry)) ringPath(r);
         }
-        if (gpd.sectors) {
+        if (gpd.sectors && c.sector) {
             g.strokeStyle = c.sector; g.lineWidth = 1;
             for (const f of gpd.sectors) for (const r of SwimGeo.rings(f.geometry)) ringPath(r);
         }
@@ -1622,12 +2011,15 @@
         gpd.view = { lat0, lon0 };
         const scale = Math.min(w, h) / 2 / S.gpd.range;   // px per NM
         const cosL = Math.cos(lat0 * Math.PI / 180);
-        const P = SwimGeo.flat(lat0, lon0, scale, w, h).P;
-        gpd.P = P; gpd.scale = scale;
+        const proj = SwimGeo.flat(lat0, lon0, scale, w, h);
+        const P = proj.P;
+        gpd.P = P; gpd.inv = proj.inv; gpd.scale = scale;
 
         // Map: center boundaries (bold white for ours), sector boundaries (white).
         g.lineJoin = 'round';
-        drawMap(g, P, { mine: '#fff', mineW: 2.2, other: '#777', sector: '#cfcfcf' });
+        const F = S.gpd.feat;
+        drawFeatures(g, P, w, h);
+        drawMap(g, P, { mine: '#fff', mineW: 2.2, other: F.centers ? '#fff' : null, otherW: 2.2, sector: F.sector ? '#fff' : null });
 
         const t = gpd.future * 60;
         const ackOf = (r) => (S.ent[r.gufi] || {}).ack || {};
@@ -1664,7 +2056,7 @@
                 g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.5; g.setLineDash([4, 3]);
                 g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]);
                 for (const [x, y] of [[ax, ay], [bx, by]]) { g.beginPath(); g.arc(x, y, 4, 0, 2 * Math.PI); g.stroke(); }
-                g.font = '12px ' + getComputedStyle(document.body).fontFamily;
+                g.font = '12px ' + cvFont();
                 g.fillText(`${hhmm(c.start)}`, ax + 6, ay - 6);
                 // The other aircraft, as surrounding traffic.
                 if (c.other) {
@@ -1685,32 +2077,68 @@
             gpd.trial.pts.forEach((p, i) => { const [x, y] = P(p[0], p[1]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
             g.stroke(); g.setLineDash([]);
             g.fillStyle = '#00e0e0';
-            g.font = '11px ' + getComputedStyle(document.body).fontFamily;
+            g.font = '11px ' + cvFont();
             for (const p of gpd.trial.pts) if (p[2]) { const [x, y] = P(p[0], p[1]); g.fillRect(x - 1.5, y - 1.5, 3, 3); g.fillText(p[2], x + 4, y - 3); }
             const p0 = gpd.trial.pts[Math.floor(gpd.trial.pts.length / 2)];
             const [tx, ty] = P(p0[0], p0[1]);
-            g.font = '12px ' + getComputedStyle(document.body).fontFamily;
+            g.font = '12px ' + cvFont();
             g.fillText(gpd.trial.id, tx + 6, ty + 14);
+        }
+
+        // Graphic route being built (5.2.2): aircraft, then the points picked so far.
+        const gr = gfx && !gfxV.hidden && aclRows.get(gfx.r.gufi);
+        if (gr && gr.lat != null) {
+            const pts = [[gr.lat, gr.lon], ...gfx.pts].map((p) => P(p[0], p[1]));
+            g.strokeStyle = '#00e0e0'; g.lineWidth = 1.5; g.setLineDash([3, 3]);
+            g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
+            g.lineWidth = 1;
+            for (const [x, y] of pts.slice(1)) { g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
         }
 
         // Data blocks (TI 6110.101 5.1): line 0 alerts, ACID, altitude, destination and speed,
         // and the assigned altitude while climbing under an interim.
-        const fam = getComputedStyle(document.body).fontFamily;
+        const fam = cvFont();
         g.font = '13px ' + fam;
         gpd.hits = [];
+        const AC = S.gpd.ac;
+        const placed = [];      // data block rectangles, for Auto Data Block Offset
         for (const r of rows) {
             const p = project(r, t);
             if (!p) continue;
+            // AC Display altitude filter limits (hundreds of feet).
+            if ((AC.altLo != null || AC.altHi != null) && p.alt != null) {
+                const a = p.alt / 100;
+                if (a < (AC.altLo ?? 0) || a > (AC.altHi ?? 999)) continue;
+            }
             const [x, y] = P(p.lat, p.lon);
             if (x < -60 || y < -60 || x > w + 60 || y > h + 60) continue;
             const sel = selected && selected.gufi === r.gufi;
             const shown = gpd.shows.has(r.gufi);
+            // Route preview: where the flight will be in the preview time, straight along its track.
+            if (AC.preview) {
+                const q = project(r, t + AC.preview * 60);
+                if (q) {
+                    const [qx, qy] = P(q.lat, q.lon);
+                    g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(qx, qy); g.stroke();
+                }
+            }
             drawTarget(g, x, y, r.vx, r.vy, '#fff');
             gpd.hits.push({ x, y, gufi: r.gufi });
             if (S.gpd.suppress && !shown && !sel) continue;
-            const lx = x + 18, ly = y - 18;
+            // Leader to the upper right; with Auto Data Block Offset, the first of the four
+            // diagonals whose block does not overlap one already drawn.
+            const BW = 80, BH = 62;
+            // The block's box for a leader toward (sx, sy); its near corner sits 16 px off the target.
+            const box = (sx, sy) => [sx > 0 ? x + 16 : x - 16 - BW, sy < 0 ? y - 10 - BH : y + 10];
+            const free = (bx, by) => !placed.some((b) => bx < b[0] + BW && bx + BW > b[0] && by < b[1] + BH && by + BH > b[1]);
+            let dx = 1, dy = -1;
+            if (AC.offset) for (const [sx, sy] of [[1, -1], [-1, -1], [1, 1], [-1, 1]]) { if (free(...box(sx, sy))) { dx = sx; dy = sy; break; } }
+            const [bx, by] = box(dx, dy);
+            placed.push([bx, by]);
+            const lx = bx + 2, ly = by + 46;     // ly: the ACID line's baseline sits two lines down
             g.strokeStyle = '#fff'; g.lineWidth = 1;
-            g.beginPath(); g.moveTo(x + 4, y - 4); g.lineTo(lx - 2, ly + 2); g.stroke();
+            g.beginPath(); g.moveTo(x + 4 * dx, y + 4 * dy);
+            g.lineTo(dx > 0 ? bx : bx + BW, dy < 0 ? by + BH - 4 : by + 4); g.stroke();
             const lh = 14;
             let yy = ly - lh * 2 + 4;
             // Line 0
@@ -1742,14 +2170,7 @@
             g.fillStyle = '#8a8a8a'; g.font = '13px ' + fam;
             g.fillText(aclLoaded ? 'No positioned flights on the Aircraft List.' : 'Loading...', 12, 20);
         }
-        // Scale, as on the real menu bar's range indicator.
-        const nm = S.gpd.range / 5, px = nm * scale;
-        g.strokeStyle = '#aaa'; g.lineWidth = 1; g.beginPath();
-        g.moveTo(10, h - 12); g.lineTo(10 + px * 5, h - 12);
-        for (let i = 0; i <= 5; i++) { g.moveTo(10 + px * i, h - 16); g.lineTo(10 + px * i, h - 8); }
-        g.stroke();
-        g.fillStyle = '#aaa'; g.font = '11px ' + fam;
-        g.fillText(`0-${S.gpd.range} NM`, 16 + px * 5, h - 8);
+        drawScale();
     }
     function drawTarget(g, x, y, vx, vy, col) {
         g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.3;
@@ -1804,11 +2225,20 @@
         if (d.moved) { save(); return; }
         const rc = cv.getBoundingClientRect();
         const mx = ev.clientX - rc.left, my = ev.clientY - rc.top;
+        // 5.2.2: with the Graphic Menu open, a left click picks a point of the graphic route.
+        if (gfx && !gfxV.hidden && d.btn === 0 && gpd.inv) {
+            const [lat, lon] = gpd.inv(mx, my);
+            gfx.pts.push([lat, lon]);
+            gfxV.style.zIndex = ++zTop;     // picking points keeps the menu on top of the GPD
+            renderGfx(); drawGpd();
+            return;
+        }
         let hit = null, best = 12 * 12;
         for (const h of gpd.hits || []) { const dd = (h.x - mx) ** 2 + (h.y - my) ** 2; if (dd < best) { best = dd; hit = h; } }
         if (!hit) return;
         if (d.btn === 0) { selected = selected && selected.gufi === hit.gufi ? null : { list: 'acl', gufi: hit.gufi }; renderAcl(); gpdMenu(); drawGpd(); }
         else if (d.btn === 1) gpdShow(hit.gufi, 'all');
+        else if (d.btn === 2) openGfx(aclRows.get(hit.gufi));     // 5.2.2: right-click a data block
     });
     cv.addEventListener('wheel', (ev) => {
         ev.preventDefault();
@@ -1816,8 +2246,76 @@
         S.gpd.range = RANGES[Math.max(0, Math.min(RANGES.length - 1, (i < 0 ? 3 : i) + (ev.deltaY > 0 ? 1 : -1)))];
         save(); gpdMenu(); drawGpd();
     }, { passive: false });
+
+    // ── Graphic Menu (TI 6110.101 5.2.2, Fig 5-7) ──────────────────────────
+    // Opened by Graphic... with a GPD entry selected, or by right-clicking its data block (the
+    // manual: the destination field). Left clicks on the map pick the points of a new route; a
+    // rejoin fix from the columns completes it, and the graphic trial plan is drawn on the GPD.
+    // A trial with points is not probed (our probe flies direct to one fix); with no points it is
+    // a direct-to trial and is probed. Include PAR / Append * / Append (+) are amendment options,
+    // grayed because nothing is sent to ERAM.
+    const gfxV = fixedView('gfx', 'Graphic Menu', 'gfxm');
+    gfxV.hidden = true; S.views.gfx.hidden = true;
+    const llTxt = (lat, lon) => {
+        const dm = (v, n) => { const a = Math.abs(v), d = Math.floor(a), m = Math.round((a - d) * 60);
+            return String(m === 60 ? d + 1 : d).padStart(n, '0') + String(m === 60 ? 0 : m).padStart(2, '0'); };
+        return `${dm(lat, 2)}${lat < 0 ? 'S' : 'N'}/${dm(lon, 3)}${lon < 0 ? 'W' : 'E'}`;
+    };
+    function openGfx(r) {
+        if (!r) return;
+        gfx = { r, pts: [], fixes: null };
+        gfxV.hidden = false; S.views.gfx.hidden = false; gfxV.style.zIndex = ++zTop;
+        renderGfx(); drawGpd(); save();
+        routeFixes(r).then((f) => { if (gfx && gfx.r === r) { gfx.fixes = f; renderGfx(); } });
+    }
+    function closeGfx() { gfx = null; gfxV.hidden = true; S.views.gfx.hidden = true; drawGpd(); save(); }
+    function renderGfx() {
+        if (!gfx) return;
+        const r = gfx.r;
+        let cols = '';
+        if (gfx.fixes == null) cols = '<div class="empty">Loading route...</div>';
+        else if (!gfx.fixes.length) cols = '<div class="empty">No route fixes ahead.</div>';
+        else {
+            const half = Math.ceil(gfx.fixes.length / 2), c = [gfx.fixes.slice(0, half), gfx.fixes.slice(half)];
+            cols = `<div class="gfxcols">` + c.map((k) => `<div class="dcol">` + k.map((f) =>
+                `<div class="dfx" data-rj="${esc(f.id)}" title="${esc(f.nm + ' NM' + (f.eta ? ', ' + f.eta + 'Z' : ''))}">${esc(f.id)}</div>`).join('') + `</div>`).join('') + `</div>`;
+        }
+        gfxV.querySelector('.vbody').innerHTML =
+            `<div class="gfxid">${esc(pad3(r.cid))} ${esc(r.acid || '')} ${esc(r.type || '')}</div>` +
+            `<div class="gfxck"><span class="off" title="${esc(RO)}">&#9633; Include PAR</span>` +
+            `<span class="off" title="${esc(RO)}">&#9633; Append *</span><span class="off" title="${esc(RO)}">&#9633; Append &#8853;</span></div>` +
+            cols +
+            `<div class="gfxpts">${gfx.pts.length ? gfx.pts.map((p) => llTxt(p[0], p[1])).join(' ') : 'Pick points on the GPD, then a rejoin fix.'}</div>` +
+            `<div class="trow ends"><span class="pb${gfx.pts.length ? '' : ' off'}" data-g="undo">Undo Point</span><span class="pb" data-g="exit">Exit</span></div>`;
+    }
+    gfxV.querySelector('.vbody').addEventListener('click', async (ev) => {
+        if (!gfx) return;
+        const b = ev.target.closest('[data-g]');
+        if (b && !b.classList.contains('off')) {
+            if (b.dataset.g === 'exit') closeGfx();
+            else { gfx.pts.pop(); renderGfx(); drawGpd(); }
+            return;
+        }
+        const f = ev.target.closest('[data-rj]');
+        if (!f) return;
+        const r = gfx.r, pts = gfx.pts.slice(), fixes = gfx.fixes || [];
+        const i = fixes.findIndex((x) => x.id === f.dataset.rj);
+        closeGfx();
+        if (!pts.length) { runTrial(r, { fix: f.dataset.rj }, `Direct ${f.dataset.rj}`); openGpd(); return; }
+        const desc = 'Graphic ' + pts.map((p) => llTxt(p[0], p[1])).join('..') + '..' + f.dataset.rj;
+        const tr = await runTrial(r, null, desc,
+            { note: 'Drawn on the GPD; graphic trials are not probed (the probe flies direct to one fix)' });
+        const cur = aclRows.get(r.gufi) || r;
+        gpd.trial = {
+            gufi: r.gufi, id: tr.id, route: desc,
+            pts: [[cur.lat, cur.lon, ''], ...pts.map((p) => [p[0], p[1], '']),
+                ...fixes.slice(Math.max(0, i)).filter((x) => x.lat != null).map((x) => [x.lat, x.lon, x.id])],
+        };
+        sendTrial(); renderPlans(); openGpd(); drawGpd();
+    });
     new ResizeObserver(() => drawGpd()).observe(gpdBody);
     gpdTitle(); gpdMenu(); loadMaps();
+    if (document.fonts) document.fonts.ready.then(() => { drawGpd(); drawWind(); });
 
     // ── Station link (shared/eram-link.js) ─────────────────────────────────
     // With the ERAM scope (R-side) open in another window of this browser, the two follow one
@@ -2395,6 +2893,242 @@
     pollSig();
     SwimLive.every(pollSig, 120000);
 
+    // ── GI Messages View (TI 6110.101 ch. 9, Figs 9-1, 9-3) ─────────────────
+    // General Information messages reach ERAM over NADIN; ATCSCC advisories are among them (they
+    // print on FDIO as "GI" messages). Here the view lists the ATCSCC advisories of the last 12
+    // hours (/api/tfms/advisories) that name this center: its facility, element or a word in the
+    // text. Entry: HHMM GI text, word-wrapped at 80 characters, the time underlined while new.
+    // Entry pick: FORWARD (grayed: no other positions), DELETE (default), PRINT (no printer here:
+    // it acknowledges). Header DELETE deletes several: left picks, middle picks the last.
+    const giV = makeView('gi', 'GENERAL INFORMATION MESSAGES', 'small giv');
+    giV.querySelector('.vtitle .min').insertAdjacentHTML('beforebegin',
+        '<span class="sprint" data-nodrag data-h="delete" title="Delete several: left-click entries, middle-click the last">DELETE</span>' +
+        '<span class="sprint" data-nodrag data-h="print" title="No printer here: acknowledges every entry">PRINT</span>');
+    let giMulti = null;     // Set of keys while header DELETE is active
+    const giWords = (t) => new Set(String(t || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean));
+    function giList() {
+        return WXS.gi.filter((a) => !S.gi.del[a.key] && (a.center === FAC || SwimUtil.lid(a.element || '') === FAC || giWords(a.text).has(FAC)))
+            .sort((a, b) => Date.parse(b.issued) - Date.parse(a.issued));
+    }
+    function giButton() {
+        let items = [];
+        try { items = giList(); } catch (e) { /* the GI section has not run yet */ }
+        const unack = items.filter((i) => !S.gi.ack[i.key]).length;
+        const cls = [S.views.gi && !S.views.gi.hidden ? 'shown' : '', unack ? 'alert' : '', WXS.giOk === false ? 'old' : ''].join(' ');
+        const label = unack ? `GI<span class="n">${unack}</span>` : items.length ? 'GI <span class="ck">&#10003;</span>' : 'GI';
+        return `<div class="tb ${cls}" data-tb="gi" title="General Information messages (ATCSCC advisories naming this center)">${label}</div>`;
+    }
+    function giWrap(text, first) {
+        const out = [];
+        let line = first;
+        for (const w of String(text || '').toUpperCase().replace(/\s+/g, ' ').trim().split(' ')) {
+            if (line.length + 1 + w.length > 80 && line.trim()) { out.push(line); line = w; }
+            else line = line ? line + ' ' + w : w;
+        }
+        if (line) out.push(line);
+        return out;
+    }
+    function renderGi() {
+        const b = styleSmall(giV, S.gi);
+        const items = giList();
+        if (WXS.giOk) {
+            const keys = new Set(WXS.gi.map((a) => a.key));
+            for (const k of ['ack', 'del']) for (const id of Object.keys(S.gi[k])) if (!keys.has(id)) delete S.gi[k][id];
+        }
+        let rows = 0;
+        b.innerHTML = items.map((a) => {
+            const t = hhmm(a.issued);
+            const lines = giWrap(a.text || a.title || '', t + ' GI');
+            rows += lines.length;
+            const head = S.gi.ack[a.key] ? esc(t) : `<u class="gt">${esc(t)}</u>`;
+            const html = head + esc(lines[0].slice(t.length)) + lines.slice(1).map((l) => '<br>' + esc(l)).join('');
+            const sel = giMulti && giMulti.has(a.key);
+            return `<div class="se${sel ? ' sel' : ''}" data-id="${esc(a.key)}">${html}</div>`;
+        }).join('') || `<div class="sempty">${WXS.giOk === false ? 'NO GI DATA' : ''}</div>`;
+        const lineH = FONT_PX[S.gi.font] * 1.25;
+        b.style.maxHeight = Math.max(1, Math.min(rows || 1, S.gi.lines)) * lineH + 8 + 'px';
+        b.style.width = 'calc(82ch + 26px)';
+        giV.querySelector('[data-h="delete"]').classList.toggle('on', !!giMulti);
+    }
+    async function pollGi() {
+        try {
+            const r = await fetch('/api/tfms/advisories?hours=12', { cache: 'no-store' });
+            const j = await r.json();
+            if (r.ok) { WXS.gi = (j.advisories || []).filter((a) => (a.text || a.title || '').trim()); WXS.giOk = true; }
+            else WXS.giOk = false;
+        } catch (e) { WXS.giOk = false; }
+        renderGi(); renderToolbar(); save();
+    }
+    function giAck(keys) { for (const k of keys) S.gi.ack[k] = true; save(); renderGi(); renderToolbar(); }
+    function giDelete(keys) { for (const k of keys) S.gi.del[k] = true; save(); renderGi(); renderToolbar(); }
+    giV.querySelector('.vtitle').addEventListener('mousedown', (e) => {
+        const h = e.target.closest('[data-h]');
+        if (!h || e.button !== 0) return;
+        e.stopPropagation();
+        if (h.dataset.h === 'print') giAck(giList().map((i) => i.key));
+        else { giMulti = giMulti ? null : new Set(); renderGi(); }
+    });
+    function giMenu() {
+        giV.querySelector('.smenu')?.remove();
+        const m = document.createElement('div');
+        m.className = 'smenu';
+        const draw = () => {
+            m.innerHTML = '<div class="smt"><span>GI</span><span class="x" title="Close">X</span></div>' +
+                [['lines', 'LINES', 3, 21], ['font', 'FONT', 1, 3], ['bright', 'BRIGHT', 0, 100]].map(([k, l, lo, hi]) =>
+                    `<div class="si" data-k="${k}" data-lo="${lo}" data-hi="${hi}"
+                        title="Left click: decrease. Middle click (or Shift+click): increase.">${l} ${S.gi[k] >= 21 && k === 'lines' ? '21+' : S.gi[k]}</div>`).join('') +
+                '<div class="si" data-t="printall" title="No printer here: acknowledges every entry">PRINT ALL</div>';
+        };
+        draw();
+        m.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            if (e.target.closest('.x')) { m.remove(); return; }
+            const el = e.target.closest('.si');
+            if (!el || e.button > 1) return;
+            e.preventDefault();
+            if (el.dataset.k) {
+                const k = el.dataset.k, lo = +el.dataset.lo, hi = +el.dataset.hi, d = k === 'bright' ? 2 : 1;
+                const nv = S.gi[k] + (e.button === 1 || e.shiftKey ? d : -d);
+                if (nv >= lo && nv <= hi) S.gi[k] = nv;
+            } else if (e.button === 0 && el.dataset.t === 'printall') giAck(giList().map((i) => i.key));
+            save(); draw(); renderGi();
+        });
+        m.tabIndex = 0;
+        m.addEventListener('keydown', (e) => { if (e.key === 'Escape') m.remove(); });
+        giV.appendChild(m);
+        m.focus();
+    }
+    giV.querySelector('.mm').addEventListener('mousedown', (e) => {
+        if (e.button > 1) return;
+        e.stopPropagation(); giMenu();
+    });
+    giV.querySelector('.vbody').addEventListener('mousedown', (e) => {
+        if (e.button > 1) return;
+        const se = e.target.closest('.se');
+        giV.querySelector('.sigpop')?.remove();
+        if (!se) return;
+        e.preventDefault();
+        const id = se.dataset.id;
+        if (giMulti) {
+            // Header DELETE (9.3.4): left picks entries, middle picks the last and deletes them all.
+            giMulti.add(id);
+            if (e.button === 1) { const keys = [...giMulti]; giMulti = null; giAck(keys); giDelete(keys); }
+            else renderGi();
+            return;
+        }
+        // The time field removes the new entry coding (9.3.7).
+        if (e.target.closest('.gt')) { giAck([id]); return; }
+        const was = se.classList.contains('sel');
+        giV.querySelectorAll('.se.sel').forEach((x) => x.classList.remove('sel'));
+        if (was) { giAck([id]); return; }      // picking it again deselects and acknowledges
+        se.classList.add('sel');
+        const pop = document.createElement('div');
+        pop.className = 'sigpop';
+        pop.innerHTML = '<div class="delpop off" title="No other positions to forward to">FORWARD</div>' +
+            '<div class="delpop" data-a="del">DELETE</div>' +
+            '<div class="delpop" data-a="print" title="No printer here: acknowledges the entry">PRINT</div>';
+        const r = se.getBoundingClientRect(), vr = giV.getBoundingClientRect();
+        pop.style.top = (r.top - vr.top) + 'px';
+        pop.style.left = (Math.min(r.right, vr.right) - vr.left + 2) + 'px';
+        pop.addEventListener('mousedown', (ev) => {
+            ev.stopPropagation();
+            const a = ev.target.closest('[data-a]');
+            if (!a || ev.button > 1) return;
+            giAck([id]);
+            if (a.dataset.a === 'del') giDelete([id]);
+            pop.remove();
+        });
+        giV.appendChild(pop);
+    });
+    giV.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('mousedown', (e) => {
+        if (giV.contains(e.target)) return;
+        giV.querySelector('.sigpop')?.remove();
+        giV.querySelectorAll('.se.sel').forEach((x) => x.classList.remove('sel'));
+    });
+    renderGi();
+    pollGi();
+    SwimLive.every(pollGi, 120000);
+
+    // ── Airspace Status View (TI 6110.101 3.2.5.1, Figs 3-36/3-37) ─────────
+    // The SAAs inside this center from the FAA's special use airspace layer (the TSD's source):
+    // name, bottom, top and the published times of use. Live status (ON / OFF / PEND) is not on
+    // any feed we have, so STATUS is blank and the REQ / ON / OFF / SCH buttons are grayed; SCH is
+    // filled where the SAA has published times. FACILITIES adds the SAAs just outside the center
+    // (gray, as the figure shows other facilities' SAAs). The view stays EXPANDED: COMPRESSED
+    // would list only active and pending SAAs, which we cannot know.
+    const saaV = makeView('saa', 'AIRSPACE STATUS - EXPANDED', 'small saav');
+    saaV.hidden = true; S.views.saa.hidden = true;
+    {
+        const t = saaV.querySelector('.vtitle');
+        t.querySelector('.mm').insertAdjacentHTML('afterend',
+            '<span class="sprint on" data-nodrag data-h="fw" title="Every SAA in the facility (no operational-interest list here)">FACILITY-WIDE</span>' +
+            '<span class="sprint" data-nodrag data-h="fac" title="Add the SAAs of adjacent facilities">FACILITIES</span>');
+        t.querySelector('.min').outerHTML = '<span class="sx" data-nodrag title="Close">X</span>';
+    }
+    let saaAreas = null;
+    function saaAlt(v) {
+        const t = String(v || '').toUpperCase().trim();
+        if (!t) return '';
+        if (t === 'SFC') return '000';
+        if (t === 'UNL') return '999';
+        const fl = /^FL\s*(\d+)/.exec(t);
+        if (fl) return fl[1].padStart(3, '0');
+        const n = /^(\d+)/.exec(t);
+        return n ? String(Math.round(+n[1] / 100)).padStart(3, '0') : t;
+    }
+    async function openSaa() {
+        saaV.hidden = false; S.views.saa.hidden = false; saaV.style.zIndex = ++zTop; save();
+        if (!saaAreas) {
+            saaV.querySelector('.vbody').innerHTML = '<div class="sempty">LOADING</div>';
+            try {
+                const r = await fetch('/api/airspace/sua');
+                const j = await r.json();
+                saaAreas = (j.areas || []).map((a) => ({ ...a, pts: (a.ring || []).map((q) => [q[1], q[0]]) }));
+            } catch (e) { saaAreas = []; }
+        }
+        renderSaa();
+    }
+    function renderSaa() {
+        if (!saaAreas) return;
+        const rings = centerRings();
+        const near = nearCenter();
+        const rows = [];
+        for (const a of saaAreas) {
+            if (a.pts.length < 3) continue;
+            const inside = rings ? touches(a.pts, rings) : false;
+            if (!inside && !(S.saa.adj && a.pts.some((p) => near(p[0], p[1])))) continue;
+            rows.push({ a, inside });
+        }
+        rows.sort((x, y) => (y.inside - x.inside) || String(x.a.name).localeCompare(String(y.a.name)));
+        const rb = (on) => `<span class="rb${on ? ' on' : ''}"></span>`;
+        saaV.querySelector('[data-h="fac"]').classList.toggle('on', !!S.saa.adj);
+        const b = saaV.querySelector('.vbody');
+        b.innerHTML = '<div class="saah"><span>REQ</span><span>ON</span><span>OFF</span><span>SCH</span><span>NAME</span>' +
+            '<span>STATUS</span><span>BOTTOM</span><span>TOP</span><span>SCHEDULE</span></div>' +
+            (rows.map(({ a, inside }) => `<div class="saar${inside ? '' : ' adj'}">${rb(false)}${rb(false)}${rb(false)}${rb(!!a.times)}` +
+                `<span class="nm">${esc(String(a.name || '').toUpperCase())}</span><span></span>` +
+                `<span>${esc(saaAlt(a.lo))}</span><span>${esc(saaAlt(a.hi))}</span><span class="sch">${esc(String(a.times || '').toUpperCase())}</span></div>`).join('')
+                || `<div class="sempty">${saaAreas.length ? 'NO SAA IN THIS FACILITY' : 'NO SAA DATA'}</div>`);
+    }
+    saaV.querySelector('.vtitle').addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('.sx')) { e.stopPropagation(); saaV.hidden = true; S.views.saa.hidden = true; save(); return; }
+        const h = e.target.closest('[data-h="fac"]');
+        if (h) { e.stopPropagation(); S.saa.adj = !S.saa.adj; save(); renderSaa(); }
+    });
+    saaV.querySelector('.mm').addEventListener('mousedown', (e) => {
+        if (e.button > 1) return;
+        e.stopPropagation();
+        saaV.querySelector('.smenu')?.remove();
+        const m = document.createElement('div');
+        m.className = 'smenu';
+        m.innerHTML = '<div class="smt"><span>AIRSPACE STATUS</span><span class="x" title="Close">X</span></div>' +
+            '<div class="si on">EXPANDED</div><div class="si off" title="Active and pending SAAs only: their live status is not on our feeds">COMPRESSED</div>';
+        m.addEventListener('mousedown', (ev) => { ev.stopPropagation(); if (ev.target.closest('.x')) m.remove(); });
+        saaV.appendChild(m);
+    });
+
     // ── Wind Grid Display (TI 6110.101 ch. 7) ─────────────────────────────
     // ERAM draws a regular grid from its weather model. Here the points are the stations of the
     // FD winds and temperatures aloft forecast (/api/wx/winds), interpolated between the FD levels
@@ -2545,7 +3279,7 @@
         const scale = Math.min(w, h) / 2 / S.wind.range;
         const proj = SwimGeo.flat(lat0, lon0, scale, w, h), P = proj.P;
         wind.inv = proj.inv;
-        const fam = getComputedStyle(document.body).fontFamily;
+        const fam = cvFont();
 
         // Map: center boundaries (ours bold) and this position's sectors, as on the GPD.
         drawMap(g, P, { mine: '#bbb', mineW: 2, other: '#555', sector: '#8a8a8a' });

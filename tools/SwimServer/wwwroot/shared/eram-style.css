@@ -2,6 +2,10 @@
    colors both positions draw with. Each page keeps its own layout CSS. Linked before the
    page's stylesheet so the page can override. */
 @font-face { font-family: 'ERAM'; src: url('/ERAMv110.ttf') format('truetype'); }
+/* ERAMv300 and EDSTv300: the console faces from vEDST (github.com/vFlightDataSystems/VATSIM_EDST_frontend,
+   GPL-3.0, public/fonts), owner's choice 2026-12-21. Outline fonts, so they stay crisp at any size. */
+@font-face { font-family: 'ERAMv300'; src: url('/shared/fonts/ERAMv300.ttf') format('truetype'); }
+@font-face { font-family: 'EDSTv300'; src: url('/shared/fonts/EDSTv300.ttf') format('truetype'); }
 :root {
     --eram-font: 'ERAM', 'Consolas', 'Courier New', monospace;
     --eram-bg: #000;

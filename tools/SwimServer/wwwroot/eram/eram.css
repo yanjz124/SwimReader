@@ -1,8 +1,10 @@
 /* @font-face ERAM is in /shared/eram-style.css */
-/* Default face is the EDST's (owner's choice, 2026-12-21): ERAMv110.ttf is a pixel font drawn on a
-   ~15.7-px grid, so at the scope's 8-14 px sizes its strokes land between screen pixels and smear.
-   A hinted monospace stays crisp. Settings > Font face "ERAM pixel" brings the old face back. */
-html:not(.eram-pixel-font) { --eram-font: "DejaVu Sans Mono", "Cascadia Mono", Consolas, Menlo, monospace; }
+/* Font face (Settings > Face; owner's choices 2026-12-21). Default ERAMv300 from vEDST, an outline
+   font that stays crisp. "EDST" is vEDST's EDSTv300, "Mono" the hinted DejaVu the scope used before,
+   "ERAM pixel" the old ERAMv110.ttf (a pixel font on a ~15.7 px grid that smears at 8-14 px). */
+html:not(.eram-pixel-font) { --eram-font: "ERAMv300", "DejaVu Sans Mono", Consolas, Menlo, monospace; }
+html.eram-face-edst { --eram-font: "EDSTv300", "DejaVu Sans Mono", Consolas, Menlo, monospace; }
+html.eram-face-mono { --eram-font: "DejaVu Sans Mono", "Cascadia Mono", Consolas, Menlo, monospace; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 /* Phones (iOS Safari especially) enlarge small text when the page is wider than the screen — the
  * scope is, its toolbar alone is ~820px. That inflates the data-block glyphs but not the portal fence,

@@ -16,8 +16,11 @@
   --brown: #a0785a;
   --green: #40c040;
   --btn: #9a9a9a;
-  --font: "DejaVu Sans Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+  /* vEDST's EDSTv300 for the views, ERAMv300 for the toolbar (as vEDST does; owner 2026-12-21). */
+  --font: "EDSTv300", "DejaVu Sans Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+  --tbfont: "ERAMv300", "DejaVu Sans Mono", Consolas, Menlo, monospace;
   --fs: 14px;
+  --eram-font: var(--tbfont);   /* MCA and RA (shared/eram-style.css) */
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #101010; color: var(--fg); font-family: var(--font); font-size: var(--fs); overflow: hidden; }
@@ -31,7 +34,7 @@ button { font: inherit; }
 .tbrow.r2 { padding-left: 98px; }
 .tbgap { flex: 1; }
 .toolbar.bottom { top: auto; bottom: 0; border-top: 1px solid #333; border-bottom: 0; }
-.tb { background: #000; color: #fff; border: 1px solid #fff; min-width: 52px; padding: 0 8px; cursor: pointer; white-space: nowrap; line-height: 26px; text-align: center; }
+.tb { font-family: var(--tbfont); background: #000; color: #fff; border: 1px solid #fff; min-width: 52px; padding: 0 8px; cursor: pointer; white-space: nowrap; line-height: 26px; text-align: center; }
 .tb.shown { background: #555; }
 .tb.on { background: #555; }
 .tb .n { color: #fff; margin-left: 6px; }
@@ -59,10 +62,13 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .vtitle { flex: 0 0 auto; height: 22px; display: flex; align-items: center; background: var(--title-off); color: #000;
   cursor: move; user-select: none; }
 .view.focus .vtitle { background: var(--cyan); }
-.vtitle .min, .vtitle .max, .vtitle .wm { width: 22px; height: 22px; line-height: 20px; text-align: center; cursor: pointer; color: #000; border-right: 1px solid #333; }
-.vtitle .max, .vtitle .wm { border-right: 0; border-left: 1px solid #333; }
-.vtitle .wm::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ddd; vertical-align: middle; }
-.vtitle .max::before { content: ""; display: inline-block; width: 11px; height: 11px; border: 2px solid #ddd; vertical-align: middle; }
+.vtitle .min, .vtitle .max, .vtitle .icn { width: 24px; height: 22px; line-height: 20px; text-align: center; cursor: pointer; color: #000; border-right: 1px solid #333; }
+.vtitle .min { font-size: 20px; font-weight: bold; }
+.vtitle .max, .vtitle .icn { border-right: 0; border-left: 1px solid #333; }
+.vtitle .min:hover, .vtitle .max:hover, .vtitle .icn:hover { background: rgba(255, 255, 255, .35); }
+/* Minimize: a small square; maximize/restore: a large one (2.3 "Maximize button (□)"). */
+.vtitle .icn::before { content: ""; display: inline-block; width: 6px; height: 6px; border: 2px solid #000; vertical-align: middle; }
+.vtitle .max::before { content: ""; display: inline-block; width: 11px; height: 11px; border: 2px solid #000; vertical-align: middle; }
 .vtitle .tt { flex: 1; text-align: center; white-space: pre; overflow: hidden; }
 .vmenu { flex: 0 0 auto; display: flex; gap: 6px; padding: 6px 6px 5px; border-bottom: 1px solid #444; flex-wrap: wrap; }
 .mb { background: #000; color: #fff; border: 1px solid var(--btn); padding: 1px 8px; cursor: pointer; white-space: nowrap; }
@@ -197,9 +203,22 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .gpd .vbody.gpdbody canvas { display: block; cursor: crosshair; }
 .gpd.future { border: 4px solid #fff; }
 .mb.on { background: #555; }
-.ftb { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: #fff; }
-.ftb input { width: 160px; accent-color: #ddd; }
-.ftb span { min-width: 4ch; }
+/* GPD menu bar (Figs 5-2, 5-3): two rows of buttons, the range scale on a third line. */
+.gpd .vmenu { flex-direction: column; gap: 3px; padding: 4px 6px 3px; }
+.gmrow { display: flex; gap: 3px; align-items: flex-end; flex-wrap: wrap; }
+.gmrow.gscale { height: 16px; }
+.gmrow.gscale canvas { display: block; }
+.ftb { display: inline-flex; align-items: flex-end; gap: 4px; margin-left: auto; color: #fff; user-select: none; }
+.ftb .ftl { line-height: 14px; }
+.ftt { position: relative; width: 210px; height: 12px; border: 1px solid #fff; cursor: pointer; margin-top: 14px; }
+.fth { position: absolute; top: 1px; width: 8px; height: 8px; margin-left: -4px; border: 1px solid #fff; background: #000; cursor: ew-resize; }
+.fth b { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); font-weight: normal; pointer-events: none; }
+.menu .mi.inp { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: default; }
+.menu .mi.inp input { background: #000; color: #fff; border: 1px solid #888; font: inherit; padding: 0 3px; }
+.menu .mi.inp input.bad { border-color: #f44; }
+.menu .mx { display: flex; justify-content: flex-end; padding: 4px 6px 2px; }
+.menu .mexit { border: 1px solid #fff; padding: 0 8px; cursor: pointer; }
+.menu .mexit:hover { outline: 1px solid var(--cyanText); }
 
 /* ── WX REPORT and ALTIM SET (TI 6110.101 ch. 11-12) ─────────────────── */
 .view.small { min-width: 0; min-height: 0; resize: none; overflow: visible; }
@@ -312,3 +331,76 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .view.mcara.carry { outline: 2px solid #fff; cursor: move; }
 .view.mcara .vbody { flex: none; padding: 0; overflow: visible; }
 .mcav .mca-cursor { color: #fff; }
+.gpd .vmenu { font-size: 12px; }
+.gpd .gmrow { gap: 2px; }
+.gpd .gmrow .mb { padding: 0 3px; }
+.gpd .ftt { width: 160px; }
+
+/* Flight Plan / Amendment / Equipment Templates (Figs 3-44, 3-45, 3-50..3-53). */
+.view.fixed .vbody { white-space: normal; overflow: visible; padding: 6px 10px 8px; }
+.view.fixed .vtitle .tt { flex: 1; }
+.tmpl { width: 640px; }
+.tmpl .trow, .eqpt .trow, .gfxm .trow { display: flex; gap: 6px; align-items: flex-end; margin: 3px 0; }
+.tmpl .trow.right { justify-content: flex-end; }
+.tmpl .trow.ends, .eqpt .trow.ends, .gfxm .trow.ends { justify-content: space-between; margin-top: 8px; }
+.tmpl .fields .tf { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--dim, #aaa); }
+.tmpl .fields input { background: #000; color: #fff; border: 1px solid #888; font: inherit; padding: 0 2px; }
+.tmpl .fields input:disabled { color: var(--gray); border-color: #444; }
+.tmpl input[data-f="aid"] { width: 7.5ch; } .tmpl input[data-f="num"] { width: 2.5ch; } .tmpl input[data-f="sai"],
+.tmpl input[data-f="eqp"] { width: 1.5ch; } .tmpl input[data-f="typ"], .tmpl input[data-f="bcn"] { width: 4.5ch; }
+.tmpl input[data-f="spd"], .tmpl input[data-f="tim"] { width: 5.5ch; } .tmpl input[data-f="fix"] { width: 12.5ch; }
+.tmpl input[data-f="alt"] { width: 14ch; }
+.tmpl .tl { color: var(--dim, #aaa); margin-top: 4px; }
+.tmpl textarea { width: 100%; box-sizing: border-box; background: #000; color: #fff; border: 1px solid #888; font: inherit; resize: none; }
+.tb2 { border: 1px solid #fff; padding: 0 6px; cursor: pointer; color: #fff; white-space: nowrap; }
+.tb2.off { color: var(--gray); border-color: #555; cursor: default; }
+.tb2.on { background: #bbb; color: #000; }
+.tb2.push { margin-left: auto; }
+.tb2:not(.off):hover { outline: 1px solid var(--cyanText); }
+.eqpt { width: max-content; min-width: 760px; }
+.eqpt .ehead { text-align: center; margin-bottom: 4px; }
+.eqpt .ebody { min-height: 220px; border-top: 1px solid #555; border-bottom: 1px solid #555; padding: 6px 0; }
+.eqpt .ecols { display: flex; gap: 22px; }
+.eqpt .ecols u { display: block; margin-bottom: 2px; }
+.eqpt .ck { display: block; white-space: nowrap; }
+.eqpt .egap { margin-bottom: 8px; }
+.eqpt .ph { width: 4ch; background: #000; color: #fff; border: 1px solid #888; font: inherit; }
+.eqpt .etxt { margin-top: 6px; }
+.eqpt .etxt input { width: 60%; background: #000; color: #fff; border: 1px solid #888; font: inherit; }
+.eqpt input[type="checkbox"], .eqpt input[type="radio"] { accent-color: #ddd; }
+
+/* GI Messages View (Figs 9-1, 9-3): same small-view frame as SIGMETS. */
+.giv .vtitle .tt { min-width: 260px; }
+.giv .sprint { background: var(--cyan); color: #000; padding: 0 8px; cursor: pointer; border-left: 1px solid #333; }
+.giv .sprint.on { background: #fff; }
+.giv .sprint:hover { outline: 1px solid var(--cyanText); }
+.giv .vbody { direction: rtl; }
+.giv .vbody > * { direction: ltr; text-align: left; }
+.giv .se { margin-bottom: 4px; }
+.giv .gt { cursor: pointer; }
+.giv .sempty { color: var(--yellow); min-height: 1em; }
+.delpop.off { color: #aaa; background: #555; cursor: default; }
+
+/* Airspace Status View (Figs 3-36/3-37). */
+.saav .sprint { background: #555; color: #fff; padding: 0 8px; cursor: pointer; border-left: 1px solid #333; }
+.saav .sprint.on { background: #888; color: #000; }
+.saav .sx { width: 22px; text-align: center; cursor: pointer; border-left: 1px solid #333; }
+.saav .vtitle .tt { min-width: 360px; }
+.saav .vbody { white-space: nowrap; max-height: 60vh; overflow-y: auto; }
+.saah, .saar { display: grid; grid-template-columns: 4ch 4ch 4ch 4ch 30ch 7ch 7ch 5ch 32ch; align-items: center; }
+.saah { color: #ccc; border-bottom: 1px solid #555; margin-bottom: 4px; }
+.saar { min-height: 1.6em; }
+.saar.adj { color: var(--gray); }
+.saar .rb { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #888; display: inline-block; }
+.saar .rb.on { background: #ccc; border-color: #ccc; }
+.saar .sch { white-space: normal; }
+.smenu .si.off { color: var(--gray); cursor: default; }
+/* Graphic Menu (TI 6110.101 5.2.2, Fig 5-7) */
+.gfxm { min-width: 260px; }
+.gfxm .gfxid { margin: 2px 0 4px; }
+.gfxm .gfxck { display: flex; gap: 10px; margin-bottom: 4px; }
+.gfxm .gfxck .off { color: var(--gray); }
+.gfxm .gfxcols { display: flex; gap: 16px; border: 1px solid #555; padding: 2px 6px; max-height: 260px; overflow-y: auto; }
+.gfxm .dfx { cursor: pointer; padding: 0 2px; }
+.gfxm .dfx:hover { outline: 1px solid #fff; }
+.gfxm .gfxpts { margin-top: 4px; color: #00e0e0; max-width: 340px; overflow-wrap: anywhere; }

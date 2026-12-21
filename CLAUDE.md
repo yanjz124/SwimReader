@@ -4886,7 +4886,10 @@ shows them side by side. Auto takes the first real number per side:
 - **TBFM** AAR, only when restricted: 3600 is its "no restriction" default (see the TBFM section).
 
 A what-if AAR/ADR can be typed in (`?rate=custom&aar=`). Hourly bins drop partial hours at the
-window's edges, which would undercount. Clicking a bar lists its flights. LADD callsigns are
+window's edges, which would undercount. Clicking a bar lists its flights (shift-click a second bar
+for the bins between) in FSM's Flight List window, `tfm/fsm-flightlist.js`: View menu, Group
+Flights tree, Sort Flights and Add/Remove Columns, kept inside the list element so they move with
+it into a workstation window (`docs/fidelity/fsm.md`). LADD callsigns are
 masked as in every other TFMS endpoint.
 
 ### FSM breakdowns and the GDP modeler (2026-12-20)

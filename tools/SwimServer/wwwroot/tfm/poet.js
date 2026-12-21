@@ -1794,6 +1794,7 @@
             mapObj = window.PoetMap.create(body, {
                 popup, close: closeWin, pick: pickFromMap,
                 dialog: (id, title, rect) => win(id, title, { rect }),
+                title: () => `Search${S.n} Map`,
             });
             mapObj.el = body.firstChild;
         }
@@ -1822,7 +1823,8 @@
         for (const f of fl) {
             const t = S.trk.get(fKey(f)), r = S.rte.get(fKey(f)), k = fKey(f);
             const fp = r && r.filed ? tri(r.filed) : null;
-            if ((t && t.p) || fp) shown.push({ key: k, label: `${mdy(f.off || f.on)} ${f.aid}`, p: t && t.p, f: fp, a: r && r.amended ? tri(r.amended) : null,
+            if ((t && t.p) || fp) shown.push({ key: k, label: `${mdy(f.off || f.on)} ${f.aid}`, p: t && t.p, t0: t && t.t0, t: t && t.t, f: fp, a: r && r.amended ? tri(r.amended) : null,
+                aid: f.aid, dep: f.dep, arr: f.arr, type: f.type,
                 sel: S.sel.has('f:' + k), hl: S.hl && S.hl.k === k ? S.hl.kind : null });
             if (!t || t.state === 'pending') none.wait++;
             else if (t.state === 'before') none.before++;
@@ -1891,7 +1893,7 @@
                 let wait = 0;
                 if (t.state === 'pending' && tries < 60) wait = d.pendingHours > 0 ? 5000 : 30000;
                 else if (t.state === 'partial' && tries < 40) wait = 120000;
-                S.trk.set(k, { state: t.state === 'pending' && !wait ? 'none' : t.state, p: t.p, tries, next: wait ? Date.now() + wait : 0 });
+                S.trk.set(k, { state: t.state === 'pending' && !wait ? 'none' : t.state, p: t.p, t0: t.t0, t: t.t, tries, next: wait ? Date.now() + wait : 0 });
                 if (wait) soonest = Math.min(soonest, wait);
             }
         } catch {

@@ -216,8 +216,14 @@ static class NfdcTables
     /// abbreviations; anything else is shown as sent.</summary>
     internal static string FixUse(string code) => code.ToUpperInvariant() switch
     {
-        "RP" => "REP-PT", "WP" => "WAYPOINT", "MR" => "MIL-REP-PT", "MW" => "MIL-WAYPOINT",
-        "CN" => "COORDN-FIX", "AB" => "ARTCC-BDRY", "AI" => "AWY-INTXN", "TP" => "TURN-PT",
+        "RP" => "REP-PT",
+        "WP" => "WAYPOINT",
+        "MR" => "MIL-REP-PT",
+        "MW" => "MIL-WAYPOINT",
+        "CN" => "COORDN-FIX",
+        "AB" => "ARTCC-BDRY",
+        "AI" => "AWY-INTXN",
+        "TP" => "TURN-PT",
         var x => x,
     };
 
@@ -345,7 +351,12 @@ static class NfdcTables
             if (id.Length == 0) continue;
             var type = At(f, c.I[2]).ToUpperInvariant() switch
             {
-                "A" => "AIRPORT", "H" => "HELIPORT", "S" => "SEAPLANE BASE", "B" => "BALLOONPORT", "G" => "GLIDERPORT", "U" => "ULTRALIGHT",
+                "A" => "AIRPORT",
+                "H" => "HELIPORT",
+                "S" => "SEAPLANE BASE",
+                "B" => "BALLOONPORT",
+                "G" => "GLIDERPORT",
+                "U" => "ULTRALIGHT",
                 var x => x,
             };
             rows.Add(new[] { id, Join(At(f, c.I[1]), type), Join(At(f, c.I[3]), At(f, c.I[4]), ", "), "", "", At(f, c.I[5]) });

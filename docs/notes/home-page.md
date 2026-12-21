@@ -37,6 +37,11 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   workstation (`tfmws/ws.css`) keeps its real light look.
 - Rebuilt data pages carry `<html data-gtk-page>` and load `gtk.js`, `gtk-theme.css`,
   `gtk.css` and their own `<page>.gtk.css` (Track loads only the theme and its own file).
+  Setup (`/setup`, local edition) loads `setup/setup.gtk.css`. The API reference (Swagger UI)
+  gets `gtk.js` and `shared/swagger.gtk.css` injected in `Services/ApiDocs.cs`: Swagger's own
+  light page under the light theme, the old inverted dark page (`swagger-dark.css`) under the
+  dark theme and on phones. `offline.html` is left alone: it is the installed app's (phone)
+  fallback and is the only file the service worker caches, so it could not load the GTK files.
   Our TFM web pages (`/tfm` flight list, `/tfm/aptc`, `/tfm/flow`, `/tfm/route`) share
   `tfm/tfm.gtk.css`. Not converted, as replicas: demand, advisories, RT-FSA compliance, POET, PRD
   (built on the demand look) and Diversion Recovery (the DRT web page's white table).

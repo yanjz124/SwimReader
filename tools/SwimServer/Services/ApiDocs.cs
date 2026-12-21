@@ -53,7 +53,11 @@ static class ApiDocs
             o.EnableFilter();
             o.EnableTryItOutByDefault();
             o.DisplayRequestDuration();
-            // The rest of the site is dark; Swagger UI ships light only.
+            // The GNOME desktop look (shared/gtk.js): Swagger UI's own light page under the light
+            // theme, inverted under the dark theme and on phones, which keep the old dark style.
+            o.InjectJavascript("/shared/gtk.js");
+            o.InjectStylesheet("/shared/gtk-theme.css");
+            o.InjectStylesheet("/shared/swagger.gtk.css");
             o.InjectStylesheet("/shared/swagger-dark.css");
         });
     }

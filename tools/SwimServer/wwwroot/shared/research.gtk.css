@@ -51,7 +51,7 @@ html.gtk .gap-route, html.gtk .tl-tip .gapline { color: var(--g-violet) !importa
 html.gtk .flight-row .selcal { color: var(--g-fg) !important; }
 
 /* Category tags: GTK colored pills */
-html.gtk .cat, html.gtk .hubtag, html.gtk .conf { background: var(--g-pill); border-color: var(--g-edge) !important; color: var(--g-fg2) !important; font: 10px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .cat, html.gtk .hubtag, html.gtk .conf { background: var(--g-alt); border-color: var(--g-edge) !important; color: var(--g-fg2) !important; font: 10px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
 html.gtk .cat.mainline { color: var(--g-link) !important; border-color: var(--g-info-edge) !important; background: var(--g-info-bg); }
 html.gtk .cat.regional { color: var(--g-teal) !important; }
 html.gtk .cat.lowcost { color: var(--g-ok) !important; border-color: var(--g-ok-edge) !important; background: var(--g-ok-bg); }

@@ -266,6 +266,39 @@ static class NasrRoutes
             return Results.Json(nasr.AirportOverlay, ctx.JsonOpts);
         });
 
+        // One airport's runways for the TSD's Runway Layout (TSD-C RM 9.6 p. 5-38): name, site type,
+        // city, reference point, and each runway with its surface and both thresholds.
+        app.MapGet("/api/nasr/runways/{id}", (string id) =>
+        {
+            var nasr = ctx.GetNasr();
+            if (nasr is null) return Results.Json(new { error = "NASR data not loaded" }, statusCode: 503);
+            var info = AirportOpsRoutes.Lookup(nasr, (id ?? "").Trim().ToUpperInvariant());
+            if (info is null) return Results.Json(new { error = "NOT FOUND" }, statusCode: 404);
+            var rwys = nasr.Runways.TryGetValue(info.Lid, out var r) ? r : new List<RunwayDef>();
+            return Results.Json(new
+            {
+                lid = info.Lid, icao = info.Icao, name = info.Name, city = info.City, state = info.State,
+                siteType = info.SiteType, lat = info.Lat, lon = info.Lon,
+                runways = rwys.Select(w => new
+                {
+                    id = w.Id, lenFt = w.LenFt, widthFt = w.WidthFt, surface = w.Surface,
+                    ends = w.Ends.Where(e => e.Lat is not null && e.Lon is not null)
+                        .Select(e => new { id = e.Id, lat = e.Lat, lon = e.Lon, trueAlign = e.TrueAlign }),
+                }),
+            }, ctx.JsonOpts);
+        });
+
+        // TSD Map Overlays: NAVAIDs by class (H/L/T/O) and fixes by chart (D/A/E), as compact rows
+        // [id, lat, lon, class] since the fix list runs to tens of thousands.
+        app.MapGet("/api/nasr/overlay/{kind}", (string kind) =>
+        {
+            var nasr = ctx.GetNasr();
+            if (nasr is null) return Results.Json(new { error = "NASR data not loaded" }, statusCode: 503);
+            var list = kind switch { "navaids" => nasr.NavaidClasses, "fixes" => nasr.FixClasses, _ => null };
+            if (list is null) return Results.NotFound();
+            return Results.Json(list.Select(p => new object[] { p.Id, Math.Round(p.Lat, 4), Math.Round(p.Lon, 4), p.Cls }), ctx.JsonOpts);
+        });
+
         app.MapGet("/api/nasr/centerlines", () =>
         {
             var nasr = ctx.GetNasr();

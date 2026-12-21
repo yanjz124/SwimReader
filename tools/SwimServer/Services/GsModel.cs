@@ -14,19 +14,31 @@
 /// <item>Everyone else gets new ETD = t1 + 1 minute and CTA = new ETD + ETE (Step 3).</item>
 /// </list>
 ///
-/// <para>Left out: arrival fix, aircraft type, carrier and user-category filters, specific flight
-/// and airport exemptions, and Step 0's purge of previously controlled flights. An existing EDCT
-/// is used only as the departure time for the exemption test, as the algorithm says.</para>
+/// <para>Include Only Options (inputs b-d, Loop 1 a-2): arrival fix, jet or prop, and carrier, as
+/// <see cref="ProgramFilter"/>; a flight that does not fit is not in the stop at all. An existing
+/// EDCT is the departure time for the exemption test, and its CTA (EDCT plus en route time) is
+/// the scheduled arrival for the double-penalty test, as the algorithm says.</para>
+///
+/// <para>Left out: user-category filters, specific flight and airport exemptions, and Step 0's
+/// purge of previously controlled flights.</para>
 /// </summary>
 internal static class GsModel
 {
     public sealed record Flight(string Key, DateTime Eta, DateTime? Etd, DateTime? Ctd, DateTime? OrigArr,
-                                bool Airborne, string? DepCenter, string? DepArpt);
+                                bool Airborne, string? DepCenter, string? DepArpt)
+    {
+        public string? Afix { get; init; }
+        public string? Carrier { get; init; }
+        public string? AcCat { get; init; }
+
+        /// <summary>The CTA of an existing EDCT: the EDCT plus the en route time.</summary>
+        public DateTime? PrevCta => Ctd is { } c && Etd is { } d && Eta > d ? c + (Eta - d) : null;
+    }
 
     public sealed record Statement(DateTime Start, DateTime End);
 
     public sealed record Params(IReadOnlyList<Statement> Statements, DateTime Now, int PlusMin,
-                                IReadOnlySet<string>? Facilities);
+                                IReadOnlySet<string>? Facilities, ProgramFilter? Include = null);
 
     public const string ExActive = "active", ExDeparting = "departing", ExScope = "scope", ExSchedule = "sched";
 
@@ -46,7 +58,8 @@ internal static class GsModel
             && !(f.DepCenter is not null && fac.Contains(f.DepCenter))
             && !(f.DepArpt is not null && fac.Contains(SwimServer.NasRoutes.Lid(f.DepArpt))))
             return ExScope;
-        if (f.OrigArr is { } o && o < s.Start && f.Eta >= s.Start) return ExSchedule;
+        // Step aa: the CTA is the scheduled arrival of a controlled flight.
+        if ((f.PrevCta ?? f.OrigArr) is { } o && o < s.Start && f.Eta >= s.Start) return ExSchedule;
         return null;
     }
 
@@ -58,6 +71,7 @@ internal static class GsModel
         foreach (var f in flights)
         {
             if (f.Etd is not { } etd) continue;
+            if (p.Include is { } inc && !inc.Fits(f.Afix, f.AcCat, f.Carrier)) continue;
             DateTime? newEtd = null;
             string? why = null;
             var covered = false;

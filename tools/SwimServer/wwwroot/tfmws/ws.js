@@ -82,6 +82,13 @@
             title: p => `IDS ${lid(p.apt)}`,
             match: /^\/ids\/[a-z0-9]{3,4}\/?$/i,
         },
+        // Departure Spacing Program (docs/fidelity/dsp.md), a period replica after the PHL photos.
+        dsp: {
+            name: 'Departure Spacing Program', kind: 'x', w: 1000, h: 800, ask: 'apt',
+            url: p => '/dsp/' + lid(p.apt).toLowerCase(),
+            title: p => `DSP ${lid(p.apt)}`,
+            match: /^\/dsp\/[a-z0-9]{3,4}\/?$/i,
+        },
         // RMT 1.50 User's Guide: the RMT and its map are separate windows (TabFrame mode).
         rmt: { name: 'Route Management Tool', kind: 'x', single: true, w: 1100, h: 720, url: () => '/tfm/rmt', title: () => `RMT 1.50 (on ${HOST})`, match: /^\/tfm\/rmt\/?(\?|$)/ },
         rmtmap: { name: 'RMT Map', kind: 'x', single: true, w: 1000, h: 700, url: () => '/tfm/rmt/map', title: () => `RMT Map (on ${HOST})`, match: /^\/tfm\/rmt\/map/ },
@@ -91,7 +98,9 @@
         rtfsa: { name: 'RT-FSA', kind: 'web', w: 1000, h: 700, url: () => '/tfm/compliance', match: /^\/tfm\/compliance/ },
         report: { name: 'Metering Report', kind: 'web', w: 1000, h: 700, url: () => '/tbfm/report', match: /^\/tbfm\/(.+\/)?report/ },
         prd: { name: 'Preferred Route Check', kind: 'web', w: 980, h: 680, url: () => '/tfm/prd', match: /^\/tfm\/prd/ },
-        poet: { name: 'Post-Ops (POET)', kind: 'web', w: 1100, h: 720, url: () => '/tfm/poet', match: /^\/tfm\/poet/ },
+        // POET is a Windows program (POET v2.2 User Guide p. 3: poet.exe, a desktop shortcut), not
+        // a web page: its own window, titled as Figure 3's main window, with no browser around it.
+        poet: { name: 'Post-Ops (POET)', kind: 'x', w: 1100, h: 720, url: () => '/tfm/poet', title: () => 'POET [POET 2.2]', match: /^\/tfm\/poet/ },
         dvrec: { name: 'Diversion Recovery', kind: 'web', w: 1100, h: 640, url: () => '/tfm/diversions', match: /^\/tfm\/diversions/ },
         firefox: { name: 'Firefox Web Browser', kind: 'web', w: 980, h: 700, url: () => '/tfm/advisories' },
     };
@@ -500,7 +509,7 @@
                 ['Arrival Board...', () => launch('tbfmboard')],
             ]],
             ['TFDM', [['Surface Manager...', () => launch('tfdm')]]],
-            ['Tower', [['TDLS Clearance Delivery...', () => launch('tdls')]]],
+            ['Tower', [['TDLS Clearance Delivery...', () => launch('tdls')], ['Departure Spacing Program (DSP, retired)...', () => launch('dsp')]]],
             ['ERAM', [['D-Side (EDST)', () => launch('edst')], ['FDIO', () => launch('fdio')]]],
             ['Internet', [
                 ['Firefox Web Browser', () => launch('firefox')],
@@ -700,7 +709,7 @@
     }
     function paramsFor(appKey, u) {
         const p = {};
-        const m = u.pathname.match(/^\/(?:tbfm|tfdm|tdls|ids)\/([a-z0-9]{3,4})(?:\/|$)/i) || u.pathname.match(/^\/tfm\/tsd\/([a-z0-9]+)/i);
+        const m = u.pathname.match(/^\/(?:tbfm|tfdm|tdls|ids|dsp)\/([a-z0-9]{3,4})(?:\/|$)/i) || u.pathname.match(/^\/tfm\/tsd\/([a-z0-9]+)/i);
         if (m && !/^(center|report|tsd)$/i.test(m[1])) p.apt = lid(m[1]);
         if (u.searchParams.get('apt')) p.apt = lid(u.searchParams.get('apt'));
         const c = u.pathname.match(/^\/tbfm\/center\/([a-z0-9]+)/i);

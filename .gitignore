@@ -58,12 +58,16 @@ flight-cache/
 holdbar-map/
 ilm.json
 nasr-data/
+airspace-cache/
 node_modules/
 obj/
 pct-snap.log
 pct.json
 publish/
 replay/
+# Derived from replay: heatmap caches and the POET Map flown-track index
+heatmap-cache/
+flown-tracks/
 secrets.json
 stars-profiles/
 tools/SwimReader.SfdpsExplorer/tfdm*/

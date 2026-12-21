@@ -328,7 +328,8 @@ partial class TbfmBridge
                 RwyDelayMin: m.RwyDelayMin,
                 Frozen: m.Frozen, Suspended: m.Suspended, Manual: m.Manual,
                 StaRwy: t?.StaRunway, EtaRwy: t?.EtaRunway,
-                Links: links));
+                Links: links,
+                StaMfx: t?.StaMeterFix, EtaMfx: t?.EtaMeterFix));
         }
         return list;
     }
@@ -393,6 +394,11 @@ partial class TbfmBridge
                     tracon = l.Select(m => m.Terminal is { } t ? Mr(t, "tra") : null)
                               .FirstOrDefault(t => t != null && t != "EDC"),
                     aar = aar?.Rate, aarRestricted = aar?.Rate is { } v && v < UnrestrictedRate,
+                    aarEffective = aar?.EffectiveTime,
+                    // The runway configuration most of its schedules name (the TGUI's Airport
+                    // Configuration Summary lists it for each airport).
+                    cfg = l.Select(m => m.Terminal is { } t ? Mr(t, "cfg") : null).Where(c => c != null)
+                           .GroupBy(c => c!).OrderByDescending(x => x.Count()).Select(x => x.Key).FirstOrDefault(),
                     nextSta = l.Select(m => m.NextSta).Min(),
                 };
             })

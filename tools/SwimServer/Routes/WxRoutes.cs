@@ -7,6 +7,7 @@ namespace SwimServer;
 ///   - GET /api/wx/sigmets  current SIGMETs and CWAs, with their outlines (cached 2 min)
 ///   - GET /api/wx/winds?fcst=06|12|24  FD winds and temperatures aloft placed at NASR station
 ///     positions (cached 30 min; the product is issued four times a day)
+///   - GET /api/wx/tcf  the TFM Convective Forecast polygons for the TSD (cached 5 min)
 /// A failed fetch serves the last good copy, marked stale.
 /// </summary>
 static class WxRoutes
@@ -19,6 +20,8 @@ static class WxRoutes
 
     public static void Register(WebApplication app, ServerContext ctx)
     {
+        RegisterTcf(app, ctx);
+
         app.MapGet("/api/wx/sigmets", async () =>
         {
             var c = await Get("sig", TimeSpan.FromMinutes(2), async () =>
@@ -93,6 +96,31 @@ static class WxRoutes
                 ok = true, stale = c.Stale, fetchedAt = c.At, fcst = f,
                 based = p.Based, valid = p.Valid, useFrom = p.UseFrom, useTo = p.UseTo,
                 levels = p.LevelsFt, stations = placed, unplaced,
+            }, ctx.JsonOpts);
+        });
+    }
+
+    // TFM Convective Forecast for the TSD (see Tcf). Issued every two hours in season; an empty
+    // collection off season is a good answer, not a failure.
+    static void RegisterTcf(WebApplication app, ServerContext ctx)
+    {
+        app.MapGet("/api/wx/tcf", async () =>
+        {
+            var c = await Get("tcf", TimeSpan.FromMinutes(5), async () =>
+            {
+                var text = await Fetch(ctx, "https://aviationweather.gov/api/data/tcf?format=geojson");
+                return text is null ? null : Tcf.Parse(text);
+            });
+            if (c is null) return Results.Json(new { ok = false, areas = Array.Empty<object>() }, ctx.JsonOpts, statusCode: 502);
+            var p = (Tcf.Product)c.Value;
+            return Results.Json(new
+            {
+                ok = true, stale = c.Stale, fetchedAt = c.At, issue = p.Issue, valid = p.Valid,
+                areas = p.Areas.Select(a => new
+                {
+                    valid = a.Valid, coverage = a.Coverage, confidence = a.Confidence, tops = a.Tops,
+                    label = a.Label, ring = a.Ring,
+                }),
             }, ctx.JsonOpts);
         });
     }

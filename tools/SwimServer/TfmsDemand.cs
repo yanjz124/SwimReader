@@ -210,6 +210,8 @@ partial class TfmsBridge
         public DateTime? Eta { get; init; }
         public DateTime? Etd { get; init; }
         public DateTime? OrigArr { get; init; }
+        /// <summary>TFMS original departure: the departure before any control moved it.</summary>
+        public DateTime? OrigDep { get; init; }
         public DateTime? RwyArr { get; init; }
         public bool Airborne { get; init; }
         public bool Diverted { get; init; }
@@ -232,46 +234,52 @@ partial class TfmsBridge
             var arr = f.ArrArpt is { Length: > 0 } a && NasRoutes.Lid(a) == lid;
             var dep = f.DepArpt is { Length: > 0 } d && NasRoutes.Lid(d) == lid;
             if (!arr && !dep) continue;
-            var cs = LaddService.MaskCallsign(f.Callsign, null, reveal);
             foreach (var isArr in new[] { true, false })
             {
                 if (isArr ? !arr : !dep) continue;
                 var c = DemandChart.Classify(f.FlightStatus, f.Eta, f.Etd, f.RunwayDeparture, f.RunwayArrival,
                     !string.IsNullOrEmpty(f.RouteOfFlight), f.Latitude != 0 || f.Longitude != 0, isArr);
                 if (c is null || c.Value.T < from || c.Value.T >= to) continue;
-                var st = (f.FlightStatus ?? "").Trim().ToUpperInvariant();
-                var centers = f.Centers;
-                string? firstCtr = centers is { Count: > 0 } ? centers[0].Name : null;
-                string? lastCtr = centers is { Count: > 0 } ? centers[^1].Name : null;
-                outp.Add(new DemandFlight(cs, f.AircraftType, isArr ? f.DepArpt : f.ArrArpt,
-                                          c.Value.T, c.Value.Cat, isArr, f.FlightStatus)
-                {
-                    RawCallsign = f.Callsign,
-                    DepArpt = f.DepArpt,
-                    ArrArpt = f.ArrArpt,
-                    Carrier = DemandChart.Carrier(f.Airline, f.Callsign),
-                    UserCat = DemandChart.UserCategory(f.UserCategory, f.Callsign),
-                    AcCat = DemandChart.AircraftCategory(f.AircraftEngineClass, f.AircraftCategory),
-                    Afix = NullIfBlank(f.ArrivalFix) ?? NullIfBlank(f.StarTransitionFix),
-                    Dfix = NullIfBlank(f.DepartureFix) ?? NullIfBlank(f.DpTransitionFix),
-                    DepCenter = firstCtr,
-                    ArrCenter = lastCtr,
-                    Eta = f.Eta,
-                    Etd = f.Etd,
-                    OrigArr = f.OriginalArrival,
-                    RwyArr = f.RunwayArrival,
-                    Airborne = !f.RunwayArrival.HasValue && st != "COMPLETED"
-                               && (st == "ACTIVE" || f.RunwayDeparture.HasValue
-                                   || (st.Length == 0 && (f.Latitude != 0 || f.Longitude != 0))),
-                    Diverted = DemandChart.IsDiverted(f.DiversionIndicator),
-                    RwyDep = f.RunwayDeparture,
-                    HasRoute = !string.IsNullOrEmpty(f.RouteOfFlight),
-                    EtdType = f.EtdType,
-                    EtaType = f.EtaType,
-                });
+                outp.Add(ToDemand(f, isArr, c.Value.T, c.Value.Cat, reveal));
             }
         }
         return outp;
+    }
+
+    /// <summary>One TFMS flight as a demand row: an arrival or departure at time t.</summary>
+    static DemandFlight ToDemand(TfmsFlight f, bool isArr, DateTime t, string cat, bool reveal)
+    {
+        var st = (f.FlightStatus ?? "").Trim().ToUpperInvariant();
+        var centers = f.Centers;
+        string? firstCtr = centers is { Count: > 0 } ? centers[0].Name : null;
+        string? lastCtr = centers is { Count: > 0 } ? centers[^1].Name : null;
+        return new DemandFlight(LaddService.MaskCallsign(f.Callsign, null, reveal), f.AircraftType,
+                                isArr ? f.DepArpt : f.ArrArpt, t, cat, isArr, f.FlightStatus)
+        {
+            RawCallsign = f.Callsign,
+            DepArpt = f.DepArpt,
+            ArrArpt = f.ArrArpt,
+            Carrier = DemandChart.Carrier(f.Airline, f.Callsign),
+            UserCat = DemandChart.UserCategory(f.UserCategory, f.Callsign),
+            AcCat = DemandChart.AircraftCategory(f.AircraftEngineClass, f.AircraftCategory),
+            Afix = NullIfBlank(f.ArrivalFix) ?? NullIfBlank(f.StarTransitionFix),
+            Dfix = NullIfBlank(f.DepartureFix) ?? NullIfBlank(f.DpTransitionFix),
+            DepCenter = firstCtr,
+            ArrCenter = lastCtr,
+            Eta = f.Eta,
+            Etd = f.Etd,
+            OrigArr = f.OriginalArrival,
+            OrigDep = f.OriginalDeparture,
+            RwyArr = f.RunwayArrival,
+            Airborne = !f.RunwayArrival.HasValue && st != "COMPLETED"
+                       && (st == "ACTIVE" || f.RunwayDeparture.HasValue
+                           || (st.Length == 0 && (f.Latitude != 0 || f.Longitude != 0))),
+            Diverted = DemandChart.IsDiverted(f.DiversionIndicator),
+            RwyDep = f.RunwayDeparture,
+            HasRoute = !string.IsNullOrEmpty(f.RouteOfFlight),
+            EtdType = f.EtdType,
+            EtaType = f.EtaType,
+        };
     }
 
     /// <summary>LIDs of the airports whose TFMS configuration carries an arrival or departure

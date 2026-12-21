@@ -45,5 +45,8 @@ class NasrData
     public Dictionary<string, List<RunwayDef>> Runways { get; set; } = new();      // by FAA LID
     /// <summary>FRQ.csv: the UNICOM (else CTAF) frequency of each serviced facility, by FAA LID.</summary>
     public Dictionary<string, string> Unicom { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>TSD Map Overlays classes (see TsdOverlays): NAVAIDs H/L/T/O, fixes D/A/E.</summary>
+    public List<TsdOverlays.ClassedPoint> NavaidClasses { get; set; } = new();
+    public List<TsdOverlays.ClassedPoint> FixClasses { get; set; } = new();
     public string EffectiveDate { get; set; } = "";
 }

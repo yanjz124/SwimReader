@@ -56,8 +56,24 @@ Dialog contents are not yet checked line by line (rows marked OPEN).
 | Show Map Item (#) | RM | APPROX | No File Recall/Save/Delete inside the dialog |
 | Range Rings (Select Range Ring dialog) | RM 5-29..5-33 | REAL | Rows of Show, Label, Color, Location, Number (1-200, default 5), Distance (1-3000 NM, default 20); row selection with Shift and Ctrl; File (Save, Recall, Delete) and Functions (Add, Copy, Delete, Delete All, Undo Delete, Defaults) menus; OK / Apply / Cancel; Error dialog for an unknown location. Saved sets live in the browser |
 | Range ring locations | RM 5-30 | APPROX | Airport, fix, navaid, lat/lon (3545/14059, north and west) and fix-radial-distance (DCA360010). The radial is taken as true: no magnetic variation is held for fixes |
-| Overlays | RM ch. 5 Map Overlays | APPROX | Have: boundaries, ARTCCs, jet/victor, airports by class, VORs, sectors by stratum (vNAS FAVs), FCA/FEA. Missing: pacing airports, NAVAID classes, fix classes, lat/lon grid, oceanic sectors, TRACONs, SUAs. OPEN |
-| Runway Layout, DME, Projection | RM | GRAYED | Not built |
+| Map Overlays dialog | RM ch. 5 Map Overlays and its figure | REAL | Laid out as the figure: Airports, NAVAIDs, Fixes, Airways, Misc on the left; ARTCCs, Sectors, TRACONs, Sector Overlays Drawn, SUAs on the right; a state button (check = Show, arrow = Show on Browse, empty = Deselected) and a Label box per row; OK / Apply / Cancel. Help not built |
+| Show on Browse | RM ch. 5 | APPROX | Offered for airports, NAVAIDs, fixes and SUAs: points within 40 px of the pointer, or the SUAs under it with their name. Airway and sector browse are two-state here (no browse); the 40 px reach is ours |
+| Airports: All | RM ch. 5 | APPROX | NASR public airports. At wide ranges they thin by airspace class (B always, C, D, then the rest as you zoom in) so CONUS stays readable; the thresholds are ours. The old B/C/D class picker was removed for the real row |
+| Airports: Pacing | RM ch. 5, quick key P | GRAYED | No pacing airport list on our feeds; key unbound |
+| NAVAIDs: High / Low / Terminal / Other | RM ch. 5, quick keys F4-F7 | APPROX | Class from NASR NAV_BASE ALT_CODE (H and VH = High, L and VL = Low, T = Terminal, the rest such as NDBs = Other; fan markers, VOTs and marine beacons left out). The RM does not define the classes; this is the NASR service volume. Drawn past a zoom threshold (ours) |
+| Fixes: Departure / Arrival / Enroute | RM ch. 5, quick keys F3 / F2 / F8 | APPROX | Class from NASR FIX_BASE CHARTS: SID and DP charts = Departure, STAR = Arrival, ENROUTE LOW/HIGH = Enroute (a fix can be several). Triangles in the Fixes color, only when zoomed in (ours) |
+| Lat/Long Grid | RM ch. 5, quick key [L | APPROX | Spacing of 1, 2, 5, 10, 15 or 30 degrees picked from the zoom, labels on the center lines, color added to Adapt; the RM gives none of these (ours) |
+| Sectors: Low / High / Superhigh | RM ch. 5, quick keys L / H / S | APPROX | vNAS FAVs per stratum (LOW < FL240, HIGH 240-340, SUPERHIGH 350+); several strata can show at once. The ARTCC picker is ours (the real TSD draws its adapted set); with none picked, the ARTCCs in view |
+| Sectors: Oceanic | RM ch. 5, quick key O | APPROX | US oceanic control areas (ZAK, ZAP, ZWY, ZMA, ZHN, TJZS) from FAA ADDS Boundary_Airspace, saved as `tsd/oceanic.geojson` (fetched 2026-12-21). These are CTA/FIR outlines, not the TFMS oceanic sectors, which we do not have |
+| TRACONs | RM ch. 5, quick key ^ | GRAYED | No TRACON boundary set loaded; key unbound |
+| Sector Overlays Drawn: Current / Baseline | RM ch. 5 | GRAYED | Current only; there is no baseline sectorization source |
+| SUAs: Alert, MOA, Prohibited, Restricted, Warning | RM ch. 5, quick keys [A [M [P [R [W, [+ all, [' none | APPROX | FAA ADDS Special Use Airspace layer, US only, simplified, through `/api/airspace/sua` (cached a day). Outlines in an SUA color added to Adapt (ours); labels are the area names |
+| SUAs: NSA | RM ch. 5 | GRAYED | ADDS has no National Security Areas in that layer |
+| Boundaries label | RM ch. 5 | GRAYED | No state or country label set |
+| Runway Layout prompt (Airport field) | RM 5-38 and its figure | REAL | Takes an FAA LID or ICAO id; an unknown id gets a message in the prompt. Help button not built |
+| Runway Layout Display | RM 5-39 and its BOS figure | APPROX | Runways from NASR (`/api/nasr/runways/{id}`) on green, labeled at each end as painted, with the header line (id, name, site type, city, state, reference point in degrees and minutes). Fixed scale of 50 ft per pixel, shrunk to fit a larger field: the RM gives no scale, and this matches its BOS figure. Stroke width from runway width is ours |
+| Runway Legend and surface colors | RM 5-39 Runway Legend figure | APPROX | The twelve materials in the figure's order; colors read from the figure as their nearest X11 names. NASR surface codes are mapped by their first part (ASPH, CONC, TURF, GRVL, WATER, MATS, PSP, TRTD...); others (roof, wood, steel) are Unknown |
+| DME, Projection | RM | GRAYED | Not built |
 
 ## Flights menu (RM p. 66; RM ch. 7 Flights tables)
 
@@ -118,7 +134,15 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 | Item | Source | Status | Ours / reason |
 |---|---|---|---|
 | Show/Hide Weather (W) | RM | REAL | |
-| Select Weather | RM | APPROX | Real: NOWRAD/CCFP/CIWS products. Ours: IEM MRMS composite (the products are not on SWIM) |
+| Select Weather dialog (Legacy) | RM 5-121/5-122 and its figure | APPROX | Laid out as the Legacy dialog: Select (CIWS grayed, not public), NOWRAD, Legend, CCFP section, Other Weather Overlays, OK / Apply / Cancel. Choosing a product turns the weather on |
+| NOWRAD (CONUS) | RM 5-123 | APPROX | NOAA MRMS precipitation through Iowa State's mesonet stands in (NOWRAD is not public). The product and opacity rows inside the NOWRAD box are ours. Canadian and San Juan NOWRAD and the six-level NOWRAD legend are GRAYED: no such mosaic or levels here |
+| NCWF, Lightning, TOPS, Jet Stream | RM 5-122/5-123 | GRAYED | No feed for any of them |
+| CCFP section (forecast, Legend, Data Blocks) | RM 5-124..5-130 | CRC | The CCFP has been replaced by the TFM Convective Forecast (TCF), so the section is the TCF from aviationweather.gov (`/api/wx/tcf`). A newer product, drawn by the manual's CCFP rules. Forecast choices are the TCF's own 4, 6 and 8 hours, not 2, 4, 6 |
+| TCF polygons: fill for coverage, color for confidence | RM 5-125 | REAL | Solid, medium and sparse dot fill; slate blue for high confidence, gray for low. The TCF feed only carries sparse and medium coverage and high confidence today |
+| TCF data blocks, leader line, right-click Toggle Label, drag | RM 5-127..5-129 | APPROX | Tops as 290/340/390/400 (400 = 40,000 ft and above), leader line unless the block sits inside its polygon. No growth arrow: the TCF has no growth rate. Toggled and moved blocks are not saved |
+| TCF speed and direction arrows, lines of convection | RM 5-126, 5-129 | GRAYED | The TCF GeoJSON carries neither movement nor lines, so none are drawn |
+| TCF Legend window | RM 5-130 | APPROX | Coverage and confidence swatches and the tops codes; the manual's legend figure is not reproduced exactly |
+| Times box TCF Issued / Valid, expired after 2.5 hours | RM 5-125 | REAL | Same rule as the manual gives the CCFP |
 | WX Report | RM 5-139..5-141 | REAL | Weather Report Prompts dialog (3- or 4-letter id, LID or KLID), then a report window with the METAR and then the TAF, and Print. From aviationweather.gov (`/api/metar`, `/api/taf`) |
 | RVR Report | RM pp. 5-142/5-143 | REAL | Added 2026-12-20, from APDS RVR (`/api/rvr`). `FFF` where the sensor sends a code |
 
@@ -152,7 +176,7 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 ## Quick keys (RM ch. 7, pp. 449-458)
 
 Bound 2026-12-20: A, B, D, E, F, H, I, J, L, M, Q, S, U, V, W, X, Y, Z, %, @, #, `|`, +, &, -,
-_, /, \\, Insert, Delete, F1, Ctrl+Insert, and Ctrl + A/J/V/Y/L/H/S for labels. All REAL to the RM table, with:
+_, /, \\, Insert, Delete, F1, Ctrl+Insert, and Ctrl + A/J/V/Y/L/H/S for labels. Added 2026-12-21: O, F2-F8, the [ sequences. All REAL to the RM table, with:
 
 | Key | Source | Status | Ours / reason |
 |---|---|---|---|
@@ -161,7 +185,8 @@ _, /, \\, Insert, Delete, F1, Ctrl+Insert, and Ctrl + A/J/V/Y/L/H/S for labels. 
 | Z zoom | RM ("factor of 2", on the pointer) | REAL | |
 | Insert / Delete / Ctrl+Insert range rings | RM 7-8 | REAL | Insert puts a set at the pointer with the Range Rings Defaults (5 rings, 20 NM); Delete removes them; Ctrl+Insert toggles the labels |
 | Q quit | RM | REAL | Confirm dialog; Ctrl+Q is the browser's |
-| O oceanic, P pacing, ^ TRACONs, T radar tops, F2-F8 fixes/NAVAIDs, [ SUA keys, ~ labels | RM | GRAYED | Overlays not built (no data loaded); keys unbound |
+| O oceanic, Y airports, F2-F8 fixes and NAVAIDs, [ L grid, [ A/M/P/R/W SUAs, [+ and [', Ctrl+ those for labels | RM ch. 7 | REAL | Keys on a three-state row step it like its state button (Show, Browse, off) |
+| P pacing, ^ TRACONs, T radar tops, ~ labels | RM | GRAYED | No data loaded for these; keys unbound |
 | C, G, R, = (bar chart, turn green, report, examine flights) | RM ch. 7 and "NAS Monitor Functions Menu" pointer rules | REAL | C/G/R act on the NAS Monitor cell or row under the pointer (inside the selection keeps it); G only on an alerted cell; = toggles while the monitor is open |
 | \ Delete Flight Icon | RM 7-10 | REAL | Deletes the flight icon under the pointer |
 | K recall, ; command line, $ replay, * last TZ, . lat/lon point, N create reroute, " reconnect | RM | GRAYED | Host functions or not built; keys unbound |

@@ -98,4 +98,31 @@ public class GsModelTests
         Assert.Equal(56, r.MaxDelayMin);
         Assert.Equal(16, r.MinDelayMin);
     }
+
+    [Fact]
+    public void IncludeOnlyOptionsLimitTheStop()
+    {
+        var a = F("a", 30) with { Afix = "ROBUC", AcCat = "J", Carrier = "DAL" };
+        var b = F("b", 30) with { Afix = "CAPSS", AcCat = "J", Carrier = "DAL" };
+        var p = P() with { Include = ProgramFilter.From("ROBUC", null, null) };
+        var r = GsModel.Run(new[] { a, b }, p);
+        Assert.Equal("a", Assert.Single(r.Flights).Key);
+    }
+
+    [Fact]
+    public void AControlledFlightsCtaIsItsScheduleForTheDoublePenaltyTest()
+    {
+        // Departs at +30 (in the stop), en route 90. An EDCT already in the past exempts it by
+        // departure time before anything else (C.5.7 w).
+        var f = F("x", 30, 90, ctdMin: -90);
+        var s = new GsModel.Statement(T0, T1);
+        Assert.Equal(GsModel.ExDeparting, GsModel.ExemptReason(f, s, P()));   // CTD in the past wins first
+        // A controlled flight's schedule is its CTA (EDCT + ETE = 20 + 90 = 110, after t0), not
+        // its original arrival: not exempt by schedule.
+        var g = F("y", 30, 90, ctdMin: 20, origArrMin: 5);
+        Assert.Null(GsModel.ExemptReason(g, s, P()));
+        // The same flight never controlled: its original arrival (5) is before t0, so it is.
+        var h = F("z", 30, 90, origArrMin: 5);
+        Assert.Equal(GsModel.ExSchedule, GsModel.ExemptReason(h, s, P()));
+    }
 }

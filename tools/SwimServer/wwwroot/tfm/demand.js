@@ -508,19 +508,26 @@ $('dirs').addEventListener('click', e => {
 // ── GDP modeler ─────────────────────────────────────────────────────────────
 
 const isGs = () => $('gType').value === 'gs';
+const isAfp = () => $('gType').value === 'afp';
 function gdpTypeUi() {
-    const gs = isGs();
+    const gs = isGs(), afp = isAfp();
     document.querySelectorAll('.gdp-only').forEach(e => { e.hidden = gs; });
     document.querySelectorAll('.gs-only').forEach(e => { e.hidden = !gs; });
-    if (gs && $('gScope').value === 'dist') { $('gScope').value = 'all'; gdpScopeUi(); }
+    document.querySelectorAll('.afp-only').forEach(e => { e.hidden = !afp; });
+    document.querySelectorAll('.no-afp').forEach(e => { if (afp) e.hidden = true; else if (!e.classList.contains('gdp-only') || !gs) e.hidden = false; });
+    if ((gs || afp) && $('gScope').value === 'dist') { $('gScope').value = 'all'; gdpScopeUi(); }
+    if (afp) loadFcas();
+    // An FCA has no published capacity: with no rate entered, the AFP runs at its own demand.
+    $('gRates').placeholder = afp ? 'demand/h' : (pickRate().aar ? String(pickRate().aar) : '30/30/36');
     $('gSub').textContent = gs
         ? 'FSM ground stop: flights departing in the window are held to its end + 1 minute; modeled on the arrivals above'
+        : afp ? 'airspace flow program: the GDP rules on FCA entry times (FSM C.4)'
         : 'rationing by schedule, simplified; modeled on the arrivals above';
     // FSM's GS defaults to Now+0, a GDP's exempt buffer is commonly 45.
     $('gPlus').value = gs ? '0' : ($('gPlus').value === '0' ? '45' : $('gPlus').value);
 }
 $('gType').addEventListener('change', () => { gdp = null; $('gdpOut').hidden = true; gdpTypeUi(); });
-const EX_LABEL = { active: 'airborne', departing: 'departs before now+plus', scope: 'outside scope', after: 'after program end', sched: 'scheduled before start, delayed in' };
+const EX_LABEL = { ctl: 'controlled by another program', arrapt: 'exempt arrival airport', active: 'airborne', departing: 'departs before now+plus', scope: 'outside scope', after: 'after program end', sched: 'scheduled before start, delayed in', excl: 'not included, holds its slot' };
 
 function gdpScopeUi() {
     const s = $('gScope').value;
@@ -539,12 +546,85 @@ function gdpDefaults() {
     if (!$('gRates').value && r.aar) $('gRates').placeholder = String(r.aar);
 }
 
+/** The Arrival Fix list: ALL, then the fixes of the arrivals in the data set, busiest first. */
+function fillAfixes() {
+    const sel = $('gAfix'), keep = sel.value;
+    const n = {};
+    for (const f of (data && data.flights) || []) if (f.dir === 'a' && f.afix) n[f.afix.toUpperCase()] = (n[f.afix.toUpperCase()] || 0) + 1;
+    if (keep && keep !== 'ALL' && !n[keep]) n[keep] = 0;
+    const ids = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+    const want = ['ALL', ...ids].join(',');
+    if (sel.dataset.ids === want) return;
+    sel.dataset.ids = want;
+    sel.innerHTML = ['ALL', ...ids].map(id => `<option>${esc(id)}</option>`).join('');
+    sel.value = keep || 'ALL';
+}
+
+/** Include Only Options into the query (FSM C.3 inputs d-f; ALL sends nothing). */
+function setInclude(p) {
+    if ($('gAfix').value && $('gAfix').value !== 'ALL') p.set('afix', $('gAfix').value);
+    if ($('gAcType').value !== 'ALL') p.set('actype', $('gAcType').value);
+    const c = $('gCarrier').value.trim().toUpperCase();
+    if (c && c !== 'ALL') p.set('carrier', c);
+}
+
+/** The FEA/FCA list for an AFP: TFMS areas with a shape whose window has not ended. */
+async function loadFcas() {
+    const sel = $('gFca');
+    try {
+        const j = await (await fetch('/api/tfms/fca?all=1', { cache: 'no-store' })).json();
+        const now = Date.now();
+        const areas = (j.areas || []).filter(a => !a.end || Date.parse(a.end) > now)
+            .sort((a, b) => (a.type === b.type ? 0 : a.type === 'FCA' ? -1 : 1) || String(a.id).localeCompare(String(b.id)));
+        const keep = sel.value;
+        sel.innerHTML = areas.length
+            ? areas.map(a => `<option value="${esc(a.id)}">${esc(a.name || a.id)} (${esc(a.type || '?')}${a.start ? ' ' + hhmm(a.start) : ''}${a.end ? '-' + hhmm(a.end) : ''}${a.flights ? ', ' + a.flights + ' on list' : ''})</option>`).join('')
+            : '<option value="">(no FEA/FCA from TFMS)</option>';
+        if (keep && areas.some(a => a.id === keep)) sel.value = keep;
+    } catch { sel.innerHTML = '<option value="">(could not load)</option>'; }
+}
+
+async function runAfp(p) {
+    const id = $('gFca').value;
+    if (!id) { $('gdpOut').hidden = false; $('gNote').textContent = 'No FEA/FCA to model: TFMS has none in force or ahead.'; return; }
+    const rates = $('gRates').value.trim();
+    if (rates && /\d/.test(rates)) p.set('rates', rates);
+    if ($('gAfter').value) p.set('after', $('gAfter').value);
+    if ($('gScope').value === 'ctr' && $('gCtr').value.trim()) p.set('centers', $('gCtr').value.trim().toUpperCase());
+    if ($('gExArr').value.trim()) p.set('exarr', $('gExArr').value.trim().toUpperCase());
+    p.delete('afix');
+    p.set('plus', $('gPlus').value || '0');
+    if (+$('gCeil').value > 0) p.set('ceiling', $('gCeil').value);
+    if (/[1-9]/.test($('gPop').value)) p.set('popup', $('gPop').value.trim());
+    $('gNote').textContent = 'modeling…';
+    try {
+        const r = await fetch(`/api/tfms/afp/${encodeURIComponent(id)}?${p}`, { cache: 'no-store' });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || r.status);
+        gdp = j;
+        $('gdpOut').hidden = false;
+        renderGdp();
+    } catch (e) {
+        $('gdpOut').hidden = false;
+        $('gNote').textContent = 'could not model: ' + e.message;
+        $('gNote').className = 'fsm-sub bad';
+    }
+}
+
 async function runGdp() {
     const apt = $('apt').value.trim().toUpperCase();
+    const p0 = new URLSearchParams();
+    if (isAfp()) {
+        if ($('gStart').value) p0.set('start', $('gStart').value.trim());
+        if ($('gEnd').value) p0.set('end', $('gEnd').value.trim());
+        setInclude(p0);
+        return runAfp(p0);
+    }
     if (!apt) return;
-    const p = new URLSearchParams();
+    const p = p0;
     if ($('gStart').value) p.set('start', $('gStart').value.trim());
     if ($('gEnd').value) p.set('end', $('gEnd').value.trim());
+    setInclude(p);
     if (isGs()) return runGs(apt, p);
     const rates = $('gRates').value.trim() || $('gRates').placeholder;
     if (rates && /\d/.test(rates)) p.set('rates', rates);
@@ -618,7 +698,8 @@ function renderGdp() {
         + (gdp.type === 'GS'
             ? cell('RELEASE', (gdp.statements || []).map(x => `${hhmm(x.start)}-${hhmm(x.end)}`).join(', '), 'sm')
             : cell('RATE', gdp.rates.join('/') + (gdp.popup ? `<small> less pop-up ${gdp.popup.join('/')}</small>` : ''), 'sm'))
-        + cell('FLIGHTS', s.included)
+        + cell('FLIGHTS', s.included + (s.excluded ? `<small> ${s.excluded} not included</small>` : ''))
+        + (s.prevControlled ? cell('REVISION', `${s.prevControlled}<small> already had EDCTs</small>`) : '')
         + cell('CONTROLLED', s.controlled)
         + cell('EXEMPT', `${exTot}<small> ${Object.entries(ex).map(([k, v]) => `${v} ${EX_LABEL[k] || k}`).join(', ')}</small>`)
         + cell('DELAYED', s.delayed)
@@ -631,29 +712,31 @@ function renderGdp() {
     // The proposed graph: every arrival at its controlled time, against the program rate.
     const t0 = Date.parse(gdp.start), t1 = Date.parse(gdp.end);
     const from = Math.min(t0 - 3600000, Date.now() - 3600000), to = Math.max(t1 + 3 * 3600000, Date.parse(s.lastCta || gdp.end) + 3600000);
-    const gs = gdp.type === 'GS';
-    const fl = gdp.flights.map(f => ({ ...f, dir: 'a', st: f.inc && !f.ex ? 'edct' : f.st, t: f.cta, cat: 'proposed', dfix: null, ctl: f.inc && !f.ex ? (gs ? 'GS' : 'GDP') : null }));
+    const gs = gdp.type === 'GS', afp = gdp.type === 'AFP';
+    const prog = gs ? 'GS' : afp ? 'AFP' : 'GDP';
+    const fl = gdp.flights.map(f => ({ ...f, dir: 'a', st: f.inc && !f.ex ? 'edct' : f.st, t: f.cta, cat: 'proposed', dfix: null, ctl: f.inc && !f.ex ? prog : null }));
     const stacks = stacksFor(fl, 'a');
     const bins = makeBins(Math.floor(from / 3600000) * 3600000, to, fl, 'a', stacks, f => Date.parse(f.cta));
     const rateOf = b => {
         if (gs) return gdp.aar || null;   // a stop holds departures; the field's AAR is unchanged
-        if (b.start < t0) return gdp.aar || null;
+        if (b.start < t0) return afp ? null : gdp.aar || null;
         if (b.start >= t1) return gdp.after;
         const k = Math.floor((b.start - t0) / 3600000);
         return gdp.rates[Math.min(k, gdp.rates.length - 1)];
     };
     $('gdtWt').textContent = `GDT Setup: ${gdp.apt} ${fsmStamp(gdp.ts)} GDT`;
-    $('gTitle').innerHTML = `<b>${esc(gdp.apt)}</b><span>PROPOSED ${gs ? 'GS' : 'GDP'}</span><span>${hhmm(gdp.ts)}Z</span><span>CTA</span>`;
+    $('gTitle').innerHTML = `<b>${esc(gdp.apt)}</b><span>PROPOSED ${prog}</span><span>${hhmm(gdp.ts)}Z</span><span>${afp ? 'ENTRY' : 'CTA'}</span>`;
     drawGraph($('gChart'), { bins, stacks, rateOf, side: 'g', pickable: false, rateLabel: gs ? 'AAR' : 'AFTER PROGRAM' });
     $('gNote').className = 'fsm-sub';
     $('gNote').textContent = (gs
         ? `Bars are arrivals at their modeled time: a held flight departs at the stop's end + 1 minute and arrives one en route time later (FSM C.5.7). The line is the AAR.`
+        : afp ? `Bars are FCA entries at their modeled controlled time; the line is the program rate, then the after-program rate. ${gdp.rates.length === 1 && gdp.rates[0] === gdp.demandRate && !$('gRates').value.trim() ? `No rate entered, so the demand's own average (${gdp.demandRate}/h) was used. ` : ''}Entry times: ${gdp.entriesFromTfms} from TFMS's flight list, ${gdp.entriesFromRoute} from the route crossing the area.`
         : `Bars are arrivals at their modeled controlled time (CTA); the line is the program rate, then the after-program rate.`)
         + (gdp.distUnplaced ? ' Distance scope: this airport has no NASR position, so every flight was treated as outside it.' : '');
     $('gLegend').innerHTML = legendHtml(stacks, '<span><i class="lrate"></i>Program rate</span>');
 
-    $('gAdvT').textContent = `ADVISORY (PROPOSED ${gs ? 'GS' : 'GDP'}, DRAFT)`;
-    $('gAdv').textContent = gs ? gsAdvisory() : advisory();
+    $('gAdvT').textContent = `ADVISORY (PROPOSED ${prog}, DRAFT)`;
+    $('gAdv').textContent = gs ? gsAdvisory() : afp ? afpAdvisory() : advisory();
     renderGdpFlights();
 }
 
@@ -662,14 +745,30 @@ function renderGdpFlights() {
     const rows = gdp.flights.filter(f => mode === 'all' ? f.inc : mode === 'ex' ? f.inc && f.ex : f.inc && !f.ex)
         .sort((a, b) => Date.parse(a.cta) - Date.parse(b.cta));
     $('gFltNote').textContent = `${rows.length}`;
-    $('gFlts').innerHTML = fsmTable(['ACID', 'TYPE', 'ORIG', 'CENTER', 'ETD', 'ETA', gdp.type === 'GS' ? 'NEW ETD' : 'EDCT', 'CTA', 'DELAY', 'ExemptStatus'],
+    const afp = gdp.type === 'AFP';
+    $('gFlts').innerHTML = fsmTable(['ACID', 'TYPE', 'ORIG', ...(afp ? ['DEST'] : []), 'CENTER', 'ETD', afp ? 'ENTRY' : 'ETA', gdp.type === 'GS' ? 'NEW ETD' : 'EDCT', 'CTA', 'DELAY', 'ExemptStatus'],
         rows.map(f => `<td>${f.cs ? `<a href="/track/${encodeURIComponent(f.cs)}">${esc(f.cs)}</a>` : ''}</td><td>${esc(f.type || '')}</td>
-        <td>${esc(f.orig || '')}</td><td>${esc(f.ctr || '')}</td><td>${f.etd ? ddhm(f.etd) : '-'}</td><td>${ddhm(f.eta)}</td>
+        <td>${esc(f.orig || '')}</td>${afp ? `<td>${esc(f.dest || '')}</td>` : ''}<td>${esc(f.ctr || '')}</td><td>${f.etd ? ddhm(f.etd) : '-'}</td><td>${ddhm(f.eta)}</td>
         <td class="edct">${f.edct ? ddhm(f.edct) : '-'}</td><td>${ddhm(f.cta)}</td>
         <td class="${f.delay >= 60 ? 'bad' : ''}">${f.ex ? '' : f.delay}</td>
-        <td class="dim">${f.ex ? esc(EX_LABEL[f.ex] || f.ex) : f.capped ? 'at delay limit' : f.edctNow ? 'has EDCT ' + hhmm(f.edctNow) : ''}</td>`));
+        <td class="dim">${f.ex ? esc(EX_LABEL[f.ex] || f.ex) + (f.edctNow ? ', keeps EDCT ' + hhmm(f.edctNow) : '') : f.capped ? 'at delay limit' : f.prevEdct ? 'revised from EDCT ' + hhmm(f.prevEdct) : f.edctNow ? 'has EDCT ' + hhmm(f.edctNow) : ''}</td>`));
 }
 $('gFltFilter').addEventListener('change', () => gdp && renderGdpFlights());
+
+/**
+ * FLT INCL lines (Advisories and General Messages v1.3, GDP lines 10a-d and GS lines 7a-c): one
+ * per Include Only Option, joined by AND. The spec prints "FLI INCL" on 10c/10d and 7b, which
+ * reads as a typo for FLT INCL; we write FLT INCL throughout.
+ */
+function fltIncl(inc, us) {
+    if (!inc) return [`FLT INCL: ALL ${us}`.trim()];
+    const pre = us ? us + ' ' : '';
+    const l = [];
+    if (inc.carrier) l.push(`${pre}DEP CARRIER ${inc.carrier} ONLY`);
+    if (inc.actype) l.push(us ? `CONTIGUOUS US ${inc.actype} DEP ONLY` : `${inc.actype} DEP ONLY`);
+    if (inc.afix) l.push(us ? `${pre}DEP OVER ARR FIX ${inc.afix} ONLY` : `OVER ARR FIX ${inc.afix} ONLY`);
+    return l.map((t, i) => `FLT INCL: ${us ? t : t.replace(/^DEP CARRIER/, 'CARRIER')}${i < l.length - 1 ? ' AND' : ''}`);
+}
 
 /** The GDP proposed advisory in the ATCSCC format (68-column, upper case). */
 function advisory() {
@@ -688,7 +787,7 @@ function advisory() {
         `ARRIVALS ESTIMATED FOR: ${dd(g.start)}/${hhmm(g.start)}Z - ${dd(lastMin)}/${hhmm(lastMin)}Z`,
         `ANTICIPATED CUMULATIVE PROGRAM PERIOD: ${dd(g.start)}/${hhmm(g.start)}Z - ${dd(lastMin)}/${hhmm(lastMin)}Z`,
         `ANTICIPATED PROGRAM RATE: ${g.rates.every(r => r === g.rates[0]) ? g.rates[0] : g.rates.join('/')}`,
-        `FLT INCL: ALL CONTIGUOUS US DEP`,
+        ...fltIncl(g.include, 'CONTIGUOUS US DEP'),
         `DEP SCOPE: ${scope}`,
     ];
     if (g.ceiling) lines.push(`DELAY LIMIT: ${g.ceiling}`);
@@ -697,6 +796,38 @@ function advisory() {
                `IMPACTING CONDITION: `,
                `COMMENTS: MODELED ON SWIM DATA, NOT AN FSM RUN`);
     // The header center is where the arrivals' routes end; ZZZ if TFMS gave no route traversal.
+    return lines.join('\n').toUpperCase();
+}
+/** The proposed AFP advisory (Advisories and General Messages v1.3, "AFP Advisory - Proposed"). */
+function afpAdvisory() {
+    const g = gdp, s = g.summary, now = new Date(g.ts);
+    const md = `${String(now.getUTCMonth() + 1).padStart(2, '0')}/${String(now.getUTCDate()).padStart(2, '0')}/${now.getUTCFullYear()}`;
+    const dd = t => new Date(t).toISOString().slice(8, 10);
+    const lastMin = Date.parse(g.end) - 60000;
+    const fl = ft => ft == null ? null : ft <= 0 ? 'SFC' : 'FL' + String(Math.round(ft / 100)).padStart(3, '0');
+    const lines = [
+        `ATCSCC ADVZY ### ${g.element} ${md} CDM PROPOSED AIRSPACE FLOW PROGRAM`,
+        `CTL ELEMENT: ${g.element}`,
+        `ELEMENT TYPE: ${g.elementType || 'FCA'}`,
+    ];
+    if (g.floorFt != null || g.ceilingFt != null) lines.push(`ALTITUDES INCLUDED: ${fl(g.floorFt) || 'SFC'} TO ${fl(g.ceilingFt) || 'FL600'}`);
+    lines.push(
+        `ADL TIME: ${hhmm(g.ts)}Z`,
+        `DELAY ASSIGNMENT MODE: DAS`,
+        `ENTRY ESTIMATED FOR: ${dd(g.start)}/${hhmm(g.start)}Z - ${dd(lastMin)}/${hhmm(lastMin)}Z`,
+        `ANTICIPATED CUMULATIVE PROGRAM PERIOD: ${dd(g.start)}/${hhmm(g.start)}Z - ${dd(lastMin)}/${hhmm(lastMin)}Z`,
+        `ANTICIPATED PROGRAM RATE: ${g.rates.every(r => r === g.rates[0]) ? g.rates[0] : g.rates.join('/')}`);
+    if (g.popup && g.popup.some(v => v > 0)) lines.push(`ANTICIPATED POP-UP FACTOR: ${g.popup.join('/')}`);
+    lines.push(`FLT INCL: ALL FLIGHTS IN ${g.element} DYNAMIC FLIGHT LIST`,
+               `DEP SCOPE: ${g.centers && g.centers.length ? 'MANUAL ' + g.centers.join(' ') : 'ALL'}`);
+    if (g.exarr && g.exarr.length) lines.push(`EXEMPT ARR FACILITIES: ${g.exarr.join(' ')}`);
+    if (g.ceiling) lines.push(`DELAY LIMIT: ${g.ceiling}`);
+    lines.push(`ANTICIPATED MAXIMUM DELAY: ${s.maxDelayMin}`,
+               `ANTICIPATED AVERAGE DELAY: ${Math.round(s.avgDelayMin)}`,
+               `IMPACTING CONDITION: `,
+               `COMMENTS: MODELED ON SWIM DATA, NOT AN FSM RUN`);
+    const f = new Date(g.ts), e = new Date(g.end);
+    lines.push(`${dd(f)}${hhmm(f)}-${dd(e)}${hhmm(e)}`);
     return lines.join('\n').toUpperCase();
 }
 /** The proposed GS advisory (Advisories and General Messages v1.3, "GS Advisory - Proposed"). */
@@ -711,6 +842,7 @@ function gsAdvisory() {
         `ELEMENT TYPE: APT`,
         `ADL TIME: ${hhmm(g.ts)}Z`,
         `ANTICIPATED GROUND STOP PERIOD: ${dh(g.start)} - ${dh(g.end)}`,
+        ...(g.include ? fltIncl(g.include, '') : []),
         `DEP FACILITIES INCLUDED: ${g.centers && g.centers.length ? g.centers.join(' ') : 'ALL'}`,
         `ANTICIPATED TOTAL, MAXIMUM, AVERAGE DELAYS: ${s.totalDelayMin} / ${s.maxDelayMin} / ${Math.round(s.avgDelayMin)}`,
         `PROBABILITY OF EXTENSION: `,
@@ -748,6 +880,7 @@ async function load() {
         const r = await fetch(`/api/tfms/demand/${encodeURIComponent(apt)}?hours=${$('hours').value}&back=${$('back').value}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(r.status);
         data = await r.json();
+        fillAfixes();
         const now = new Date(data.ts || Date.now());
         if (!gdp) $('gdtWt').textContent = `GDT Setup: ${data.apt}`;
         document.title = `Bar Graph: ${data.apt}`;

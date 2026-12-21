@@ -1,0 +1,115 @@
+/* Departure Spacing Program tower screen (/dsp/{apt}). Colors matched by eye to the PHL photos
+   (docs/fidelity/dsp.md): a cyan-blue frame with raised keys in pale yellow text, cream list
+   panes, green rows for flights cleared as filed, yellow for amended clearances, a black row
+   with yellow text for the selected flight, and red behind an amended route on the pit strip. */
+:root {
+    --frame: #2a9fca;
+    --frame-dk: #1d7ea3;
+    --key: #2f94bf;
+    --key-text: #f3edbf;
+    --pane: #f4f0c4;
+    --caf: #3fd23c;
+    --amd: #f1e64a;
+    --red: #e83a46;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0d1a22; overflow: hidden; }
+body.dsp { font-family: "DejaVu Sans Mono", "Lucida Console", Consolas, monospace; color: #10202a; }
+
+/* The touch screen is a fixed 1280x1024 (5:4) surface scaled to the window. */
+.stage {
+    position: absolute; left: 0; top: 0; width: 1280px; height: 1024px;
+    transform-origin: 0 0; background: var(--frame);
+    display: grid; grid-template-rows: 92px 82px 1fr; gap: 8px; padding: 10px 12px 14px;
+}
+.bar { display: flex; align-items: stretch; gap: 8px; border: 2px solid var(--frame-dk); padding: 6px; background: var(--frame); }
+.key {
+    font: 24px Arial, Helvetica, sans-serif; color: var(--key-text); background: var(--key);
+    border: 2px solid; border-color: #6cc5e6 #15607d #15607d #6cc5e6; min-width: 120px; padding: 0 8px;
+    line-height: 1.05; cursor: pointer; flex: 1 1 0;
+}
+.key:active:not(:disabled) { border-color: #15607d #6cc5e6 #6cc5e6 #15607d; }
+.key:disabled { color: #9bd0e4; cursor: default; }
+.clock {
+    flex: 0 0 210px; display: flex; align-items: center; justify-content: center;
+    font: 34px "DejaVu Sans Mono", Consolas, monospace; color: var(--key-text);
+    background: #2777a6; border: 2px solid; border-color: #15607d #6cc5e6 #6cc5e6 #15607d;
+}
+.delay {
+    flex: 0 0 72px; background: #43d64a; color: #a7e9a3; font: 13px Arial, sans-serif; text-align: center;
+    display: flex; align-items: center; justify-content: center; line-height: 1.15; border: 2px solid #2b9d33;
+}
+.delay.on { background: var(--amd); color: #5b5310; border-color: #b7aa22; }
+.delay.none { background: #6ab3cf; color: #9bd0e4; border-color: var(--frame-dk); }
+.strips { flex: 0 0 58px; background: #e9574c; border: 2px solid #9a2a22; display: flex; align-items: center; justify-content: center; opacity: .8; }
+.strips svg { width: 44px; height: 44px; }
+
+.rwys .sel {
+    flex: 0 0 330px; background: var(--pane); color: #4b6d86; font-size: 32px;
+    display: flex; align-items: center; padding: 0 14px; border: 2px solid #15607d; white-space: nowrap; overflow: hidden;
+}
+.rbtns { display: flex; gap: 8px; flex: 1 1 auto; }
+.rb { font-size: 30px; min-width: 0; flex: 1 1 0; }
+
+.panes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; min-height: 0; }
+.pane { background: var(--pane); border: 2px solid #6b5f3a; min-height: 0; display: flex; }
+.list {
+    flex: 1; overflow-y: scroll; padding: 4px 2px 4px 10px; font-size: 20px; line-height: 1;
+    scrollbar-color: #cfc79a var(--pane); scrollbar-width: auto;
+}
+.list .hdr, .list .nod { color: #3c4a52; padding: 4px 0 10px; white-space: pre; }
+.list .row {
+    display: grid; grid-template-columns: 1fr auto; height: 26px; margin: 0 0 32px; padding: 3px 8px 0;
+    white-space: pre; cursor: pointer; color: #1f4a17; user-select: none;
+}
+.list .row.r { grid-template-columns: 8.5ch 6ch 1fr auto; }
+.list .row.caf { background: var(--caf); }
+.list .row.amd { background: var(--amd); color: #5b5310; }
+.list .row.sel { background: #000; color: var(--amd); }
+
+/* ── DSP Flight Information dialog ─────────────────────────────── */
+.dlg {
+    position: absolute; left: 245px; top: 380px; width: 1000px; height: 600px;
+    background: var(--frame); border: 2px solid #9fd6ea; box-shadow: 0 0 0 1px #15607d;
+    display: grid; grid-template-rows: 24px 300px 1fr 88px; color: var(--key-text);
+}
+.dlg[hidden] { display: none; }
+.dlgTitle { background: linear-gradient(#3db2dc, #2a9fca); text-align: center; font: bold 14px Arial, sans-serif; line-height: 24px; color: #f6f2d2; cursor: move; }
+.info { display: grid; grid-template-columns: 170px 130px 85px 345px 1fr; border-bottom: 2px solid #9fd6ea; margin: 0 8px; }
+.info .col { border-right: 2px solid #9fd6ea; padding: 12px 10px; font-size: 22px; display: grid; grid-template-rows: 1fr 1fr auto; }
+.info .c3 { grid-template-rows: auto; align-content: start; }
+.info .c4 { display: flex; flex-direction: column; gap: 6px; }
+.info .sum { min-height: 64px; white-space: pre-wrap; word-break: break-all; font-size: 21px; }
+.info .msgs { height: 100px; background: #2aa6d6; border: 2px solid #f3edbf; margin: 4px 0 4px; }
+.info .st { display: grid; grid-template-columns: 6.4em 3em 3.2em 1fr; font-size: 19px; }
+.info .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; padding: 14px 6px 14px 14px; }
+.info .grid button { background: var(--key); border: 2px solid; border-color: #6cc5e6 #15607d #15607d #6cc5e6; }
+.info .grid input { background: var(--pane); border: 2px solid #6b5f3a; width: 100%; }
+
+/* Pit strip: the departure strip in the dialog, after the FDIO en route strip blocks. */
+.pit {
+    margin: 12px 8px 0; height: 160px; background: #f6f3c6; color: #111; border: 2px solid #333;
+    display: grid; grid-template-columns: 17% 6% 17% 9% 6% 32% 1fr; font-size: 21px; position: relative;
+}
+.pit > div { border-right: 2px solid #555; position: relative; overflow: hidden; }
+.pit > div:last-child { border-right: 0; }
+.pit .b1 { padding: 6px 4px; }
+.pit .acid { font-size: 30px; margin-top: 14px; }
+.pit .typ { margin-left: 16px; margin-top: 10px; }
+.pit .tas { margin-top: 0; }
+.pit .sec { margin-left: 64px; }
+.pit .cidl { position: absolute; bottom: 2px; left: 4px; right: 4px; display: flex; justify-content: space-between; align-items: baseline; }
+.pit .cidl b { font-size: 28px; font-weight: normal; }
+.pit .rev { background: var(--red); color: #fff; padding: 0 1px; }
+.pit .b3 .arrow { position: absolute; right: 8px; top: 2px; font-size: 28px; }
+.pit .b3 .box { position: absolute; left: 0; right: 0; top: 68%; height: 0; border-top: 2px solid #555; }
+.pit .b3 .box2 { position: absolute; left: 0; right: 0; top: 84%; border-top: 2px solid #555; }
+.pit .b3 .boxv { position: absolute; left: 40%; top: 68%; height: 16%; border-left: 2px solid #555; }
+.pit .b3 .post { position: absolute; bottom: 2px; left: 4px; white-space: pre; font-size: 19px; }
+.pit .b5 .alt { position: absolute; bottom: 2px; left: 4px; }
+.pit .b6 { padding: 6px 6px; line-height: 1.12; white-space: pre-wrap; }
+.pit .b6 .red { background: var(--red); color: #fff; }
+.pit .b7 .bcn { position: absolute; right: 6px; top: 6px; font-size: 26px; }
+.dlgKeys { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 120px; padding: 12px 40px 16px; }
+.dlgKeys .key { font-size: 26px; }
+.dlgKeys small { font-size: 18px; }

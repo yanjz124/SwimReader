@@ -82,6 +82,7 @@ static class HeatmapRoutes
         // its three-wide shape; feeds the page's energy color (altitude plus speed).
         public List<int> S { get; set; } = new();
         public long LastMs;              // not serialized: sampling state while building
+        public long FirstMs;             // not serialized: first kept point (POET flown-track order)
         public long LastSeenMs;          // not serialized: last record of any kind, kept or not
     }
 
@@ -300,7 +301,7 @@ static class HeatmapRoutes
             foreach (var (src, fac, hours) in jobs)
             {
                 if (!hours.TryGetValue(h, out var files)) continue;
-                if (File.Exists(CachePath(src, fac, h))) continue;   // ERAM: one ARTCC stands for the pass
+                if (File.Exists(CachePath(src, fac, h)) && (src != "eram" || FlownTracks.Has(h))) continue;   // ERAM: one ARTCC stands for the pass
                 if (!InWindow(DateTime.UtcNow.Hour, from, to)) return built;
                 while (Load1() > Environment.ProcessorCount)
                 {
@@ -342,8 +343,9 @@ static class HeatmapRoutes
         await BuildGate.WaitAsync();
         try
         {
-            // Another request may have built it while we waited.
-            if (cache && ReadCache(source, facility, hour) is { } done) return done;
+            // Another request may have built it while we waited. An ERAM hour also needs its POET
+            // flown-track index; a cache from before that index existed is built again.
+            if (cache && (source != "eram" || FlownTracks.Has(hour)) && ReadCache(source, facility, hour) is { } done) return done;
 
             return await Task.Factory.StartNew(() =>
             {
@@ -352,10 +354,16 @@ static class HeatmapRoutes
                 {
                     // One pass over the NAS file yields every ARTCC at once; cache them all, or
                     // looking at a second center would read the same few hundred MB again.
-                    var byArtcc = ReduceEram(files, StepSec["eram"]);
+                    // The same pass also keeps each flight whole across centers, once a minute,
+                    // for the POET Map's flown tracks (FlownTracks).
+                    var byGufi = cache ? new Dictionary<string, Trk>() : null;
+                    var byArtcc = ReduceEram(files, StepSec["eram"], byGufi);
                     if (cache)
+                    {
                         foreach (var a in Artccs)
                             WriteCache("eram", a, hour, byArtcc.TryGetValue(a, out var l) ? l : new List<Trk>());
+                        FlownTracks.Write(hour, FlownTracks.FromFlights(byGufi!.Values));
+                    }
                     return byArtcc.TryGetValue(facility, out var mine) ? mine : new List<Trk>();
                 }
                 var list = Reduce(files, source, StepSec[source]);
@@ -364,6 +372,17 @@ static class HeatmapRoutes
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
         finally { BuildGate.Release(); }
+    }
+
+    /// <summary>The ERAM recordings, hour → files.</summary>
+    internal static Dictionary<DateTime, List<string>> EramHours() => HoursIn(Path.Combine(_replayDir, "eram"));
+
+    /// <summary>Builds a closed ERAM hour's POET flown-track index (and its heatmap caches) when
+    /// the recording is there and the index is not. Same gate and priority as any other build.</summary>
+    internal static async Task EnsureFlownHour(DateTime hour, List<string> files)
+    {
+        if (FlownTracks.Has(hour) || hour >= Floor(DateTime.UtcNow)) return;
+        await BuildHour("eram", Artccs[0], hour, files, cache: true);
     }
 
     /// <summary>STARS (TAIS) and ASDE-X: one facility per file.</summary>
@@ -407,7 +426,8 @@ static class HeatmapRoutes
     internal const long RecycleGapMs = 120_000;
 
     /// <summary>ERAM: one NAS-wide file, split by ARTCC.</summary>
-    internal static Dictionary<string, List<Trk>> ReduceEram(IEnumerable<string> files, int stepSec)
+    internal static Dictionary<string, List<Trk>> ReduceEram(IEnumerable<string> files, int stepSec,
+        Dictionary<string, Trk>? byGufi = null)
     {
         var byKey = new Dictionary<string, (string fac, Trk trk)>();
         ForEachItem(files, (t, item) =>
@@ -417,6 +437,12 @@ static class HeatmapRoutes
             var fac = Str(item, "reportingFacility") ?? Str(item, "controllingFacility");
             if (gufi == null || fac == null) return;
             // A flight crossing centers is a separate track in each, so it lands in both maps.
+            if (byGufi != null)
+            {
+                if (!byGufi.TryGetValue(gufi, out var whole)) byGufi[gufi] = whole = new Trk();
+                Fill(whole, Str(item, "callsign"), Str(item, "origin"), Str(item, "destination"), null, null, null);
+                Add(whole, t, lat, lon, Num(item, "reportedAltitude", out var wa) ? wa : (double?)null, FlownTracks.StepSec);
+            }
             var key = fac + "|" + gufi;
             if (!byKey.TryGetValue(key, out var e)) byKey[key] = e = (fac.ToUpperInvariant(), new Trk());
             Fill(e.trk, Str(item, "callsign"), Str(item, "origin"), Str(item, "destination"),
@@ -443,6 +469,7 @@ static class HeatmapRoutes
     {
         if (ms > t.LastSeenMs) t.LastSeenMs = ms;
         if (t.P.Count > 0 && ms - t.LastMs < stepSec * 1000L) return;
+        if (t.P.Count == 0) t.FirstMs = ms;
         int la = (int)Math.Round(lat * 1e5), lo = (int)Math.Round(lon * 1e5);
         // The same position again is a parked target or a stale snapshot entry re-sent every
         // two minutes; one dot says it, and repeats only inflate the count.
@@ -561,7 +588,7 @@ static class HeatmapRoutes
     // ── Files ──────────────────────────────────────────────────────────────────────────────
 
     /// <summary>Hour → files for that hour (a restart mid-hour starts a "-1" file beside the first).</summary>
-    private static Dictionary<DateTime, List<string>> HoursIn(string dir)
+    internal static Dictionary<DateTime, List<string>> HoursIn(string dir)
     {
         var map = new Dictionary<DateTime, List<string>>();
         if (!Directory.Exists(dir)) return map;

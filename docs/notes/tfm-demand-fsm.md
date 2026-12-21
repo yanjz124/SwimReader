@@ -1,0 +1,93 @@
+# Airport demand vs capacity (`/tfm/demand`)
+
+The FSM-style bar graph: one airport's arrivals and departures per quarter hour (or per whole
+hour) against its AAR/ADR. `GET /api/tfms/demand/{apt}?hours=&back=`, `TfmsDemand.cs`
+(`DemandChart` is the pure part, pinned by `DemandChartTests`), page `wwwroot/tfm/demand.*`.
+Linked from the home page, and from the TBFM arrival board's header as DEMAND.
+
+**Demand is TFMS's own ETA/ETD**, which exists from the moment a flight is scheduled, hours before
+it files or reaches SFDPS. Bars are stacked by how firm it is, and the words TFMS actually sends
+decided the split. Measured over 10,298 live flights: PLANNED 4,434, ACTIVE 3,851, COMPLETED 830,
+CANCELED (one L) 7, **no status at all 1,176**. There is no SCHEDULED or PROPOSED, so:
+
+| bar | rule |
+|---|---|
+| landed / departed | a runway arrival (departure) time, or COMPLETED; binned at the **actual** time |
+| airborne | ACTIVE, a runway departure time, or no status but a position (HCS track messages that beat the status) |
+| filed | PLANNED with a route of flight |
+| no flight plan | PLANNED with no route: airline schedule only, about two thirds of PLANNED |
+
+**The past undercounts**: `PurgeStale` drops a TFMS flight 30 minutes after its last message,
+so a bin more than about half an hour old holds only what is still retained. The response
+carries `pastRetainedMin` and the page says so.
+
+**Capacity has three sources and none is always there**, so all three are returned and the page
+shows them side by side. Auto takes the first real number per side:
+
+- **TFMS** airport configuration (`aptc`): the TMU's own rates and runways. **0 means not set**
+  (live: ATL arrRate 0 while TFDM said 132), so it is reported as null.
+- **TFDM** AAR/ADR, plus TFDM's **own 15-minute demand forecast**, drawn as dots over the bars.
+  It is a different estimate, not a copy: ATL arrivals agreed within one or two flights a bin,
+  departures did not (TFDM counted more), and seeing that difference is the point of drawing it.
+- **TBFM** AAR, only when restricted: 3600 is its "no restriction" default (see the TBFM section).
+
+A what-if AAR/ADR can be typed in (`?rate=custom&aar=`). Hourly bins drop partial hours at the
+window's edges, which would undercount. Clicking a bar lists its flights (shift-click a second bar
+for the bins between) in FSM's Flight List window, `tfm/fsm-flightlist.js`: View menu, Group
+Flights tree, Sort Flights and Add/Remove Columns, kept inside the list element so they move with
+it into a workstation window (`docs/fidelity/fsm.md`). LADD callsigns are
+masked as in every other TFMS endpoint.
+
+Above the Bar Graph sits FSM's main window (menu bar, Open Data Set / Map / Search By Callsign /
+GDT Mode / IPM Mode / Update / ECR, element buttons APT/E and APT/G, Connected Servers line).
+View > Time Line opens `tfm/fsm-timeline.js` (`window.FsmTimeLine`): a column per hour, a row per
+minute, an aircraft icon per flight in its Status color; click a minute and Shift+click another
+to list those flights. A Time Line or callsign-search selection is `picked.tl` in `demand.js`,
+which `renderList` filters by minute instead of by bar.
+
+## FSM breakdowns and the GDP modeler (2026-12-20)
+
+The page is drawn as FSM's bar graph window: save and print icons and 15/30/60 buttons, the
+tabs **Status, Arr/Dep Status, Aircraft Category, Carrier, Afix, Dfix, Centers, Control Type**
+(the set in every FSM screenshot, 2011 to 2018; there is no User Category tab), a white rate
+line (View > ADL AAR Line) and a gold now line, on a gray panel. Arrivals / departures is ours
+and lives in the View menu only. Status uses FSM's legend and colors (from real
+FSM screenshots): Arrived black, Flight Active red, EDCT Issued brown, Irregular yellow,
+Departing green, Past Dept Time dark green (`DemandChart.FsmStatus`). **EDCT comes from SFDPS**
+(`runwayTime/controlled`), joined by callsign + origin + destination: TFMS on our feed carries
+no control times. Irregular is only TFMS's diversion flag (its negative is `NO_DIVERSION`).
+"Arr/Dep Status" here is the older firmness split; what FSM's own tab of that name shows was not
+confirmed. Centers is the first (arrivals) or last (departures) center of TFMS's traversal.
+Open-ended tabs rank keys over both graphs so a key keeps one color.
+
+`GET /api/tfms/gdp/{apt}?start=HHMM&end=&rates=30/30/36&after=&plus=45&ceiling=&centers=|dist=`
+runs `GdpModel`, a simplified RBS++ (FSM v8.4 algorithm appendix): a flight is in the program
+if its ETA **or its scheduled arrival** is in the window (Step 1c); exempt are airborne flights,
+flights departing before now+plus, flights outside the scope, and flights **scheduled before
+the start but delayed into it** (Step 2g, "to avoid double penalty"); slots come from the rate
+less the pop-up factor (`popup=2,2,1`, Step 6a) on whole minutes; exempt flights take slots
+first by ETA, then the rest by **original** arrival; EDCT = slot minus en route time; a delay
+limit (slot minus base ETA, Step 8b) caps delay and leaves the slot free; past the end slots
+continue at `after` with later arrivals served first. No compression, substitutions or existing
+EDCTs. The page
+draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
+`GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
+
+**ETD/ETA prefixes** in the Flight List (ADL spec v14.1 items 7 and 10): `DemandChart.EtdPrefix`
+/ `EtaPrefix`. TFMS's etd/eta elements may carry a type attribute (`TfmsFlight.EtdType`/`EtaType`,
+raw); its vocabulary is unverified, so `GET /api/tfms/time-types` counts every value seen and only
+ACTUAL / PROPOSED / SCHEDULED are mapped. Otherwise the prefix is worked out (A runway departure,
+E airborne, P filed route, S schedule only; ETA A / E / C for an EDCT) and drawn in italics. L, T,
+N, R and M need CDM, early intent, reroute or TBFM state on TFMS's side and are never produced.
+
+**Ground stop modeler** (Program Type GS in the same GDT window): `GET /api/tfms/gs/{apt}?start=&end=|stmts=1400-1500,1400-1530&facilities=&plus=`,
+`Services/GsModel.cs`, pinned by `GsModelTests`, after FSM v8.4 C.5.7. A stop holds
+**departures**: a flight is covered when its ETD is in [t0, t1]; it is exempt when its departure
+time (its EDCT if it has one, else its ETD) is before now + plus (FSM's GS default is 0),
+when it is airborne, when neither its departure center nor its departure airport is in the
+facility list, or when it was scheduled to arrive before t0 and is delayed into the stop. The rest
+get new ETD = t1 + 1 minute and CTA = new ETD + en route time. Up to four statements (late start /
+variable release) are sorted by end, so the latest release wins. Not modeled: arrival fix, type,
+carrier and user-category filters, specific exemptions, the purge of previously controlled flights.
+The draft advisory follows the "GS Advisory - Proposed" layout (Advisories and General Messages
+v1.3). The response is shaped like the GDP one (`type: "GS"`), so the page draws it the same way.

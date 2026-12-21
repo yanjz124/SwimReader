@@ -723,7 +723,7 @@ function updateWeatherMenuBody() {
     }
     body.style.display = 'block';
     let html = '';
-    const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const escHtml = SwimUtil.esc;
     for (const [station, data] of weatherStations) {
         const timeStr = data.time || '????';
         const ageMin = getWeatherObsAgeMinutes(data.updatedAt);
@@ -4403,9 +4403,9 @@ function purgeStaleWasOwnOrHo() {
     }
 }
 
-function esc(s) {
-    return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
+// Shared with the EDST and the other pages (shared/util.js). A declaration, not a const, so it
+// is hoisted like the helper it replaces.
+function esc(s) { return SwimUtil.esc(s); }
 
 // ════════════════════════════════════════════════════════════════════════════
 // Change detection — lightweight hash to avoid rebuilding marker HTML

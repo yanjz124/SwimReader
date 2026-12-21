@@ -10,8 +10,12 @@
 //                                         key: name to remember the position under (optional),
 //                                         storage: localStorage key holding all positions
 //                                                  (default 'winmgr.v1'),
-//                                         onMove(x, y): after each drag }
-//                                 el must be position: absolute or fixed. Returns { restore, dispose }.
+//                                         onMove(x, y): after each drag,
+//                                         raise: false leaves stacking to the page }
+//                                 el must be position: absolute or fixed. Positions are left/top
+//                                 in its offset parent (a desk under a toolbar, say), and it is
+//                                 kept inside that parent; with none, inside the viewport.
+//                                 Returns { restore, dispose }.
 //   WinMgr.raise(el)              bring el above every window WinMgr manages.
 //   WinMgr.restore(el, key, opts) put el back where key was left (clamped to the viewport).
 //   WinMgr.clamp(x, y, w, h, vw, vh)  pure: keep at least a grab strip of the window on screen.
@@ -46,8 +50,19 @@ var WinMgr = (function (root) {
 
     function raise(el) { el.style.zIndex = String(++top); }
 
+    // The box left/top are measured in: the offset parent, unless that is the page itself.
+    function frame(el) {
+        const p = el.offsetParent;
+        if (!p || p === root.document?.body || p === root.document?.documentElement) {
+            return { left: 0, top: 0, w: root.innerWidth, h: root.innerHeight };
+        }
+        const r = p.getBoundingClientRect();
+        return { left: r.left + p.clientLeft, top: r.top + p.clientTop, w: p.clientWidth, h: p.clientHeight };
+    }
+
     function place(el, x, y) {
-        const c = clamp(x, y, el.offsetWidth, el.offsetHeight, root.innerWidth, root.innerHeight);
+        const f = frame(el);
+        const c = clamp(x, y, el.offsetWidth, el.offsetHeight, f.w, f.h);
         el.style.left = c.x + 'px';
         el.style.top = c.y + 'px';
         return c;
@@ -71,10 +86,10 @@ var WinMgr = (function (root) {
 
         function down(e) {
             if (e.button !== 0) return;
-            raise(el);
+            if (opts.raise !== false) raise(el);
             if (e.target.closest && e.target.closest(INTERACTIVE)) return;
-            const r = el.getBoundingClientRect();
-            drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId };
+            const r = el.getBoundingClientRect(), f = frame(el);
+            drag = { dx: e.clientX - r.left + f.left, dy: e.clientY - r.top + f.top, id: e.pointerId };
             try { handle.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
             e.preventDefault();
         }
@@ -89,7 +104,7 @@ var WinMgr = (function (root) {
             if (opts.key) writeOne(storage, opts.key, { x: parseInt(el.style.left, 10), y: parseInt(el.style.top, 10) });
         }
         // Any pointer press anywhere in the window brings it to the front, as on a desktop.
-        const front = () => raise(el);
+        const front = () => { if (opts.raise !== false) raise(el); };
 
         handle.addEventListener('pointerdown', down);
         handle.addEventListener('pointermove', move);

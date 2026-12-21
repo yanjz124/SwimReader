@@ -683,6 +683,9 @@
 
   // Where a dragged strip would land, from the point under the finger or cursor.
   function dropAt(cx, cy) {
+    // The trash catches a strip let go anywhere within TRASH_REACH px of it, so it does not take
+    // a pixel-exact aim (owner, 2026-12-21: the small bin was hard to hit).
+    if (trashDist(cx, cy) <= TRASH_REACH) return { trash: true, el: $("trash") };
     const t = document.elementFromPoint(cx, cy); if (!t) return null;
     if (t.closest("#trash")) return { trash: true, el: $("trash") };
     const tab = t.closest(".vtab[data-bay]"); if (tab) return { bay: tab.dataset.bay, el: tab };
@@ -691,6 +694,12 @@
     return null;
   }
 
+  const TRASH_REACH = 48, TRASH_GROW = 220;
+  function trashDist(cx, cy) {
+    const r = $("trash").getBoundingClientRect();
+    const dx = Math.max(r.left - cx, 0, cx - r.right), dy = Math.max(r.top - cy, 0, cy - r.bottom);
+    return Math.hypot(dx, dy);
+  }
   let drag = null;     // { id, s, sx, sy, mode: "wait"|"drag", timer, ghost, over, pointerId, touch }
   const HOLD_MS = 450, SLOP = 8;
   function startDrag(cx, cy) {
@@ -706,6 +715,8 @@
   }
   function moveGhost(cx, cy) {
     drag.ghost.style.left = (cx - drag.dx) + "px"; drag.ghost.style.top = (cy - drag.dy) + "px";
+    // The bin grows as the strip comes toward it.
+    $("trash").style.setProperty("--near", Math.max(0, 1 - trashDist(cx, cy) / TRASH_GROW).toFixed(2));
     const at = dropAt(cx, cy);
     if (drag.over && drag.over !== at?.el) drag.over.classList.remove("over");
     drag.over = at?.el || null; if (drag.over) drag.over.classList.add("over");
@@ -720,6 +731,7 @@
     if (d.mode !== "drag") return false;
     d.ghost.remove(); d.s.classList.remove("lifted");
     document.body.classList.remove("dragging");
+    $("trash").style.removeProperty("--near");
     if (d.over) d.over.classList.remove("over");
     if (cancel) return true;
     const at = dropAt(cx, cy);

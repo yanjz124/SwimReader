@@ -26,6 +26,10 @@
   <span class="psize" title="Strip size, kept in the top bar so the buttons stay put while the strips resize. 100% is 8 by 1 inches at the browser's 96 pixels per inch."><button id="btnSmaller" type="button">&minus;</button><span id="sizeLbl">100%</span><button id="btnLarger" type="button">+</button></span>
   <button id="btnView" type="button" title="One panel at a time, full screen, with tabs to switch (for iPad), or every panel at once">ONE BAY</button>
   <button id="btnSetup" type="button">POSITION</button>
+  <div id="trash" class="trash" title="Drag a strip here to pull it. Alt+click also pulls a strip.">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4zM6 8h12l-1 13H7zm4 3v8h1.6v-8zm2.4 0v8H14v-8z" fill="currentColor"/></svg>
+    <span>DRAG HERE TO PULL</span>
+  </div>
 </header>
 <nav id="vtabs" class="vtabs"></nav>
 <main class="desk">
@@ -44,10 +48,6 @@
     <div class="phint">Click a strip to post it in the bay, or drag it to a bay or the trash.</div>
   </section>
   <section class="bays">
-    <div id="trash" class="trash" title="Drag a strip here to pull it. Alt+click also pulls a strip.">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4zM6 8h12l-1 13H7zm4 3v8h1.6v-8zm2.4 0v8H14v-8z" fill="currentColor"/></svg>
-      <span>DRAG HERE TO PULL</span>
-    </div>
     <div id="bays" class="bayrow"></div>
     <div class="bhint"><button id="btnClear" type="button" title="Pull every strip from the tray and the bays. Printed strips do not reprint. Press again to undo.">CLEAR ALL</button>
       <button id="btnSort" type="button" title="Put the strips in every bay in time order (proposed time, coordination fix or posted fix), earliest at the top">SORT BY TIME</button>

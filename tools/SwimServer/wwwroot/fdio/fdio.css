@@ -133,12 +133,12 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 .smenu button { background: none; border: 0; border-radius: 0; color: #222; text-align: left; padding: 6px 12px; font-size: 13px; }
 .smenu button:hover { background: #bdb9ae; }
 .smenu button.del { color: #a4161a; border-top: 1px solid #b9b5aa; }
-.trash { position: fixed; top: 46px; right: 14px; z-index: 15; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 9px; background: #3a3c3f; color: #ccc; border: 1px solid #66696d; border-radius: 20px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
-.trash svg { width: 22px; height: 22px; }
+.trash { position: relative; z-index: 15; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; background: #3a3c3f; color: #ccc; border: 1px solid #66696d; border-radius: 16px; transform-origin: 100% 50%; transform: scale(calc(1 + var(--near, 0) * 0.6)); transition: transform 80ms linear, background 80ms; }
+.trash svg { width: 20px; height: 20px; }
 .trash span { display: none; font-size: 11px; letter-spacing: 1px; }
 .trash.hint span, body.dragging .trash span { display: inline; }
 body.dragging .trash { background: #5a2a2a; border-color: #b04040; color: #fff; }
-.trash.over { background: #b3261e !important; transform: scale(1.12); }
+.trash.over { background: #b3261e !important; transform: scale(1.7); }
 .bhint .thint { display: none; }
 @media (pointer: coarse) { .bhint .thint { display: inline; } .bhint .mhint { display: none; } .note input { font-size: 16px; } }
 
@@ -158,5 +158,4 @@ body.one .printer { max-height: none; }
 body.one .bay { display: none; min-width: 0; }
 body.one .bay.on { display: flex; }
 body.one .bay .bh { display: none; }
-body.one .trash { top: 40px; height: 36px; }
 body.one .bhint { padding-right: 0; }

@@ -215,7 +215,10 @@ static class FdioRoutes
         var route = FdioStrips.PrintRoute(fl.Route ?? tf?.RouteOfFlight, fl.Origin, keepOrigin);
         var remarks = mask ? null : FdioStrips.CleanRemarks(fl.Remarks);
         var key = FdioStrips.KeyOf(kind, fl.Callsign, fl.Origin, fl.Destination);
-        var rev = FdioStrips.Revision(key, FdioStrips.Signature(type, beacon, tas, req, alt, route, remarks), now);
+        // A terminal strip is not reprinted for a new altitude: JO 7110.65 2-3-1a has the controller
+        // write it by hand next to the printed one (ledger D20). En route strips still count it.
+        var sigAlt = kind is "dep" or "arr" ? "" : alt;
+        var rev = FdioStrips.Revision(key, FdioStrips.Signature(type, beacon, tas, req, sigAlt, route, remarks), now);
         return new FdioStrips.Strip
         {
             Key = key,

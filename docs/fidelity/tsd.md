@@ -118,7 +118,15 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 | Item | Source | Status | Ours / reason |
 |---|---|---|---|
 | Show/Hide Weather (W) | RM | REAL | |
-| Select Weather | RM | APPROX | Real: NOWRAD/CCFP/CIWS products. Ours: IEM MRMS composite (the products are not on SWIM) |
+| Select Weather dialog (Legacy) | RM 5-121/5-122 and its figure | APPROX | Laid out as the Legacy dialog: Select (CIWS grayed, not public), NOWRAD, Legend, CCFP section, Other Weather Overlays, OK / Apply / Cancel. Choosing a product turns the weather on |
+| NOWRAD (CONUS) | RM 5-123 | APPROX | NOAA MRMS precipitation through Iowa State's mesonet stands in (NOWRAD is not public). The product and opacity rows inside the NOWRAD box are ours. Canadian and San Juan NOWRAD and the six-level NOWRAD legend are GRAYED: no such mosaic or levels here |
+| NCWF, Lightning, TOPS, Jet Stream | RM 5-122/5-123 | GRAYED | No feed for any of them |
+| CCFP section (forecast, Legend, Data Blocks) | RM 5-124..5-130 | CRC | The CCFP has been replaced by the TFM Convective Forecast (TCF), so the section is the TCF from aviationweather.gov (`/api/wx/tcf`). A newer product, drawn by the manual's CCFP rules. Forecast choices are the TCF's own 4, 6 and 8 hours, not 2, 4, 6 |
+| TCF polygons: fill for coverage, color for confidence | RM 5-125 | REAL | Solid, medium and sparse dot fill; slate blue for high confidence, gray for low. The TCF feed only carries sparse and medium coverage and high confidence today |
+| TCF data blocks, leader line, right-click Toggle Label, drag | RM 5-127..5-129 | APPROX | Tops as 290/340/390/400 (400 = 40,000 ft and above), leader line unless the block sits inside its polygon. No growth arrow: the TCF has no growth rate. Toggled and moved blocks are not saved |
+| TCF speed and direction arrows, lines of convection | RM 5-126, 5-129 | GRAYED | The TCF GeoJSON carries neither movement nor lines, so none are drawn |
+| TCF Legend window | RM 5-130 | APPROX | Coverage and confidence swatches and the tops codes; the manual's legend figure is not reproduced exactly |
+| Times box TCF Issued / Valid, expired after 2.5 hours | RM 5-125 | REAL | Same rule as the manual gives the CCFP |
 | WX Report | RM 5-139..5-141 | REAL | Weather Report Prompts dialog (3- or 4-letter id, LID or KLID), then a report window with the METAR and then the TAF, and Print. From aviationweather.gov (`/api/metar`, `/api/taf`) |
 | RVR Report | RM pp. 5-142/5-143 | REAL | Added 2026-12-20, from APDS RVR (`/api/rvr`). `FFF` where the sensor sends a code |
 

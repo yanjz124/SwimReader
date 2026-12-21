@@ -20,6 +20,7 @@ Sources:
 | ALL PRIM, SELECT BEACON, PERM ECHO, STROBE, WX1-3, NX strata | 100 4.15 | GRAYED | No such data |
 | Brightness LINE 4, DWELL | 100 4.16 | REAL | |
 | Font RDB | 100 4.17 | REAL | LINE 4 / LDB / TOOLBAR / OUTAGE grayed (one character grid) |
+| Character face | CRC ERAMv110.ttf (pixel font) | OURS | Owner's choice (2026-12-21): the scope draws text in the EDST's hinted monospace (DejaVu Sans Mono, else Cascadia Mono / Consolas) because ERAMv110 is a pixel font on a ~15.7 px grid and smears at the scope's 8-14 px sizes. Settings > Face "ERAM pixel" restores it. Sizes are unchanged. The overlay canvas also draws at device pixels so its labels are as sharp |
 | STA / DELAY RDB | NASA FIM study figs; ERAM slide | APPROX | TBFM by callsign; DELAY FORMAT meaning undocumented |
 | HOLD, DEPT, INBND, MRP, CA, CFR views | 100 ch. 8, 11.2, 12, 13.3-13.5 | APPROX | Stand-ins listed in CLAUDE.md (no EFC, no hold fix, no coordination fix) |
 | CFR RTE/RMK prints the NAS route text as stored (`KORD./.ORD091022..SLT..FQM.FQM3.KEWR/0600`) | center scope photo | REAL | Origin and destination were added a second time before; they are added only to a fix-list fallback route |
@@ -30,6 +31,7 @@ Sources:
 | NEXRAD colors (blue / cyan checker / cyan) | CRC | CRC | |
 | MCA commands | CRC; eATS | CRC | List in CLAUDE.md |
 | MCA feedback layout: green check + ACCEPT and its summary on one line; red X + reason, continuation lines indented, the entered command echoed last; preview cleared; BUSY hourglass while a command is processing, CLEAR unlocks | 100 §1.4.2-1.4.4, §6.1.1-6.1.2, Figs 6-3, 6-4 | REAL | Layout only; the wording is the next row |
+| MCA and RA box look: black, gray 1 px borders, white 14 px text, 50 columns, Preview Area 2 lines, RA 4 to 10 lines then scrolls | 100 6.1 and Figs 6-3 to 6-5 (look); 101 1.2.6.3 (RA lines) | APPROX | Same CSS as the EDST (`shared/eram-style.css` .eram-mca-pa/.eram-mca-fb/.eram-ra-body), owner's ask 2026-12-21. Column width and pixel size are ours; the manuals give no measurements. The RA was 56 columns, the MCA 400 px, and the Preview Area one line |
 | MCA feedback wording (ACCEPT / REJECT text per command) | 100 §1.4, Figs 6-3, 6-4 give only the format and two examples | CRC | The per-command host message text is in NAS-MD-311/312, not available; our wording is CRC-derived or ours |
 | Implied QF: middle click Field A of an FDB, E-LDB or paired LDB with an empty MCA | 100 §4.6 | REAL | Readout goes to the CFR view when it is open, else the RA |
 | Function keys (F1 QF, F5 QZ ... per CLAUDE.md) | CRC; 100 lists RNG BRG on F1 LA, F3 LB, F5 LC, F7 LD, F9 LE | OURS | Owner kept the CRC keys (2026-12-21), as for STARS (G25) |

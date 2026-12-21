@@ -8,3 +8,17 @@
     --eram-yellow: #cccc44;   /* R-side FDB yellow */
     --eram-red: #ff4444;      /* emergency */
 }
+
+/* MCA and RA boxes, one look for the R-side scope and the D-side EDST (owner, 2026-12-21: "why does
+   it still look different"). Black, gray 1 px borders, white text, 14 px on 1.3 lines, 50 columns
+   wide, Preview Area 2 lines and Feedback Area 4 before they grow. The face is inherited, so each
+   page's own monospace applies. Each page only positions the boxes. */
+.eram-mca, .eram-ra { width: calc(50ch + 14px); font-size: 14px; }
+.eram-mca-pa, .eram-mca-fb, .eram-ra-body {
+    background: #000; border: 1px solid #888; color: #fff; padding: 3px 6px; box-sizing: border-box;
+    font: inherit; font-weight: normal; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.eram-mca-pa { min-height: calc(2.6em + 8px); max-height: calc(7.8em + 8px); overflow-y: auto; }
+.eram-mca-fb { border-top: 0; min-height: calc(5.2em + 8px); max-height: calc(39em + 8px); overflow-y: auto; }
+.eram-ra-body { min-height: calc(5.2em + 8px); max-height: calc(13em + 8px); overflow-y: auto; }   /* 4 to 10 lines, then scrolls (TI 6110.101 1.2.6.3) */
+.eram-ra-body .ra-nonadsb { color: #f08070; }   /* coral A, TI 6110.100 6.2 */

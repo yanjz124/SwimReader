@@ -1078,12 +1078,6 @@ body.tb-active #sidebar-wrapper { top: 70px; }
     line-height: 10px; margin-top: 1px;
 }
 
-/* Menu indicator triangle */
-.tb-btn .tb-menu-ind {
-    position: absolute; bottom: 1px; right: 2px;
-    color: #6666aa; font-size: 6px; line-height: 6px;
-}
-
 /* Momentary toggle indicator triangle (top right) */
 .tb-btn .tb-momentary-ind {
     position: absolute; top: 1px; right: 1px;

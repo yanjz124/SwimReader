@@ -38,6 +38,7 @@ Sources:
 | Sector boundaries | vNAS FAVs (CRC's own airspace data) | CRC | FAV is the default (`eram.js`, `boundarySource`): one volume per sector, altitude slabs with numeric floor/ceiling |
 | KML boundary source (`?bnd=kml`, BND SRC) | none | OURS | Kept as an option only because it covers Approach Control, which the FAVs do not |
 | Master toolbar buttons and order | 100 2.2 Table 2-3; CRC master toolbar image | REAL | DRAW, ATC TOOLS, RANGE, CURSOR, BRIGHT, FONT, DB FIELDS, VECTOR / VIEWS, CHECK LISTS, COMMAND MENUS, map, ALT LIM, RADAR FILTER, PREFSET, DELETE TEAROFF. An "AB SETTING" button that is in neither source was removed |
+| Toolbar button marks | 100 p. 4-14 (CODE button cut corner); Table 2-3; CRC toolbar images | REAL | Only momentary buttons carry a triangle, the cut corner at the upper right. A ▼ we drew at the bottom right of every menu button is in neither source and was removed |
 | DRAW, COMMAND MENUS, PREFSET | 100 2.2, 5.1-5.2 | GRAYED | The manual's Draw, Command and Preference Set menus are not built (CRC: not simulated) |
 | GeoMap button label | 100 Table 2-3 (shows the map in use, e.g. 12 NORTH) | APPROX | Reads MAP: the scope has no adapted ERAM GeoMaps to name; its menu toggles boundary and airway layers instead |
 | ATC TOOLS: CRR FIX, SPEED ADVSRY, WX | 100 2.2; CRC | REAL | CRR FIX draws each CRR group's fix (triangle and label in the group color; the symbol is ours, neither source shows it). SPEED ADVSRY grayed: no GIM-S speeds on any feed |

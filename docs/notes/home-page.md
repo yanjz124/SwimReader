@@ -21,9 +21,22 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
 - Each virtual Firefox window has an **Open in New Tab** button after the location bar (user, 12-21): the page moves to a real tab and the window closes.
 - **Products open in a new browser tab** (`window.open(path, name)`, no features string), one tab
   per product: ERAM `eram-rside`, EDST `eram-dside` (the eram-link pair), `stars-{fac}`,
-  `asdex-{apt}`, `fdio`, `tdls-{apt}`, `dsp-{apt}`, and the TMU workstation `tfmws` (its tools open
-  inside that tab through `TfmWs.open(k)`). Everything else opens as a virtual Firefox window on
-  the desktop. Facility pickers (`/eram`, `/stars`, `/asdex`, `/tdls`) open as plain X windows in
+  `asdex-{apt}`, `fdio`, `tdls-{apt}`, `dsp-{apt}`. Everything else opens as a virtual Firefox
+  window on the desktop.
+- **The TMU workstation runs on this desktop** (user 12-21: "integrate TMU workstation better into
+  our now GNOME GUI"; until then it was a second desktop in a `tfmws` tab). `desktop/index.html`
+  loads `tfmws/ws.js` after `desktop.js`; seeing `SwimDesktop.hostsWs` it adds the workstation's
+  windows to the same `#desk` and window list and leaves the panels, clock and login to the
+  desktop. Both window managers draw from one stacking counter (`SwimDesktop.z`) and drop each
+  other's focus (`SwimDesktop.blur` / `TfmWs.blur`); ws.js's `TfmWs` bridge passes calls about a
+  desktop window to the desktop's own bridge. The TMU Workstation icon starts the webtop; the TFM
+  tools in Applications > Traffic Management open as windows here with their replica looks.
+  System > TMU Workstation carries the workstation's Preferences, Shared Setups and Log Out
+  (closes its windows). The saved session (`tfmws.v1`, shared with `/tfm/ws`) comes back
+  minimized in the window list, so a maximized TSD from an earlier visit does not cover the
+  desktop. From a workstation window a product link opens its tab and a plain page opens in the
+  desktop's Firefox. `/tfm/ws` alone is unchanged and is still in the menu as "TMU Workstation in
+  Its Own Tab". Facility pickers (`/eram`, `/stars`, `/asdex`, `/tdls`) open as plain X windows in
   the GTK look; their launch links go through `shared/launch.js` so the product still gets a tab.
 - **Mobile keeps the old style.** `desktop/phone.js` sends a mobile browser or a narrow/short
   viewport (≤760 px wide or ≤480 px high) to `/cards`, the old card page, unchanged

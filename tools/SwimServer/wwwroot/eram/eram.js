@@ -5226,7 +5226,6 @@ function updateTextBrightness() {
         styleEl.textContent = `
             .tb-btn .tb-label { color: ${textColor} !important; }
             .tb-btn .tb-value { color: ${textColor} !important; }
-            .tb-btn .tb-menu-ind { color: ${textColor} !important; }
             #tb-tearoff-btn .tb-tearoff-label { color: ${textColor} !important; }
         `;
     } catch (e) {
@@ -11533,13 +11532,8 @@ function createButton(spec, panelId, rowIdx, colIdx) {
         content.appendChild(valDiv);
     }
 
-    // Menu indicator
-    if (spec.type === 'menu') {
-        const ind = document.createElement('div');
-        ind.className = 'tb-menu-ind';
-        ind.textContent = '\u25BC';
-        content.appendChild(ind);
-    }
+    // No menu indicator: a menu button carries no triangle on the real toolbar (TI 6110.100
+    // Table 2-3; CRC toolbar images). The only triangle is the momentary cut corner below.
 
     // Momentary toggle indicator triangle
     if (spec.type === 'toggle' && spec.isMomentary) {

@@ -36,15 +36,48 @@ horizons, PGUI); **NY** = real TGUI screenshot (TMA New York). None in the repo.
 
 ## PGUI
 
+Rebuilt 2026-12-21 from the sources: 6480.10 ch. 3, fig. 8-7 (F12 Help) and figs. A-16 to A-22
+(F2, F3, F7, F10, F11, Color Options, Flight Plan); **PGUI sheet** = the TMA CBI "PGUI" page and
+its "TMA PGUI Display" screenshot (layout, sequence list, data blocks; colors sampled off it).
+
 | Feature | Source | Status | Ours / reason |
 |---|---|---|---|
-| Map window, 25 nm scale, scratch pad, data line | 6480.10 ch. 3 | REAL | Read only |
-| Red / yellow X when TBFM data is 5 / 1 min old | 6480.10 ch. 3 | APPROX | Thresholds ours |
-| F2 General Setup, F3 Map Options, F8 TRACON status, F12 Help, General Menu | 6480.10 ch. 3 | REAL | |
-| F4-F7, F10 | 6480.10 | GRAYED | Not built / no data |
-| Meter Points, Acceptance Rates, Adapted Airports lists in the General Menu | none | OURS | Our views of adaptation data; OPEN decision |
+| Map Window: black field, title "PGUI-{ctr} (NC)", large white UTC clock top left | PGUI sheet; 6480.10 fig. 8-7 title bar | REAL | NC = non-controlling, the default (TI 6480.4 table A-11) |
+| Sequence list on the map under the clock: time, TRACON line with each airport's AAR, then AID MFN M/STA M/ETA OFN O/STA O/ETA RWY grouped under each meter point | PGUI sheet; 6480.10 3.4.4 | REAL | |
+| Sequence list header: TRACON, runway config, `APT AAR: n` | PGUI sheet | APPROX | Config is the most common `mrp cfg` of the shown flights (TBFM MIS has no active-config record); an unrestricted AAR (3600) reads 0 |
+| Sequence list order: latest STA on top within a group | PGUI sheet | APPROX | Read off the screenshot; groups are alphabetical (the real order is adaptation) |
+| Frozen rows green, others white | PGUI sheet; 6480.10 fig. A-18 (frozen / unfrozen lists) | APPROX | Our reading of the green rows on the screenshot |
+| Default list: points TRACON arrivals are scheduled to | PGUI sheet ("arriving aircraft") | APPROX | EDC departures and overflights hidden until F7 selects their points |
+| Unknown outer fix UNK, no time xxxx | PGUI sheet | REAL | |
+| Scratch pad: two inert boxes, data line under them, bottom left | 6480.10 3.3; PGUI sheet | REAL | Left box unused, right box sims only, so both are disabled |
+| "(25 nm)" scale bar bottom right | 6480.10 3.3; PGUI sheet | REAL | |
+| Aircraft symbol | 6480.10 3.3 | APPROX | Always a triangle: the manual names diamond, triangle and pound sign without saying which means what |
+| Symbol and data block green by default (Aircraft_Meter_Point 0/255/0) | 6480.10 3.3, fig. A-21 | REAL | |
+| Dwell: light green circle, data block turns blue | 6480.10 3.3 | REAL | Exact blue ours |
+| Data block line 1 callsign + size letter, line 2 runway + altitude | PGUI sheet | APPROX | The middle letter on line 2 ("31R C 180") is not explained anywhere we have, so it is left out; size from the type (TBFM MIS has no wake class) |
+| Data block line 3 ground speed in tens + meter point STA minute | PGUI sheet | APPROX | Our reading of the screenshot; the real block is configured on F11's Datablock Control Panel |
+| Keys: @ # z u m c n s v w , . / Ctrl-x Ctrl-t Ctrl-_ arrows Page Up/Down; dwelling: _ d f j r t, keypad 1-9 | 6480.10 fig. 8-7 | REAL | `@` / `#` type on the data line, Enter runs; the real entry is not documented |
+| Keys A C Ctrl-e F Ctrl-k Ctrl-o q W > < l spacebar; dwelling e g k o S Ctrl-w x | 6480.10 fig. 8-7 | GRAYED | Routes, AK/RA, TRACON status, quicklook, spacing, scheduling: not on TBFM MIS or read only |
+| Track history 5 dots, trend vector cycle 0/1/2/4/8 min, halo 5 nm | 6480.10 fig. 8-7 | APPROX | The manual gives no counts or sizes |
+| F2 General Setup Options: Drag, airport datablocks, color by, direction by meter point, Map Display Features | 6480.10 3.4.1, fig. A-16 | REAL | Only "Full Datablock" and "No Track" are on the figure; color by Meter Point / Arrival Airport uses colors from the screenshot in an order of ours |
+| F2 Remove Aircraft, Color Internal Departure Datablocks, Datablock Type by Meter Point, VFR Aircraft, No MP Aircraft | fig. A-16 | GRAYED | No VFR or unmetered aircraft on TBFM MIS; Remove Aircraft has one value |
+| F3 Map Options: map range, Full Map, Select Map (center or a TRACON), brightness sliders, range rings, fixes, Center boundary | 6480.10 3.4.2, fig. A-17 | REAL | Range values ours; Meter Points on by default because we have no center video map |
+| F3 Set View from Sector Menu, PDR / PDAR, FAV / Sector / Approach / Geopolitical / SUA, Sector Data, Fix / Waypoints | fig. A-17 | GRAYED | No adapted maps or routes on TBFM MIS |
+| F4 Load Display Files, F6 Winds/Temperatures, F10 Timeline Options | 6480.10 3.4.3, 3.5, 3.4.5 | GRAYED | No RUC weather on the feed; files and PGUI timelines not built |
+| F5 Select Weather: PRECIP | 6480.10 3.6 | APPROX | NEXRAD base reflectivity (IEM) stands in for the CIWS product; forecasts and echo tops grayed |
+| F7 Sequence List Options: meter point selection, planned flights (no track), data columns, time precision, format | 6480.10 3.4.4, fig. A-18 | REAL | Precision and format choices ours (manual names them without values); ETA Runway, Metering Data and Combine grayed |
+| F8 TRACON Connection Status | 6480.10 3.8 | GRAYED | ARTS / STARS interface states are not on TBFM MIS; the center's own feed age is shown |
+| F11 Researcher Control Panel and Color Options (color list, brightness, RGB, Load Default Colors) | 6480.10 3.9, figs. A-20, A-21 | REAL | Datablock Control Panel and the Open / Save file buttons grayed; the color names past Aircraft_Meter_Point are ours |
+| F12 Help | 6480.10 fig. 8-7 | REAL | Unsupported keys grayed |
+| Flight Plan window (f while dwelling): CID, AID, type, beacon, runway, requested altitude; route; meter point | fig. A-22 | REAL | |
+| General Menu: move scratch pad, move sequence list, undo last zoom | 6480.10 3.3 | REAL | |
+| General Menu: the option panels | none | APPROX | A browser keeps F5, F11 and F12 for itself on some systems, so the panels are on the menu too |
+| Update Failure dialog with red X; Delayed Data dialog with yellow X | 6480.10 3.8, figs. 3-1, 3-2 | APPROX | Thresholds are site adaptation: ours are 5 min with no TBFM message (red) and median track over 60 s old (yellow) |
+| "No Active Flights" in green below the clock | 6480.10 3.8 | REAL | |
+| Mouse wheel zoom and drag pan | none | APPROX | The real map moves with z / u / m and the arrows; a browser user expects the mouse too |
 | Traffic positions | TBFM has none | APPROX | Joined to SFDPS by callsign |
-| ARTCC boundaries | vNAS | CRC | |
+| ARTCC boundaries | vNAS | CRC | Color sampled off the PGUI sheet |
+| Meter Points, Acceptance Rates, Adapted Airports lists | none | REMOVED | Were ours; the sequence list, its AAR line and F2's airport grid show the same data the real way |
 
 ## IDST
 

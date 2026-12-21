@@ -25,9 +25,10 @@
         OOA: '#6688ff', O3A: '#aa66dd', O4A: '#dd66aa',
     };
 
-    // Colors measured off a real PGUI screen (TBFM System Reference Manual 6480.10, fig. 3):
-    // black field, orange center lines and ids, green targets and data blocks, a white clock.
-    const PGUI = { line: '#b07636', label: '#c0773a', target: '#00c000', text: '#46c046' };
+    // Colors sampled off the real PGUI screenshot (TMA CBI "PGUI" sheet, "TMA PGUI Display"):
+    // black field, orange center lines and ids (#f79210), green arrival targets and data blocks
+    // (Aircraft_Meter_Point 0/255/0 in TI 6480.10G fig. A-21), a white clock.
+    const PGUI = { line: '#f79210', label: '#f79210', target: '#00ff00', text: '#46c046' };
 
     /** Point at `distNm` on bearing `brg` (degrees true) from lat/lon. */
     function dest(lat, lon, brg, distNm) {
@@ -133,7 +134,7 @@
         state.bndLayer = L.geoJSON(bndGeo, {
             pane: BND_PANE,
             // PGUI draws every center line the same solid orange (measured off a real PGUI
-            // screen, TI 6480.10 fig. 3: ~#b07636). The centers in play are only a little
+            // screenshot, TMA CBI PGUI sheet: #f79210). The centers in play are only a little
             // heavier, so the airspace reads the way it does on the real display.
             style: f => {
                 const mine = own.has(String(f.properties && f.properties.id || '').toUpperCase());

@@ -551,7 +551,7 @@ partial class TbfmBridge
                 HoldMin: holdMin,
                 Rwy: m.Terminal?.Runway, StaRwy: m.Terminal?.StaRunway,
                 Centers: m.Chain.Count, Frozen: m.Frozen, Suspended: m.Suspended,
-                Ctr: ctr));
+                Ctr: ctr, Seq: SeqJson(f, now)));
         }
         return outp;
     }
@@ -735,7 +735,28 @@ partial class TbfmBridge
         string? Rwy, DateTime? StaRwy, int Centers, bool Frozen, bool Suspended,
         // Which center owns the link above. Constant on a center map and the whole point
         // on an airport map, where consecutive rows belong to different ARTCCs.
-        string? Ctr = null);
+        string? Ctr = null,
+        // The PGUI's sequence list, data block and Flight Plan window fields for this link (see
+        // SeqJson). Raw TBFM leaves, null where the schedule has not carried them.
+        object? Seq = null);
+
+    /// <summary>
+    /// What the PGUI shows for one schedule beyond its point and times (TI 6480.10G ch. 3, and
+    /// the Flight Plan window of fig. A-22): gate, TRACON, stream class, CID, beacon, requested
+    /// altitude, engine class, the NAS route, and the outer arcs still ahead with their own
+    /// STA/ETA (the sequence list's OFN / O/STA / O/ETA columns).
+    /// </summary>
+    private object SeqJson(TbfmFlight f, DateTime now)
+    {
+        string? M(string k) => f.Mrp.TryGetValue(k, out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;
+        string? F(string k) => f.Flt.TryGetValue(k, out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;
+        return new
+        {
+            gate = M("gat"), tracon = M("tra"), stream = M("scn"), cfg = M("cfg"), cat = M("cat"),
+            meterFix = f.MeterFix, cid = f.Cid, bcn = F("bcn"), ara = F("ara"), eng = F("eng"),
+            route = F("a10"), arcs = ArcsJson(f, now),
+        };
+    }
 
     /// <summary>
     /// Every flight this center is metering, with the link this center owns.
@@ -790,7 +811,7 @@ partial class TbfmBridge
                 HoldMin: holdMin,
                 Rwy: m.Terminal?.Runway, StaRwy: m.Terminal?.StaRunway,
                 Centers: m.Chain.Count, Frozen: m.Frozen, Suspended: m.Suspended,
-                Ctr: ctr));
+                Ctr: ctr, Seq: SeqJson(f, now)));
         }
         return out_;
     }

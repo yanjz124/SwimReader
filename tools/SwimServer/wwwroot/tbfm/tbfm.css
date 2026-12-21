@@ -363,7 +363,7 @@ h2.sec {
 }
 #map.pgui, .pgui.leaflet-container { background: #000; }
 .pgui-ctr {
-    color: #c0773a; font: 20px "DejaVu Sans Mono", "Courier New", monospace;
+    color: #f79210; font: 20px "DejaVu Sans Mono", "Courier New", monospace;
     white-space: nowrap; transform: translate(-50%, -50%); pointer-events: none;
 }
 .pgui-clock {

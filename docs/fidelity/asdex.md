@@ -19,6 +19,7 @@ The EUIE is a 2001 prototype, so CRC is treated as the better reference for the 
 | Coast 15 s, CST, coast numbers, C/S list, no coast symbol | CRC | CRC | 15 s not 1-2 scans: this process may see only part of STDDS |
 | C/S list header is the clock | CRC | CRC | |
 | DCB 14 columns, submenus, keys | CRC `main.png` | CRC | Fielded DCB, not the prototype's |
+| Text font: Consolas everywhere; DCB lettering at 0.85em, not letter-spaced | owner, 2026-12-21 | OURS | Owner preferred the earlier lettering over PR 122's larger spaced DCB text |
 | SAFETY LOGIC, TEMP DATA, LOCAL, DB AREA, TRK SUSP, INIT/TERM CNTL, OPER MODE, PREF | CRC | GRAYED | Local-only track control deliberately not built (owner, 2026-12-20) |
 | RANGE in hundreds of feet | CRC | APPROX | Computed from map scale |
 | VECTOR as seconds | CRC gives range only | APPROX | Unit not documented |

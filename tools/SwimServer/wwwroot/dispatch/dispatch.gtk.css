@@ -1,0 +1,36 @@
+/* Route Finder in the GTK look of the home desktop (see shared/gtk.css, Data pages). */
+html.gtk { --yel: var(--g-fg); --dim: var(--g-fg2); --faint: var(--g-fg3); --bg: var(--g-bg); --card: var(--g-base); --line: var(--g-edge);
+    --accent: var(--g-link); --ok: var(--g-ok); --route: var(--g-fg); }
+html.gtk .panel, html.gtk .filters, html.gtk .tblwrap { border-color: var(--g-dark); border-radius: 0; }
+html.gtk .fld label, html.gtk .flbl, html.gtk .af > label { color: var(--g-fg); letter-spacing: 0; font-size: 11px; }
+html.gtk .fld input, html.gtk .fld select { border-radius: 0 !important; padding: 5px 7px !important; }
+html.gtk .go { font-weight: bold !important; height: 28px; }
+html.gtk .clr, html.gtk .swap { height: 28px; }
+html.gtk .chip { background: var(--g-btn) !important; border: 1px solid var(--g-dark) !important; border-radius: 3px !important;
+    color: var(--g-fg) !important; padding: 2px 9px !important; }
+html.gtk .chip.on { background: var(--g-btn-on) !important; border-color: var(--g-sel-edge) !important;
+    box-shadow: inset 1px 1px 2px rgba(0,0,0,.2); }
+html.gtk .chip.on .n { color: var(--g-fg); }
+html.gtk .frow + .frow { border-top-color: var(--g-line); }
+html.gtk .cs, html.gtk .tm, html.gtk .al, html.gtk .type { color: var(--g-fg); }
+html.gtk tbody tr.row:hover td, html.gtk tbody tr.row.open td { background: var(--g-hover); }
+html.gtk tr.day td { background: var(--g-btn-flat) !important; color: var(--g-fg) !important; font-weight: bold; letter-spacing: 1px; }
+html.gtk .gate.inf { color: var(--g-ok); }
+html.gtk .pill { background: var(--g-btn-flat); color: var(--g-fg2); }
+html.gtk .tag { background: var(--g-alt); border-color: var(--g-line); color: var(--g-fg); }
+html.gtk tr.detail td { background: var(--g-alt) !important; }
+html.gtk .det .rte { background: var(--g-base); border-color: var(--g-line); border-radius: 0; }
+/* Action buttons: GTK push buttons; the colored ones keep a colored label */
+html.gtk .btn { padding: 4px 12px !important; }
+html.gtk .btn.sb { color: var(--g-teal) !important; font-weight: bold !important; }
+html.gtk .btn.vat { color: var(--g-link) !important; font-weight: bold !important; }
+html.gtk .btn.copy { color: var(--g-violet) !important; }
+html.gtk .btn.fa { color: var(--g-warn) !important; }
+html.gtk .btn.done { color: var(--g-ok) !important; }
+html.gtk .af { background: var(--g-alt); border-color: var(--g-line); border-radius: 0; }
+html.gtk .af select, html.gtk .af input { border-radius: 0 !important; }
+html.gtk .af .afinfo b { color: var(--g-fg); }
+html.gtk .af .afinfo .warn { color: var(--g-warn); }
+html.gtk .foot { border-top-color: var(--g-line); }
+html.gtk .foot b { color: var(--g-fg); }
+html.gtk .foot code { color: var(--g-fg); background: var(--g-base); border: 1px solid var(--g-line); }

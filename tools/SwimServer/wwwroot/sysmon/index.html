@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en" class="gtk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Server Monitor</title>
+<!--
+  Server Monitor: the operator's view of this deployment as a desktop task manager (user,
+  2026-12-21: "an actual task manager type of program instead of the old card link"). An original
+  GTK 2 style application, no vendor marks. Reads the operator-only endpoints the old SYSTEM cards
+  on /cards read (/api/system, /api/feed, /api/feed/stdds, /api/storage); without the operator
+  sign-in they answer 403 and this page says so. Opened from System > Administration on the
+  desktop.
+-->
+<script src="/shared/gtk.js"></script>
+<link rel="stylesheet" href="/shared/gtk-theme.css">
+<link rel="stylesheet" href="/sysmon/sysmon.css">
+<script src="/shared/live.js"></script>
+</head>
+<body>
+<div class="nb" role="tablist">
+  <button class="tab on" data-tab="proc" role="tab">Processes</button>
+  <button class="tab" data-tab="res" role="tab">Resources</button>
+  <button class="tab" data-tab="feeds" role="tab">Feeds</button>
+  <button class="tab" data-tab="fs" role="tab">File Systems</button>
+</div>
+<div id="denied" class="denied" hidden>
+  <b>Operator sign-in required.</b><br>
+  The server's figures are shown only to the operator. Use System &gt; Log In... on the desktop.
+</div>
+<main id="pages">
+  <section class="page on" id="p-proc">
+    <div class="frame"><div class="flabel">Services</div>
+      <table class="tv" id="procTable"><thead><tr>
+        <th>Service</th><th>Status</th><th class="n">% CPU</th><th class="n">Memory</th><th class="n">Managed heap</th>
+        <th class="n">Threads</th><th class="n">PID</th><th>Running for</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="cols">
+      <div class="frame"><div class="flabel">Connected clients</div>
+        <table class="tv" id="clientTable"><thead><tr><th>Stream</th><th class="n">Clients</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="frame"><div class="flabel">Runtime</div>
+        <table class="kv" id="rtTable"><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+  <section class="page" id="p-res">
+    <div class="frame"><div class="flabel">CPU History <span class="sub" id="cpuSub"></span></div>
+      <canvas class="graph" id="gCpu"></canvas><div class="legend" id="lCpu"></div></div>
+    <div class="frame"><div class="flabel">Memory History <span class="sub">SwimServer, since this window opened</span></div>
+      <canvas class="graph" id="gMem"></canvas><div class="legend" id="lMem"></div></div>
+    <div class="frame"><div class="flabel">Feed Throughput <span class="sub">messages per second, last 10 minutes</span></div>
+      <canvas class="graph" id="gNet"></canvas><div class="legend" id="lNet"></div></div>
+  </section>
+  <section class="page" id="p-feeds">
+    <div class="frame"><div class="flabel">SWIM feeds <span class="sub" id="feedHost"></span></div>
+      <table class="tv" id="feedTable"><thead><tr>
+        <th>Feed</th><th>State</th><th class="n">Msgs/s</th><th class="n">kB/s</th><th class="n">Busy %</th><th class="n">Wait %</th>
+        <th class="n">Lag s</th><th class="n">Lag floor s</th><th class="n">Flows</th><th class="n">Reconnects</th><th class="n">Discards</th>
+        <th class="n">Last message</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="frame"><div class="flabel">STDDS service (port 5000) <span class="sub" id="stddsSub"></span></div>
+      <table class="tv" id="stddsTable"><thead><tr>
+        <th>Sub-service</th><th class="n">Msgs/s</th><th class="n">kB/s</th><th class="n">Lag s</th><th class="n">Discards</th><th class="n">Dropped</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="verdict" id="verdict"></div>
+  </section>
+  <section class="page" id="p-fs">
+    <div class="frame"><div class="flabel">Disk</div>
+      <div class="disk"><div class="bar"><div id="diskBar"></div></div><div id="diskTxt"></div></div>
+    </div>
+    <div class="frame"><div class="flabel">Data sets</div>
+      <table class="tv" id="fsTable"><thead><tr>
+        <th>Name</th><th>Group</th><th class="n">Size</th><th class="n">Files</th><th>Oldest</th><th>Newest</th><th class="n">Span</th><th>Budget</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+</main>
+<div class="statusbar"><span id="sbHost">--</span><span id="sbTime">--</span></div>
+<script src="/sysmon/sysmon.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+/* Scratchpads in the GTK look of the home desktop (see shared/gtk.css, Data pages). */
+html.gtk body { color: var(--g-fg); }
+html.gtk .bar { background: var(--g-hdr); border-bottom: 1px solid var(--g-edge); }
+html.gtk .bar h1 { font: bold 14px 'DejaVu Sans', Verdana, sans-serif; letter-spacing: 0; }
+html.gtk.ws-embed .bar { transform: none; padding-left: 10px; }
+html.gtk.ws-embed .bar h1 { display: none; }
+html.gtk .bar .sub, html.gtk .bar .stats { color: var(--g-fg2); }
+html.gtk .bar .stats b { color: var(--g-fg); }
+html.gtk .vtoggle { border: 0; gap: 0; }
+html.gtk .vtoggle .vb.on { background: var(--g-btn-in) !important; box-shadow: inset 1px 1px 2px rgba(0,0,0,.25); }
+html.gtk th .thlabel:hover, html.gtk th.sorted .thlabel { color: var(--g-link); }
+html.gtk th .fbtn { color: var(--g-fg3); }
+html.gtk th .fbtn:hover, html.gtk th.filtered .fbtn { color: var(--g-link); }
+html.gtk td.acid { color: var(--g-fg); }
+html.gtk td.sp { color: var(--g-warn); font-weight: bold; }
+html.gtk td.dim, html.gtk td.route { color: var(--g-fg2); }
+html.gtk td.sphist { color: var(--g-warn); }
+html.gtk .dir.OUT { color: var(--g-ok); } html.gtk .dir.IN { color: var(--g-link); } html.gtk .dir.q { color: var(--g-fg3); }
+html.gtk .gone { color: var(--g-warn); }
+html.gtk .ladd { color: var(--g-bad); }
+html.gtk .empty { color: var(--g-fg2); }
+/* The column filter is a GTK popup menu */
+html.gtk #fdrop { background: var(--g-base); border: 1px solid var(--g-dark); border-radius: 0; box-shadow: 2px 2px 6px rgba(0,0,0,.3); color: var(--g-fg); }
+html.gtk #fdrop .head { background: var(--g-bg); border-bottom-color: var(--g-line); color: var(--g-fg); }
+html.gtk #fdrop .acts a { color: var(--g-link); }
+html.gtk #fdrop .list { border-top-color: var(--g-line); }
+html.gtk #fdrop .opt:hover { background: var(--g-sel); color: var(--g-sel-fg); }
+html.gtk #fdrop .opt input { accent-color: var(--g-sel-edge); }
+html.gtk #fdrop .opt .c, html.gtk #fdrop .trunc { color: var(--g-fg3); }

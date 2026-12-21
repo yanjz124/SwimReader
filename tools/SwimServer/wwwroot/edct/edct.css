@@ -14,6 +14,8 @@ header .sub { font-size: 11px; color: #555; }
 .status-bar { margin-left: auto; font-size: 11px; color: #888; display: flex; align-items: center; gap: 8px; }
 .status-bar .dot { color: #444; }
 .status-bar #count { color: #cccc44; }
+.status-bar .cnt-soon { color: #ffb454; }
+.status-bar .cnt-overdue { color: #ff6b6b; }
 .home-link { color: #888; text-decoration: none; }
 .home-link:hover { color: #cccc44; }
 

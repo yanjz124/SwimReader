@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-gtk-page>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -146,6 +146,11 @@
   }
 </style>
 <link rel="stylesheet" href="/shared/frame.css?v=4">
+<!-- GTK look on the home desktop; phones keep the dark look (shared/gtk.js) -->
+<script src="/shared/gtk.js"></script>
+<link rel="stylesheet" href="/shared/gtk-theme.css">
+<link rel="stylesheet" href="/shared/gtk.css">
+<link rel="stylesheet" href="/dispatch/dispatch.gtk.css">
 </head>
 <body>
 <a class="nav-home" href="/">&larr; HOME</a>
@@ -197,7 +202,7 @@
 <script src="/shared/simbrief.js?v=3"></script>
 <script src="/dispatch/dispatch.js"></script>
   <script src="/shared/frame.js?v=4"></script>
-<script src="/shared/disclaimer.js?v=2"></script>
+<script src="/shared/disclaimer.js?v=4"></script>
 <datalist id="sbtypes"></datalist>
 </body>
 </html>

@@ -371,7 +371,7 @@
             const [label, fn, o = {}] = it;
             const d = document.createElement('div');
             d.className = 'gi' + (o.dis ? ' dis' : '') + (Array.isArray(fn) ? ' sub' : '');
-            d.innerHTML = esc(label);
+            d.innerHTML = (o.check !== undefined ? '<span class="gck">' + (o.check ? '\u2713' : '') + '</span>' : '') + esc(label);
             if (!o.dis) {
                 const depth = +el.dataset.depth || 0;
                 const drop = () => document.querySelectorAll('.gmenu.subm').forEach(m => { if (+m.dataset.depth > depth) m.remove(); });
@@ -426,8 +426,10 @@
             '-', ['Network Servers', null, { dis: true }],
         ],
         system: () => [
-            ...(signedIn() ? [['Administration', [['Server Status', () => openWeb('/cards#systemGroup')]]], '-'] : []),
+            ...(signedIn() ? [['Administration', [['Server Monitor', () => openWeb('/sysmon', { x: true, app: { name: 'Server Monitor' } })]]], '-'] : []),
             ['Card Home Page', () => { location.href = '/cards'; }],
+            ['Dark Theme', () => window.SwimGtk.setDark(!window.SwimGtk.dark()), { check: window.SwimGtk.dark() }],
+            '-',
             ['About SwimReader', about],
             '-',
             signedIn() ? ['Log Out...', logout] : ['Log In...', () => showLogin(true)],
@@ -484,7 +486,8 @@
     };
 
     // ── Login screen ───────────────────────────────────────────────────────
-    const SEEN = 'desktop.session';
+    // Only on request (System > Log In..., or the guest label on the panel): a visitor lands
+    // straight on the desktop as guest (user, 12-21).
     function showLogin(other) {
         $('login').hidden = false;
         $('lform').hidden = !other;
@@ -494,12 +497,13 @@
     }
     function enter() {
         $('login').hidden = true;
-        try { sessionStorage.setItem(SEEN, '1'); } catch { /* private mode */ }
         paintWho();
     }
     $('lguest').onclick = enter;
     $('lother').onclick = () => showLogin(true);
-    $('lcancel').onclick = () => showLogin(false);
+    $('lcancel').onclick = enter;
+    $('login').addEventListener('keydown', e => { if (e.key === 'Escape') enter(); });
+    $('who').addEventListener('click', () => { if (!signedIn()) showLogin(true); });
     $('lform').onsubmit = async e => {
         e.preventDefault();
         $('lgo').disabled = true;
@@ -517,10 +521,13 @@
     };
     async function logout() {
         try { await fetch('/api/logout', { method: 'POST' }); } catch { /* ignore */ }
-        try { sessionStorage.removeItem(SEEN); } catch { /* ignore */ }
         location.reload();
     }
-    function paintWho() { $('who').textContent = signedIn() ? 'operator' : 'guest'; }
+    function paintWho() {
+        $('who').textContent = signedIn() ? 'operator' : 'guest';
+        $('who').title = signedIn() ? '' : 'Log in';
+        $('who').classList.toggle('link', !signedIn());
+    }
     $('lhost').textContent = location.host;
 
     // ── Clocks ─────────────────────────────────────────────
@@ -537,9 +544,6 @@
 
     renderIcons();
     paintWho();
-    let seen = false;
-    try { seen = sessionStorage.getItem(SEEN) === '1'; } catch { seen = false; }
-    if (!signedIn() && !seen) showLogin(false);
     // Old links to the preview page land here with ?open=<app>.
     const q = new URLSearchParams(location.search).get('open');
     if (q && APPS[q] && APPS[q].kind === 'web') launch(APPS[q]);

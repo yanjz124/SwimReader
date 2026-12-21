@@ -90,6 +90,14 @@ static class StaticRoutes
             await AssetVersion.ServePage(c, ctx.WebRootPath, "dispatch/index.html");
         });
 
+        // Server Monitor: the operator's task manager on the desktop (System > Administration).
+        // The page itself is public; the four endpoints it reads are operator-only.
+        app.MapGet("/sysmon", async (HttpContext c) =>
+        {
+            c.Response.ContentType = "text/html";
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "sysmon/index.html");
+        });
+
         // Incident/accident archive — permanent replay + flight-plan capture
         app.MapGet("/incidents", async (HttpContext c) =>
         {

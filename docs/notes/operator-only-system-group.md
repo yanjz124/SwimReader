@@ -1,5 +1,9 @@
 # The SYSTEM group is operator-only (`LaddService.OperatorView`)
 
+Since 2026-12-21 the desktop's **Server Monitor** (`/sysmon`, System > Administration) is the
+main reader of these endpoints; the SYSTEM cards remain on `/cards` for phones. The page itself is
+public and shows a sign-in note on a 403.
+
 The home page's **SYSTEM** group — THROUGHPUT, STORAGE & RETENTION, SERVER STATUS — and the four
 endpoints behind it (`/api/feed`, `/api/feed/stdds`, `/api/system`, `/api/storage`) describe the
 **deployment**, not air traffic: who is connected, what the box is called, how much disk is left,

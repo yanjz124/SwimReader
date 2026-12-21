@@ -66,3 +66,59 @@
 /* The standing disclaimer, centered on the top panel of the desktop and the login screen (user, 12-21) */
 .pnfo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #c00000; font: bold 12px 'DejaVu Sans', Verdana, sans-serif;
     letter-spacing: 1px; white-space: nowrap; pointer-events: none; }
+
+/* ── Dark theme (System > Dark Theme; html.gtk-dark from shared/gtk.js) ──────────────────────
+   The same GNOME 2 layout in a dark Clearlooks palette. ws.css stays the TMU workstation's own
+   light look; these overrides exist only on the home desktop. */
+html.gtk-dark {
+    --gnome: #3a3a38; --gnome-edge: #1e1e1d; --gnome-dark: #151514; --sel: #3d6aa5;
+    --frame: #3a3a38; --frame-hi: #4c4c4a; --frame-lo: #1e1e1d;
+}
+html.gtk-dark body { background: #16263a; color: #eeeeec; }
+html.gtk-dark .panel { background: linear-gradient(#4a4846, var(--gnome) 60%, #333331); }
+html.gtk-dark .pmenu, html.gtk-dark .task { color: #eeeeec; }
+html.gtk-dark .pmenu:hover, html.gtk-dark .pmenu.open { border-color: #5a85bd; }
+html.gtk-dark .pshow:hover { background-color: #555; }
+html.gtk-dark .task { background: linear-gradient(#4c4a48, #3e3c3a); }
+html.gtk-dark .task.active { background: linear-gradient(#2e2d2c, #3a3937); }
+html.gtk-dark .task.min { color: #9a9a96; }
+html.gtk-dark .pwho { color: #cfcfca; border-right-color: #1e1e1d; }
+html.gtk-dark .pnfo { color: #ff6b6b; }
+html.gtk-dark .gmenu { background: #2f2f2e; color: #eeeeec; }
+html.gtk-dark .gmenu .gi.dis { color: #6a6a66; }
+html.gtk-dark .gmenu .gsep { background: #1e1e1d; }
+html.gtk-dark .gmenu .ghead { color: #a8a8a2; }
+html.gtk-dark .xt button { color: #eeeeec; }
+html.gtk-dark .xt button:hover { background: #555; }
+html.gtk-dark .xbar { background: linear-gradient(#24476e 0, #24476e 1px, #3a6aa0 2px, #335f93 50%, #2f5a8c 85%, #1c3a5c 100%); border-top-color: #4a5a6a; }
+html.gtk-dark .xw:not(.focus) .xbar { background: linear-gradient(#4a4a48, #555553 30%, #4c4c4a); border-top-color: #5c5c5a; color: #aaa; }
+html.gtk-dark .xbody { border-color: #151514; }
+html.gtk-dark .xw.browser .xbody, html.gtk-dark .xw.dlg .xbody { background: var(--gnome); border-color: #151514; }
+html.gtk-dark .xw.browser .xbody iframe { background: #262626; }
+html.gtk-dark .ffm, html.gtk-dark .ffs { color: #eeeeec; }
+html.gtk-dark .ffn { background: linear-gradient(#484644, #3c3a38); }
+html.gtk-dark .ffn button { color: #8db4e8; }
+html.gtk-dark .ffn button:hover:not(:disabled) { background: #555; }
+html.gtk-dark .ffn button:disabled { color: #5c5a57; }
+html.gtk-dark .ffn input, html.gtk-dark .gdlg input, html.gtk-dark .lform label input { background: #262626; color: #eeeeec; border-color: #4d6a8c; }
+html.gtk-dark .ffn button.ft, html.gtk-dark .gdlg button, html.gtk-dark .lbtns button {
+    color: #eeeeec; border-color: #151514; background: linear-gradient(#5a5856, #464442); }
+html.gtk-dark .ffn button.ft:hover, html.gtk-dark .gdlg button:hover, html.gtk-dark .lbtns button:hover { background: linear-gradient(#64625f, #504e4b); }
+html.gtk-dark .gdlg { color: #eeeeec; }
+html.gtk-dark .gdlg .note, html.gtk-dark .gdlg .abuild { color: #b8b8b2; }
+html.gtk-dark .gdlg .abig { color: #8db4e8; }
+html.gtk-dark .gdlg .abuild.op { color: #7fd07f; }
+html.gtk-dark .gdlg .warn, html.gtk-dark .lform .lmsg { color: #ff7b7b; }
+html.gtk-dark .wsload { color: #eeeeec; }
+html.gtk-dark .wsload a { color: #8db4e8; }
+html.gtk-dark .login { background: radial-gradient(ellipse at 50% 40%, #2a4363, #0f1c2c 70%); color: #eeeeec; }
+html.gtk-dark .lpanel { background: linear-gradient(#4a4846, #3a3a38 60%, #333331); border-bottom-color: #1e1e1d; }
+html.gtk-dark .lbox { background: #3a3a38; border-color: #151514; }
+html.gtk-dark .lhead { color: #eeeeec; }
+html.gtk-dark .lusers { background: #262626; border-color: #1e1e1d; }
+html.gtk-dark .luser { color: #eeeeec; }
+
+/* GTK check menu item (System > Dark Theme) */
+.gmenu .gi .gck { display: inline-block; width: 12px; margin-left: -2px; }
+.pwho.link { cursor: pointer; }
+.pwho.link:hover { text-decoration: underline; }

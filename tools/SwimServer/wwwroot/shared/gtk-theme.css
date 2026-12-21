@@ -1,0 +1,43 @@
+/* The GTK palette of the home desktop's pages, light (GNOME 2 Clearlooks, the colors of the TMU
+   workstation's tfmws/ws.css) and dark (html.gtk-dark: the System > Dark Theme toggle on the
+   desktop, kept in localStorage 'swim.gtkDark' and set by shared/gtk.js). Every GTK rule of a
+   page (shared/gtk.css, <page>.gtk.css) takes its colors from these variables. */
+html.gtk {
+    color-scheme: light;
+    --g-bg: #edeceb;        /* window background */
+    --g-base: #fff;         /* entries, lists, tree views */
+    --g-alt: #f4f4f2;       /* alternate row */
+    --g-hover: #dde6f2;     /* row under the pointer */
+    --g-fg: #000; --g-fg2: #555; --g-fg3: #777; --g-fg4: #aaa;
+    --g-link: #1f4f8f;
+    --g-edge: #b2aea8; --g-dark: #8f8a84; --g-line: #dcd9d4; --g-entry-edge: #7f9db9;
+    --g-sel: #86abd9; --g-sel-edge: #6d8fbb; --g-sel-fg: #fff;
+    --g-btn: linear-gradient(#fdfdfc, #e1dfdb); --g-btn-hi: linear-gradient(#fff, #ecebe8);
+    --g-btn-on: linear-gradient(#b9cde8, #86abd9); --g-btn-in: linear-gradient(#cfcdc9, #e3e1dd); --g-btn-flat: #e4e2de;
+    --g-hdr: linear-gradient(#fbfbfa, #e3e1dd);
+    --g-scroll: #b8b4ae; --g-pill: #2b2b2b;
+    --g-ok: #1a6d1a; --g-ok-bg: #e5f2df; --g-ok-edge: #9cc48a;
+    --g-warn: #8a4a00; --g-warn-bg: #fff1dc; --g-warn-bg2: #ffd9a3; --g-warn-edge: #d9a75a;
+    --g-bad: #b00000; --g-bad-bg: #fde2e2; --g-bad-edge: #e0a0a0;
+    --g-info-bg: #e1ecf8; --g-info-edge: #9db7d8;
+    --g-note-bg: #fff8d0; --g-note-edge: #c9a400;
+    --g-teal: #0a5a63; --g-violet: #5a2a8a;
+}
+html.gtk.gtk-dark {
+    color-scheme: dark;
+    --g-bg: #3a3a38; --g-base: #262626; --g-alt: #2e2e2d; --g-hover: #33414f;
+    --g-fg: #eeeeec; --g-fg2: #b8b8b2; --g-fg3: #8f8f8a; --g-fg4: #6a6a66;
+    --g-link: #8db4e8;
+    --g-edge: #1e1e1d; --g-dark: #151514; --g-line: #333331; --g-entry-edge: #4d6a8c;
+    --g-sel: #3d6aa5; --g-sel-edge: #5a85bd; --g-sel-fg: #fff;
+    --g-btn: linear-gradient(#5a5856, #464442); --g-btn-hi: linear-gradient(#64625f, #504e4b);
+    --g-btn-on: linear-gradient(#4a77b0, #355f96); --g-btn-in: linear-gradient(#2e2d2c, #3a3937); --g-btn-flat: #4a4846;
+    --g-hdr: linear-gradient(#4c4a48, #3e3c3a);
+    --g-scroll: #5c5a57; --g-pill: #141414;
+    --g-ok: #7fd07f; --g-ok-bg: #213521; --g-ok-edge: #3f6a3f;
+    --g-warn: #f0a850; --g-warn-bg: #3d2c14; --g-warn-bg2: #5a3e14; --g-warn-edge: #7a5a28;
+    --g-bad: #ff7b7b; --g-bad-bg: #3d1c1c; --g-bad-edge: #7a3434;
+    --g-info-bg: #1f2e40; --g-info-edge: #3d5a7a;
+    --g-note-bg: #3a3418; --g-note-edge: #7a6a20;
+    --g-teal: #6fd3dc; --g-violet: #c8a0f0;
+}

@@ -64,7 +64,7 @@
             'html.gtk #swim-dsc button{flex:none;min-width:110px;font-size:12px;padding:4px 12px;border-radius:3px;letter-spacing:0;' +
             'color:var(--g-fg);background:var(--g-btn);border:1px solid var(--g-dark);cursor:default;}' +
             'html.gtk #swim-dsc button:hover{background:var(--g-btn-hi);}' +
-            'html.gtk #swim-dsc .ack{order:2;font-weight:bold;border-color:var(--g-sel-edge);}' +
+            'html.gtk #swim-dsc .ack{order:2;font-weight:bold !important;border-color:var(--g-sel-edge);}' +
             'html.gtk #swim-dsc .dec{order:1;font-weight:normal;}';
         document.head.appendChild(style);
 

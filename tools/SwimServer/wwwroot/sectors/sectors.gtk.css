@@ -1,0 +1,37 @@
+/* Sector load in the GTK look of the home desktop (see shared/gtk.css, Data pages). The split map
+   stays dark: it is a scope-style map, like the radar pages. */
+html.gtk {
+    --bg: var(--g-bg); --panel: var(--g-base); --border: var(--g-edge); --text: var(--g-fg);
+    --dim: var(--g-fg2); --accent: var(--g-link); --good: var(--g-ok); --warn: var(--g-warn); --emerg: var(--g-bad);
+}
+html.gtk header { align-items: center; }
+html.gtk header a.home { color: var(--g-fg); background: var(--g-btn); border-color: var(--g-dark); }
+html.gtk header .right .stat { color: var(--g-fg2); }
+html.gtk .controls { background: var(--g-bg); }
+html.gtk .fac-list, html.gtk .detail { border-color: var(--g-dark); border-radius: 0; }
+html.gtk .fac-list .row { border-bottom-color: var(--g-line); padding: 5px 10px !important; }
+html.gtk .fac-list .row:nth-child(even) { background: var(--g-alt); }
+html.gtk .fac-list .row:hover { background: var(--g-hover) !important; }
+html.gtk .fac-list .row.active, html.gtk .fac-list .row.active:hover { background: var(--g-sel) !important; color: var(--g-sel-fg) !important; border-left: 0; padding-left: 10px !important; }
+html.gtk .fac-list .row.active .stats, html.gtk .fac-list .row.active .tracks, html.gtk .fac-list .row.active .city { color: var(--g-sel-fg) !important; }
+html.gtk .fac-list .group-header { background: var(--g-hdr); color: var(--g-fg); border-bottom-color: var(--g-edge); letter-spacing: 0; }
+html.gtk .detail h2 { font-weight: bold; }
+html.gtk .sec-cell { background: var(--g-btn); border-color: var(--g-dark); }
+html.gtk .sec-cell:hover { border-color: var(--g-sel-edge); background: var(--g-btn-hi); }
+html.gtk .sec-cell.selected { background: var(--g-btn-on); border-color: var(--g-sel-edge); }
+html.gtk .sec-cell.zero .id { color: var(--g-fg3); }
+html.gtk .trans-col { background: var(--g-alt); border-radius: 0; }
+html.gtk .trans-row .bar { background: var(--g-line); }
+html.gtk .alt-bar button, html.gtk .sec-info button, html.gtk .past-bar button { padding: 3px 9px !important; }
+html.gtk .alt-presets button.on { background: var(--g-btn-in) !important; box-shadow: inset 1px 1px 2px rgba(0,0,0,.25); }
+html.gtk .sec-info, html.gtk #splitLog, html.gtk #splitLegend { background: var(--g-base); border-color: var(--g-dark); border-radius: 0; }
+html.gtk .past-bar { background: var(--g-warn-bg); border-color: var(--g-warn-edge); }
+html.gtk .log-row { border-bottom-color: var(--g-line); }
+html.gtk .log-row:hover, html.gtk .legend-row:hover { background: var(--g-hover); }
+html.gtk .log-row.on, html.gtk .legend-row.on { background: var(--g-sel); color: var(--g-sel-fg); }
+html.gtk .legend-row { border-bottom-color: var(--g-line); }
+html.gtk .legend-sectors { color: var(--g-fg2); }
+html.gtk #splitMap { border-color: var(--g-dark); border-radius: 0; }
+html.gtk #splitLegend::-webkit-scrollbar-track { background: var(--g-bg); }
+html.gtk #splitLegend::-webkit-scrollbar-thumb { background: var(--g-scroll); }
+html.gtk .leaflet-control-zoom, html.gtk .leaflet-control-zoom a { background: var(--g-btn) !important; color: var(--g-fg) !important; border-color: var(--g-dark) !important; }

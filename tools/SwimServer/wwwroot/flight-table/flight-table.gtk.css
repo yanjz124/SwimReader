@@ -1,0 +1,82 @@
+/* Flight Table in the GTK look of the home desktop (see shared/gtk.css, Data pages). The list is
+   a GTK tree view; the detail panel a side pane with a notebook. Status pills keep their colors. */
+html.gtk body { background: var(--g-bg); color: var(--g-fg); }
+html.gtk .topbar h1 { color: var(--g-fg) !important; }
+html.gtk .status { color: var(--g-fg2); }
+html.gtk .status.ok { color: var(--g-ok); }
+html.gtk .stats, html.gtk .result-count, html.gtk .filter-label { color: var(--g-fg2); }
+html.gtk .filterbar { background: var(--g-bg); border-bottom-color: var(--g-edge); }
+html.gtk .filter-sep { background: var(--g-edge); }
+html.gtk .search-box, html.gtk .filter-select { background: var(--g-base) !important; color: var(--g-fg) !important; border-color: var(--g-entry-edge) !important; }
+html.gtk .col-header { background: var(--g-hdr); color: var(--g-fg); border-bottom-color: var(--g-edge); }
+html.gtk .col-header span:hover, html.gtk .col-header .sorted { color: var(--g-link); }
+html.gtk .col-header .pin-col { color: var(--g-fg2); }
+html.gtk #flightList, html.gtk .flight-list { background: var(--g-base); }
+html.gtk .flight-row { border-bottom-color: var(--g-line); }
+html.gtk .flight-row:nth-child(even) { background: var(--g-alt); }
+html.gtk .flight-row:hover { background: var(--g-hover) !important; }
+html.gtk .flight-row.selected { background: var(--g-sel) !important; border-left-color: var(--g-sel-edge); }
+html.gtk .flight-row.selected, html.gtk .flight-row.selected span { color: var(--g-sel-fg) !important; }
+html.gtk .flight-row .cs { color: var(--g-fg); }
+html.gtk .flight-row .dep, html.gtk .flight-row .arr, html.gtk .flight-row .rules, html.gtk .flight-row .sqk { color: var(--g-fg2); }
+html.gtk .flight-row .alt { color: var(--g-teal); }
+html.gtk .flight-row .alt.vfr { color: var(--g-warn); }
+html.gtk .flight-row .int { color: var(--g-warn); }
+html.gtk .flight-row .sector { color: var(--g-link); }
+html.gtk .flight-row .dl.yes { color: var(--g-ok); }
+html.gtk .flight-row .dl.no { color: var(--g-fg4); }
+html.gtk .flight-row .pin { color: var(--g-fg4); }
+html.gtk .flight-row .pin:hover { color: var(--g-fg2); }
+html.gtk .flight-row .pin.pinned, html.gtk .flight-row .pin.pinned:hover { color: var(--g-warn); }
+html.gtk .flight-row .pin.grace { color: var(--g-fg3); }
+html.gtk .export-btn { font-weight: normal !important; }
+html.gtk .confirm-box { background: var(--g-bg); border-color: var(--g-dark); color: var(--g-fg); }
+html.gtk .confirm-box h3 { color: var(--g-fg); }
+html.gtk .confirm-box button.danger { color: var(--g-bad) !important; }
+html.gtk .purge-banner { background: var(--g-note-bg); border-color: var(--g-note-edge); color: var(--g-fg); }
+
+/* Detail pane */
+html.gtk .detail-panel { background: var(--g-bg); border-left-color: var(--g-dark); }
+html.gtk .detail-header { border-bottom-color: var(--g-edge); }
+html.gtk .detail-header .cs-big { color: var(--g-fg); }
+html.gtk .detail-header .type-badge { color: var(--g-fg2); }
+html.gtk .detail-header .status-badge.active { background: var(--g-ok-bg); color: var(--g-ok); border-color: var(--g-ok-edge); }
+html.gtk .detail-header .status-badge.dropped { background: var(--g-bad-bg); color: var(--g-bad); border-color: var(--g-bad-edge); }
+html.gtk .detail-header .status-badge.historical { background: var(--g-btn-flat); color: var(--g-fg2); border-color: var(--g-edge); }
+html.gtk .detail-close { color: var(--g-fg2); }
+html.gtk .detail-close:hover { color: var(--g-fg); }
+html.gtk .tab-bar { border-bottom-color: var(--g-dark); }
+html.gtk .tab { color: var(--g-fg2); }
+html.gtk .tab:hover { color: var(--g-fg); }
+html.gtk .tab.active { color: var(--g-fg); border-bottom-color: var(--g-sel-edge); font-weight: bold; }
+html.gtk .section h3, html.gtk .field-label { color: var(--g-fg2); border-bottom-color: var(--g-line); }
+html.gtk .field-value { color: var(--g-fg); }
+html.gtk .field-value.hl { color: var(--g-teal); }
+html.gtk .field-value.warn { color: var(--g-warn); }
+html.gtk .field-value.accent { color: var(--g-link); }
+html.gtk .route-text, html.gtk .icao-block, html.gtk .xml-block { background: var(--g-base); border-color: var(--g-line); color: var(--g-fg); }
+html.gtk .icao-btn { color: var(--g-ok) !important; font-weight: bold !important; }
+html.gtk .event-row { border-bottom-color: var(--g-line); }
+html.gtk .event-row:hover { background: var(--g-hover); }
+html.gtk .event-row .ev-time, html.gtk .event-row .ev-center, html.gtk .event-row .ev-xml-indicator { color: var(--g-fg3); }
+html.gtk .event-row .ev-summary, html.gtk .event-row .ev-src.fh { color: var(--g-fg); }
+html.gtk .event-row .ev-src.th, html.gtk .event-row .ev-src.hz { color: var(--g-fg4); }
+html.gtk .event-row .ev-src.oh, html.gtk .event-row .ev-src.hp, html.gtk .event-row .ev-src.ah, html.gtk .event-row .ev-src.hu { color: var(--g-link); }
+html.gtk .event-row .ev-src.lh { color: var(--g-warn); }
+html.gtk .event-row .ev-src.pt, html.gtk .event-row .ev-src.ht { color: var(--g-violet); }
+html.gtk .event-row .ev-src.cl { color: var(--g-bad); }
+html.gtk .xml-block .xml-tag { color: var(--g-ok); }
+html.gtk .xml-block .xml-attr { color: var(--g-warn); }
+html.gtk .xml-block .xml-val { color: var(--g-link); }
+html.gtk .xml-block .xml-text { color: var(--g-fg); }
+html.gtk .th-group, html.gtk .loading, html.gtk .event-count { color: var(--g-fg3); }
+html.gtk .af { background: var(--g-alt); border-color: var(--g-line); }
+html.gtk .af > label, html.gtk .af .afinfo { color: var(--g-fg2); }
+html.gtk .af .afinfo b { color: var(--g-fg); }
+html.gtk .af .afinfo .warn { color: var(--g-warn); }
+html.gtk .af select, html.gtk .af .aftype { background: var(--g-base) !important; color: var(--g-fg) !important; border-color: var(--g-entry-edge) !important; }
+html.gtk .af .sb-dispatch { color: var(--g-teal) !important; font-weight: bold !important; }
+html.gtk .topbar { background: var(--g-hdr) !important; border-bottom: 1px solid var(--g-edge) !important; padding-top: 6px !important; padding-bottom: 6px !important; }
+html.gtk .topbar h1 { font: bold 14px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk.ws-embed .topbar { padding-left: 12px !important; }
+html.gtk.ws-embed .topbar h1 { display: none; }

@@ -39,3 +39,30 @@ test('EramFmt.altLine follows the FDB line 2 rule', () => {
     assert.equal(F.altLine({ assigned: 35000, reported: 30000, interim: 11000 }), '110T300');
     assert.equal(F.fl3(5000), '050');
 });
+
+const G = require('./load')('shared/geo.js', 'SwimGeo');
+const C = require('./load')('shared/eram-codes.js', 'EramCodes');
+
+test('SwimGeo distance, bearing, rings, point in polygon, flat projection', () => {
+    assert.ok(Math.abs(G.distNm(38.85, -77.04, 40.64, -73.78) - 184) < 2);   // DCA-JFK
+    assert.ok(Math.abs(G.bearing(0, 0, 1, 0)) < 1e-9);
+    assert.ok(Math.abs(G.bearing(0, 0, 0, 1) - 90) < 1e-9);
+    const sq = [[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]];
+    assert.equal(G.rings({ type: 'Polygon', coordinates: [sq] }).length, 1);
+    assert.equal(G.rings({ type: 'MultiPolygon', coordinates: [[sq], [sq]] }).length, 2);
+    assert.deepEqual(G.rings({ type: 'Point', coordinates: [0, 0] }), []);
+    assert.ok(G.inPoly([0.5, 0.5], sq));
+    assert.ok(!G.inPoly([1.5, 0.5], sq));
+    const f = G.flat(39, -77, 2, 400, 300);
+    assert.deepEqual(f.P(39, -77), [200, 150]);
+    const [la, lo] = f.inv(...f.P(39.5, -76.5));
+    assert.ok(Math.abs(la - 39.5) < 1e-9 && Math.abs(lo + 76.5) < 1e-9);
+});
+
+test('EramCodes.handoff: center override, then default, else null', () => {
+    C._set({ default: { ZNY: 'N', PCT: 'P' }, ZDC: { PCT: 'E' } });
+    assert.equal(C.handoff('ZDC', 'PCT'), 'E');
+    assert.equal(C.handoff('ZNY', 'PCT'), 'P');
+    assert.equal(C.handoff('ZDC', 'ZNY'), 'N');
+    assert.equal(C.handoff('ZDC', 'ZOB'), null);
+});

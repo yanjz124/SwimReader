@@ -75,12 +75,15 @@ install_artifact() {   # install_artifact NAME CSPROJ SHA
     tar -C "$dir.incoming" -xzf "$ARTIFACT_DIR/$file" || return 1
     [ -f "$dir.incoming/$(basename "${2%.csproj}").dll" ] || { echo "[Deploy] $file has no dll"; return 1; }
     # The running process keeps its open files across a rename, so the swap is safe before
-    # the restart. sync so a reboot right after cannot leave a half-written directory.
-    sync "$dir.incoming" 2>/dev/null || sync
+    # the restart. sync so a reboot right after cannot leave a half-written directory: fsync the
+    # new files and the directories that change, not the whole card. A bare `sync` waits for every
+    # dirty page on the system, and behind the replay recorder's writes it blocked for over 120 s
+    # (2026-12-21, kernel hung-task report), stalling the deploy and everything else on the card.
+    { find "$dir.incoming" -type f -exec sync {} + && sync "$dir.incoming"; } 2>/dev/null || sync
     rm -rf "$dir.prev"
     if [ -d "$dir" ]; then mv "$dir" "$dir.prev"; fi
     mv "$dir.incoming" "$dir"
-    sync
+    sync "$(dirname "$dir")" 2>/dev/null || sync
     rm -f "$ARTIFACT_DIR"/*
     echo "[Deploy] Installed CI build of $name ($sha)"
 }

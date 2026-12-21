@@ -219,6 +219,8 @@ static class ReplayCompactor
     {
         // Let startup (cache load, NASR, Solace) settle first.
         if (ct.WaitHandle.WaitOne(TimeSpan.FromMinutes(2))) return;
+        // Read, re-encode and verify runs nearly around the clock on the Pi; it must yield the SD card.
+        Console.WriteLine($"[COMPACT] thread priority: {BackgroundPriority.Demote()}");
         RemoveStalePartials(replayDir);
         while (!ct.IsCancellationRequested)
         {

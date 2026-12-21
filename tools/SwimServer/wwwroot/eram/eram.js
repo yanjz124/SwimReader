@@ -2888,11 +2888,30 @@ function getDbAnchor(gufi, numLines, posOverride) {
         case 6: return { xShift: 0,  yShift: -2 * LINE_H };  // E:  left edge, between 2-3
         case 3: return { xShift: 0,  yShift: -LINE_H };       // SE: left edge, between 1-2
         case 2: return { xShift: 0,  yShift: -LINE_H };       // S:  left edge, between 1-2
-        case 1: return { xShift: -1, yShift: -LINE_H };       // SW: right edge, between 1-2
-        case 4: return { xShift: -1, yShift: -2 * LINE_H };   // W:  right edge, between 2-3
+        case 1:
+        case 4: {
+            // TI 6110.100 4.14 note + Fig 4-28: a short call sign in the W or SW position
+            // takes the leader to line one, ending at the end of the call sign.
+            const sw = shortCallsignLine1(gufi);
+            if (sw != null) return { xShift: -1, yShift: -0.5 * LINE_H, line1W: sw };
+            return pos === 1
+                ? { xShift: -1, yShift: -LINE_H }                 // SW: right edge, between 1-2
+                : { xShift: -1, yShift: -2 * LINE_H };            // W:  right edge, between 2-3
+        }
         case 7: return { xShift: -1, yShift: -2 * LINE_H };   // NW: right edge, between 2-3
         default: return { xShift: 0, yShift: -2 * LINE_H };
     }
+}
+
+// Width in px of FDB line 1 (Column 0 + call sign) when the call sign is shorter than
+// the lines under it, else null. Used for the W/SW short call sign leader (Fig 4-28).
+function shortCallsignLine1(gufi) {
+    const f = flights.get(gufi);
+    if (!f) return null;
+    const cs = (f.callsign || '???').length;
+    const below = Math.max(7, (formatAltLine(f) || '').length);
+    if (cs >= below) return null;
+    return Math.round((1.5 + cs) * CHAR_W);
 }
 
 // Check if flight is in reduced separation area (at or below FL230)
@@ -3254,12 +3273,13 @@ function buildMarkerHtml(f, cls) {
 
     // Compute data block CSS position
     let leftStyle;
-    if (isLeftPos) leftStyle = `right:${-ldr.dx + dbGap}px`;
+    if (anchor.line1W != null) leftStyle = `left:${ldr.dx - dbGap - anchor.line1W}px`;
+    else if (isLeftPos) leftStyle = `right:${-ldr.dx + dbGap}px`;
     else if (isVertical) leftStyle = `left:${ldr.dx - Math.round(CHAR_W * 1.5) - 2}px`;  // N/S: col0 sits left of leader endpoint
     else leftStyle = `left:${ldr.dx + dbGap}px`;
 
     // Left-positioned blocks: fixed min-width to prevent jitter during flash
-    const leftExtra = isLeftPos ? ` min-width:${Math.ceil(CHAR_W * 9.5)}px;` : '';
+    const leftExtra = (isLeftPos && anchor.line1W == null) ? ` min-width:${Math.ceil(CHAR_W * 9.5)}px;` : '';
 
     if (useFdb) {
         // Full Data Block (lines 1-4) — with leader line
@@ -4311,7 +4331,8 @@ function dbRectFor(gufi, pos, pt, w, h) {
     const anchor = getDbAnchor(gufi, 4, pos);
     const dbGap = Math.ceil(CHAR_W * 0.5);
     let left;
-    if (anchor.xShift === -1) left = ldr.dx - dbGap - w;             // right-aligned block
+    if (anchor.line1W != null) left = ldr.dx - dbGap - anchor.line1W; // short call sign, W/SW
+    else if (anchor.xShift === -1) left = ldr.dx - dbGap - w;        // right-aligned block
     else if (pos === 2 || pos === 8) left = ldr.dx - Math.round(CHAR_W * 1.5) - 2;
     else left = ldr.dx + dbGap;
     return { x: pt.x + left, y: pt.y + ldr.dy + anchor.yShift, w, h };
@@ -5014,9 +5035,13 @@ function doRender() {
                         // Offset Field A detection when Line 0 (point-out) is present
                         const hasL0 = f && getPointoutIndicator(f);
                         const fieldATop = rect.top + (hasL0 ? LINE_H : 0);
-                        if (e.clientX >= rect.left && e.clientX <= rect.right &&
+                        if (mca.text.trim().length === 0 &&
+                            e.clientX >= rect.left && e.clientX <= rect.right &&
                             e.clientY >= fieldATop && e.clientY <= fieldATop + LINE_H) {
-                            showFlightInRA(f);
+                            // Implied flight plan readout (TI 6110.100 4.6): the CFR view
+                            // when it is open, else the RA.
+                            if (window.EramViews?.isOpen('cfr')) window.EramViews.cfrAdd(f);
+                            else showFlightInRA(f);
                             return;
                         }
                         // LDB altitude field: toggle paired LDB <-> Enhanced LDB (TI 6110.100 4.4)
@@ -6914,6 +6939,7 @@ const mca = {
     lastCommand: '',
     maxChars: 120,      // max total characters in preview area
     targetFlids: [],    // FLIDs/locations for ▽ characters in preview, in insertion order
+    busy: false,        // an async command is running: BUSY cursor, Preview Area locked
 };
 
 // Get the best FLID for a flight: CID (if facility selected) or callsign
@@ -6925,6 +6951,7 @@ function getFlid(f) {
 }
 
 function mcaInsertChar(ch) {
+    if (mca.busy) return;   // Preview Area locked while BUSY
     if (mca.text.length >= mca.maxChars && !mca.overstrike) {
         mca.feedback = [{ type: 'err', text: 'MESSAGE TOO LONG' }];
         mcaRender();
@@ -6991,6 +7018,7 @@ function mcaDelete() {
 }
 
 function mcaExecute() {
+    if (mca.busy) return;
     // Resolve ▽ target/location placeholders to actual FLIDs or coordinates
     let resolved = mca.text;
     const flids = [...mca.targetFlids];
@@ -7003,18 +7031,28 @@ function mcaExecute() {
     mca.targetFlids = [];
     if (!cmd) { mcaRender(); return; }
     const result = processCommand(cmd);
+    // A reject or error ends with the command that was entered (TI 6110.100 Fig 6-4).
+    const withEcho = fb => {
+        fb = fb || [];
+        if (fb[0]?.type === 'err' && fb[fb.length - 1]?.text !== cmd) fb = [...fb, { type: 'info', text: cmd }];
+        return fb;
+    };
     if (result instanceof Promise) {
-        // Async command (e.g., QU) — show pending then update when done
-        mca.feedback = [{ type: 'info', text: 'PROCESSING...' }];
+        // Async command (e.g., QU): the Preview Area shows the BUSY cursor until the
+        // response arrives (TI 6110.100 6.1.1).
+        mca.busy = true;
+        mca.feedback = [];
         mcaRender();
-        result.then(r => { mca.feedback = r.feedback || []; mcaRender(); });
+        result.then(r => { mca.busy = false; mca.feedback = withEcho(r.feedback); mcaRender(); },
+                    () => { mca.busy = false; mcaRender(); });
     } else {
-        mca.feedback = result.feedback || [];
+        mca.feedback = withEcho(result.feedback);
         mcaRender();
     }
 }
 
 function mcaClear() {
+    mca.busy = false;   // CLEAR unlocks the Preview Area (TI 6110.100 6.1.1)
     mca.text = '';
     mca.cursor = 0;
     mca.feedback = [];
@@ -7035,7 +7073,9 @@ function mcaRender() {
     // Preview: text with blinking cursor (backtick → ⵔ︎ display)
     const mcaDisp = t => esc(t).replace(/`/g, '\u2D54\uFE0E');
     const before = mcaDisp(mca.text.substring(0, mca.cursor));
-    if (mca.overstrike) {
+    if (mca.busy) {
+        previewEl.innerHTML = '<span class="mca-busy">\u231B\uFE0E</span>';
+    } else if (mca.overstrike) {
         // Overstrike: cursor replaces character at position (or shows _ at end)
         const after = mca.cursor < mca.text.length ? mcaDisp(mca.text.substring(mca.cursor + 1)) : '';
         previewEl.innerHTML = before + '<span class="mca-cursor">_</span>' + after;
@@ -7046,15 +7086,38 @@ function mcaRender() {
     }
 
     // Feedback area
-    if (mca.feedback.length === 0) {
-        feedbackEl.innerHTML = '';
-    } else {
-        feedbackEl.innerHTML = mca.feedback.map(f => {
-            if (f.type === 'ok') return '<span style="color:#44cc44;">\u2713</span> ' + esc(f.text);
-            if (f.type === 'err') return '<span style="color:#cc4444;">\u2717</span> ' + esc(f.text);
-            return esc(f.text);
-        }).join('\n');
+    feedbackEl.innerHTML = mcaFeedbackHtml(mca.feedback);
+}
+
+// Feedback Area layout (TI 6110.100 6.1.2, Figs 6-3 and 6-4): a green check or red X,
+// then the message; an accept puts what was done on the same line ("ACCEPT LF POT
+// AAL236/DAL447"), and every following line is indented under the text after the mark.
+// The manual's reject examples carry no "REJECT" word, so a "REJECT -" prefix is dropped.
+function mcaFeedbackLines(fb) {
+    const out = [];
+    for (let i = 0; i < fb.length; i++) {
+        const f = fb[i];
+        let text = String(f.text ?? '');
+        if (f.type === 'err') text = text.replace(/^REJECT\s*[-\u2014]\s*(?=\S)/, '');
+        if (f.type === 'ok' && text === 'ACCEPT' && fb[i + 1]?.type === 'info' && fb[i + 1].text) {
+            text += ' ' + fb[i + 1].text;
+            i++;
+        }
+        const mark = f.type === 'ok' ? 'ok' : f.type === 'err' ? 'err' : null;
+        text.split('\n').forEach((t, k) => out.push({ mark: k === 0 ? mark : null, text: t }));
     }
+    return out;
+}
+
+function mcaFeedbackHtml(fb) {
+    if (!fb || fb.length === 0) return '';
+    const lines = mcaFeedbackLines(fb);
+    const marked = lines.some(l => l.mark);
+    return lines.map(l => {
+        if (l.mark === 'ok') return '<span style="color:#44cc44;">\u2713</span> ' + esc(l.text);
+        if (l.mark === 'err') return '<span style="color:#cc4444;">\u2717</span> ' + esc(l.text);
+        return (marked ? '  ' : '') + esc(l.text);
+    }).join('\n');
 }
 
 // ════════════════════════════════════════════════════════════════════════════

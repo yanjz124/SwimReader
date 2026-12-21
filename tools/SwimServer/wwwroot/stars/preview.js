@@ -20,6 +20,7 @@ const PA = {
   clickedPlane: null,  // the aircraft last left-clicked (for "+ click" commands)
   f7Initiated: false,  // true if current F prefix came from F7 key (not typed)
   caInitiated: false,  // true if the current "CA" came from the CA key (Ctrl+F11), not typed letters
+  trkReadout: null,    // track shown by MULTI FUNC Z (§6.28), until Enter / CLR / a function key
   textReadout: null,   // emergency airport / bearing-range readout (§7.1-7.2), until Enter / CLR
   sigFirst: null,      // *F first slew point {lat, lon}, waiting for the second (§6.18)
 };
@@ -134,7 +135,7 @@ function mountPreview() {
 
   document.addEventListener("keydown", onKeyDown);
   // A displayed flight plan follows changes to the plan (§5.7.1 Results).
-  setInterval(() => { if (PA.fpReadout) refreshPreview(); }, 1000);
+  setInterval(() => { if (PA.fpReadout || PA.trkReadout) refreshPreview(); }, 1000);
   // F1 release - clear hold-to-show-all-callsigns (RadarWindow.cs:3444-3450).
   document.addEventListener("keyup", (e) => {
     if (e.key === "F1") window.showAllCallsigns = false;
@@ -171,7 +172,12 @@ function refreshPreview() {
     const fp = window.flightPlans?.get(PA.fpReadout);
     if (fp && fp.Callsign) PA.fpReadoutText = formatFlightPlanReadout(fp);   // terminated: keep last text
   }
-  const readout = PA.fpReadout ? (PA.fpReadoutText || "")
+  if (PA.trkReadout) {
+    const t = tracks.get(PA.trkReadout);
+    if (t) PA.trkReadoutText = formatTrackData(t);   // dropped: keep last text (§6.28 Results)
+  }
+  const readout = PA.trkReadout ? (PA.trkReadoutText || "")
+                : PA.fpReadout ? (PA.fpReadoutText || "")
                 : PA.textReadout ? PA.textReadout
                 : (PA.response && PA.buffer ? PA.response : "");
   if (PA.response && !PA.buffer) el.textContent = PA.response;
@@ -204,7 +210,7 @@ function onKeyDown(e) {
       // CA key (TI 6191.409 §7.9-7.17, §8.1-8.2). The TCW keyboard has CA in the F11 slot, but
       // the CRC layout kept here leaves F11 to the browser, so it is Ctrl+F11.
       window.StarsRestrict?.cancel();
-      PA.fpReadout = null;
+      PA.fpReadout = null; PA.trkReadout = null;
       PA.buffer = "CA"; PA.f7Initiated = false; PA.caInitiated = true;
       refreshPreview();
       return;
@@ -244,7 +250,7 @@ function onKeyDown(e) {
     const prefix = FKEY_PREFIX[k];
     if (prefix) {
       window.StarsRestrict?.cancel();
-      PA.fpReadout = null;      // selecting a function key clears the readout (§6.28 Results)
+      PA.fpReadout = null; PA.trkReadout = null;      // selecting a function key clears the readout (§6.28 Results)
       PA.textReadout = null; PA.sigFirst = null; window.StarsEmergency?.reset();
       // DGScope GeneratePreviewString emits "<prefix>\r\n" — the readout sits on
       // its own line and the typed value goes on the next (e.g. "SIGN ON" then
@@ -261,7 +267,7 @@ function onKeyDown(e) {
   if (e.key === "Enter") {
     e.preventDefault();
     // §5.7.1: once a flight plan is shown, Enter erases it.
-    if (PA.fpReadout && !PA.buffer.trim()) { PA.fpReadout = null; refreshPreview(); return; }
+    if ((PA.fpReadout || PA.trkReadout) && !PA.buffer.trim()) { PA.fpReadout = null; PA.trkReadout = null; refreshPreview(); return; }
     // §7.2 step 6: Enter shows the next closest emergency airport, NOT FOUND after the last.
     const SE = window.StarsEmergency;
     if (!PA.buffer.trim() && SE?.state.results.length) {
@@ -271,7 +277,7 @@ function onKeyDown(e) {
       return;
     }
     if (PA.textReadout && !PA.buffer.trim()) { PA.textReadout = null; refreshPreview(); return; }
-    PA.fpReadout = null;      // a new command replaces the readout (F D sets it again)
+    PA.fpReadout = null; PA.trkReadout = null;      // a new command replaces the readout (F D sets it again)
     PA.textReadout = null; SE?.reset();
     // Enter never carries a slewed track: DGScope's enter path runs ProcessCommand
     // with clickedplane = false. Passing the last-clicked plane here turned every
@@ -352,7 +358,7 @@ function onKeyDown(e) {
 function clearPreviewAndTools() {
   PA.buffer = "";
   PA.response = "";
-  PA.fpReadout = null;
+  PA.fpReadout = null; PA.trkReadout = null;
   PA.textReadout = null; PA.sigFirst = null;
   PA.f7Initiated = false; PA.caInitiated = false;
   PA.clickedPlane = null;
@@ -682,7 +688,9 @@ function executeCommand(line, opts = {}) {
     return cmdDefaultClickedPlane(line, clicked);
   }
 
-  // Unknown command path - WPF silently does nothing. Match that.
+  // Not a command: STARS answers FORMAT (TI 6191.409 §2.15 response messages). DGScope
+  // silently did nothing here.
+  setResponse("FORMAT");
 }
 
 // Resolve a STARS waypoint (fix / navaid / airport) to lat/lon for RBL anchoring, on demand.
@@ -1481,6 +1489,82 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
     setResponse("FORMAT");
     return;
   }
+  // F E [E|I] Enter — forced FDBs for every overflight at this display (TI 6191.409 §4.14.9).
+  // No E or I toggles. No responses are listed for the command.
+  if (sub === "E" && enter && parts.length === 1 && k.length <= 3) {
+    const opt = k[2];
+    if (opt != null && opt !== "E" && opt !== "I") { setResponse("FORMAT"); return; }
+    prefSet.ForceOverflightFdb = opt ? opt === "E" : !prefSet.ForceOverflightFdb;
+    return;
+  }
+  // F K Enter — reconfigure to the default display characteristics (§4.1.10).
+  if (sub === "K" && enter) {
+    if (k.length > 2 || parts.length > 1) { setResponse("FORMAT"); return; }
+    window.starsResetDefaults?.();
+    return;
+  }
+  // F M + slew — toggle the Mode C altitude of an owned associated track (§5.6.14). Turning it
+  // back on clears a pilot-reported altitude. The other F M forms modify the host flight plan.
+  if (sub === "M" && k.length === 2 && parts.length === 1) {
+    if (!clickedplane) { setResponse(enter ? "FORMAT" : "ILL TRK"); return; }
+    const fp = trackToFp.get(clicked.Guid);
+    if (!fp || !fp.Callsign) { setResponse("ILL TRK"); return; }
+    if (illTrk(clicked, fp)) { setResponse("ILL TRK"); return; }
+    clicked._modeCOff = !clicked._modeCOff;
+    if (!clicked._modeCOff) clicked._pilotAlt = null;
+    return;
+  }
+  // F Z + slew, or F Z ACID / beacon code / tab line # Enter — track data in the Preview area
+  // (§6.28, Table 6-1). The other F Z forms (audio test, print, hold, tile data) are not built.
+  if (sub === "Z" && !/^(A|[ED][EI]|P|Z|R|T)$/.test(k.slice(2).join(""))) {
+    let t = null;
+    const ident = (k.slice(2).join("") + parts.slice(1).join("")).trim();
+    if (clickedplane) {
+      if (ident) { setResponse("FORMAT"); return; }
+      t = clicked;
+    } else {
+      if (!enter) return;
+      if (!ident) { setResponse("FORMAT"); return; }
+      const fp = findFlightPlan(ident);
+      if (!fp) { setResponse("NO FLIGHT"); return; }
+      for (const [g, f] of trackToFp) if (f === fp) { t = tracks.get(g); break; }
+    }
+    if (!t) { setResponse("ILL TRK"); return; }
+    PA.trkReadout = t.Guid;
+    PA.response = "";
+    return;
+  }
+  // Remaining MULTI FUNC letters in TI 6191.410 act on the host, the system or supervisor
+  // settings, which this scope has no access to; anything else is not a command.
+  setResponse(/^[0-9A-Z]$/.test(sub || "") ? "ILL FNCT" : "FORMAT");
+}
+
+// Table 6-1 track data for MULTI FUNC Z (TI 6191.409 §6.28). Fields TAIS does not publish
+// (track number, sim ID, sensor history, uncertainty, eligibility, partial filters, system FP
+// number, ECID/TCID) are left blank, the manual's way of showing unavailable data.
+function formatTrackData(t) {
+  if (!t) return "";
+  const n3 = v => (v == null || !Number.isFinite(v)) ? "" : String(Math.round(v)).padStart(3, "0");
+  const hd = n3(t.GroundTrack != null ? ((t.GroundTrack % 360) + 360) % 360 : null);
+  const tr = t._rateOfTurn != null && Number.isFinite(t._rateOfTurn) ? (-t._rateOfTurn).toFixed(1) : "";
+  const ar = t.VerticalRate != null ? String(Math.round(t.VerticalRate / 60)) : "";
+  const now = window.scopeNow?.() ?? Date.now();
+  const coast = (now - (t.lastPosUpdate ?? t.lastUpdate ?? now)) > 24000;
+  const loc = t.Location;
+  const dms = (deg, w, pos, neg) => {
+    const v = Math.abs(deg), d = Math.floor(v), m = Math.floor((v - d) * 60);
+    const sec = Math.round(((v - d) * 60 - m) * 60);
+    return `${String(d).padStart(w, "0")}${String(m).padStart(2, "0")}${String(Math.min(sec, 59)).padStart(2, "0")}${deg >= 0 ? pos : neg}`;
+  };
+  const ll = loc ? `${dms(loc.Latitude, 2, "N", "S")}/${dms(loc.Longitude, 3, "E", "W")}` : "";
+  const line1 = `TK: SIM: HD:${hd} TR:${tr} AR:${ar} CS:${coast ? 2 : 0}`;
+  const line2 = `${" ".repeat(10)} ${ll} UN: EL:`;
+  const fp = trackToFp.get(t.Guid);
+  let line3;
+  if (fp && fp.Callsign) line3 = `PF:\nSF/E/T/A://${String(fp.Callsign).trim()}`;
+  else if (t.Squawk) line3 = String(t.Squawk);
+  else line3 = "";
+  return [line1, line2, line3].filter(x => x !== "").join("\n");
 }
 
 // Geo helpers used by F D *.

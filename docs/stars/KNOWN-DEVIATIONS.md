@@ -490,4 +490,9 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   The scope's update channel to the server carries only scratchpads, type, owner and handoff, so
   +ddd, ddd and ++ddd are kept on the track in this browser and are not seen by other positions.
 
+- **G34: MULTI FUNC M and Z are partial** (409 §5.6.14, §6.28, Table 6-1). Mode C off (F M +
+  slew) changes this browser's data block only: conflict alert runs on the server and keeps
+  using Mode C. The Z track readout leaves TK, SIM, UN, EL and PF blank because TAIS does not
+  carry them, and HD is the true ground track, not magnetic.
+
 (Phase implementations will append G34+ as discovered.)

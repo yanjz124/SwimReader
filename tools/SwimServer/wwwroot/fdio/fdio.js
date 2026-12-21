@@ -11,6 +11,7 @@
   let st = null;        // { printed:{key:rev}, tray:[strip], bays:{name:[strip]}, notes:{id:{blk:text}}, amend:{key:{...}}, local:{key:plan}, seq, online, queue:[] }
   let last = [];        // the last strips the server returned
   let selected = null;  // bay strip id
+  const cleared = {};   // DELETE ALL / CLEAR ALL undo, by scope ("all", "tray" or a bay name)
 
   function load(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } }
@@ -47,8 +48,13 @@
     strip.appendChild(b);
     return b;
   }
-  function vline(strip, x, y0 = 0, y1 = 100) { const l = el("i", "ln"); Object.assign(l.style, { left: x + "%", top: y0 + "%", width: "1px", height: (y1 - y0) + "%" }); strip.appendChild(l); }
-  function hline(strip, y, x0 = 0, x1 = 100) { const l = el("i", "ln"); Object.assign(l.style, { top: y + "%", left: x0 + "%", height: "1px", width: (x1 - x0) + "%" }); strip.appendChild(l); }
+  // Rules are snapped to whole pixels: at a fractional offset (81.5% of 768 px is 625.92 px) the
+  // browser spreads a 1 px line over two pixels and it reads as a thicker line.
+  const SNAP = typeof CSS !== "undefined" && CSS.supports?.("left", "round(down, 10.5px, 1px)");
+  const atX = (x) => SNAP ? `round(down, calc(var(--sw) * ${x / 100}), 1px)` : x + "%";
+  const atY = (y) => SNAP ? `round(down, calc(var(--sw) / 8 * ${y / 100}), 1px)` : y + "%";
+  function vline(strip, x, y0 = 0, y1 = 100) { const l = el("i", "ln"); Object.assign(l.style, { left: atX(x), top: y0 + "%", width: "1px", height: (y1 - y0) + "%" }); strip.appendChild(l); }
+  function hline(strip, y, x0 = 0, x1 = 100) { const l = el("i", "ln"); Object.assign(l.style, { top: atY(y), left: x0 + "%", height: "1px", width: (x1 - x0) + "%" }); strip.appendChild(l); }
 
   // Block areas a pen note can go in, per form: [block, x, y] where the note is written.
   // En route anchors follow JO 7110.65 Fig 2-3-2; terminal cells are set below from the frame.
@@ -414,6 +420,27 @@
     return n > 0;
   }
 
+  // DELETE DEPARTED STRIPS (ours): a departure strip is deleted DEP_DEL_MIN after its flight's
+  // wheels-up time (SFDPS actual departure). A flight the server reports airborne with no
+  // departure time yet is timed from when this page first heard it had gone.
+  const DEP_DEL_MIN = 5;
+  function deleteDeparted(departed, now) {
+    st.offSeen ||= {};
+    const due = new Set();
+    for (const { key, off } of departed) {
+      const t = off ? Date.parse(off) : (st.offSeen[key] ||= now);
+      if (now - t >= DEP_DEL_MIN * 60000) due.add(key);
+    }
+    for (const k of Object.keys(st.offSeen)) if (now - st.offSeen[k] > 6 * 3600000) delete st.offSeen[k];
+    if (!due.size) return false;
+    let n = 0;
+    const drop = (l) => l.filter((d) => { const x = d.kind === "dep" && d.key && due.has(d.key); if (x) { delete st.notes[d.id]; n++; } return !x; });
+    st.tray = drop(st.tray); st.queue = drop(st.queue);
+    for (const b of Object.keys(st.bays)) st.bays[b] = drop(st.bays[b]);
+    if (n && selected && !where(selected)) selected = null;
+    return n > 0;
+  }
+
   // A cancelled flight's strips leave the tray and the bays (DELETE CANCELLED STRIPS, ours).
   function pullCancelled(keys) {
     if (!keys.size) return false;
@@ -425,9 +452,10 @@
     return n > 0;
   }
 
-  function ingest(strips, cancelled = []) {
+  function ingest(strips, cancelled = [], departed = []) {
     last = strips;
     let redraw = false;
+    if (setup.depDel !== false && deleteDeparted(departed, Date.now())) redraw = true;
     if (setup.autoDel !== false && pullCancelled(new Set(cancelled))) redraw = true;
     for (const s of strips) {
       if (!s.due) continue;
@@ -462,7 +490,7 @@
       const r = await fetch(url, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
       const j = await r.json();
-      ingest(j.strips || [], j.cancelled || []);
+      ingest(j.strips || [], j.cancelled || [], j.departed || []);
     } catch {
       $("pending").textContent = "NO DATA";
     }
@@ -557,6 +585,33 @@
     }));
     t.scrollTop = top;
     renderTabs();
+    renderHandle(freshId);
+  }
+  // Stow the printer to the left edge (ours): the handle shows how many strips wait in the tray.
+  let stowed = load("fdio.stow", false);
+  function renderHandle(freshId) {
+    const h = $("pHandle"); if (!h || !st) return;
+    $("pHandleN").textContent = stowed && st.tray.length ? String(st.tray.length) : "";
+    if (stowed && freshId) { h.classList.remove("fresh"); void h.offsetWidth; h.classList.add("fresh"); }
+  }
+  function setStow(on) {
+    stowed = on; save("fdio.stow", on);
+    document.body.classList.toggle("stowed", on);
+    $("pHandle").title = on ? "Pull out the strip printer. Click or drag the handle to the right." : "Stow the strip printer to the left edge. Click or drag the handle to the left.";
+    renderHandle();
+  }
+  {
+    // Click toggles; a drag of 30 px or more stows (to the left) or pulls out (to the right).
+    const h = $("pHandle"); let x0 = null, dragged = false;
+    h.addEventListener("pointerdown", (e) => { x0 = e.clientX; dragged = false; h.setPointerCapture(e.pointerId); });
+    h.addEventListener("pointermove", (e) => {
+      if (x0 == null || dragged) return;
+      const dx = e.clientX - x0;
+      if (dx <= -30 && !stowed) { setStow(true); dragged = true; } else if (dx >= 30 && stowed) { setStow(false); dragged = true; }
+    });
+    h.addEventListener("pointerup", () => { if (x0 != null && !dragged) setStow(!stowed); x0 = null; });
+    h.addEventListener("pointercancel", () => { x0 = null; });
+    document.body.classList.toggle("stowed", stowed);
   }
 
   function bayNames() {
@@ -576,7 +631,13 @@
     row.querySelectorAll(".bl").forEach((l) => { keep[l.dataset.bay] = l.scrollTop; });
     row.replaceChildren(...bayNames().map((name) => {
       const bay = el("div", "bay");
-      bay.append(el("div", "bh", name));
+      const bh = el("div", "bh");
+      const bdel = el("button", "bdel", cleared[name] ? "UNDO DELETE" : "DELETE ALL");
+      bdel.type = "button";
+      bdel.title = cleared[name] ? `Put back the strips just deleted from ${name}` : `Delete every strip in ${name}. Press again to undo.`;
+      bdel.addEventListener("click", (e) => { e.stopPropagation(); clearScope(name); });
+      bh.append(el("span", "bn", name), bdel);
+      bay.append(bh);
       const list = el("div", "bl");
       const items = st.bays[name] || [];
       if (!items.length) list.append(el("div", "empty", "EMPTY"));
@@ -865,22 +926,40 @@
     persist(); renderStatus();
   });
   // CLEAR ALL empties the tray and the bays (ours; a real position pulls strips by hand). The
-  // printed record stays, so nothing reprints. One UNDO puts back what was cleared.
-  let cleared = null;
-  $("btnClear").addEventListener("click", () => {
-    if (cleared) {
-      st.tray = [...cleared.tray, ...st.tray];
-      for (const [b, l] of Object.entries(cleared.bays)) st.bays[b] = [...l, ...(st.bays[b] || [])];
-      Object.assign(st.notes, cleared.notes);
-      cleared = null;
-    } else {
+  // printed record stays, so nothing reprints. One UNDO puts back what was cleared. The printer
+  // and each bay also have their own DELETE ALL (scope "tray" or the bay's name), each with its
+  // own UNDO, so clearing the departures leaves the arrivals and the printer alone.
+  const takeNotes = (list) => { const n = {}; for (const d of list) if (st.notes[d.id]) { n[d.id] = st.notes[d.id]; delete st.notes[d.id]; } return n; };
+  function clearScope(scope) {
+    const c = cleared[scope];
+    if (c) {
+      if (c.tray) st.tray = [...c.tray, ...st.tray];
+      for (const [b, l] of Object.entries(c.bays || {})) st.bays[b] = [...l, ...(st.bays[b] || [])];
+      Object.assign(st.notes, c.notes);
+      delete cleared[scope];
+    } else if (scope === "all") {
       if (!st.tray.length && !Object.values(st.bays).some((l) => l.length)) return;
-      cleared = { tray: st.tray, bays: st.bays, notes: st.notes };
+      cleared.all = { tray: st.tray, bays: st.bays, notes: st.notes };
       st.tray = []; st.bays = {}; st.notes = {}; selected = null;
+    } else if (scope === "tray") {
+      if (!st.tray.length) return;
+      cleared.tray = { tray: st.tray, notes: takeNotes(st.tray) };
+      st.tray = [];
+    } else {
+      const l = st.bays[scope] || [];
+      if (!l.length) return;
+      if (l.some((d) => d.id === selected)) selected = null;
+      cleared[scope] = { bays: { [scope]: l }, notes: takeNotes(l) };
+      st.bays[scope] = [];
     }
-    $("btnClear").textContent = cleared ? "UNDO CLEAR" : "CLEAR ALL";
-    persist(); renderTray(); renderBays();
-  });
+    persist(); renderTray(); renderBays(); clearLabels();
+  }
+  function clearLabels() {
+    $("btnClear").textContent = cleared.all ? "UNDO CLEAR" : "CLEAR ALL";
+    $("btnTrayDel").textContent = cleared.tray ? "UNDO DELETE" : "DELETE ALL";
+  }
+  $("btnClear").addEventListener("click", () => clearScope("all"));
+  $("btnTrayDel").addEventListener("click", () => clearScope("tray"));
   $("btnSort").addEventListener("click", sortBays);
   $("btnBlank").addEventListener("click", () => print({ kind: "blank", lines: st.online }, { force: true }));
   $("btnDiag").addEventListener("click", () => print({ kind: "diag" }, { force: true }));
@@ -1099,6 +1178,7 @@
     $("suGreen").checked = s.paper === "green";
     $("suXo").checked = s.xo !== false;
     $("suXoDel").checked = s.xoDel !== false;
+    $("suDepDel").checked = s.depDel !== false;
     $("suAutoPost").checked = s.autoPost === true;
     $("suAutoDel").checked = s.autoDel !== false;
     $("suSort").checked = s.sort !== false;
@@ -1120,7 +1200,7 @@
       adv: $("suAdv").checked,
       pDep: $("suPDep").checked, pArr: $("suPArr").checked,
       bc: $("suBc").checked, paper: $("suGreen").checked ? "green" : "white",
-      xo: $("suXo").checked, xoDel: $("suXoDel").checked,
+      xo: $("suXo").checked, xoDel: $("suXoDel").checked, depDel: $("suDepDel").checked,
       autoPost: $("suAutoPost").checked, autoDel: $("suAutoDel").checked, sort: $("suSort").checked,
     };
     if (mode === "terminal" && !s.apts.length) return;
@@ -1132,7 +1212,7 @@
     setup = s; save("fdio.setup", s);
     document.body.classList.toggle("green", s.paper === "green");
     st = { ...fresh(), ...load(posKey(), {}) };
-    last = []; selected = null; cleared = null; $("btnClear").textContent = "CLEAR ALL";
+    last = []; selected = null; for (const k of Object.keys(cleared)) delete cleared[k]; clearLabels();
     $("setup").hidden = true;
     $("pos").textContent = s.mode === "enroute" ? `${s.fac} SECTOR ${s.sec.padStart(2, "0")}` : `${s.apts.join(" ")}${s.pos ? " · POS " + s.pos : ""}`;
     $("crtOut").replaceChildren();
@@ -1147,6 +1227,12 @@
   $("clock").textContent = utc() + "Z";
   SwimLive.every(poll, POLL_MS);
   SwimLive.every(pollAdvisories, 60000);
+  // Crossed-out strips are also cleared on their own timer, so they go even while the server
+  // does not answer (poll() reaches ingest() only on a good response).
+  setInterval(() => {
+    if (!setup || !st || setup.xoDel === false) return;
+    if (deleteCrossed(Date.now())) { persist(); renderTray(); renderBays(); }
+  }, 30000);
 
   const q = new URLSearchParams(location.search);
   const saved = load("fdio.setup", null);

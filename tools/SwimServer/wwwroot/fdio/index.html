@@ -26,6 +26,7 @@
   <span id="pending" class="pending"></span>
   <span class="psize" title="Strip size, kept in the top bar so the buttons stay put while the strips resize. 100% is 8 by 1 inches at the browser's 96 pixels per inch."><button id="btnSmaller" type="button">&minus;</button><span id="sizeLbl">100%</span><button id="btnLarger" type="button">+</button></span>
   <button id="btnView" type="button" title="One panel at a time, full screen, with tabs to switch (for iPad), or every panel at once">ONE BAY</button>
+  <button id="btnClear" type="button" title="Delete every strip from the tray and the bays. Printed strips do not reprint. Press again to undo.">CLEAR ALL</button>
   <button id="btnSetup" type="button">POSITION</button>
   <div id="trash" class="trash" title="Drag a strip here to delete it. Alt+click also deletes a strip.">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4zM6 8h12l-1 13H7zm4 3v8h1.6v-8zm2.4 0v8H14v-8z" fill="currentColor"/></svg>
@@ -35,8 +36,10 @@
 <nav id="vtabs" class="vtabs"></nav>
 <main class="desk">
   <section class="printer">
+    <button id="pHandle" class="phandle" type="button" title="Stow the strip printer to the left edge, or pull it back out. Click or drag the handle."><span class="pharr">&#9664;</span><span class="phtxt">STRIP PRINTER</span><span id="pHandleN" class="phn"></span></button>
     <div class="phead">
       <span class="plabel">STRIP PRINTER</span>
+      <button id="btnTrayDel" class="bdel" type="button" title="Delete every strip waiting in the printer tray. Printed strips do not reprint. Press again to undo.">DELETE ALL</button>
       <span id="pstat" class="pstat on">ONLINE</span>
     </div>
     <div class="pbtns">
@@ -50,8 +53,7 @@
   </section>
   <section class="bays">
     <div id="bays" class="bayrow"></div>
-    <div class="bhint"><button id="btnClear" type="button" title="Delete every strip from the tray and the bays. Printed strips do not reprint. Press again to undo.">CLEAR ALL</button>
-      <button id="btnSort" type="button" title="Put the strips in every bay in time order (proposed time, coordination fix or posted fix), earliest at the top">SORT BY TIME</button>
+    <div class="bhint"><button id="btnSort" type="button" title="Put the strips in every bay in time order (proposed time, coordination fix or posted fix), earliest at the top">SORT BY TIME</button>
       <span class="mhint">Drag to reorder or onto the trash. Double-click a block to write in it. Right-click for the strip menu, Alt+click to delete a strip.</span>
       <span class="thint">Press and hold a strip, then drag it, or let go for the strip menu.</span></div>
   </section>
@@ -96,6 +98,7 @@
       <label title="A strip posted to a bay goes in at its time (proposed time, coordination fix or posted fix), earliest at the top. Strips without a time stay where they are"><input type="checkbox" id="suSort" checked> SORT BAYS BY TIME</label>
       <label title="Mark a strip with an X when a newer revision prints, and once the server no longer lists its flight (landed, cancelled, out of the sector; not departures)"><input type="checkbox" id="suXo" checked> CROSS OUT DONE STRIPS</label>
       <label title="A strip that has been crossed out for 5 minutes, by hand or automatically, is deleted from the tray and the bays. Take the X off within that time to keep it"><input type="checkbox" id="suXoDel" checked> DELETE CROSSED-OUT STRIPS</label>
+      <label title="A departure strip is deleted 5 minutes after its flight's wheels-up time (SFDPS actual departure; if SFDPS has no time yet, 5 minutes after the flight is first reported airborne)"><input type="checkbox" id="suDepDel" checked> DELETE DEPARTED STRIPS</label>
     </div>
     <div class="sn">How long before the proposed time, coordination fix or posted fix a strip prints
       is site adaptation that the FAA does not publish; 30 minutes is a guess you can change. En route

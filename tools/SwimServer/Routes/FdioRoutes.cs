@@ -38,6 +38,9 @@ static class FdioRoutes
             var nasr = ctx.GetNasr();
             var strips = new Dictionary<string, (FdioStrips.Strip S, DateTime Seen, bool Primary)>();
             var cancelled = new HashSet<string>();
+            // Departure strip keys of flights that have taken off, with the wheels-up time when
+            // SFDPS has one (null: airborne on radar, no actual departure time yet).
+            var departed = new Dictionary<string, DateTime?>();
 
             foreach (var fl in ctx.Flights.Values)
             {
@@ -46,6 +49,15 @@ static class FdioRoutes
                 {
                     if (want.Contains(FdioStrips.Lid(fl.Origin))) cancelled.Add(FdioStrips.KeyOf("dep", fl.Callsign, fl.Origin, fl.Destination));
                     if (want.Contains(FdioStrips.Lid(fl.Destination))) cancelled.Add(FdioStrips.KeyOf("arr", fl.Callsign, fl.Origin, fl.Destination));
+                }
+                else if (want.Contains(FdioStrips.Lid(fl.Origin)) && Departed(fl, now))
+                {
+                    var off = FlowOutcomeRecorder.ParseIso(fl.ActualDepartureTime);
+                    if (off is null || (now - off.Value).TotalHours < 3)
+                    {
+                        var k = FdioStrips.KeyOf("dep", fl.Callsign, fl.Origin, fl.Destination);
+                        if (!departed.TryGetValue(k, out var prevOff) || prevOff is null || (off is not null && off < prevOff)) departed[k] = off;
+                    }
                 }
                 if (Closed(fl)) continue;
                 FdioStrips.Strip? s = null;
@@ -67,6 +79,8 @@ static class FdioRoutes
                 strips = strips.Values.Select(x => FdioStrips.Counted(x.S, now)).OrderBy(x => x.PrintAt),
                 // Strip keys of flights SFDPS has cancelled (a refiled copy still listed is not).
                 cancelled = cancelled.Where(k => !strips.ContainsKey(k)).ToArray(),
+                departed = departed.Where(d => !strips.ContainsKey(d.Key))
+                    .Select(d => new { key = d.Key, off = d.Value }).ToArray(),
             }, ctx.JsonOpts);
         });
 

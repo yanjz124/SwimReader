@@ -26,7 +26,7 @@ static class FdioRoutes
         });
 
         // Terminal strips: departures from and arrivals to a list of airports.
-        app.MapGet("/api/fdio/terminal", (HttpContext http, string? apts, int? dep, int? arr) =>
+        app.MapGet("/api/fdio/terminal", (HttpContext http, string? apts, int? dep, int? arr, int? ovf, int? ovfNm, int? ovfTop) =>
         {
             var reveal = LaddService.Reveal(http);
             var now = DateTime.UtcNow;
@@ -41,6 +41,9 @@ static class FdioRoutes
             // Departure strip keys of flights that have taken off, with the wheels-up time when
             // SFDPS has one (null: airborne on radar, no actual departure time yet).
             var departed = new Dictionary<string, DateTime?>();
+            // Overflights (TBL 2-3-5) are asked for with ovf=1; the terminal area is a circle of
+            // ovfNm around each airport up to ovfTop hundreds of feet (ledger D14).
+            var area = ovf == 1 ? OverflightArea.For(nasr, want, ovfNm, ovfTop) : null;
 
             foreach (var fl in ctx.Flights.Values)
             {
@@ -65,6 +68,8 @@ static class FdioRoutes
                     s = DepStrip(ctx, nasr, fl, reveal, now, depLead);
                 if (s is null && want.Contains(FdioStrips.Lid(fl.Destination)))
                     s = ArrStrip(ctx, nasr, fl, reveal, now, arrLead);
+                if (s is null && area is not null && !want.Contains(FdioStrips.Lid(fl.Origin)) && !want.Contains(FdioStrips.Lid(fl.Destination)))
+                    s = OvfStrip(ctx, nasr, fl, area, reveal, now, arrLead);
                 if (s is null) continue;
                 // One strip per flight: the copy FlightGroups picked to represent it, else the
                 // freshest. Freshness alone let two live copies take turns.
@@ -76,6 +81,7 @@ static class FdioRoutes
             return Results.Json(new
             {
                 ts = now, mode = "terminal", apts = want.OrderBy(a => a).ToArray(), dep = depLead, arr = arrLead,
+                ovf = area is null ? null : new { nm = area.RadiusNm, top = area.TopHundreds },
                 strips = strips.Values.Select(x => FdioStrips.Counted(x.S, now)).OrderBy(x => x.PrintAt),
                 // Strip keys of flights SFDPS has cancelled (a refiled copy still listed is not).
                 cancelled = cancelled.Where(k => !strips.ContainsKey(k)).ToArray(),
@@ -255,7 +261,7 @@ static class FdioRoutes
         var alt = EdstLists.AltField(fl.AssignedAltitude, fl.AssignedVfr, fl.BlockFloor, fl.BlockCeiling, fl.InterimAltitude);
         // Terminal strips lead with the CWT category (F/A320/L); en route strips keep the
         // heavy/super prefix of 7110.65 TBL 2-3-1 block 4.
-        var type = kind is "dep" or "arr"
+        var type = kind is "dep" or "arr" or "ovf"
             ? FdioStrips.TermType(fl.AircraftType, fl.EquipmentQualifier)
             : EdstLists.TypeField(fl.AircraftType, fl.WakeCategory, fl.EquipmentQualifier);
         var route = FdioStrips.PrintRoute(fl.Route ?? tf?.RouteOfFlight, fl.Origin, keepOrigin);
@@ -263,10 +269,10 @@ static class FdioRoutes
         var key = FdioStrips.KeyOf(kind, fl.Callsign, fl.Origin, fl.Destination);
         // A terminal strip is not reprinted for a new altitude: JO 7110.65 2-3-1a has the controller
         // write it by hand next to the printed one (ledger D20). En route strips still count it.
-        var sigAlt = kind is "dep" or "arr" ? "" : alt;
+        var sigAlt = kind is "dep" or "arr" or "ovf" ? "" : alt;
         // An arrival strip prints no route, so a route change (downstream centers amend and trim
         // routes constantly: 1 in 10 ORD arrivals in five minutes) is not a reprint either.
-        var sigRoute = kind == "arr" ? "" : route;
+        var sigRoute = kind is "arr" or "ovf" ? "" : route;
         var sig = FdioStrips.Signature(type, beacon, tas, req, sigAlt, sigRoute, remarks);
         return new FdioStrips.Strip
         {
@@ -346,6 +352,86 @@ static class FdioRoutes
         };
     }
 
+    /// <summary>
+    /// A terminal area for overflight strips. The real one is the facility's airspace, which is
+    /// adaptation we do not have, so it is a circle around each of the position's airports with a
+    /// ceiling, both set in POSITION (ledger D14). Fix positions come from NASR, nearest match.
+    /// </summary>
+    internal sealed class OverflightArea
+    {
+        public const int DefaultNm = 30, DefaultTop = 170;
+        public int RadiusNm { get; private init; }
+        public int TopHundreds { get; private init; }
+        private List<AirportInfo> _apts = [];
+        private NasrData _nasr = null!;
+        private readonly Dictionary<string, bool> _cache = new(StringComparer.OrdinalIgnoreCase);
+
+        public static OverflightArea? For(NasrData? nasr, IEnumerable<string> apts, int? nm, int? top)
+        {
+            if (nasr is null) return null;
+            var a = apts.Select(x => AirportOpsRoutes.Lookup(nasr, x)).Where(x => x is not null).Select(x => x!).ToList();
+            if (a.Count == 0) return null;
+            return new OverflightArea
+            {
+                _apts = a, _nasr = nasr,
+                RadiusNm = Math.Clamp(nm ?? DefaultNm, 5, 100),
+                TopHundreds = Math.Clamp(top ?? DefaultTop, 10, 600),
+            };
+        }
+
+        public string FirstApt => _apts[0].Lid;
+
+        public bool Inside(double lat, double lon) =>
+            _apts.Any(a => NasrService.HaversineNm(a.Lat, a.Lon, lat, lon) <= RadiusNm);
+
+        public bool InsideFix(string name)
+        {
+            if (_cache.TryGetValue(name, out var v)) return v;
+            var a = _apts[0];
+            var p = NasrService.LookupPoint(name, new NavPoint(a.Lid, a.Lat, a.Lon), _nasr);
+            return _cache[name] = p is not null && Inside(p.Lat, p.Lon);
+        }
+
+        public bool AirportInside(string? apt)
+        {
+            if (string.IsNullOrEmpty(apt)) return false;
+            var i = AirportOpsRoutes.Lookup(_nasr, apt.Trim().ToUpperInvariant());
+            return i is not null && Inside(i.Lat, i.Lon);
+        }
+    }
+
+    private static FdioStrips.Strip? OvfStrip(ServerContext ctx, NasrData? nasr, FlightState fl, OverflightArea area,
+        bool reveal, DateTime now, int lead)
+    {
+        if (string.IsNullOrEmpty(fl.Origin) || string.IsNullOrEmpty(fl.Destination)) return null;
+        var altFt = fl.AssignedAltitude ?? fl.RequestedAltitude;
+        if (altFt is not double af || af > area.TopHundreds * 100) return null;
+        // A flight to or from another airport inside the area lands or departs there: not an overflight.
+        if (area.AirportInside(fl.Origin) || area.AirportInside(fl.Destination)) return null;
+        var tf = ctx.Tfms.FindByCallsign(fl.Callsign!, fl.Destination);
+        if (tf is null) return null;
+        var fixes = FdioStrips.RouteFixes(tf.Fixes, tf.TraversalBase ?? tf.Etd);
+        if (fixes.Count == 0) return null;
+        var o = FdioStrips.Overflight(fixes, area.InsideFix);
+        if (o is null) return null;
+        var (prev, coord, through) = o.Value;
+        if (coord.At is not DateTime at) return null;
+        var printAt = FdioStrips.PrintAt(at, lead);
+        if (!FdioStrips.InWindow(printAt, at, now)) return null;
+        var b = Base(ctx, fl, tf, "ovf", ArtccOf(nasr, area.FirstApt), reveal, keepOrigin: true);
+        return b with
+        {
+            PrevFix = prev?.Name,
+            PrevTime = FdioStrips.Hhmm(prev?.At),
+            Fix = coord.Name,
+            FixTime = FdioStrips.Hhmm(at),
+            Through = string.Join(' ', through),
+            PrintAt = printAt,
+            EventAt = at,
+            Due = printAt <= now,
+        };
+    }
+
     private static FdioStrips.Strip? EnrStrip(ServerContext ctx, NasrData? nasr, FlightState fl, string fac, string sec,
         DateTime @in, DateTime @out, bool reveal, DateTime now, int lead, bool force = false)
     {
@@ -355,7 +441,11 @@ static class FdioRoutes
         var destArtcc = ArtccOf(nasr, fl.Destination);
         var departing = !Departed(fl, now) && string.Equals(origArtcc, fac, StringComparison.OrdinalIgnoreCase);
         var arrow = departing ? "↑" : string.Equals(destArtcc, fac, StringComparison.OrdinalIgnoreCase) ? "↓" : null;
-        var b = Base(ctx, fl, tf, departing ? "edep" : "enr", fac, reveal, keepOrigin: true) with { Sector = sec, Arrow = arrow };
+        var b = Base(ctx, fl, tf, departing ? "edep" : "enr", fac, reveal, keepOrigin: true) with
+        {
+            Sector = sec, Arrow = arrow,
+            NextCtr = FdioStrips.NextCenter(tf?.Centers?.Select(c => (c.Name, c.ElapsedEntryTime)), fac),
+        };
 
         if (departing)
         {

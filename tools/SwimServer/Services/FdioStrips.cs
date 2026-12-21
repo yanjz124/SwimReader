@@ -36,7 +36,7 @@ internal static class FdioStrips
     public sealed record Strip
     {
         public string Key { get; init; } = "";
-        /// <summary>dep / arr (terminal), enr / edep (en route, edep = a departure from this center).</summary>
+        /// <summary>dep / arr / ovf (terminal, ovf = overflight), enr / edep (en route, edep = a departure from this center).</summary>
         public string Kind { get; init; } = "";
         public string Acid { get; init; } = "";
         public int Rev { get; init; }
@@ -61,6 +61,10 @@ internal static class FdioStrips
         public string? PrevFix { get; init; }
         public string? PrevTime { get; init; }
         public string? Fix { get; init; }
+        /// <summary>En route block 30: the next center the flight enters after this one (7110.65 Fig 2-3-2 shows ZNY there).</summary>
+        public string? NextCtr { get; init; }
+        /// <summary>Overflight: the route fixes through the terminal area (TBL 2-3-5 block 9).</summary>
+        public string? Through { get; init; }
         public string? FixTime { get; init; }
         public string? NextFix { get; init; }
         public string? NextTime { get; init; }
@@ -190,6 +194,44 @@ internal static class FdioStrips
         for (var k = fixes.Count - 1; k >= 0; k--)
             if (!SameAirport(fixes[k].Name, dest)) { prev = fixes[k]; break; }
         return (prev, new Fix(d, eta));
+    }
+
+    /// <summary>
+    /// The part of a route that passes through a terminal area, for an overflight strip (FAA JO
+    /// 7110.65 TBL 2-3-5): the coordination fix is the first timed route fix inside the area
+    /// (block 6, its time is block 8), the previous fix is the one before it, and the route
+    /// through the area is every fix from the coordination fix to the first one after it leaves.
+    /// Null when no timed fix is inside.
+    /// </summary>
+    public static (Fix? Prev, Fix Coord, List<string> Through)? Overflight(IReadOnlyList<Fix> fixes, Func<string, bool> inside)
+    {
+        var i = -1;
+        for (var k = 0; k < fixes.Count; k++)
+            if (fixes[k].At is not null && inside(fixes[k].Name)) { i = k; break; }
+        if (i < 0) return null;
+        var through = new List<string> { fixes[i].Name };
+        for (var k = i + 1; k < fixes.Count; k++)
+        {
+            through.Add(fixes[k].Name);
+            if (!inside(fixes[k].Name)) break;
+        }
+        return (i > 0 ? fixes[i - 1] : null, fixes[i], through);
+    }
+
+    /// <summary>
+    /// The center a flight enters after <paramref name="fac"/>, from TFMS's center crossings in
+    /// order (K-prefixed ids are trimmed). Null when this center is the last, or is not on the list.
+    /// </summary>
+    public static string? NextCenter(IEnumerable<(string Name, int? Elapsed)>? centers, string fac)
+    {
+        if (centers is null) return null;
+        static string Norm(string c) { c = (c ?? "").Trim().ToUpperInvariant(); return c.Length == 4 && c[0] == 'K' ? c[1..] : c; }
+        var list = centers.Select((c, i) => (N: Norm(c.Name), E: c.Elapsed ?? int.MaxValue, I: i))
+            .Where(c => c.N.Length > 0).OrderBy(c => c.E).ThenBy(c => c.I).Select(c => c.N).ToList();
+        var i = list.FindIndex(c => c == fac.ToUpperInvariant());
+        if (i < 0) return null;
+        for (var k = i + 1; k < list.Count; k++) if (list[k] != list[i]) return list[k];
+        return null;
     }
 
     // ── Revision numbers ────────────────────────────────────────────────────────────────────

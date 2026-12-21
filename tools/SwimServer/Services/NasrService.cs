@@ -218,7 +218,7 @@ static class NasrService
 
     // ── CSV parsers ────────────────────────────────────────────────────────
 
-    static List<string> ParseCsvLine(string line)
+    internal static List<string> ParseCsvLine(string line)
     {
         var fields = new List<string>();
         var i = 0;

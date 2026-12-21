@@ -4838,7 +4838,12 @@ wildcards, its `|` / `&` / `!` operators and system aliases (`RmtQuery`, `RmtQue
 parameter per field), a results table, Save to File, and Send to Map. The **RMT Map**
 (`/tfm/rmt/map`) is the TSD page with no flights (`RMT_MAP` in `tsd.js`, settings under `rmtmap.`);
 the RMT writes the routes to `localStorage['rmt.map.v1']` and the map redraws on the storage
-event. Ledger: `docs/fidelity/rmt.md`.
+event. The NFDC tool's other tables (LocID, Fixes, Airways, Navaids, Airports, DPs, STARs) come
+from the NASR cycle the server already downloads: `NfdcTables` builds each one from the cycle's
+CSVs on first use (three kept) and `GET /api/tfm/nfdc?table=&<field>=` searches it with the same
+`RmtQuery` rules. A column the cycle lacks is listed in `missing` and shown on the page, since the
+NASR column names were not checked against a live download from here. AwyIntxn has no NASR source
+and stays grayed. Ledger: `docs/fidelity/rmt.md`.
 
 ## Airport demand vs capacity (`/tfm/demand`)
 

@@ -35,7 +35,13 @@ off the TSD menu into their own window (the real system keeps them in the RMT, n
 | Query Results table, "N records", Select All / Deselect All, click / Ctrl / Shift selection, column sort | RMT, Query Results | REAL | |
 | CDR result columns | RMT p. 39 | REAL | The columns the file lacks (ModTime, ModFlag, Length, Remarks, Warnings, PlayModFlag, ModInit, ModUser) are not shown: the guide lets a user hide columns, and empty ones would only mislead |
 | NFDC tool: PrefRoutes table | RMT, Searching in the NFDC Tool | REAL | From `prefroutes_db.csv` |
-| NFDC tool: LocID, AwyIntxn, Fixes, Airways, Navaids, Airports, DPs, STARs | RMT | GRAYED | Shown as disabled choices. We hold NASR for most of them; no query built yet (OPEN to wire) |
+| NFDC tool: LocID, Fixes, Airways, Navaids, Airports, DPs, STARs tables | RMT, Searching in the NFDC Tool, Query Fields / Query Results in the NFDC Tool (pp. 41-44) | APPROX | Built from the NASR 28-day cycle the server holds (`Services/NfdcTables.cs`, `/api/tfm/nfdc`), not the NFDC database. Column names in NASR have not been checked against a live download, so a column the cycle lacks is reported on the page and left blank |
+| NFDC tool: AwyIntxn table | RMT, Searching in the NFDC Tool | GRAYED | NASR publishes no airway intersection table |
+| NFDC LocID: FLTWO and Tie-in Facility; Airways: Minimum Altitude | RMT, Query Fields in the NFDC Tool | GRAYED | Not in NASR: field shown disabled, column blank |
+| NFDC Fixes: Category (FIX / MIL) | RMT, Query Results in the NFDC Tool | APPROX | Derived from the NASR fix use code (military reporting point or waypoint is MIL); fix use is spelled out |
+| NFDC tables: latitude and longitude | RMT, Query Results in the NFDC Tool | APPROX | Decimal degrees, not the guide's degrees-minutes-seconds |
+| NFDC tables: banner shows the NASR cycle | RMT, The RMT Display | OURS | The loaded time of a NASR table is its effective date |
+| Send to Map from NASR tables | RMT, Send Query Results to the RMT Map | OURS | Offered only for PrefRoutes; the NASR tables are points, not routes |
 | PLAYBOOK tool: Play Name and Category search | RMT | APPROX | Filtered in the browser over the play list from fly.faa.gov; the other Playbook fields are grayed |
 | View Play: play information and Play Routing table (Orig / Filters / Route / Dest / Remarks / Start / Color) | RMT, View Playbook Plays on the Map | REAL | Default route color brick red, as the guide gives |
 | File > Save to File (comma delimited, commas inside a field written as periods) | RMT p. 47 | REAL | Downloads a file |

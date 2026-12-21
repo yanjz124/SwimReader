@@ -3426,13 +3426,51 @@
         });
         document.addEventListener('mousemove', (e) => {
             if (!carry) return;
-            // The whole view stays on the desk (it may cover other views; the stack decides).
-            v.style.left = Math.max(0, Math.min(desk.clientWidth - v.offsetWidth, e.clientX - carry.dx)) + 'px';
-            v.style.top = Math.max(0, Math.min(desk.clientHeight - v.offsetHeight, e.clientY - carry.dy)) + 'px';
+            // The whole view stays on the desk (it may cover other views; the stack decides),
+            // but never on the other of MCA / RA (owner's rule 2026-12-21).
+            const x = Math.max(0, Math.min(desk.clientWidth - v.offsetWidth, e.clientX - carry.dx));
+            const y = Math.max(0, Math.min(desk.clientHeight - v.offsetHeight, e.clientY - carry.dy));
+            const [px, py] = clearOf(v, id === 'mca' ? raV : mcaV, x, y);
+            v.style.left = px + 'px'; v.style.top = py + 'px';
         });
+        // The put-down click can land off the view (it was pushed clear of the other one), so a
+        // left click anywhere drops a carried view.
+        document.addEventListener('mousedown', (e) => {
+            if (!carry || e.button !== 0 || v.contains(e.target)) return;
+            e.preventDefault(); e.stopPropagation();
+            carry = null; v.classList.remove('carry'); remember(id);
+        }, true);
         v.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); mcaRaMenu(id, e); } });
         document.addEventListener('keydown', (e) => { if (carry && e.key === 'Escape') { carry = null; v.classList.remove('carry'); } }, true);
         return v;
+    }
+    // MCA and RA never overlap (owner's rule 2026-12-21; the manual is silent). The view at
+    // (x, y) is pushed off `other` along the axis it overlaps least, to the side with room.
+    function clearOf(v, other, x, y) {
+        if (!other || other.hidden || v.hidden) return [x, y];
+        const w = v.offsetWidth, h = v.offsetHeight, dw = desk.clientWidth, dh = desk.clientHeight;
+        const ox = other.offsetLeft, oy = other.offsetTop, ow = other.offsetWidth, oh = other.offsetHeight;
+        const ix = Math.min(x + w, ox + ow) - Math.max(x, ox), iy = Math.min(y + h, oy + oh) - Math.max(y, oy);
+        if (ix <= 0 || iy <= 0) return [x, y];
+        if (ix < iy) {
+            const left = ox - w, right = ox + ow;
+            const fitsL = left >= 0, fitsR = right + w <= dw;
+            x = fitsL && (!fitsR || x + w / 2 < ox + ow / 2) ? left : fitsR ? right : Math.max(0, left);
+        } else {
+            const up = oy - h, down = oy + oh;
+            const fitsU = up >= 0, fitsD = down + h <= dh;
+            y = fitsU && (!fitsD || y + h / 2 < oy + oh / 2) ? up : fitsD ? down : Math.max(0, up);
+        }
+        return [x, y];
+    }
+    // Either view growing (new RA lines, WIDTH, FONT, PA LINES) moves the RA clear of the MCA.
+    function keepMcaRaApart() {
+        if (mcaV.hidden || raV.hidden || raV.classList.contains('carry')) return;
+        // Kept on the desk too, so a growing RA doesn't run off the bottom.
+        const x0 = Math.max(0, Math.min(desk.clientWidth - raV.offsetWidth, raV.offsetLeft));
+        const y0 = Math.max(0, Math.min(desk.clientHeight - raV.offsetHeight, raV.offsetTop));
+        const [x, y] = clearOf(raV, mcaV, x0, y0);
+        if (x !== raV.offsetLeft || y !== raV.offsetTop) { raV.style.left = x + 'px'; raV.style.top = y + 'px'; remember('ra'); }
     }
     // Keep both views on the desk: a position saved on a taller screen, or the first-run default,
     // would otherwise leave them below the bottom edge. With no saved position the MCA sits at the
@@ -3453,6 +3491,7 @@
             y = Math.max(0, Math.min(dh - Math.min(v.offsetHeight, dh), y));
             v.style.left = x + 'px'; v.style.top = y + 'px';
         }
+        keepMcaRaApart();
         save();
     }
     addEventListener('resize', mcaRaPlace);
@@ -3460,6 +3499,10 @@
     mcaV.querySelector('.vbody').innerHTML = '<div class="mca-pa eram-mca-pa"></div><div class="mca-fb eram-mca-fb"></div>';
     const raV = mcaRaView('ra', 'rav');
     raV.querySelector('.vbody').innerHTML = '<div class="ra-body eram-ra-body"></div>';
+    {
+        const ro = new ResizeObserver(() => requestAnimationFrame(keepMcaRaApart));
+        ro.observe(mcaV); ro.observe(raV);
+    }
 
     const mca = EramMca.create({ maxChars: 1500, process: (cmd) => dsideCommand(cmd), render: () => mcaRender() });
     function mcaRender() {

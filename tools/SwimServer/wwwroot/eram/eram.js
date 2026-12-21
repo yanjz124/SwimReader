@@ -10207,7 +10207,7 @@ if (window.EramLink && !REPLAY_PAGE) {
         invalidateMarker(f.gufi);
     });
     // Optional links (ours; switched on in EDST's Options Menu): a D-side trial plan drawn
-    // dashed on the scope, and a flight picked at the D-side flashed with the find marker.
+    // dashed on the scope.
     EramLink.on('trial', (m) => {
         if (stationTrialLayer) { map.removeLayer(stationTrialLayer); stationTrialLayer = null; }
         const pts = (m.pts || []).filter(p => p && p[0] != null && p[1] != null);
@@ -10217,10 +10217,8 @@ if (window.EramLink && !REPLAY_PAGE) {
             L.marker(pts[pts.length - 1].slice(0, 2), { interactive: false, icon: L.divIcon({ className: 'dside-trial-lbl', html: esc(m.id || ''), iconSize: null }) }),
         ]).addTo(map);
     });
-    EramLink.on('select', (m) => {
-        const f = stationFind(m);
-        if (f && f.latitude != null) setFindMarker(f.callsign || '', f.latitude, f.longitude);
-    });
+    // A flight picked at the D-side marks nothing here: selections are per position (owner's
+    // call 2026-12-21, "keep it real").
     EramLink.on('vci', (m) => {
         const f = stationFind(m);
         if (!f) return;

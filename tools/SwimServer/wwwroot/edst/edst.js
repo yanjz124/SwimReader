@@ -880,7 +880,6 @@
                 if (btn === 0) selected = { list, gufi: g };
             } else return;
             save(); rerender();
-            if (btn === 0 && selected && selected.gufi === g && S.link.pick && window.EramLink) EramLink.send('select', { gufi: g, callsign: r ? r.acid : null });
             if (e.ftOpen || e.hsEdit) {
                 const inp = body.querySelector(`input[data-ft="${CSS.escape(g)}"], input[data-hsin="${CSS.escape(g)}"]`);
                 if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }

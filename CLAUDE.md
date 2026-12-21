@@ -6024,6 +6024,15 @@ journalctl -u swimreader-stdds -f
 - **Scripts**: `deploy/check-deploy.sh` (git poll) and `deploy/deploy.sh` (smart deploy) — in repo, auto-updated via git
 - **Smart restart**: Only restarts services when `.cs`/`.csproj` files change. Frontend-only changes (`wwwroot/`) take effect immediately without restart (ASP.NET serves static files from disk).
 - **CI**: GitHub Actions workflow (`.github/workflows/ci.yml`) runs build + test on push/PR to master
+- **The Pi installs CI's build instead of compiling (2026-12-21).** On a push to master, after build and
+  tests pass, ci.yml's `publish-pi` job uploads `swimserver-<sha>.tar.gz` and `stdds-<sha>.tar.gz` (the
+  contents of `bin/Release/<tfm>/`, the same output the local build wrote) plus `.sha256` files to the
+  rolling **`pi-builds`** prerelease (newest 15 commits kept). `deploy.sh` downloads, verifies, and swaps
+  the directory in (`deploy/deploy-artifacts.sh`), keeping the old one as `<dir>.prev`;
+  `deploy/rollback.sh swimserver|stdds` puts it back. While CI is still running it waits
+  (`DEPLOY_ARTIFACT_WAIT_MIN`, 20); after that, or when a unit does not run the built dll, or with
+  `DEPLOY_ARTIFACTS=0`, it builds locally as before. Not `dotnet publish`: that copies wwwroot beside the
+  dll, and Program.cs then moves its working directory into bin/.
 
 **Reboot-safe (2026-12-18).** `deploy.sh` used to pull first and build second, and
 `check-deploy.sh` compared HEAD with `origin/master`. A reboot mid-build (2026-12-17, ~20:05Z)

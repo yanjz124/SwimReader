@@ -1,0 +1,10 @@
+/* GTK look for the DGScope feed directory: the connect guide becomes a GTK frame. */
+html.gtk #guide { background: var(--g-base) !important; border: 1px solid var(--g-dark) !important; border-radius: 3px; margin: 10px 12px !important; color: var(--g-fg) !important; }
+html.gtk #guide h2 { color: var(--g-fg) !important; font: bold 12px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk #guide p, html.gtk #guide ol { color: var(--g-fg) !important; font: var(--g-ui) !important; line-height: 1.55 !important; }
+html.gtk #guide .hint { color: var(--g-fg2) !important; }
+html.gtk #guide code { background: var(--g-alt) !important; color: var(--g-fg) !important; border: 1px solid var(--g-line) !important; }
+html.gtk .url-box { background: var(--g-bg) !important; border: 1px solid var(--g-entry-edge) !important; }
+html.gtk .url-box code { background: none !important; border: 0 !important; color: var(--g-fg) !important; }
+html.gtk .card-copy { color: var(--g-link) !important; }
+html.gtk #toast { background: var(--g-note-bg) !important; color: var(--g-fg) !important; border: 1px solid var(--g-note-edge) !important; font: var(--g-ui) !important; }

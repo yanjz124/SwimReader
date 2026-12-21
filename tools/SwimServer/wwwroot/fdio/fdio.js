@@ -224,9 +224,11 @@
       const b = put(s, "rtxt", "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 1234567890 COURAGE ", 2, 76);
       if (b) b.append(el("span", "red", "NO." + String(d.no).padStart(2, "0")));
     } else if (d.kind === "advzy") {
-      // ATCSCC advisory: printed on plain paper as a ticket as long as its text.
+      // Advisory: a normal strip with the message text typed across it in the strip font, three
+      // lines to a strip and no format lines, as on a real FDIO advisory strip (owner's photo).
       s = el("div", "strip adv");
-      s.append(el("div", "advh", `ATCSCC ADVISORY RCVD ${d.at || ""}Z${d.asIssued ? "" : " (COMPOSED FROM TFMS PROGRAM DATA)"}`), el("pre", "advt", d.text || ""));
+      const z = (v) => (stripFont ? v : v.replace(/0/g, "\u00d8"));
+      (d.lines || advLines(d.text).slice(0, 3)).forEach((l, i) => put(s, "", z(l), 2.8, T_ROW[i]));
     } else if (d.kind === "diag") {
       s = el("div", "strip diag");
       put(s, "", "*** DIAGNOSTIC TICKET ***", 30, 8);
@@ -370,6 +372,33 @@
     }
     return setup.apts.some((x) => { const l = lidOf(x); return lidOf(a.element) === l || words.has(l) || words.has("K" + l); });
   }
+  // An advisory's text as strip lines: its own line breaks kept, long lines wrapped at word
+  // boundaries to ADV_COLS (the owner's photo wraps between 62 and 69 characters), blank lines
+  // dropped. The printer types every character upper case.
+  const ADV_COLS = 64;
+  function advLines(text) {
+    const out = [];
+    for (const raw of String(text || "").toUpperCase().replace(/\r/g, "").split("\n")) {
+      let line = raw.replace(/\s+$/, "");
+      if (!line.trim()) continue;
+      while (line.length > ADV_COLS) {
+        let cut = line.lastIndexOf(" ", ADV_COLS);
+        if (cut <= 0) cut = ADV_COLS;
+        out.push(line.slice(0, cut).replace(/\s+$/, ""));
+        line = line.slice(cut).replace(/^\s+/, "");
+      }
+      if (line) out.push(line);
+    }
+    return out;
+  }
+  // The same text seen again under another key (a TFMS refresh, or the issued and composed copies
+  // of one advisory) prints once.
+  function advTextKey(text) {
+    const t = String(text || "").toUpperCase().replace(/\s+/g, " ").trim();
+    let h = 5381;
+    for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+    return "advt:" + h.toString(36) + ":" + t.length;
+  }
   async function pollAdvisories() {
     if (!setup || setup.adv === false) return;
     try {
@@ -382,10 +411,16 @@
         const k = "adv:" + a.key;
         if (st.printed[k]) continue;
         st.printed[k] = 1;
-        if (!advRelevant(a)) continue;
+        const text = a.text || a.title || "";
+        const tk = advTextKey(text);
+        if (!text.trim() || st.printed[tk] || !advRelevant(a)) continue;
+        st.printed[tk] = 1;
         // At sign-on only what was issued in the last few minutes prints; older ones are marked seen.
         if (first && now - Date.parse(a.issued) > ADV_FRESH_MIN * 60000) continue;
-        print({ kind: "advzy", key: k, text: a.text, asIssued: a.asIssued });
+        // A message longer than one strip continues on the next ones, printed in order.
+        const lines = advLines(text);
+        const n = Math.ceil(lines.length / 3);
+        for (let i = 0; i < n; i++) print({ kind: "advzy", key: k, lines: lines.slice(i * 3, i * 3 + 3), part: i + 1, of: n, asIssued: a.asIssued });
       }
       st.advInit = true; persist();
     } catch { /* advisories are optional; strips keep printing */ }
@@ -402,13 +437,14 @@
   }
 
   function renderTray(freshId) {
-    const t = $("tray");
+    const t = $("tray"), top = t.scrollTop;
     t.replaceChildren(...st.tray.map((d) => {
       const s = drawStrip(d);
       if (d.id === freshId) s.classList.add("fresh");
       s.title = ["blank", "test", "diag", "advzy"].includes(d.kind) ? "Click to post, right-click to discard" : `Printed ${d.at}Z. Click to post in the bay.`;
       return s;
     }));
+    t.scrollTop = top;
   }
 
   function bayNames() {
@@ -420,8 +456,12 @@
     return d.kind === "arr" ? n[1] : n[0];
   }
 
+  // Rebuilding a bay replaces its scrolling list, so each list's scroll position (and the row's)
+  // is carried over; moving or deleting a strip must not jump the bay back to the top.
   function renderBays() {
     const row = $("bays");
+    const keep = {}, left = row.scrollLeft, winY = window.scrollY;
+    row.querySelectorAll(".bl").forEach((l) => { keep[l.dataset.bay] = l.scrollTop; });
     row.replaceChildren(...bayNames().map((name) => {
       const bay = el("div", "bay");
       bay.append(el("div", "bh", name));
@@ -438,6 +478,9 @@
       bay.append(list);
       return bay;
     }));
+    row.scrollLeft = left;
+    row.querySelectorAll(".bl").forEach((l) => { if (keep[l.dataset.bay]) l.scrollTop = keep[l.dataset.bay]; });
+    if (window.scrollY !== winY) window.scrollTo(window.scrollX, winY);
   }
 
   function findBay(id) {

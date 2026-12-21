@@ -77,10 +77,8 @@ button:hover { background: #5a5d60; }
 .strip.test .rtxt { color: #b3261e; }
 .strip.diag { background: #f5f4ee; font: 700 calc(var(--sw) * 0.0142) Consolas, "Courier New", monospace; }
 
-/* ATCSCC advisory ticket: plain paper, as long as the message. */
-.strip.adv { height: auto; background: #f4f5ef; padding: 0.5em 0.8em 0.65em; font: 700 calc(var(--sw) * 0.0175) "FdioStrip", Consolas, Menlo, "DejaVu Sans Mono", "Courier New", monospace; }
-.strip.adv .advh { border-bottom: 1px dashed #777; padding-bottom: 3px; margin-bottom: 4px; }
-.strip.adv .advt { margin: 0; font: inherit; white-space: pre-wrap; }
+/* Advisory strip: same size and paper as a flight strip, message typed across it, no format lines. */
+.strip.adv { background: #f4f5ef; font: 700 calc(var(--sw) * 0.0205) "FdioStrip", Consolas, Menlo, "DejaVu Sans Mono", "Courier New", monospace; color: #111; }
 
 /* ── CRT (look approximated: green phosphor) ─────────────────────────────────────────────── */
 .crt { cursor: text; display: flex; flex-direction: column; background: #050805; border: 10px solid #2e2f2b; border-radius: 10px; box-shadow: inset 0 0 30px #000; min-height: 0; }

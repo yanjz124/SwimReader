@@ -189,3 +189,27 @@ html, body.tgui-page { margin: 0; height: 100%; overflow: hidden; background: #0
 .tg-empty { color: #888; }
 /* Inside the workstation the desktop window already carries the X title bar. */
 html.ws-embed .tg-wm { display: none; }
+
+/* Load graphs (TI 6480.10G 2.3.26): black plotting area, green axes, plot-line samples. */
+#w-graph { width: min(860px, calc(100vw - 16px)); }
+.lg-body { display: grid; grid-template-columns: 1fr; gap: 6px; background: #c4c4c4; }
+.lg-body.two { grid-template-columns: 1fr 1fr; }
+.lg-g { background: #000; border: 2px inset #e0e0e0; }
+.lg-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px; gap: 6px; }
+.lg-leg { display: flex; flex-wrap: wrap; gap: 6px; }
+.lg-sample { background: #000; color: #ddd; border: 1px solid #444; font: 11px monospace; cursor: pointer; padding: 1px 5px; }
+.lg-sample i { display: inline-block; width: 16px; height: 2px; vertical-align: middle; margin-right: 5px; }
+.lg-lbl { background: #c4c4c4; border: 2px outset #eee; font: bold 11px Helvetica, Arial, sans-serif; padding: 0 6px; cursor: pointer; }
+.lg-cv { display: block; width: 100%; height: 190px; }
+.lg-note { font-weight: normal; margin-right: auto; align-self: center; }
+#w-gsetup { width: min(720px, calc(100vw - 16px)); }
+#w-plot { width: 400px; }
+.lg-step, .lg-row { margin: 4px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.lg-ind { padding-left: 120px; }
+.lg-r { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; font-weight: normal; }
+.lg-sp { margin-left: auto; }
+.mo-win input.lg-num { width: 48px; }
+.lg-tab { border-collapse: collapse; width: 100%; font-weight: normal; }
+.lg-tab th, .lg-tab td { border: 1px solid #8c8c8c; padding: 2px 4px; text-align: left; vertical-align: top; }
+.lg-pts { display: flex; flex-wrap: wrap; gap: 2px 4px; max-height: 160px; overflow: auto; }
+.mo-win label input#pc-leg { flex: 1; }

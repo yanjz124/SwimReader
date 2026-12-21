@@ -135,7 +135,43 @@
         return placed;
     }
 
-    const api = { acType, sizeClass, isProp, delayNote, estimateHorizon, placeTags };
+    // ── load graphs (TI 6480.10G 2.3.25-2.3.26.1) ───────────────────────────
+    //
+    // A plot counts the flights crossing a reference point in a traffic count window of 1-20
+    // minutes. Bar graphs count fixed blocks, starting either at the top of the hour ("Fixed
+    // Hourly") or at the current minute ("Sliding"); a line graph is always sliding and its point
+    // at minute m counts [m - w/2, m + w/2). times are epoch ms; t0/t1/now are epoch ms.
+
+    const MIN = 60000;
+    function loadSeries(times, o) {
+        const w = Math.max(1, Math.min(20, Math.round(o.win || 1))) * MIN;
+        const ts = times.filter(t => isFinite(t)).sort((a, b) => a - b);
+        const count = (a, b) => {
+            let lo = 0, hi = ts.length;
+            while (lo < hi) { const m = (lo + hi) >> 1; if (ts[m] < a) lo = m + 1; else hi = m; }
+            let n = 0;
+            for (let i = lo; i < ts.length && ts[i] < b; i++) n++;
+            return n;
+        };
+        if (o.type === 'line') {
+            const out = [];
+            for (let m = Math.ceil(o.t0 / MIN) * MIN; m <= o.t1; m += MIN) out.push({ t: m, n: count(m - w / 2, m + w / 2) });
+            return out;
+        }
+        // Blocks: anchored at the top of the hour, or at the current minute.
+        const anchor = o.start === 'fixed'
+            ? Math.floor(o.now / (60 * MIN)) * 60 * MIN
+            : Math.floor(o.now / MIN) * MIN;
+        const k0 = Math.floor((o.t0 - anchor) / w), k1 = Math.ceil((o.t1 - anchor) / w);
+        const out = [];
+        for (let k = k0; k < k1; k++) {
+            const a = anchor + k * w, b = a + w;
+            out.push({ a, b, n: count(a, b) });
+        }
+        return out;
+    }
+
+    const api = { acType, sizeClass, isProp, delayNote, estimateHorizon, placeTags, loadSeries };
     // Node (the unit check) reads it off globalThis; the page off window.
     root.TguiModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

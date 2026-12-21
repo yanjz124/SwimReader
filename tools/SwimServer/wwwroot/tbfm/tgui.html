@@ -60,6 +60,16 @@
                     <option value="180">180</option>
                 </select>
             </label>
+            <label>Offset (min below now)
+                <select id="tg-off">
+                    <option value="0" selected>0</option>
+                    <option value="5">5</option>
+                    <option value="10">10</option>
+                    <option value="15">15</option>
+                    <option value="20">20</option>
+                    <option value="30">30</option>
+                </select>
+            </label>
             <label>Left Side
                 <select id="tg-left">
                     <option value="eta" selected>ETA</option>
@@ -112,10 +122,28 @@
     <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
 </div>
 
+<!-- Graphs (F2), Graph Setup (Shift+F2), Plot Controls: TI 6480.10G 2.3.24-2.3.26, 2.3.38-2.3.39 -->
+<div class="mo-win" id="w-graph" hidden>
+    <div class="mo-title">Graphs</div>
+    <div class="mo-body lg-body" id="lg-body"></div>
+    <div class="mo-btns"><span class="lg-note" id="lg-note"></span><button type="button" class="mo-btn" id="lg-setup">Graph Setup</button><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+<div class="mo-win" id="w-gsetup" hidden>
+    <div class="mo-title" id="gs-title">Graph Setup</div>
+    <div class="mo-body" id="gs-body"></div>
+    <div class="mo-btns"><button type="button" class="mo-btn" id="gs-apply">Apply</button><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+<div class="mo-win" id="w-plot" hidden>
+    <div class="mo-title" id="pc-title">Plot Controls</div>
+    <div class="mo-body" id="pc-body"></div>
+    <div class="mo-btns"><button type="button" class="mo-btn" id="pc-apply">Apply</button><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+
 <div class="mo-menu" id="mo-menu" hidden></div>
 
 <script src="/tbfm/tgui-model.js"></script>
 <script src="/tbfm/tgui.js"></script>
+<script src="/tbfm/tgui-graph.js"></script>
 <script src="/idle-timer.js"></script>
 <script src="/shared/frame.js"></script>
 <script src="/shared/disclaimer.js"></script>

@@ -426,7 +426,7 @@
             '-', ['Network Servers', null, { dis: true }],
         ],
         system: () => [
-            ...(signedIn() ? [['Administration', [['Server Status', () => openWeb('/cards#systemGroup')]]], '-'] : []),
+            ...(signedIn() ? [['Administration', [['Server Monitor', () => openWeb('/sysmon', { x: true, app: { name: 'Server Monitor' } })]]], '-'] : []),
             ['Card Home Page', () => { location.href = '/cards'; }],
             ['Dark Theme', () => window.SwimGtk.setDark(!window.SwimGtk.dark()), { check: window.SwimGtk.dark() }],
             '-',

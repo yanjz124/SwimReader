@@ -32,6 +32,15 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
 - Rebuilt data pages carry `<html data-gtk-page>` and load `gtk.js`, `gtk-theme.css`,
   `gtk.css` and their own `<page>.gtk.css` (Track loads only the theme and its own file).
   Done: Track, EDCT, Incident Archive, Route Finder, Scratchpads.
+- **Server Monitor** (`/sysmon`, user 12-21: a real task manager instead of the old card link):
+  System > Administration on the desktop (operator only), an X window with Processes, Resources
+  (CPU and memory sampled every 3 s since the window opened; feed throughput from `/api/feed`'s
+  10-minute history), Feeds and File Systems tabs. It reads the same operator-only endpoints as the
+  SYSTEM cards on `/cards`, which stay for phones.
+- **First-visit disclaimer** (`shared/disclaimer.js`): version 2 of the text (12-21) names the five
+  feeds, says the displays are simulations, and carries the AI-assisted note. Its cookie value is the
+  version, so raising `VERSION` shows it once more to every browser. On a desktop browser it is a
+  GTK dialog in the light or dark palette.
 - `/preview/webtop` (the prototype) redirects to `/`. Pages are being moved to the GTK look group
   by group (Flights, maps, airport boards, research, TFM web pages, setup/API docs). Replicas keep
   their real-world looks.

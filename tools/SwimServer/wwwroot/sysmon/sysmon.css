@@ -1,0 +1,68 @@
+/* Server Monitor: a GTK 2 style task manager. Colors only from shared/gtk-theme.css, so the
+   desktop's System > Dark Theme applies. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; background: var(--g-bg); color: var(--g-fg);
+    font: 12px 'DejaVu Sans', 'Bitstream Vera Sans', 'Liberation Sans', Verdana, sans-serif; overflow: hidden; }
+
+/* Notebook tabs */
+.nb { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--g-dark); flex: none; }
+.tab { font: inherit; color: var(--g-fg); padding: 4px 14px; margin-bottom: -1px; cursor: default;
+    background: var(--g-btn-in); border: 1px solid var(--g-dark); border-bottom-color: var(--g-dark); border-radius: 3px 3px 0 0; }
+.tab:hover { background: var(--g-btn-hi); }
+.tab.on { background: var(--g-bg); border-bottom-color: var(--g-bg); font-weight: bold; }
+
+main { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; }
+.page { display: none; flex-direction: column; gap: 10px; }
+.page.on { display: flex; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* A labeled GTK frame */
+.frame { border: 1px solid var(--g-edge); border-radius: 3px; padding: 14px 8px 8px; position: relative; margin-top: 6px; }
+.flabel { position: absolute; top: -8px; left: 8px; padding: 0 4px; background: var(--g-bg); font-weight: bold; }
+.flabel .sub { font-weight: normal; color: var(--g-fg2); margin-left: 6px; }
+
+/* Tree views */
+.tv { width: 100%; border-collapse: collapse; background: var(--g-base); border: 1px solid var(--g-dark); }
+.tv th { background: var(--g-hdr); border-bottom: 1px solid var(--g-edge); border-right: 1px solid var(--g-line);
+    text-align: left; font-weight: normal; padding: 3px 7px; white-space: nowrap; }
+.tv td { padding: 3px 7px; border-bottom: 1px solid var(--g-line); white-space: nowrap; }
+.tv tbody tr:nth-child(even) td { background: var(--g-alt); }
+.tv tbody tr:hover td { background: var(--g-hover); }
+.tv .n { text-align: right; font-variant-numeric: tabular-nums; }
+.tv td.dim, .tv tr.sub td { color: var(--g-fg2); }
+.tv tr.sub td:first-child { padding-left: 22px; }
+.kv { border-collapse: collapse; }
+.kv td { padding: 2px 10px 2px 0; }
+.kv td:first-child { color: var(--g-fg2); }
+
+/* Feed state, CPU bar in the process list */
+.st { display: inline-block; padding: 0 7px; border-radius: 3px; border: 1px solid var(--g-line); font-size: 11px; }
+.st.ok { color: var(--g-ok); background: var(--g-ok-bg); border-color: var(--g-ok-edge); }
+.st.warn { color: var(--g-warn); background: var(--g-warn-bg); border-color: var(--g-warn-edge); }
+.st.bad { color: var(--g-bad); background: var(--g-bad-bg); border-color: var(--g-bad-edge); }
+.st.off { color: var(--g-fg3); }
+.meter { display: inline-block; width: 60px; height: 9px; margin-right: 6px; vertical-align: -1px;
+    border: 1px solid var(--g-dark); background: var(--g-base); }
+.meter i { display: block; height: 100%; background: var(--g-sel); }
+.verdict { padding: 6px 2px; }
+.verdict .bad { color: var(--g-bad); font-weight: bold; }
+.verdict .warn { color: var(--g-warn); font-weight: bold; }
+.verdict .ok { color: var(--g-ok); font-weight: bold; }
+
+/* Graphs */
+.graph { display: block; width: 100%; height: 150px; background: var(--g-base); border: 1px solid var(--g-dark); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; padding-top: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 18px; height: 11px; border: 1px solid var(--g-dark); display: inline-block; }
+.legend b { font-weight: normal; color: var(--g-fg2); }
+
+/* Disk */
+.disk { display: flex; align-items: center; gap: 12px; }
+.disk .bar { flex: 1; max-width: 420px; height: 16px; border: 1px solid var(--g-dark); background: var(--g-base); }
+.disk .bar div { height: 100%; background: var(--g-btn-on); }
+
+.denied { margin: 30px auto; max-width: 420px; padding: 14px 16px; line-height: 1.6;
+    background: var(--g-note-bg); border: 1px solid var(--g-note-edge); }
+.statusbar { flex: none; display: flex; justify-content: space-between; gap: 10px; padding: 2px 8px;
+    border-top: 1px solid var(--g-edge); color: var(--g-fg2); font-size: 11px; }

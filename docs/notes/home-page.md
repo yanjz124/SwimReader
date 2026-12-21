@@ -42,6 +42,9 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   (built on the demand look) and Diversion Recovery (the DRT web page's white table).
   NAS Map and Heatmap load `shared/ws-embed.js`, so in a desktop window their HOME button hides
   and links go to the desktop like on every frame.js page.
+  Research pages (Airline Research list and carrier, Airport Research list and airport, Aircraft
+  DB) are built on `flight-table.css`, so they load `flight-table/flight-table.gtk.css` and one
+  shared `shared/research.gtk.css` for their inline styles. Their maps stay dark.
   Done: Track, EDCT, Incident Archive, Route Finder, Scratchpads, Sectors, Flight Table. Maps (`/nas`, `/heatmap`) keep their dark map and take GTK panes from their own `*.gtk.css` without `data-gtk-page`.
   Boards (step 4): TAIS directory and facility, TDLS airport, TFDM directory, TBFM directory,
   arrival board and metering report (one shared `tbfm/tbfm.gtk.css`), the dSTARS feed directory,

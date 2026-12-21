@@ -639,6 +639,7 @@ class DCB {
       } else {
         // Select this range button (deselect any brite first)
         this._deselectBrite();
+        this._snapshotAdjust("range");
         this.selectedRange = rangeId;
         this.selectedRangeEl = el;
         this._setupRangeSelection();
@@ -655,6 +656,7 @@ class DCB {
       } else {
         // Select this brightness button (deselect any range first)
         this._deselectRange();
+        this._snapshotAdjust("brite");
         this.selectedBrite = briteId;
         this.selectedBriteEl = el;
         this._setupBriteSelection();
@@ -749,19 +751,24 @@ const el = this._btn(e.target);
     this.emit("numAdjust", el.dataset.id, dir);
   }
 
-  // Esc backs out one level, innermost first (CRC: "click the DONE button or
-  // press Esc to return to the main DCB"): an adjustment in progress, then an
-  // armed PLACE CNTR / PLACE RR, then an open submenu. The old listener existed
-  // only while a brightness/range button was selected, so Esc did nothing in an
-  // open MAPS / BRITE / CHAR SIZE / SITE menu or in place mode. preview.js clears
-  // the preview area on the same keypress.
+  // Esc is CLEAR (TI 6191.409 §2.5, p. 2-12) and backs out one level, innermost first:
+  //   - an adjustment in progress is exited and "the corresponding parameter is returned to the
+  //     value that was in place before adjustment began" (it used to keep the new value);
+  //   - an armed PLACE CNTR / PLACE RR is cancelled;
+  //   - a displayed submenu is removed;
+  //   - with the auxiliary DCB up, "it is replaced by the Main DCB".
+  // Selecting the button again still freezes the new value. preview.js clears the preview area
+  // on the same keypress.
   escape() {
     if (this.selectedBrite || this.selectedRange) {
+      this._restoreAdjust();
       this._deselectBrite(); this._deselectRange();
     } else if (this.placeMode) {
       this.placeMode = null;
     } else if (this.popout) {
       this.popout = null; this.popoutAnchorId = null;
+    } else if (this.active === "AUX") {
+      this.active = "MAIN";
     } else {
       return false;
     }
@@ -776,6 +783,22 @@ const el = this._btn(e.target);
       this.escape();
     };
     document.addEventListener("keydown", this._escapeKeyListener);
+  }
+
+  // The values an adjustment can change, saved when it begins so CLEAR can put them back.
+  _snapshotAdjust(kind) {
+    const p = this.state.prefSet;
+    this._adjustSaved = kind === "range"
+      ? { kind, Range: p.Range, RangeRingSpacing: p.RangeRingSpacing }
+      : { kind, Brightness: Object.assign({}, p.Brightness) };
+  }
+  _restoreAdjust() {
+    const s = this._adjustSaved, p = this.state.prefSet;
+    this._adjustSaved = null;
+    if (!s) return;
+    if (s.kind === "range") { p.Range = s.Range; p.RangeRingSpacing = s.RangeRingSpacing; }
+    else Object.assign(p.Brightness, s.Brightness);
+    this.emit("adjustRestored", s.kind);
   }
 
   _setupBriteSelection() { this._installEscape(); }

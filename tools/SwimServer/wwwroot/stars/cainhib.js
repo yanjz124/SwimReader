@@ -16,6 +16,9 @@
 // sends the facility's zone list; which zones are suppressed is kept here. Zone defaults are
 // adaptation and not published: ours start with type 2 zones SET and type 1 zones CLR, the state
 // the manual's Fig. 4-10 shows for BOS.
+// SSA "CA ZONE" (§8.5) lights only for zones a controller set: type 1 zones, or a type 2 zone set
+// again after CA Q Z. The default SET type 2 zones are our stand-in for adaptation and exist at
+// every airport in the facility, so counting them lit the indicator on every scope at all times.
 //
 // The manual makes every one of these system-wide. Nothing here is sent back to the feed, so they
 // act on this scope only. CA itself is DGScope's engine on the server (UpdateType 4); this module
@@ -57,6 +60,11 @@
       if (S.z1.get(apt)) return true;
       for (const r of z.Rwys || []) if (z2Set(apt, r)) return true;
     }
+    return false;
+  }
+  function commandedZoneSet() {
+    for (const v of S.z1.values()) if (v) return true;
+    if (!S.z2Default) for (const v of S.z2.values()) if (v) return true;
     return false;
   }
   function setZones(tags, list) {
@@ -296,7 +304,7 @@
     if (!S.caOn) out.push("CA");
     if (!S.mciOn) out.push("MCI");
     if (S.pos) out.push("CA INHIB" + (tcp ? " " + tcp : ""));
-    if (anyZoneSet()) out.push("CA ZONE");                     // §8.5, System off indicators
+    if (commandedZoneSet()) out.push("CA ZONE");               // §8.5, System off indicators (see top)
     return out;
   }
 

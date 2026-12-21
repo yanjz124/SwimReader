@@ -613,7 +613,7 @@ static class NasrService
 
     // Parse SID/STAR procedure CSV files — adaptive header detection
     // These files have a route/leg structure with fix sequences per procedure
-    static Dictionary<string, List<ProcedureDef>> ParseProcedureCsvs(string cycleDir, string type, out Dictionary<string, List<ProcedureFullDef>> fullResult)
+    internal static Dictionary<string, List<ProcedureDef>> ParseProcedureCsvs(string cycleDir, string type, out Dictionary<string, List<ProcedureFullDef>> fullResult)
     {
         // type = "STAR" or "DP"
         // Files: {type}_BASE.csv has procedure name + airport, {type}_RTE.csv has fix sequences
@@ -789,6 +789,17 @@ static class NasrService
                     transName = tc.Trim().ToUpperInvariant();
                 }
 
+                // NASR does not store every transition in the same direction (BWI CONLE5's SCOOB
+                // transition came out CONLE first, so the reverse above turned it backward and the
+                // route drew SCOOB, COLIN, AMEEE, CONLE). The transition's own fix is its enroute
+                // end: last on a SID, first on a STAR. Orient by that name.
+                if (!string.IsNullOrEmpty(transName))
+                {
+                    bool firstIs = tranFixes[0].Equals(transName, StringComparison.OrdinalIgnoreCase);
+                    bool lastIs = tranFixes[^1].Equals(transName, StringComparison.OrdinalIgnoreCase);
+                    if (type == "DP" ? firstIs && !lastIs : lastIs && !firstIs) tranFixes.Reverse();
+                }
+
                 // Key by the enroute endpoint: SID = last fix, STAR = first fix
                 var endpointKey = type == "DP" ? tranFixes[^1] : tranFixes[0];
                 if (!string.IsNullOrEmpty(endpointKey))
@@ -796,6 +807,17 @@ static class NasrService
                 // Also register by transition name
                 if (!string.IsNullOrEmpty(transName) && !transitions.ContainsKey(transName))
                     transitions[transName] = tranFixes;
+            }
+
+            // The body joins its transitions: a SID's body ends where they start, a STAR's starts
+            // where they end. If only the other end of the body touches them, the body is backward.
+            if (bodyFixes.Count > 1 && transitions.Count > 0)
+            {
+                bool Touch(string f) => transitions.Values.Any(t =>
+                    (type == "DP" ? t[0] : t[^1]).Equals(f, StringComparison.OrdinalIgnoreCase));
+                var joinEnd = type == "DP" ? bodyFixes[^1] : bodyFixes[0];
+                var otherEnd = type == "DP" ? bodyFixes[0] : bodyFixes[^1];
+                if (!Touch(joinEnd) && Touch(otherEnd)) bodyFixes.Reverse();
             }
 
             foreach (var ident in identifiers)

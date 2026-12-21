@@ -20,7 +20,7 @@ static class ScratchpadRoutes
         app.MapGet("/scratchpads", (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            return c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "scratchpads", "index.html"));
+            return AssetVersion.ServePage(c, ctx.WebRootPath, "scratchpads/index.html");
         });
 
         app.MapGet("/api/scratchpads", (HttpContext http) =>

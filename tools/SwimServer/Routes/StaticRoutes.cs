@@ -63,114 +63,102 @@ static class StaticRoutes
         app.MapGet("/eram", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "eram", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "eram/index.html");
         });
-        // Stamped like /eram/edst: the scope and the EDST share modules in /shared, and a
-        // hand-kept ?v= would leave a returning browser on an old copy of one of them.
         app.MapGet("/eram/scope", async (HttpContext c) =>
         {
-            var dir = Path.Combine(ctx.WebRootPath, "eram");
-            var html = await File.ReadAllTextAsync(Path.Combine(dir, "scope.html"));
-            long ver = 0;
-            foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
-            {
-                if (!Directory.Exists(d)) continue;
-                foreach (var f in Directory.EnumerateFiles(d).Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
-                    ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
-            }
-            c.Response.Headers.CacheControl = "no-cache";
             c.Response.ContentType = "text/html";
-            await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "eram/scope.html");
         });
 
         // Flight table & TFM clean URLs (non-parameterized — safe to register here)
         app.MapGet("/flight-table", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "flight-table", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "flight-table/index.html");
         });
 
         // Flight-sim route finder (dispatch)
         app.MapGet("/dispatch", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "dispatch", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "dispatch/index.html");
         });
 
         // Incident/accident archive — permanent replay + flight-plan capture
         app.MapGet("/incidents", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "incidents", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "incidents/index.html");
         });
 
         // Aircraft database — search airframes by registration / ICAO 24 / SELCAL / operator / type
         app.MapGet("/aircraft", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "aircraft", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "aircraft/index.html");
         });
         app.MapGet("/aircraft/{id:regex(^[A-Za-z0-9-]+$)}", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "aircraft", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "aircraft/index.html");
         });
 
         // Airline research — carrier directory, and one carrier's network / fleet / intel page
         app.MapGet("/airlines", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "airlines", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "airlines/index.html");
         });
         app.MapGet("/airlines/{icao:regex(^[A-Za-z0-9]{{2,4}}$)}", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "airlines", "carrier.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "airlines/carrier.html");
         });
 
         // Airport research — airport directory, and one airport's every-carrier view
         app.MapGet("/airports", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "airports", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "airports/index.html");
         });
         app.MapGet("/airports/{code:length(3,4)}", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "airports", "airport.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "airports/airport.html");
         });
 
         // Track a single flight (mobile) — /track and /track/{callsign}
         app.MapGet("/track", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "track", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "track/index.html");
         });
         // Constrain to alphanumeric so static assets like /track/track.js (has a dot) are NOT
         // swallowed by this deep-link route and are served as files instead.
         app.MapGet("/track/{callsign:regex(^[A-Za-z0-9]+$)}", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "track", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "track/index.html");
         });
 
         // SFDPS sector activity page
         app.MapGet("/sectors", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "sectors", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "sectors/index.html");
         });
 
         app.MapGet("/tfm", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tfm", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "tfm/index.html");
         });
 
         app.MapGet("/tfm/route", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tfm", "route.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "tfm/route.html");
         });
 
         // /tfm/sectors is served stamped from TfmsRoutes.
@@ -179,26 +167,26 @@ static class StaticRoutes
         // app.MapGet("/tfm/fido", async (HttpContext c) =>
         // {
         //     c.Response.ContentType = "text/html";
-        //     await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tfm", "fido.html"));
+        //     await AssetVersion.ServePage(c, ctx.WebRootPath, "tfm/fido.html");
         // });
 
         app.MapGet("/tfm/aptc", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tfm", "aptc.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "tfm/aptc.html");
         });
 
         // EDCT (Expected Departure Clearance Times) page
         app.MapGet("/edct", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "edct", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "edct/index.html");
         });
 
         app.MapGet("/tfm/flow", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tfm", "flow.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "tfm/flow.html");
         });
     }
 }

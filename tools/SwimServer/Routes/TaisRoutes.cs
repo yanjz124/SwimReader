@@ -13,7 +13,7 @@ static class TaisRoutes
         app.MapGet("/tais", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tais", "directory.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "tais/directory.html");
         });
 
         // /tais/ws/{facility} BEFORE /tais/{facility} so the literal segment wins
@@ -61,7 +61,7 @@ static class TaisRoutes
         app.MapGet("/tais/{facility:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string facility) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tais", "facility.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "tais/facility.html");
         });
 
         // REST

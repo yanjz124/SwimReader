@@ -121,7 +121,8 @@
     b.title = "Code 39: " + up(cid);
     return b;
   }
-  // Route block: the route from the departure airport with "***" before the destination,
+  // Route block: the departure airport, the route, then the destination (owner's photo of real
+  // strips: "KDCA CLTCH3 FLASK OZZZI1 KATL"),
   // wrapped on words; remarks take the third line when the route leaves it free (vStrips).
   function termLines(route, remarks, width) {
     const words = route.split(" ").filter(Boolean), lines = [];
@@ -141,7 +142,7 @@
     const same = (a, b) => a && b && (a === b || a.replace(/^K/, "") === b.replace(/^K/, ""));
     if (dest && toks.length > 1 && same(toks[toks.length - 1], dest)) toks.pop();
     let out = toks.join(" ");
-    if (dest) out += "***" + dest;
+    if (dest) out += (out ? " " : "") + dest;
     return out;
   }
 
@@ -188,7 +189,7 @@
     put(s, "rev", d.sr || "", 15, 30);                                         // 2A SR originator
     put(s, "", z(d.type), 2.8, T_ROW[1]);                                      // 3
     put(s, "", z(d.cid), 2.8, T_ROW[2]);                                       // 4
-    if (setup.bc !== false && d.cid) { const bc = barcode(d.cid); bc.style.left = "10.3%"; s.appendChild(bc); }
+    if (setup.bc === true && d.cid) { const bc = barcode(d.cid); bc.style.left = "10.3%"; s.appendChild(bc); }
     put(s, "", z(d.beacon), 22.4, T_ROW[0]);                                   // 5
     const width = 32;
     let lines;
@@ -196,7 +197,7 @@
       put(s, "", z(d.pTime), 22.4, T_ROW[1]);                                  // 6 proposed time
       const ra = d.vfr ? "VFR" + (d.reqAlt ? "/" + d.reqAlt : "") : d.reqAlt;
       put(s, ra && ra.length > 5 ? "sm" : "", z(ra), 22.4, T_ROW[2]);          // 7 requested altitude
-      put(s, "", [orig, dest].filter(Boolean).join(" "), 31, T_ROW[0]);        // 8 departure airport (and destination)
+      put(s, "", orig, 31, T_ROW[0]);                                          // 8 departure airport (TBL 2-3-4, photo)
       lines = termLines(routeWithDest(d.route || "", orig, dest), d.remarks, width); // 9 route, destination, remarks
     } else {
       put(s, "", z(d.fixTime), 22.4, T_ROW[1]);                                // 8 ETA at the coordination fix
@@ -372,22 +373,27 @@
     }
     return setup.apts.some((x) => { const l = lidOf(x); return lidOf(a.element) === l || words.has(l) || words.has("K" + l); });
   }
-  // An advisory's text as strip lines: its own line breaks kept, long lines wrapped at word
-  // boundaries to ADV_COLS (the owner's photo wraps between 62 and 69 characters), blank lines
-  // dropped. The printer types every character upper case.
-  const ADV_COLS = 64;
+  // An advisory's text as strip lines, as a general information message prints (owner's photos):
+  // "GI E2 " before the text, every later line indented one space, its own line breaks kept, long
+  // lines wrapped at word boundaries to ADV_COLS (the photos wrap between 62 and 69 characters),
+  // blank lines dropped. The printer types every character upper case.
+  const ADV_COLS = 64, ADV_HEAD = "GI E2 ";
   function advLines(text) {
     const out = [];
+    let first = true;
     for (const raw of String(text || "").toUpperCase().replace(/\r/g, "").split("\n")) {
-      let line = raw.replace(/\s+$/, "");
-      if (!line.trim()) continue;
-      while (line.length > ADV_COLS) {
-        let cut = line.lastIndexOf(" ", ADV_COLS);
-        if (cut <= 0) cut = ADV_COLS;
-        out.push(line.slice(0, cut).replace(/\s+$/, ""));
+      let line = raw.replace(/\s+$/, "").replace(/^\s+/, "");
+      if (!line) continue;
+      for (;;) {
+        const lead = first ? ADV_HEAD : " ", room = ADV_COLS - lead.length;
+        first = false;
+        if (line.length <= room) { out.push(lead + line); break; }
+        let cut = line.lastIndexOf(" ", room);
+        if (cut <= 0) cut = room;
+        out.push(lead + line.slice(0, cut).replace(/\s+$/, ""));
         line = line.slice(cut).replace(/^\s+/, "");
+        if (!line) break;
       }
-      if (line) out.push(line);
     }
     return out;
   }
@@ -727,7 +733,7 @@
     $("suFac").value = s.fac; $("suSec").value = s.sec; $("suLead").value = s.lead;
     $("suAdv").checked = s.adv !== false;
     $("suPDep").checked = s.pDep !== false; $("suPArr").checked = s.pArr !== false;
-    $("suBc").checked = s.bc !== false;
+    $("suBc").checked = s.bc === true;
     $("suXo").checked = s.xo !== false;
     $("setup").hidden = false;
   }

@@ -16,6 +16,16 @@ public class FdioStripsTests
             FdioStrips.PrintRoute("KBNA./.CVG285010..JHW.Q82.PONCT.JFUND2.KBOS/2221", "KBNA", keepOrigin: true));
     }
 
+    [Theory]
+    [InlineData("A320", "L", "F/A320/L")]   // owner's photo
+    [InlineData("E55P", "L", "H/E55P/L")]   // owner's photo
+    [InlineData("e75s", "l", "G/E75S/L")]
+    [InlineData("A320", null, "F/A320")]
+    [InlineData("ZZZZ", "L", "ZZZZ/L")]     // not in JO 7360.1: no category is guessed
+    [InlineData(null, "L", "")]
+    public void TermType_leads_with_the_cwt_category(string? type, string? equip, string expected) =>
+        Assert.Equal(expected, FdioStrips.TermType(type, equip));
+
     [Fact]
     public void PrintRoute_drops_origin_by_lid_and_collapses_repeats()
     {

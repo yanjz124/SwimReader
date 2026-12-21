@@ -98,6 +98,22 @@ internal static class FdioStrips
         return string.Join(' ', toks.Where(t => t.Length > 0));
     }
 
+    /// <summary>
+    /// Terminal strip type block: the consolidated wake turbulence (CWT) category, the type and
+    /// the equipment suffix, <c>F/A320/L</c>, <c>H/E55P/L</c>, as real FDIO terminal strips print
+    /// it (owner's photo, ledger S13/D22). The category is FAA JO 7360.1 Appendix A's, via
+    /// <see cref="SwimReader.Server.AdsbFi.RecatLookup"/>; a type it does not list prints with no
+    /// category rather than a guessed one.
+    /// </summary>
+    public static string TermType(string? type, string? equip)
+    {
+        var t = (type ?? "").Trim().ToUpperInvariant();
+        if (t.Length == 0) return "";
+        var cat = SwimReader.Server.AdsbFi.RecatLookup.GetCategory(t);
+        var e = (equip ?? "").Trim().ToUpperInvariant();
+        return (cat is null ? "" : cat + "/") + t + (e.Length > 0 ? "/" + e : "");
+    }
+
     /// <summary>Altitude in hundreds of feet, three digits (<c>330</c>, <c>050</c>), as strips print it.</summary>
     public static string Hundreds(double? ft) =>
         ft is double f && f > 0 ? ((int)Math.Round(f / 100.0)).ToString("000", CultureInfo.InvariantCulture) : "";

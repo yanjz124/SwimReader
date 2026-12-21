@@ -9,7 +9,8 @@
  *
  * Data: /api/edst/acl and /api/edst/dep. Everything the controller sets here (bookkeeping, free
  * text, scratchpad heading/speed, posting areas, highlight, point out acknowledgement) is local
- * to this browser, per sector, in localStorage. Coordination, holds and UTMs are not on SWIM, so
+ * to this browser, per sector, in localStorage; heading/speed and point out acknowledgement are
+ * also shared with an ERAM scope window (station link). Coordination, holds and UTMs are not on SWIM, so
  * their columns are drawn empty or left out rather than invented.
  *
  * The red and yellow alert boxes come from our own conflict probe (ConflictProbe.cs): straight-line
@@ -101,11 +102,13 @@
         // MCA and RA View Menus (TI 6110.101 Figs 1-16, 1-18).
         mcaV: { paLines: 2, width: 50, font: 2, bright: 80 },
         raV: { width: 50, font: 2, bright: 76 },
+        // Optional links to the ERAM scope window (ours; Options Menu).
+        link: { trial: true, fixPick: true, pick: true },
     };
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
     S = Object.assign(structuredClone(DEF), S || {});
-    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'wind', 'mcaV', 'raV']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
     // SIG and WIND data (TI 6110.101 ch. 10 and 7), declared here because the toolbar reads it.
     const WXS = { sig: [], sigOk: null, sigStale: false, wind: null, windOk: null, windAt: 0 };
@@ -457,6 +460,11 @@
                     { label: 'Track Delete Option', off: true },
                     { label: 'IAFDOF Manual', on: S.acl.iafdof, act: () => { S.acl.iafdof = !S.acl.iafdof; save(); renderAcl(); } },
                     { label: 'Non-RVSM Indicator', on: S.acl.nrvsm, act: () => { S.acl.nrvsm = !S.acl.nrvsm; save(); renderAcl(); } },
+                    '-',
+                    // Not ERAM options: links to the ERAM scope window (station link, ours).
+                    { label: 'R-Side: Show Trial Plans', on: S.link.trial, act: () => { S.link.trial = !S.link.trial; save(); sendTrial(true); } },
+                    { label: 'R-Side: Fix Pick = Direct-To', on: S.link.fixPick, act: () => { S.link.fixPick = !S.link.fixPick; save(); } },
+                    { label: 'R-Side: Follow Flight Picks', on: S.link.pick, act: () => { S.link.pick = !S.link.pick; save(); } },
                 ]) },
                 { label: 'Restrictions...', off: true },
             ]);
@@ -803,7 +811,7 @@
                 const p = poEl.dataset.po;
                 if (btn === 2) {
                     e.poAck = e.poAck || {};
-                    if (!e.poAck[p]) e.poAck[p] = 1;
+                    if (!e.poAck[p]) { e.poAck[p] = 1; sendFdata(g, e); }
                     else { e.poGone = e.poGone || {}; e.poGone[p] = 1; }
                 }
             } else if (k === 'bk') {
@@ -872,6 +880,7 @@
                 if (btn === 0) selected = { list, gufi: g };
             } else return;
             save(); rerender();
+            if (btn === 0 && selected && selected.gufi === g && S.link.pick && window.EramLink) EramLink.send('select', { gufi: g, callsign: r ? r.acid : null });
             if (e.ftOpen || e.hsEdit) {
                 const inp = body.querySelector(`input[data-ft="${CSS.escape(g)}"], input[data-hsin="${CSS.escape(g)}"]`);
                 if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
@@ -889,6 +898,7 @@
                     const [h, s] = t.value.toUpperCase().split('/');
                     e.sh = (h || '').trim() || undefined; e.ss = (s || '').trim() || undefined;
                     e.hsEdit = false;
+                    sendFdata(g, e);
                 }
             } else { e.ftOpen = false; e.hsEdit = false; }
             t.blur();
@@ -959,7 +969,7 @@
         if (!b || b.classList.contains('off')) return;
         const a = b.dataset.a;
         const r = plansSel && (aclRows.get(plansSel.gufi) || depRows.get(plansSel.gufi) || plansSel.r);
-        if (a === 'clean') { readouts.length = 0; trials.length = 0; plansSel = null; gpd.trial = null; drawGpd(); renderPlans(); }
+        if (a === 'clean') { readouts.length = 0; trials.length = 0; plansSel = null; gpd.trial = null; sendTrial(); drawGpd(); renderPlans(); }
         else if (a === 'icao' && plansSel) { plansSel.icao = true; renderPlans(); }
         else if (a === 'plan' && r) planOptions(b, r, depRows.has(r.gufi) && !aclRows.has(r.gufi) ? 'dep' : 'acl');
         else if (a === 'show' && r) { openGpd(); gpdShow(r.gufi, 'show'); }
@@ -1201,7 +1211,7 @@
             const j = await res.json();
             gpd.trial = { gufi: r.gufi, id: tr.id, route: p.route, pts: (j.pts || []).map((x) => [x[0], x[1], x[2]]) };
         } catch (err) { gpd.trial = { gufi: r.gufi, id: tr.id, route: p.route, pts: [] }; }
-        renderPlans();
+        sendTrial(); renderPlans();
         openGpd(); gpdShow(r.gufi, 'show');
     });
 
@@ -1427,7 +1437,7 @@
         } catch (err) { tr.res = { ok: false, reason: err.message }; }
         if (tr.res.ok && tr.res.trial && tr.res.trial.fixAt && r.lat != null) {
             gpd.trial = { gufi: r.gufi, id: tr.id, route: desc, pts: [[r.lat, r.lon, ''], [tr.res.trial.fixAt[0], tr.res.trial.fixAt[1], tr.res.trial.fix]] };
-            drawGpd();
+            drawGpd(); sendTrial();
         }
         renderPlans();
         return tr;
@@ -1487,7 +1497,7 @@
             const j = ev.button === 1 ? Math.min(RANGES.length - 1, i + 1) : Math.max(0, i - 1);
             S.gpd.range = RANGES[j < 0 ? 3 : j];
         } else if (ev.button !== 0) return;
-        else if (a === 'clean') { gpd.shows.clear(); gpd.trial = null; }
+        else if (a === 'clean') { gpd.shows.clear(); gpd.trial = null; sendTrial(); }
         else if (a === 'recenter') { S.gpd.lat = null; S.gpd.lon = null; }
         else if (a === 'supp') S.gpd.suppress = !S.gpd.suppress;
         else if (a === 'show' && selected) { gpdShow(selected.gufi, 'show'); return; }
@@ -1813,8 +1823,9 @@
     // ── Station link (shared/eram-link.js) ─────────────────────────────────
     // With the ERAM scope (R-side) open in another window of this browser, the two follow one
     // sector, and the on-frequency icon is shared: the ACL shows it when the radar controller sets
-    // it on the FDB, replacing an N (TI 6110.101 3.1.3.1). Selections, Show/GPD routes, the
-    // scratchpad and free text stay here, as the manual keeps them at this position. Following
+    // it on the FDB, replacing an N (TI 6110.101 3.1.3.1). Selections, Show/GPD routes and
+    // free text stay here, as the manual keeps them at this position; heading/speed and point out
+    // acknowledgment are shared flight data and cross too (see 'fdata' below). Following
     // the R-side's sector instead of signing on separately (6110.100 1.4.8) is ours.
     const rVci = new Set();   // callsigns the R-side has on frequency
     function applyVci(gufi, acid, on) {
@@ -1850,7 +1861,63 @@
             }
             save(); renderAcl();
         });
+        // Heading/speed and point-out acknowledgment are flight data the two positions share
+        // (TI 6110.101 3.1.x, TI 6110.100 ch. 4): an entry at either position shows at both.
+        EramLink.on('fdata', (m) => {
+            let hit = false;
+            for (const [rows, ents] of [[aclRows, S.ent], [depRows, S.dent]]) {
+                for (const [g, r] of rows) {
+                    if (g !== m.gufi && (!m.callsign || r.acid !== m.callsign)) continue;
+                    const e = ents[g] || (ents[g] = {});
+                    e.sh = m.h || undefined; e.ss = m.s || undefined;
+                    if (m.poAck) { e.poAck = e.poAck || {}; for (const p of r.po || []) e.poAck[p] = 1; }
+                    hit = true;
+                }
+            }
+            if (hit) { save(); renderAcl(); renderDep(); }
+        });
+        // Optional links (ours, Options Menu). A plain click on the scope's map while this
+        // position's Route Menu is open picks the nearest route fix ahead as a direct-to trial.
+        EramLink.on('mapclick', (m) => {
+            if (!S.link.fixPick || !routeFor || routeV.hidden || !routeFix || !routeFix.length) return;
+            if (depRows.has(routeFor.gufi) && !aclRows.has(routeFor.gufi)) return;
+            let best = null, bd = Infinity;
+            for (const f of routeFix) {
+                if (f.lat == null) continue;
+                const d = SwimGeo.distNm(m.lat, m.lon, f.lat, f.lon);
+                if (d < bd) { bd = d; best = f; }
+            }
+            if (!best || bd > Math.max(1, m.tolNm || 0)) return;
+            routeV.style.zIndex = ++zTop;
+            runTrial(routeFor, { fix: best.id }, `Direct ${best.id}`);
+        });
+        // The R-side's flight readout (QF) selects the same flight here.
+        EramLink.on('select', (m) => {
+            if (!S.link.pick) return;
+            for (const [list, rows] of [['acl', aclRows], ['dep', depRows]]) {
+                const r = rows.get(m.gufi) || [...rows.values()].find((x) => m.callsign && x.acid === m.callsign);
+                if (!r) continue;
+                selected = { list, gufi: r.gufi };
+                (list === 'acl' ? renderAcl : renderDep)();
+                const el = views[list].querySelector(`.row[data-g="${CSS.escape(r.gufi)}"]`);
+                if (el) el.scrollIntoView({ block: 'nearest' });
+                return;
+            }
+        });
         EramLink.announce(FAC, SEC);
+    }
+    function sendFdata(g, e) {
+        if (!window.EramLink) return;
+        const r = aclRows.get(g) || depRows.get(g);
+        EramLink.send('fdata', { gufi: g, callsign: r ? r.acid : null, h: e.sh || null, s: e.ss || null,
+            poAck: !!Object.keys(e.poAck || {}).length });
+    }
+    // The trial plan on the GPD, drawn dashed on the scope (ours, Options Menu). An empty list
+    // clears it there.
+    function sendTrial(force) {
+        if (!window.EramLink || (!S.link.trial && !force)) return;
+        const t = S.link.trial ? gpd.trial : null;
+        EramLink.send('trial', t ? { id: t.id, gufi: t.gufi, pts: t.pts } : { pts: [] });
     }
 
     // ── Polling ────────────────────────────────────────────────────────────

@@ -1281,3 +1281,6 @@ body.tb-active #sidebar-wrapper { top: 70px; }
 body.stca-dim .ac-group.stca > * { opacity: 0.4; }
 /* BUSY cursor: hourglass outline, white on black (TI 6110.100 6.1.1) */
 .mca-busy { color: #ffffff; background: #000000; }
+
+/* D-side trial plan label (station link, ours: EDST Options Menu). */
+.dside-trial-lbl { color: #d0d0d0; font-family: 'ERAM', monospace; font-size: 12px; white-space: nowrap; background: none; border: 0; }

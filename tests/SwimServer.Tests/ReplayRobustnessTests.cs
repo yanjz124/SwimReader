@@ -188,6 +188,23 @@ public class ReplayRobustnessTests : IDisposable
         }
     }
 
+    [Fact]
+    public void DisposeAllSharesOneDeadline()
+    {
+        // ~180 recorders at shutdown on the Pi: the step must end near its budget, not one budget
+        // per recorder per pool thread.
+        var t = new DateTime(2026, 12, 20, 14, 30, 0, DateTimeKind.Utc);
+        var recs = Enumerable.Range(0, 200)
+            .Select(i => new ReplayRecorder(Path.Combine(_dir, "tais", "F" + i), long.MaxValue, _dir))
+            .ToList();
+        foreach (var r in recs)
+            for (int i = 0; i < 20; i++) r.RecordBatch(new object[] { new { n = i } }, t);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        ReplayRecorder.DisposeAll(recs, TimeSpan.FromSeconds(2));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3.5), $"took {sw.Elapsed}");
+        Assert.Equal(20, ReadAllLines(Assert.Single(ReplayFiles.List(Path.Combine(_dir, "tais", "F199")))).Count);
+    }
+
     // ── Playback ───────────────────────────────────────────────────────────
 
     [Fact]

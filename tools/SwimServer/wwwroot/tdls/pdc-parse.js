@@ -58,20 +58,34 @@
     function parseDcl(body, r) {
         r.kind = 'DCL';
         const s = squash(body);
-        const h = s.match(/CLEARANCE\s+(\S+)\s+([A-Z0-9]{3,4})\s+(\S+\/\S+|\S+)\s+P(\d{4})\s+(?:\/AN\s+(\S+)\s+)?(?:(\d{3})\s+)?(FL\d{3}|\d{3,5})?/);
+        // An amended clearance puts words between the origin and the type ("MODIFIED RTE",
+        // "REVISED EDCT", "REVISED DPP ALT DEPFREQ"); a CID can carry a letter ("49P").
+        const h = s.match(/CLEARANCE\s+(\S+)\s+([A-Z0-9]{3,4})\s+((?:[A-Z]+\s+)*?)(\S+\/\S+|\S+)\s+P(\d{4})\s+(?:\/AN\s+(\S+)\s+)?(?:(\d{2}[0-9A-Z])\s+)?(FL\d{3}|\d{3,5})?/);
+        let hdrEnd = -1;
         if (h) {
-            r.acid = h[1]; r.origin = h[2]; r.type = h[3]; r.ptime = h[4];
-            r.tail = h[5] || ''; r.cid = h[6] || '';
-            if (h[7]) r.alt = h[7].startsWith('FL') ? h[7].slice(2) : String(Math.round(+h[7] / 100)).padStart(3, '0');
+            r.acid = h[1]; r.origin = h[2]; r.type = h[4]; r.ptime = h[5];
+            r.tail = h[6] || ''; r.cid = h[7] || '';
+            if (h[8]) r.alt = h[8].startsWith('FL') ? h[8].slice(2) : String(Math.round(+h[8] / 100)).padStart(3, '0');
+            hdrEnd = h.index + h[0].length;
         }
-        r.modified = /MODIFIED RTE/.test(s);
-        const dests = [...s.matchAll(/CLEARED TO (\S+) (?:AIRPORT|ARPT)\b/g)];
-        if (dests.length) r.dest = dests[dests.length - 1][1];
+        r.modified = /MODIFIED RTE|REVISED/.test(s);
+        // The destination is the last CLEARED TO that is not a clearance limit ("CLEARED TO RBV
+        // VIA BURGG ..., AFTER RBV CLEARED TO OMAA AS FILED"); not every one says AIRPORT.
+        const dests = [...s.matchAll(/CLEARED TO (\S+)(?=\s|$)(?!\s+VIA\b)/g)];
+        if (dests.length) r.dest = dests[dests.length - 1][1].replace(/,$/, '');
 
-        // The clearance proper runs from the first CLEARED to DEP FREQ.
+        // The clearance proper runs from the first CLEARED to DEP FREQ. A modified route DCL has
+        // no CLEARED: the route token follows the header, then the SID.
         const c0 = s.indexOf('CLEARED');
-        const df = s.search(/\bDEP FREQ\b/);
-        const clr = c0 >= 0 ? s.slice(c0, df > c0 ? df : undefined) : '';
+        // The header of a revised clearance can itself say DEPFREQ, so look past it.
+        const dfAfter = s.slice(Math.max(hdrEnd, 0)).search(/\bDEP ?FREQ\b/);
+        const df = dfAfter < 0 ? -1 : dfAfter + Math.max(hdrEnd, 0);
+        const from = c0 >= 0 ? c0 : hdrEnd;
+        let clr = from >= 0 ? s.slice(from, df > from ? df : undefined) : '';
+        if (c0 < 0) {
+            const mr = clr.match(/^\s*(K?[A-Z0-9]{3,4}\.[A-Z0-9./*+-]+)\s/);
+            if (mr) { r.route = mr[1]; clr = clr.slice(mr[0].length); }
+        }
         const climb = lastClimb(clr);
         const head = climb ? clr.slice(0, climb.at) : clr;
         Object.assign(r, splitClimb(climb && climb.text));
@@ -85,18 +99,25 @@
             let rest = toks.slice(i + 1).join(' ');
             const then = rest.search(/\bTHEN\b/);
             if (then >= 0) rest = rest.slice(0, then);
-            r.climbOut = squash(rest.replace(/^\s*,/, '').replace(/\bAFTER\b.*$/, ''));
+            r.climbOut = squash(rest.replace(/^\s*,/, '').replace(/\b(?:AFTER|REVISED)\b.*$/, ''));
             break;
         }
 
         if (df >= 0) {
-            let tail = body.slice(body.search(/DEP FREQ/) + 8);
+            // The last DEP FREQ in the raw body (its spacing separates contact from local info).
+            const dms = [...String(body).matchAll(/DEP ?FREQ/g)];
+            const dm = dms[dms.length - 1];
+            let tail = body.slice(dm.index + dm[0].length);
             const fm = tail.match(/^\s*(SEE SID|\d{3}\.\d{1,3})/);
             if (fm) { r.depFreq = fm[1]; tail = tail.slice(fm[0].length); }
             // The route token closes the message: ORIG.SID.FIX...DEST
             const rt = tail.match(/\s(K?[A-Z0-9]{3,4}\.[A-Z0-9./*+-]+)\s*$/);
             if (rt) { r.route = rt[1]; tail = tail.slice(0, rt.index); }
             Object.assign(r, splitInfo(tail));
+        }
+        if (!r.dest && r.route) {
+            const last = r.route.split('.').pop();
+            if (/^[A-Z]{4}$/.test(last)) r.dest = last;
         }
         const ex = s.match(/\bEXP(?:ECT)? (\S+ )?(\d+ (?:MIN|NM)) AFT(?:ER)? (?:DP|DEP)/);
         if (ex) { r.expectAlt = (ex[1] || '').trim(); r.expect = ex[2] + ' AFT DP'; }
@@ -106,13 +127,16 @@
     function parsePdc(body, r) {
         r.kind = 'PDC';
         const flat = String(body).replace(/\t/g, ' ');
-        const h = flat.match(/^\s*(\d{3})\s+(\S+)\s+([0-7]{4})\s+([A-Z0-9]{3,4})\s+(\S+)\s+P(\d{4})\s+(?:(\d{1,3})\s+)?(\d{3})\s+([\s\S]*)$/);
+        const h = flat.match(/^\s*(\d{3})\s+(\S+)\s+([0-7]{4})\s+([A-Z0-9]{3,4})\s+(\S+)\s+P(\d{4})\s+(?:(\d{1,3}|\d{2}[A-Z])\s+)?(\d{2,3})\s+([\s\S]*)$/);
         if (!h) { r.kind = 'OTHER'; return r; }
         r.seq = h[1]; r.acid = h[2]; r.beacon = h[3]; r.origin = h[4]; r.type = h[5]; r.ptime = h[6];
-        r.cid = h[7] || ''; r.alt = h[8];
+        r.cid = h[7] || ''; r.alt = h[8].padStart(3, '0');
         let rest = h[9];
         const c = rest.search(/\b(?:CLEARED|RSFD)\b/);
-        const routeTxt = c >= 0 ? rest.slice(0, c) : rest;
+        let routeTxt = c >= 0 ? rest.slice(0, c) : rest;
+        // An amended PDC leads the route with the changed part between dashes ("-CUTTN2 HANKO MEMFS-").
+        const amend = routeTxt.match(/^\s*-[^-]*-\s*/);
+        if (amend) { r.modified = true; routeTxt = routeTxt.slice(amend[0].length); }
         const rtoks = squash(routeTxt).split(' ').filter(Boolean);
         // The route repeats its destination as a closing field ("... CEGRM8 KCVG KCVG").
         while (rtoks.length > 1 && rtoks[rtoks.length - 1] === rtoks[rtoks.length - 2]) rtoks.pop();
@@ -166,6 +190,13 @@
             const q = r.raw.match(/^\s*(\S+)\s+(\d{3})\s+(N?[A-Z0-9]{2,6})\s+([A-Z0-9]{3,4})(?:\s+(\S+))?\s*$/);
             if (q) {
                 Object.assign(r, { kind: 'REQ', acid: q[1], seq: q[2], tail: q[3], origin: q[4], gate: q[5] || '' });
+                return r;
+            }
+            // The other request shapes: "ACID 001 Y C .TAIL P0216 GK4" and "ACID 003 TAIL P0100 G"
+            // (G then the gate; tail and gate may be blank).
+            const q2 = r.raw.match(/^\s*(\S+)\s+(\d{1,3})\s+(?:[A-Z]\s+[A-Z]\s+)?\.?(\S*?)\s+P(\d{4})\s+G(\S*)\s*$/);
+            if (q2) {
+                Object.assign(r, { kind: 'REQ', acid: q2[1], seq: q2[2].padStart(3, '0'), tail: q2[3], ptime: q2[4], gate: q2[5] });
                 return r;
             }
         } catch (_) { /* leave what was read */ }

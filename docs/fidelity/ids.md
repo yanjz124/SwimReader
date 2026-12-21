@@ -32,9 +32,9 @@ in any feed, so those controls are drawn and grayed. Everything shown is live da
 | Red X box | `BUR.png` | APPROX | Read as a no-data indicator (as on TGUI / PGUI). Ours shows the X when the field has no current D-ATIS, otherwise the D-ATIS time. |
 | Satellite rows: id, ATIS letter, runway, METAR | `BUR.png` | APPROX | The satellite list is local adaptation. Ours: the nearest towered public-use fields within 30 nm (NASR, `IdsRoutes.Satellites`), or the user's list (File > Satellite Airports, `?sat=`). ATIS letter and runway from that field's D-ATIS, METAR from AWC without station or remarks. |
 | CFR panel | `BUR.png` | APPROX | Real entries are typed by the TMU. Ours: TFMS APREQ / call-for-release restrictions that name the field, as ELEMENT/HHMM (end time). |
-| IDAC panel | `BUR.png` | APPROX | Ours: TBFM scheduled release times from this field (`/api/tbfm/airport/{apt}/departures`), DEST/HHMM, earliest per destination. |
+| IDAC panel | `BUR.png` | APPROX | Ours: TBFM scheduled release times from this field (`/api/tbfm/airport/{apt}/departures`), DEST/HHMM, earliest per destination. Checked live 2026-12-21 (was always empty: the board wraps each flight as `{flight, status}`). |
 | EDCT panel | `BUR.png` | APPROX | Ours: undeparted flights from this field with an SFDPS EDCT, DEST/HHMM, earliest per destination. |
-| FLOW panel | `BUR.png` | APPROX | Ours: TFMS restrictions that name the field (MIT and others), "VIA element value reason". Real entries are typed. |
+| FLOW panel | `BUR.png` | APPROX | Ours: TFMS restrictions that name the field (MIT and others), "VIA element value reason". Real entries are typed. TFMS reissues a restriction under a new id without deleting the old one, so identical lines are listed once; MIT comes from TFMS's category (its type is ARRIVAL / DEPARTURE). |
 | GS panel (red header) | `BUR.png` | APPROX | Ours: every ground stop in force (TFMS), DEST/HHMM end, since a departure field is held for any of them. |
 | RTE CHECK panel | `BUR.png` | APPROX | Ours: ATCSCC reroutes in force whose included traffic names the field or its center. |
 | NOTAMS panel | `BUR.png` | APPROX | D-ATIS NOTAM sentences (shared/datis-parse.js), less closures and outages. The facility's own NOTAM list is not in any feed. |

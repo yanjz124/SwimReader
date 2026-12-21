@@ -36,7 +36,7 @@ static class FdioRoutes
             var depLead = Math.Clamp(dep ?? FdioStrips.DepLeadMin, 0, FdioStrips.MaxLeadMin);
             var arrLead = Math.Clamp(arr ?? FdioStrips.ArrLeadMin, 0, FdioStrips.MaxLeadMin);
             var nasr = ctx.GetNasr();
-            var strips = new Dictionary<string, (FdioStrips.Strip S, DateTime Seen)>();
+            var strips = new Dictionary<string, (FdioStrips.Strip S, DateTime Seen, bool Primary)>();
             var cancelled = new HashSet<string>();
 
             foreach (var fl in ctx.Flights.Values)
@@ -54,12 +54,17 @@ static class FdioRoutes
                 if (s is null && want.Contains(FdioStrips.Lid(fl.Destination)))
                     s = ArrStrip(ctx, nasr, fl, reveal, now, arrLead);
                 if (s is null) continue;
-                if (!strips.TryGetValue(s.Key, out var had) || fl.LastSeen > had.Seen) strips[s.Key] = (s, fl.LastSeen);
+                // One strip per flight: the copy FlightGroups picked to represent it, else the
+                // freshest. Freshness alone let two live copies take turns.
+                if (!strips.TryGetValue(s.Key, out var had)
+                    || (fl.FlightPrimary && !had.Primary)
+                    || (fl.FlightPrimary == had.Primary && fl.LastSeen > had.Seen))
+                    strips[s.Key] = (s, fl.LastSeen, fl.FlightPrimary);
             }
             return Results.Json(new
             {
                 ts = now, mode = "terminal", apts = want.OrderBy(a => a).ToArray(), dep = depLead, arr = arrLead,
-                strips = strips.Values.Select(x => x.S).OrderBy(x => x.PrintAt),
+                strips = strips.Values.Select(x => FdioStrips.Counted(x.S, now)).OrderBy(x => x.PrintAt),
                 // Strip keys of flights SFDPS has cancelled (a refiled copy still listed is not).
                 cancelled = cancelled.Where(k => !strips.ContainsKey(k)).ToArray(),
             }, ctx.JsonOpts);
@@ -106,7 +111,7 @@ static class FdioRoutes
             return Results.Json(new
             {
                 ts = now, mode = "enroute", fac = f, sec = s, lead = leadMin,
-                strips = outp.Values.OrderBy(x => x.PrintAt),
+                strips = outp.Values.Select(x => FdioStrips.Counted(x, now)).OrderBy(x => x.PrintAt),
                 cancelled = cancelled.Where(k => !outp.ContainsKey(k)).ToArray(),
             }, ctx.JsonOpts);
         });
@@ -149,7 +154,7 @@ static class FdioRoutes
                 strip = EnrStrip(ctx, nasr, fl, f, s, e?.In ?? now, e?.Out ?? now.AddMinutes(30), reveal, now, 0, force: true);
             }
             if (strip is null) return Results.Json(new { found = false }, ctx.JsonOpts);
-            return Results.Json(new { found = true, strip = strip with { Due = true, PrintAt = now } }, ctx.JsonOpts);
+            return Results.Json(new { found = true, strip = FdioStrips.Counted(strip, now) with { Due = true, PrintAt = now } }, ctx.JsonOpts);
         });
     }
 
@@ -245,13 +250,16 @@ static class FdioRoutes
         // A terminal strip is not reprinted for a new altitude: JO 7110.65 2-3-1a has the controller
         // write it by hand next to the printed one (ledger D20). En route strips still count it.
         var sigAlt = kind is "dep" or "arr" ? "" : alt;
-        var rev = FdioStrips.Revision(key, FdioStrips.Signature(type, beacon, tas, req, sigAlt, route, remarks), now);
+        // An arrival strip prints no route, so a route change (downstream centers amend and trim
+        // routes constantly: 1 in 10 ORD arrivals in five minutes) is not a reprint either.
+        var sigRoute = kind == "arr" ? "" : route;
+        var sig = FdioStrips.Signature(type, beacon, tas, req, sigAlt, sigRoute, remarks);
         return new FdioStrips.Strip
         {
             Key = key,
             Kind = kind,
             Acid = mask ? LaddService.Label : fl.Callsign!,
-            Rev = rev,
+            Sig = sig,
             Cid = Cid(fl, center),
             Type = type,
             Tas = tas,

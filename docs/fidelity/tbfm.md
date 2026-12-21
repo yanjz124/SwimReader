@@ -55,4 +55,4 @@ horizons, PGUI); **NY** = real TGUI screenshot (TMA New York). None in the repo.
 | Statuses SENT / ACK / SWAP, approval modes | 6480.10 | GRAYED | Live between IDST and TGUI, not in TBFM MIS |
 | Departure window 2/1 min | FAA de-icing CDM brief | APPROX | Adjustable |
 | Constraint bars | 6480.10 | GRAYED | TBFM internal |
-| `std` / `etd` formats | none | OPEN | Not checked against live messages |
+| `std` / `etd` formats | Live TBFM MIS (2026-12-21) | REAL | Checked live: ISO 8601 UTC with `Z` (`2026-12-21T01:41:32Z`), seconds kept. `std` is carried only on the record of the center that schedules the flight's CSP (often not the departure center), `etd` on most records; the board takes each from the record that carries it. Release conformance computed on live departures (e.g. AAL489 -3 early, SKW6424 +3 late) |

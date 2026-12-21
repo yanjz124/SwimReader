@@ -47,6 +47,10 @@ public class FlownTracksTests : IDisposable
         Assert.Equal(120000, seg.L);
         Assert.Equal("KATL", seg.D);
         Assert.True(idx.ContainsKey("N123"));
+        // v2: point times and owners ride along (airspace searches, animation).
+        Assert.Equal(new[] { 0, 60, 120 }, seg.T);
+        Assert.Equal(120000, seg.TimeAt(2));
+        Assert.Null(seg.OwnerAt(0));   // this sample carries no controllingFacility
     }
 
     [Fact]

@@ -84,6 +84,7 @@ static class HeatmapRoutes
         public long LastMs;              // not serialized: sampling state while building
         public long FirstMs;             // not serialized: first kept point (POET flown-track order)
         public long LastSeenMs;          // not serialized: last record of any kind, kept or not
+        public List<int>? Ts;            // not serialized: seconds from FirstMs per kept point (POET flown tracks only)
     }
 
     public static void Register(WebApplication app, ServerContext ctx, string replayDir)
@@ -440,20 +441,22 @@ static class HeatmapRoutes
             var gufi = Str(item, "gufi");
             var fac = Str(item, "reportingFacility") ?? Str(item, "controllingFacility");
             if (gufi == null || fac == null) return;
+            var cf = Str(item, "controllingFacility");
+            var cs = Str(item, "controllingSector");
+            string? owner = cf == null ? null : cs == null ? cf.ToUpperInvariant() : $"{cf.ToUpperInvariant()}/{cs}";
             // A flight crossing centers is a separate track in each, so it lands in both maps.
             if (byGufi != null)
             {
-                if (!byGufi.TryGetValue(gufi, out var whole)) byGufi[gufi] = whole = new Trk();
+                // The whole flight keeps its owner and the time of each point too: POET's
+                // airspace-based searches and volume charts (PoetAirspace) and the Map's animation.
+                if (!byGufi.TryGetValue(gufi, out var whole)) byGufi[gufi] = whole = new Trk { Ts = new() };
                 Fill(whole, Str(item, "callsign"), Str(item, "origin"), Str(item, "destination"), null, null, null);
-                Add(whole, t, lat, lon, Num(item, "reportedAltitude", out var wa) ? wa : (double?)null, FlownTracks.StepSec);
+                Add(whole, t, lat, lon, Num(item, "reportedAltitude", out var wa) ? wa : (double?)null, FlownTracks.StepSec, owner);
             }
             var key = fac + "|" + gufi;
             if (!byKey.TryGetValue(key, out var e)) byKey[key] = e = (fac.ToUpperInvariant(), new Trk());
             Fill(e.trk, Str(item, "callsign"), Str(item, "origin"), Str(item, "destination"),
                  Str(item, "aircraftType"), null, Str(item, "flightRules"));
-            var cf = Str(item, "controllingFacility");
-            var cs = Str(item, "controllingSector");
-            string? owner = cf == null ? null : cs == null ? cf.ToUpperInvariant() : $"{cf.ToUpperInvariant()}/{cs}";
             Add(e.trk, t, lat, lon, Num(item, "reportedAltitude", out var alt) ? alt : (double?)null, stepSec, owner,
                 Num(item, "groundSpeed", out var gs) ? gs : (double?)null);
         });
@@ -482,6 +485,7 @@ static class HeatmapRoutes
         t.P.Add(la);
         t.P.Add(lo);
         t.P.Add(alt.HasValue ? (int)Math.Round(alt.Value / 100.0) : -1);
+        t.Ts?.Add((int)((ms - t.FirstMs) / 1000));
         int oi = -1;
         if (!string.IsNullOrWhiteSpace(owner))
         {

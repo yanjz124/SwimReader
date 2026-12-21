@@ -778,7 +778,7 @@ static class TfmsRoutes
 
         // POET-style post-ops history (PostOpsRecorder): grouped planned-vs-actual summaries plus
         // the matching legs. Cached 5 min per query; LADD callsigns are dropped unless revealed.
-        app.MapGet("/api/tfm/postops", (HttpContext c) =>
+        app.MapGet("/api/tfm/postops", async (HttpContext c) =>
         {
             if (ctx.PostOps is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
             var qs = c.Request.Query;
@@ -809,10 +809,38 @@ static class TfmsRoutes
             var ont = PostOpsReport.ParseWindow(qs["ont"]);
             int bin = int.TryParse(qs["bin"], out var bn) ? Math.Clamp(bn, 5, 1440) : 60;
             string Rules(List<PostOpsReport.Rule> r) => string.Join(";", r.Select(x => $"{x.J}/{x.E}/{x.O}/{x.V}/{x.V2}"));
-            var key = $"{days}|{from}|{to}|{by}|{q}|{group}|{limit}|{reveal}|{Rules(xc)}|{Rules(dq)}|{offt}|{ont}|{bin}";
+            // as= : an airspace-based search (PoetAirspace), run over the flown tracks.
+            string? asJson = qs["as"].ToString() is { Length: > 0 } aj ? aj : null;
+            var spec = PoetAirspace.Parse(asJson);
+            if (asJson != null && spec == null) return Results.BadRequest(new { error = $"bad airspace search (at most {PoetAirspace.MaxHours} hours)" });
+            if (spec != null) { from = spec.From.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); to = spec.To.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+            var key = $"{days}|{from}|{to}|{by}|{q}|{group}|{limit}|{reveal}|{Rules(xc)}|{Rules(dq)}|{offt}|{ont}|{bin}|{asJson}";
             var now = DateTime.UtcNow;
             if (!_postOpsCache.TryGetValue(key, out var hit) || now - hit.At > TimeSpan.FromMinutes(5))
             {
+                object? air = null;
+                bool noCache = false;
+                Func<PostOpsFlight, bool> inAir = _ => true;
+                if (spec != null)
+                {
+                    var load = await PoetTrackHours(spec.From, spec.To, spec.Alg is "sector" or "center");
+                    var fixes = new Dictionary<string, (double, double)>();
+                    if (spec.Alg == "fix" && ctx.GetNasr() is { } nasr)
+                        foreach (var f in spec.Items)
+                            if (ctx.LookupPoint(f, null, nasr) is { } pt) fixes[f] = (pt.Lat, pt.Lon);
+                    var hits = PoetAirspace.Find(spec, load.Hours, fixes);
+                    var byAid = hits.ToLookup(h => h.Aid);
+                    inAir = f => byAid[f.Aid.ToUpperInvariant()].Any(h =>
+                        (HeatmapRoutes.Lid(h.O) is not { } o || o == HeatmapRoutes.Lid(f.Dep))
+                        && (HeatmapRoutes.Lid(h.D) is not { } de || de == HeatmapRoutes.Lid(f.Arr))
+                        && FlownTracks.Window(f.Off, f.On) is { } w && h.At >= w.from && h.At <= w.to);
+                    air = new
+                    {
+                        alg = spec.Alg, hits = hits.Count, pendingHours = load.Pending, unrecordedHours = load.Unrecorded,
+                        unknownFixes = spec.Alg == "fix" ? spec.Items.Where(f => !fixes.ContainsKey(f)).ToList() : null,
+                    };
+                    noCache = load.Pending > 0;
+                }
                 // from=/to= (yyyy-MM-dd, UTC day of arrival) pick a date range; else the newest `days`.
                 var d = from != null || to != null
                     ? ctx.PostOps.Days(PostOpsRecorder.KeepDays)
@@ -823,6 +851,7 @@ static class TfmsRoutes
                     .Where(f => PostOpsReport.Matches(f, q) && (reveal || !LaddService.IsBlocked(f.Aid, null)))
                     .Where(f => PostOpsReport.InWindow(f.Off, offt) && PostOpsReport.InWindow(f.On, ont) && PostOpsReport.Select(f, xc))
                     .Where(f => group == null || PostOpsReport.KeyOf(f, by, bin) == group)
+                    .Where(inAir)
                     .ToList();
                 // Flights that fail data quality stay in the results, deleted (guide p 46): they
                 // are listed grayed and left out of every statistic.
@@ -856,14 +885,79 @@ static class TfmsRoutes
                 hit = (now, new
                 {
                     enabled = true, ts = now.ToString("o"), days = d, dayCount = days, by,
-                    open = ctx.PostOps.OpenCount, total = legs.Count, group,
+                    open = ctx.PostOps.OpenCount, total = legs.Count, group, airspace = air,
                     available = ctx.PostOps.Days(PostOpsRecorder.KeepDays) is { Count: > 0 } all
                         ? new { first = all[^1], last = all[0] } : null,
                     overall, groups, flights = list,
                 });
-                _postOpsCache[key] = hit;
+                if (!noCache) _postOpsCache[key] = hit;
             }
             return Results.Json(hit.Body, ctx.JsonOpts);
+        });
+
+        // POET Advanced Charts (guide pp 30-39). c=sector|center: Sector or Center Volume from the
+        // flown tracks' owners; c=act|filed: Airport Arrivals & Departures by actual or planned
+        // OFF/ON; c=hold|fixchg: the top 10 arrival airports by circular holding or arrival fix
+        // changes. Scheduled (OAG) arrivals and departures are not recorded.
+        app.MapGet("/api/tfm/postops/advchart", async (HttpContext c) =>
+        {
+            if (ctx.PostOps is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            var qs = c.Request.Query;
+            string chart = qs["c"].ToString().ToLowerInvariant();
+            if (chart is not ("sector" or "center" or "act" or "filed" or "hold" or "fixchg")) return Results.BadRequest(new { error = "unknown chart" });
+            static DateTime? T(string? v) => DateTime.TryParse(v, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t) ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : null;
+            if (T(qs["from"]) is not { } from || T(qs["to"]) is not { } to || to <= from) return Results.BadRequest(new { error = "from and to are required" });
+            int bin = int.TryParse(qs["bin"], out var bn) ? Math.Clamp(bn, 1, 1440) : 15;
+            var items = qs["items"].ToString().ToUpperInvariant()
+                .Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(x => x.Length <= 10 && x.All(char.IsLetterOrDigit)).Distinct().Take(10).ToList();
+            var labels = new List<string>();
+            for (var t = from; t < to; t = t.AddMinutes(bin)) labels.Add(t.ToString("o"));
+            if (chart is "sector" or "center")
+            {
+                if (to - from > TimeSpan.FromHours(PoetAirspace.MaxHours)) return Results.BadRequest(new { error = $"at most {PoetAirspace.MaxHours} hours" });
+                if (items.Count == 0) return Results.BadRequest(new { error = chart == "sector" ? "enter a sector" : "enter a center" });
+                var load = await PoetTrackHours(from, to, true);
+                var vol = PoetAirspace.Volume(chart == "sector", items, from, to, bin, load.Hours);
+                return Results.Json(new
+                {
+                    chart, bin, labels, pendingHours = load.Pending, unrecordedHours = load.Unrecorded,
+                    series = vol.Select(kv => new { name = kv.Key, values = kv.Value }),
+                }, ctx.JsonOpts);
+            }
+            bool reveal = LaddService.Reveal(c);
+            var days = ctx.PostOps.Days(PostOpsRecorder.KeepDays).Where(x =>
+                string.CompareOrdinal(x, from.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) >= 0
+                && string.CompareOrdinal(x, to.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) <= 0).ToList();
+            var legs = ctx.PostOps.Read(days).Where(f => reveal || !LaddService.IsBlocked(f.Aid, null)).ToList();
+            bool In(DateTime? t) => t is { } x && x >= from && x < to;
+            if (chart is "act" or "filed")
+            {
+                var apt = items.FirstOrDefault();
+                if (apt == null) return Results.BadRequest(new { error = "enter an airport" });
+                apt = HeatmapRoutes.Lid(apt);
+                bool act = chart == "act";
+                int n = labels.Count;
+                var arr = new int[n]; var dep = new int[n];
+                foreach (var f in legs)
+                {
+                    var on = act ? f.On : f.PlanOn; var off = act ? f.Off : f.PlanOff;
+                    if (HeatmapRoutes.Lid(f.Arr) == apt && In(on)) arr[Math.Min(n - 1, (int)((on!.Value - from).TotalMinutes / bin))]++;
+                    if (HeatmapRoutes.Lid(f.Dep) == apt && In(off)) dep[Math.Min(n - 1, (int)((off!.Value - from).TotalMinutes / bin))]++;
+                }
+                return Results.Json(new
+                {
+                    chart, bin, labels, airport = apt,
+                    series = new object[] { new { name = "Arrival Load", values = arr }, new { name = "Departure Load", values = dep } },
+                }, ctx.JsonOpts);
+            }
+            var top = legs.Where(f => In(f.On))
+                .Where(f => chart == "hold" ? f.Hold : PostOpsReport.Of(f).FixChanged)
+                .GroupBy(f => HeatmapRoutes.Lid(f.Arr) ?? f.Arr)
+                .Select(g => new { airport = g.Key, flights = g.Count() })
+                .OrderByDescending(x => x.flights).ThenBy(x => x.airport).Take(10).ToList();
+            return Results.Json(new { chart, top }, ctx.JsonOpts);
         });
 
         // POET Map flown tracks (FlownTracks): the recorded ERAM positions of each listed leg, read
@@ -1125,6 +1219,38 @@ static class TfmsRoutes
         public DateTime? On { get; set; }
     }
     sealed class TrackReq { public List<TrackAsk>? Flights { get; set; } }
+
+    /// <summary>The flown-track hours from..to for an airspace search or volume chart. A closed hour
+    /// that is recorded but not indexed (or, when owners are needed, indexed before owners were
+    /// kept) is built one per request while the box is not busy, like the Map's tracks; the rest
+    /// are counted as pending so the page can say to run it again.</summary>
+    private static async Task<(List<Dictionary<string, List<FlownTracks.Seg>>> Hours, int Pending, int Unrecorded)>
+        PoetTrackHours(DateTime from, DateTime to, bool needOwners)
+    {
+        var recorded = HeatmapRoutes.EramHours();
+        var any = new HashSet<DateTime>(FlownTracks.Hours());
+        var current = FlownTracks.Floor(DateTime.UtcNow);
+        var list = new List<Dictionary<string, List<FlownTracks.Seg>>>();
+        int pending = 0, unrecorded = 0, built = 0;
+        foreach (var h in PoetAirspace.HoursOf(from, to))
+        {
+            bool usable = FlownTracks.Has(h) || (!needOwners && any.Contains(h));
+            if (!usable)
+            {
+                if (h >= current || !recorded.TryGetValue(h, out var files))
+                {
+                    if (any.Contains(h)) { if (FlownTracks.Read(h) is { } old) list.Add(old); }   // no owners, nothing to rebuild from
+                    else unrecorded++;
+                    continue;
+                }
+                if (built >= 1 || HeatmapRoutes.Busy()) { pending++; continue; }
+                await HeatmapRoutes.EnsureFlownHour(h, files);
+                built++;
+            }
+            if (FlownTracks.Read(h) is { } idx) list.Add(idx);
+        }
+        return (list, pending, unrecorded);
+    }
     private static readonly System.Text.Json.JsonSerializerOptions TrackReqJson = new() { PropertyNameCaseInsensitive = true };
 }
 

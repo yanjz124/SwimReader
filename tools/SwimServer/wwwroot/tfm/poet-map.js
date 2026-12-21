@@ -128,7 +128,7 @@
         const area = body.querySelector('.pm-area'), cv = body.querySelector('canvas'), rubber = body.querySelector('.pm-rubber');
         const legend = body.querySelector('.pm-legend'), xyEl = body.querySelector('.xy'), histEl = body.querySelector('.hist');
         const M = {
-            tracks: [], view: null, undo: [], legend: true, autoZoom: true, fitted: '',
+            tracks: [], view: null, undo: [], legend: true, autoZoom: true, fitted: '', poly: [], polyDone: false,
             layers: Object.fromEntries(OVERLAYS.map(o => [o.k, o.def])), labels: { centers: false, grid: false },
             filter: { on: false, text: '' },
             route: { flown: { show: true, width: 1, color: '#000000' }, filed: { show: false, width: 2, color: '#048204' } },
@@ -223,6 +223,15 @@
                     c.stroke();
                 }
             }
+            if (M.poly.length) {
+                c.strokeStyle = '#ff0000'; c.fillStyle = 'rgba(255,0,0,0.12)'; c.lineWidth = 2;
+                c.beginPath();
+                M.poly.forEach(([la, lo], i) => { const [x, y] = toScreen(v, W, H, ...project(la, lo)); if (i) c.lineTo(x, y); else c.moveTo(x, y); });
+                if (M.polyDone) { c.closePath(); c.fill(); }
+                c.stroke();
+                c.fillStyle = '#ff0000';
+                for (const [la, lo] of M.poly) { const [x, y] = toScreen(v, W, H, ...project(la, lo)); c.fillRect(x - 3, y - 3, 6, 6); }
+            }
             drawLegend();
         }
         function drawLegend() {
@@ -275,8 +284,24 @@
             const d = drag; drag = null; rubber.hidden = true;
             const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
             if (d.moved) return setView(zoomRect(view(), r.width, r.height, d.x, d.y, px, py));
+            if (host.polygon) return addVertex(px, py);
             pickAt(px, py, e.ctrlKey || e.metaKey);
         }, { signal: ac.signal });
+        // Airspace-Based Search area (guide p 65, Figures 68-69): a click sets a vertex, a
+        // double-click completes the polygon and hands it to the host.
+        function addVertex(px, py) {
+            if (M.polyDone) M.poly = [];
+            const [W, H] = size(), q = fromScreen(view(), W, H, px, py), last = M.poly[M.poly.length - 1];
+            if (last) { const [lx, ly] = toScreen(view(), W, H, ...project(last[0], last[1])); if (Math.hypot(lx - px, ly - py) < 4) return; }
+            M.poly.push(unproject(q[0], q[1]));
+            M.polyDone = false;
+            draw();
+        }
+        area.addEventListener('dblclick', () => {
+            if (!host.polygon || M.poly.length < 3) return;
+            M.polyDone = true; draw();
+            host.polygon(M.poly.map(p => p.slice()));
+        });
         // "Clicking on a particular flight track on the Map will highlight the corresponding flight."
         function pickAt(px, py, additive) {
             const [W, H] = size(), v = view();
@@ -360,6 +385,8 @@
                 draw();
             },
             setHistory(text) { histEl.textContent = text; },
+            setPolygon(pts) { M.poly = pts.map(p => p.slice()); M.polyDone = true; draw(); },
+            clearPolygon() { M.poly = []; M.polyDone = false; draw(); },
             draw, fitTracks, resetZoom, undoZoom, overlays,
         };
     }

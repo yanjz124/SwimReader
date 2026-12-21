@@ -40,3 +40,24 @@ on the point array): **39 ms with the Map, 12 ms without**. Server side, the par
 last six hours is kept in memory (`FlownTracks.Read`), since every opened group asked for the same
 hours again and an hour is every flight in the NAS; and on-request indexing dropped from two hours
 to one, skipped while the Pi is busy, so an open POET page cannot keep a core reducing recordings.
+
+## Airspace-based searches and volume charts (12-21)
+
+- **Index v2.** `flown-tracks/{hour}.v2.json.gz` adds, per piece, the owner of each point (`Ow`
+  list, `Oi` index per point: `ZDC` or `ZDC/32`, ERAM's controlling facility and sector) and the
+  seconds from `F` of each point (`T`). Owners and times live on `Trk` only for the whole-flight
+  copy (`Ts` is a field, not serialized, so heatmap caches are unchanged).
+- **Old hours are rebuilt, not migrated.** A v1 file still draws on the Map (`Read` falls back to
+  it), but `Has` answers only for v2, so the overnight preload and on-request builds redo each hour
+  once. Sector and center searches skip a v1 hour until it is rebuilt; fix and area searches use
+  it, with point times spread evenly from `F` to `L`.
+- **`PoetAirspace`** runs the four searches and the volume charts. Sector keys drop leading zeros
+  on both sides (`ZOB048` = `ZOB/48`), and an owner sent as `ZOB/ZOB48` is read as `ZOB/48`.
+  Volume = for each minute, the number of flights whose point at or before it (within 5 minutes)
+  was owned by the airspace; each bin shows its largest minute.
+- **24 hours per search or chart**, because each hour parses a whole NAS hour of tracks. The
+  `/api/tfm/postops` response's `airspace` block says how many hours were pending or not recorded;
+  a response with pending hours is not cached.
+- **Results join on post-ops legs**: callsign, airports where both sides have them, and the leg's
+  `FlownTracks.Window` holding the first crossing time. Overflights the post-ops recorder never
+  closed are not listed.

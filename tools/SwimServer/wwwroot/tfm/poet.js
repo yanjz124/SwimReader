@@ -55,7 +55,7 @@
         xc: [], dq: store.get('dqLast', 'Standard'), dqRules: null, sub: [],
         page: 'home', hist: ['home'], histAt: 0, tab: 'crit', sumRep: null, avail: null,
         n: 0, res: null, sel: new Set(), deleted: new Set(), reinst: new Set(), open: new Set(), groupFlights: {},
-        subOf: {}, combined: [], chartTab: 'scatter', note: '', name: null, searches: [],
+        mode: 'flight', air: null, adv: null, chartN: 0, subOf: {}, combined: [], chartTab: 'scatter', note: '', name: null, searches: [],
         toolbar: true, statusbar: true,
     };
     if (!S.by.length) S.by = ['arr'];
@@ -171,7 +171,7 @@
         const body = win('home', title, { rect: [0, 0, 1, 1], noClose: true });
         const nav = [
             ['home', 'Home'], ['summary', 'Summary Reports'], [null, 'Searches'], ['flight', 'Flight-Based', 'sub'],
-            ['airspace', 'Airspace-Based', 'sub off'], ['charts', 'Advanced Charts', 'off'], ['bugs', 'Bug Reports', 'off'], ['exit', 'Exit POET'],
+            ['airspace', 'Airspace-Based', 'sub'], ['charts', 'Advanced Charts'], ['bugs', 'Bug Reports', 'off'], ['exit', 'Exit POET'],
         ];
         body.innerHTML = `<div class="pt-home"><div class="pt-nav">${nav.map(([k, t, c]) => k
             ? `<a data-p="${k}" class="${c || ''} ${k === page ? 'cur' : ''}">${t}</a>` : `<span class="lbl">${t}</span>`).join('')}
@@ -183,7 +183,8 @@
             showPage(p);
         }));
         const pg = body.querySelector('#page');
-        if (page === 'flight') renderBuilder(pg);
+        if (page === 'flight' || page === 'airspace') renderBuilder(pg);
+        else if (page === 'charts') renderAdvCharts(pg);
         else if (page === 'summary') renderSummary(pg);
         else renderHomeText(pg);
     }
@@ -194,9 +195,13 @@
             <p><b>Summary Reports</b> run a pre-defined search for a single question (an airline, an airport, a call sign).</p>
             <p><b>Flight-Based Searches</b> find groups of flights with common characteristics (for example, flights from BOS to ATL)
             and group them as you choose.</p>
-            <p><b>Airspace-Based Searches</b>, <b>Advanced Charts</b> and <b>Bug Reports</b> are not available here.</p>
+            <p><b>Airspace-Based Searches</b> find flights that flew through sectors, centers, near fixes or inside an area you draw.</p>
+            <p><b>Advanced Charts</b> run a pre-defined algorithm (sector and center volume, airport arrivals and departures,
+            the top 10 airports for holding and arrival fix changes) without a search.</p>
+            <p><b>Bug Reports</b> opened the POET program office's web site, which no longer exists.</p>
             <p style="color:#404040">Legs are recorded from TFMS once a minute; planned times are TFMS's original
-            departure and arrival times, not ETMS-modeled times.</p></div>`;
+            departure and arrival times, not ETMS-modeled times. Flown tracks come from the ERAM replay recording,
+            as far back as it keeps them.</p></div>`;
     }
 
     // ---- Flight-Based Search Builder (Figures 38, 39, 54, 58) ----
@@ -246,9 +251,11 @@
         const pane = $('sbpane');
         if (!pane) return;
         document.querySelectorAll('#sbtabs span').forEach(s => s.classList.toggle('cur', s.dataset.tab === S.tab));
-        $('sdesc').textContent = searchText();
+        const air = S.page === 'airspace';
+        $('sdesc').textContent = air ? airText() : searchText();
         if (S.tab === 'grp') return drawGroupings(pane);
         if (S.tab === 'dq') return drawDataQuality(pane);
+        if (air) return drawAirCrit(pane);
         const c = S.crit, a = S.avail || {};
         const fld = (id, t, v, hint) => `<label>${t}<input type="text" id="c_${id}" value="${esc(v)}" placeholder="${hint}"></label>`;
         const [o1, o2] = (c.offt || '-').split('-'), [n1, n2] = (c.ont || '-').split('-');
@@ -286,6 +293,7 @@
             return `${t(x) ? x : '0000'}-${t(y) ? y : '2359'}`;
         };
         if ($('c_o1')) { S.crit.offt = win4('c_o1', 'c_o2'); S.crit.ont = win4('c_n1', 'c_n2'); }
+        readAir();
     }
 
     // Available / Selected lists with arrows (Figures 54, 93).
@@ -434,9 +442,11 @@
     }
 
     // ---- Search templates (guide pp 76-78): .sct files; one named Default fills Reset ----
-    const tplOf = () => ({ poet: 'sct', v: 1, crit: { ...S.crit }, by: S.by.slice(), xc: S.xc.slice(), sub: S.sub.slice(), dq: S.dq, dqRules: S.dqRules });
+    const tplOf = () => ({ poet: 'sct', v: 1, mode: S.mode, air: S.air ? { ...S.air } : null, crit: { ...S.crit }, by: S.by.slice(), xc: S.xc.slice(), sub: S.sub.slice(), dq: S.dq, dqRules: S.dqRules });
     function applyTemplate(t) {
         S.crit = Object.assign(blankCrit(), t.crit || {});
+        S.mode = t.mode === 'airspace' ? 'airspace' : 'flight';
+        if (t.air && typeof t.air === 'object') S.air = Object.assign(blankAir(), t.air);
         if (Array.isArray(t.by)) S.by = t.by.filter(k => GNAME[k]).slice(0, 3);
         if (!S.by.length) S.by = ['arr'];
         S.xc = Array.isArray(t.xc) ? t.xc : [];
@@ -527,14 +537,319 @@
         };
     }
 
+    // ---- Airspace-Based Search (guide pp 61-67; Figures 64-70) ----
+    // Flown tracks are the ERAM replay recording (FlownTracks, one point a minute with its
+    // controlling sector); the server side is PoetAirspace. FCA/FEA history is not recorded.
+    const AIRNOTE = '\n\nNOTES:\n1) This algorithm may retrieve a large number of flights and take a long time to run if the time interval is set too large. Here a search reads at most 24 hours of tracks.';
+    const ALGS = [
+        { k: 'sector', t: 'Flights Flown Through Sector(s)', item: 'Sector', d: 'This search retrieves those flights that flew through the specified sector(s) during the specified time range based on the actual track.  The user can set control statements of "AND" or "OR" for multiple sectors.' + AIRNOTE + '\n\n2) A flight is in a sector while ERAM names it as the controlling sector. Sector changes (FPAs added or subtracted) are not recorded.' },
+        { k: 'fix', t: 'Flights Flown Through Fix(es)', item: 'FixName', d: 'This algorithm will find those flights that flew within X miles of the specified fix(es) during the specified time.  The user can set control statements of "AND" or "OR" for multiple fixes.' + AIRNOTE },
+        { k: 'area', t: 'General Area Search', d: 'This algorithm searches for flights associated with a user-defined polygon during the specified date and time range.  Only flown tracks are recorded here, so the Route Type is Flown.' + AIRNOTE },
+        { k: 'center', t: 'Flights Flown Through Center(s)', item: 'Center', d: 'This algorithm searches for flights that flew through specified center or centers during the specified time range based on the actual track.  The user can set control statements of "AND" or "OR" for multiple centers.' + AIRNOTE + '\n\n2) A flight is in a center while that center controls it.' },
+        { h: 'FCA/FEA' },
+        { k: 'fcaArea', t: 'General Area Search', sub: true, off: true, d: 'Finds all or any group of filed, flown, scheduled, or amended flights that are associated with any FCA or FEA.  Not available: FCA/FEA history is not recorded here.' },
+        { k: 'fcaList', t: 'Flight List Generator', sub: true, off: true, d: 'Creates a flight list of all flights that actually go through a specified FCA or FEA at a specified date and time.  Not available: FCA/FEA history is not recorded here.' },
+    ];
+    const lastDay = () => (S.avail && S.avail.last) || new Date().toISOString().slice(0, 10);
+    const blankAir = () => ({ alg: 'sector', sector: '', fix: '', center: '', andor: 'OR', nm: '5', sd: lastDay(), st: '0000', ed: lastDay(), et: '2359',
+        route: 'Flown', altf: 'OFF', amin: '0', amax: '100000', area: '' });
+    const DATES = [['Start Date', 'sd', 'date'], ['Start Time (hhmm)', 'st'], ['End Date', 'ed', 'date'], ['End Time (hhmm)', 'et']];
+    const ALT = [['Altitude Filter', 'altf', 'onoff'], ['Min Altitude', 'amin'], ['Max Altitude', 'amax']];
+    function airFields(alg) {
+        if (alg === 'sector') return [['Sector', 'sector'], ['And/Or', 'andor', 'andor'], ...DATES];
+        if (alg === 'center') return [['Center', 'center'], ['And/Or', 'andor', 'andor'], ...DATES];
+        if (alg === 'fix') return [['FixName', 'fix'], ['And/Or', 'andor', 'andor'], ['Threshold (miles)', 'nm'], ...DATES, ...ALT];
+        return [...DATES, ['Route Type', 'route', 'route'], ...ALT, ['Area Coordinates', 'area', 'map']];
+    }
+    function paramRows(fields, a, prefix) {
+        return fields.map(([lab, k, kind]) => {
+            const v = esc(a[k] ?? '');
+            let inp = `<input id="${prefix}${k}" value="${v}">`;
+            if (kind === 'date') inp = `<input type="date" id="${prefix}${k}" value="${v}">`;
+            else if (kind === 'andor') inp = `<select id="${prefix}${k}">${['OR', 'AND'].map(o => `<option${o === a[k] ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+            else if (kind === 'onoff') inp = `<select id="${prefix}${k}">${['OFF', 'ON'].map(o => `<option${o === a[k] ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+            else if (kind === 'route') inp = `<select id="${prefix}${k}"><option>Flown</option><option disabled>Scheduled</option><option disabled>Amended-Latest</option><option disabled>All</option></select>`;
+            else if (kind === 'chart') inp = `<select id="${prefix}${k}">${['Bar', 'Line'].map(o => `<option${o === a[k] ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+            else if (kind === 'map') inp = `<span class="pt-mapf"><input id="${prefix}${k}" value="${v}" placeholder="lat,lon lat,lon ..."><button class="pt-btn" id="${prefix}${k}Map">map</button></span>`;
+            return `<tr><td>${esc(lab)}</td><td>${inp}</td></tr>`;
+        }).join('');
+    }
+    function algTree(list, cur, id) {
+        return `<div class="pt-list pt-tree" id="${id}">${list.map(x => x.h ? `<div class="h">${esc(x.h)}</div>`
+            : `<div data-k="${x.k}" class="${x.sub ? 'i' : ''} ${x.off ? 'dis' : ''} ${x.k === cur ? 'sel' : ''}">${esc(x.t)}</div>`).join('')}</div>`;
+    }
+    function drawAirCrit(pane) {
+        S.air = S.air || blankAir();
+        const a = S.air, al = ALGS.find(x => x.k === a.alg);
+        pane.innerHTML = `<div class="pt-air">${algTree(ALGS, a.alg, 'alList')}<div class="right">
+            <fieldset class="pt-fs"><legend>Description:</legend><div class="pt-desc pt-pre">${esc(al.d)}</div></fieldset>
+            <fieldset class="pt-fs grow"><legend>Parameters:</legend><table class="pt-param pt-grid">${paramRows(airFields(a.alg), a, 'ap_')}</table></fieldset></div></div>`;
+        pane.querySelectorAll('#alList [data-k]').forEach(d => d.addEventListener('click', () => {
+            const x = ALGS.find(q => q.k === d.dataset.k);
+            if (x.off) return;
+            readAir(); a.alg = x.k; drawAirCrit(pane); $('sdesc').textContent = airText();
+        }));
+        pane.querySelectorAll('input,select').forEach(i => {
+            i.addEventListener('change', () => { readAir(); $('sdesc').textContent = airText(); });
+            i.addEventListener('keydown', e => { if (e.key === 'Enter') { readAir(); runSearch(); } });
+        });
+        const mb = pane.querySelector('#ap_areaMap');
+        if (mb) mb.onclick = () => { readAir(); areaMap(); };
+    }
+    function readAir() {
+        if (!S.air) return;
+        for (const [, k] of airFields(S.air.alg)) {
+            const e = $('ap_' + k);
+            if (e) S.air[k] = ['sector', 'fix', 'center'].includes(k) ? e.value.trim().toUpperCase() : e.value.trim();
+        }
+    }
+    const parsePoly = t => { const n = (String(t || '').match(/-?\d+(\.\d+)?/g) || []).map(Number), out = []; for (let i = 0; i + 1 < n.length; i += 2) out.push([n[i], n[i + 1]]); return out; };
+    const polyText = pts => pts.map(([la, lo]) => `${la.toFixed(2)},${lo.toFixed(2)}`).join(' ');
+    // From the parameters to the server's spec (PoetAirspace.Parse); the end time is the whole minute.
+    function zIso(d, hm) { return d && /^\d{4}$/.test(hm) && +hm.slice(0, 2) < 24 && +hm.slice(2) < 60 ? `${d}T${hm.slice(0, 2)}:${hm.slice(2)}:00Z` : null; }
+    function window24(a) {
+        const from = zIso(a.sd, a.st), to0 = zIso(a.ed, a.et);
+        if (!from || !to0) return { error: 'Enter the start and end dates, and the times as hhmm.' };
+        const to = new Date(Date.parse(to0) + 60000).toISOString().replace('.000', '');
+        const h = (Date.parse(to) - Date.parse(from)) / 3600000;
+        if (h <= 0) return { error: 'The end date and time must be after the start.' };
+        if (h > 24) return { error: 'This POET reads at most 24 hours of tracks at a time. Narrow the dates or times.' };
+        return { from, to };
+    }
+    function airSpec(a = S.air) {
+        const w = window24(a);
+        if (w.error) return w;
+        const sp = { alg: a.alg, from: w.from, to: w.to };
+        const al = ALGS.find(x => x.k === a.alg);
+        if (a.alg === 'area') {
+            sp.poly = parsePoly(a.area);
+            if (sp.poly.length < 3) return { error: 'Enter at least three Area Coordinates, or click map to draw the area.' };
+        } else {
+            sp.items = a[a.alg];
+            if (!sp.items) return { error: `Enter the ${al.item}.` };
+            sp.or = a.andor !== 'AND';
+        }
+        if (a.alg === 'fix') sp.nm = +a.nm > 0 ? +a.nm : 5;
+        if ((a.alg === 'fix' || a.alg === 'area') && a.altf === 'ON') { sp.altf = true; sp.amin = Math.round(+a.amin || 0); sp.amax = Math.round(+a.amax || 100000); }
+        return { spec: sp };
+    }
+    // The Search box text (Figure 64).
+    function airText(a = S.air || blankAir()) {
+        const al = ALGS.find(x => x.k === a.alg);
+        const p = airFields(a.alg).map(([lab, k]) => `${lab}=${k === 'sd' || k === 'ed' ? mdy(a[k]) : a[k] || ''}`);
+        return `Default; ${al.t}: ${p.join(', ')}; DataQuality: ${S.dq}`;
+    }
+    // Figures 68-69: click the vertices, double-click to finish, then Yes to keep the polygon.
+    function areaMap() {
+        const body = win('areaMap', 'Area Coordinates', { rect: [0.12, 0.08, 0.7, 0.8] });
+        const m = window.PoetMap.create(body, {
+            popup, dialog: (id, title, rect) => win(id, title, { rect, dialog: true }), close: closeWin, pick() { },
+            polygon(pts) {
+                const b = win('polyOk', 'Customized Area Polygon Coordinates', { rect: [0.32, 0.3, 0.36, 0.24], dialog: true });
+                b.innerHTML = `<div class="pt-dlg"><div>Use these coordinates for the search?</div><div class="box pt-pre" style="flex:1;overflow:auto">${esc(pts.map(([la, lo]) => `${la.toFixed(4)}, ${lo.toFixed(4)}`).join('\n'))}</div>
+                    <div class="btns" style="justify-content:center"><button class="pt-btn def" data-b="y">Yes</button><button class="pt-btn" data-b="n">No</button></div></div>`;
+                b.querySelector('[data-b=y]').onclick = () => {
+                    S.air.area = polyText(pts); closeWin('polyOk'); closeWin('areaMap');
+                    if (S.page === 'airspace' && S.tab === 'crit') drawTab();
+                };
+                b.querySelector('[data-b=n]').onclick = () => { closeWin('polyOk'); m.clearPolygon(); };
+            },
+        });
+        const cur = parsePoly(S.air.area);
+        if (cur.length >= 3) m.setPolygon(cur);
+    }
+
+    // ---- Advanced Charts (guide pp 30-39; Figures 28-37) ----
+    const ADV = [
+        { k: 'sector', t: 'Sector Volume', d: 'This algorithm determines the total number of flights in a sector(s) during each time bin for the specified time period, plotting the results as a line chart.\n\nHere a flight is in a sector while ERAM names it as the controlling sector, from the replay recording; at most 24 hours.',
+            p: [['Sector', 'sector'], ['Time Bin (min)', 'bin'], ...DATES] },
+        { k: 'sched', t: 'Airport Arrivals & Departures (Scheduled)', off: true, d: 'Scheduled (OAG) times are not recorded here.', p: [] },
+        { k: 'filed', t: 'Airport Arrivals & Departures (Filed)', d: 'This algorithm creates a bar or line chart showing the number of departures and arrivals at an airport by filed (planned) OFF and ON time during each time bin for the specified date and time period.',
+            p: [['Airport', 'apt'], ['Time Bin (min)', 'bin'], ...DATES, ['Chart Type', 'type', 'chart']] },
+        { k: 'act', t: 'Airport Arrivals & Departures (Actual)', d: 'This algorithm creates a bar or line chart showing the number of departures and arrivals at an airport that actually occurred during each time bin for the specified date and time period.',
+            p: [['Airport', 'apt'], ['Time Bin (min)', 'bin'], ...DATES, ['Chart Type', 'type', 'chart']] },
+        { k: 'hold', t: 'Top 10 Arrival Airports with Circular Holding Chart', d: 'This algorithm creates a bar chart showing the top 10 arrival airports with the most circularly held flights that arrived during your specified date and time period.',
+            p: [['StartDate', 'sd', 'date'], ['StartTime', 'st'], ['EndDate', 'ed', 'date'], ['EndTime', 'et']] },
+        { k: 'fixchg', t: 'Top 10 Airports with Arrival Fix Changes Chart', d: 'This algorithm creates a bar chart showing the top 10 airports with the most arrival fix changes (planned vs. actual) for flights that arrived during your specified date and time period.',
+            p: [['StartDate', 'sd', 'date'], ['StartTime', 'st'], ['EndDate', 'ed', 'date'], ['EndTime', 'et']] },
+        { k: 'center', t: 'Center Volume', d: 'This algorithm determines the total number of flights in a center or multiple centers during each time bin for the specified time period, and then plots the results as a line chart.\n\nHere a flight is in a center while that center controls it, from the replay recording; at most 24 hours.',
+            p: [['Center', 'center'], ['Time Bin (min)', 'bin'], ...DATES] },
+    ];
+    const blankAdv = () => ({ k: 'sector', sector: '', center: '', apt: '', bin: '15', sd: lastDay(), st: '0000', ed: lastDay(), et: '2359', type: 'Bar' });
+    function renderAdvCharts(pg) {
+        S.adv = S.adv || blankAdv();
+        const a = S.adv, c = ADV.find(x => x.k === a.k);
+        pg.innerHTML = `<div class="pt-sb"><div class="pt-air adv">${algTree(ADV, a.k, 'acList')}<div class="right">
+            <fieldset class="pt-fs"><legend>Description:</legend><div class="pt-desc pt-pre">${esc(c.d)}</div></fieldset>
+            <fieldset class="pt-fs grow"><legend>Parameters:</legend><table class="pt-param pt-grid">${paramRows(c.p, a, 'ac_')}</table></fieldset></div></div>
+            <div class="btns"><span class="sp"></span><button class="pt-btn def" id="acRun">Run Search</button><button class="pt-btn" id="acCancel">Cancel</button><button class="pt-btn" id="acReset"><u>R</u>eset</button></div></div>`;
+        const read = () => { for (const [, k] of c.p) { const e = $('ac_' + k); if (e) a[k] = ['sector', 'center', 'apt'].includes(k) ? e.value.trim().toUpperCase() : e.value.trim(); } };
+        pg.querySelectorAll('#acList [data-k]').forEach(d => d.addEventListener('click', () => {
+            const x = ADV.find(q => q.k === d.dataset.k);
+            if (x.off) return;
+            read(); a.k = x.k; renderAdvCharts(pg);
+        }));
+        pg.querySelectorAll('input,select').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { read(); runAdvChart(); } }));
+        pg.querySelector('#acRun').onclick = () => { read(); runAdvChart(); };
+        pg.querySelector('#acCancel').onclick = () => showPage('home');
+        pg.querySelector('#acReset').onclick = () => { S.adv = blankAdv(); renderAdvCharts(pg); };
+    }
+    async function runAdvChart() {
+        const a = S.adv, c = ADV.find(x => x.k === a.k);
+        const from = zIso(a.sd, a.st), t0 = zIso(a.ed, a.et);
+        if (!from || !t0) return alertBox('POET', 'Enter the start and end dates, and the times as hhmm.');
+        const to = new Date(Date.parse(t0) + 60000).toISOString().replace('.000', '');
+        if (Date.parse(to) <= Date.parse(from)) return alertBox('POET', 'The end date and time must be after the start.');
+        // Only the track charts are held to 24 hours: each hour is a whole NAS hour of tracks.
+        if (/^(sector|center)$/.test(a.k) && Date.parse(to) - Date.parse(from) > 24 * 3600000) return alertBox('POET', 'This POET reads at most 24 hours of tracks at a time. Narrow the dates or times.');
+        const item = a.k === 'sector' ? a.sector : a.k === 'center' ? a.center : a.apt;
+        if (c.p.some(([, k]) => k === 'sector' || k === 'center' || k === 'apt') && !item) return alertBox('POET', `Enter the ${c.p[0][0]}.`);
+        const bin = Math.max(1, Math.min(1440, +a.bin || 15));
+        const p = new URLSearchParams({ c: a.k, from, to, bin, items: item || '' });
+        executing(`${c.t}: ` + c.p.map(([lab, k]) => `${lab}=${k === 'sd' || k === 'ed' ? mdy(a[k]) : a[k]}`).join(', '));
+        status('Searching...', true);
+        searchAbort = new AbortController();
+        let data;
+        try {
+            const r = await fetch('/api/tfm/postops/advchart?' + p, { signal: searchAbort.signal });
+            data = await r.json();
+            if (!r.ok) throw new Error(data.error || 'failed');
+        } catch (e) { closeWin('exec'); status(e && e.name === 'AbortError' ? 'Search interrupted.' : 'Search failed.'); if (e && e.name !== 'AbortError') alertBox('POET', e.message); return; }
+        finally { searchAbort = null; }
+        closeWin('exec');
+        const pend = data.pendingHours || 0;
+        status(pend ? `Ready. ${pend} hour(s) of tracks are still being indexed from the replay recording; run the chart again in a minute for them.` : 'Ready');
+        const empty = data.top ? !data.top.length : !(data.series || []).some(s => s.values.some(v => v > 0));
+        if (empty) return alertBox('POET', pend ? `No flights yet: ${pend} hour(s) of tracks are still being indexed. Run the chart again in a minute.` : 'No flights meet your search requirements.', true);
+        S.chartN = (S.chartN || 0) + 1;
+        const id = 'adv' + S.chartN;
+        const body = win(id, `Chart${S.chartN}: ${c.t.replace(/ Chart$/, '')}`, { rect: [0.2 + (S.chartN % 5) * 0.02, 0.15 + (S.chartN % 5) * 0.02, 0.5, 0.5], cls: 'pt-advwin' });
+        body.innerHTML = '<canvas class="pt-adv"></canvas>';
+        const cv = body.querySelector('canvas');
+        const job = { def: c, a: { ...a }, from, to, data };
+        new ResizeObserver(() => paintAdv(cv, job)).observe(cv);
+        paintAdv(cv, job);
+    }
+    // Figures 29-37: gray plot area with a dashed grid, blue (then green) series, title above,
+    // legend at the right.
+    const ADV_COLORS = ['#0000ff', '#00ff00', '#ff0000', '#ff00ff', '#00c0c0', '#c08000', '#8000ff', '#000000', '#808000', '#008080'];
+    function paintAdv(cv, job) {
+        const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+        if (!W || !H) return;
+        cv.width = W * dpr; cv.height = H * dpr;
+        const g = cv.getContext('2d');
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.fillStyle = '#c4c2c4'; g.fillRect(0, 0, W, H);
+        g.font = '11px Tahoma, sans-serif'; g.fillStyle = '#000';
+        const { def, data, a } = job;
+        const dt = t => `${mdy(t)} ${hm(t)}`;
+        const period = `${dt(job.from)} to ${dt(new Date(Date.parse(job.to) - 60000).toISOString())}`;
+        const legendBox = (x, y, items, line) => {
+            const w = Math.max(...items.map(([, t]) => g.measureText(t).width)) + 34, h = items.length * 15 + 6;
+            g.fillStyle = '#000'; g.fillRect(x + 3, y + 3, w, h);
+            g.fillStyle = '#fff'; g.fillRect(x, y, w, h); g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w, h);
+            items.forEach(([col, t], i) => {
+                g.fillStyle = col;
+                if (line) g.fillRect(x + 5, y + 10 + i * 15, 12, 2); else { g.fillRect(x + 5, y + 5 + i * 15, 22, 10); g.strokeRect(x + 5.5, y + 5.5 + i * 15, 22, 10); }
+                g.fillStyle = '#000'; g.textAlign = 'left'; g.fillText(t, x + (line ? 22 : 31), y + 14 + i * 15);
+            });
+            return w;
+        };
+        if (data.top) {
+            // Figures 35 and 36.
+            const L = 52, T = 50, B = 52, n = data.top.length, bw = 16, gap = 5, pw = Math.max(n * (bw + gap) + gap, 60), ph = H - T - B;
+            const max = Math.max(...data.top.map(x => x.flights)), step = PM.niceStep(max || 1, 8), top = Math.ceil(max / step) * step || 1;
+            const y = v => T + ph - v / top * ph;
+            g.textAlign = 'left'; g.font = '12px Tahoma, sans-serif'; g.fillStyle = '#000';
+            g.fillText(def.k === 'hold' ? 'Top 10 Arrival Airports with Circular Holding' : 'Top 10 Arrival Airports with Arrival Fix Change', 8, 30);
+            g.font = '11px Tahoma, sans-serif';
+            g.strokeStyle = '#808080'; g.setLineDash([3, 3]);
+            for (let v = 0; v <= top + 1e-9; v += step) { g.beginPath(); g.moveTo(L, y(v)); g.lineTo(L + pw, y(v)); g.stroke(); g.fillStyle = '#000'; g.textAlign = 'right'; g.fillText(String(Math.round(v)), L - 4, y(v) + 4); }
+            g.setLineDash([]); g.strokeStyle = '#000'; g.strokeRect(L + 0.5, T + 0.5, pw, ph);
+            data.top.forEach((x, i) => {
+                const x0 = L + gap + i * (bw + gap);
+                g.fillStyle = '#0000ff'; g.fillRect(x0, y(x.flights), bw, T + ph - y(x.flights));
+                g.strokeRect(x0 + 0.5, y(x.flights) + 0.5, bw, T + ph - y(x.flights));
+                g.fillStyle = '#000'; g.textAlign = 'center'; g.fillText(x.airport, x0 + bw / 2, T + ph + 14 + (i % 2) * 12);
+            });
+            g.textAlign = 'center'; g.fillText('Airport', L + pw / 2, H - 8);
+            g.save(); g.translate(14, T + ph / 2); g.rotate(-Math.PI / 2); g.fillText(def.k === 'hold' ? 'Flights Held' : '# of Flights w/ Changed Arrival Fix', 0, 0); g.restore();
+            legendBox(L + pw + 16, T - 22, [['#0000ff', `Arrivals from ${period}`]], false);
+            return;
+        }
+        const series = data.series, n = data.labels.length;
+        const bar = (def.k === 'act' || def.k === 'filed') && a.type === 'Bar';
+        const items = series.map((s, i) => [ADV_COLORS[i % ADV_COLORS.length], s.name]);
+        g.font = '11px Tahoma, sans-serif';
+        const lw = (def.k === 'sector' && series.length < 2) ? 0 : Math.max(...items.map(([, t]) => g.measureText(t).width)) + 60;
+        const L = 64, R = lw + 14, T = 34, B = 40, pw = Math.max(20, W - L - R), ph = Math.max(20, H - T - B);
+        const vals = series.flatMap(s => s.values);
+        let lo = bar ? 0 : Math.min(...vals), hi = Math.max(...vals);
+        if (hi === lo) { hi += 1; lo = Math.max(0, lo - 1); }
+        const step = PM.niceStep(hi - lo, 12);
+        lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+        const y = v => T + ph - (v - lo) / (hi - lo) * ph;
+        const xs = i => bar ? L + (i + 0.5) * pw / n : L + (n > 1 ? i / (n - 1) : 0.5) * pw;
+        const title = def.k === 'sector' ? 'Sector Load' : def.k === 'center' ? `Center Load on ${period}` : '';
+        g.fillStyle = '#000'; g.textAlign = 'center';
+        if (title) g.fillText(title, L + pw / 2, 20);
+        g.strokeStyle = '#808080'; g.setLineDash([3, 3]); g.lineWidth = 1;
+        for (let v = lo; v <= hi + 1e-9; v += step) {
+            g.beginPath(); g.moveTo(L, y(v)); g.lineTo(L + pw, y(v)); g.stroke();
+            g.fillStyle = '#000'; g.textAlign = 'right'; g.fillText(bar ? String(Math.round(v)) : v.toFixed(1), L - 4, y(v) + 4);
+        }
+        const lab = i => {
+            const t = data.labels[i];
+            if (!bar) return hm(t);
+            const e = new Date(Date.parse(t) + data.bin * 60000).toISOString();
+            return `${t.slice(11, 19)} to ${e.slice(11, 19)}`;
+        };
+        // Labels on round times (Figures 29-30, 34): the first of 15, 30, 60 ... minutes, in whole
+        // bins, that leaves room for the text.
+        const lwid = g.measureText(lab(0)).width + 12, need = Math.max(1, Math.ceil(lwid / (bar ? pw / n : pw / Math.max(1, n - 1))));
+        const every = ([15, 30, 60, 120, 180, 240, 360, 720, 1440].map(m => m / data.bin).find(k => Number.isInteger(k) && k >= need)) || need;
+        for (let i = 0; i < n; i += every) {
+            const x = xs(i);
+            g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + ph); g.stroke();
+            g.fillStyle = '#000'; g.textAlign = 'center'; g.fillText(lab(i), x, T + ph + 14);
+        }
+        g.setLineDash([]); g.strokeStyle = '#000'; g.strokeRect(L + 0.5, T + 0.5, pw, ph);
+        g.save(); g.beginPath(); g.rect(L, T, pw, ph); g.clip();
+        series.forEach((s, si) => {
+            const col = ADV_COLORS[si % ADV_COLORS.length];
+            if (bar) {
+                const bw = pw / n * 0.7 / series.length;
+                s.values.forEach((v, i) => {
+                    const x0 = L + i * pw / n + pw / n * 0.15 + si * bw;
+                    g.fillStyle = col; g.fillRect(x0, y(v), bw, T + ph - y(v));
+                    g.strokeStyle = '#000'; g.strokeRect(x0 + 0.5, y(v) + 0.5, bw - 1, T + ph - y(v));
+                });
+            } else {
+                g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+                s.values.forEach((v, i) => { if (i) g.lineTo(xs(i), y(v)); else g.moveTo(xs(i), y(v)); });
+                g.stroke();
+            }
+        });
+        g.restore();
+        g.fillStyle = '#000'; g.textAlign = 'center'; g.fillText(def.k === 'act' && !bar ? 'Time' : 'Time(Z)', L + pw / 2, H - 8);
+        g.save(); g.translate(14, T + ph / 2); g.rotate(-Math.PI / 2);
+        g.fillText(def.k === 'center' ? `Max # of Flights in Center (${data.bin} min bins)` : '# of Flights', 0, 0); g.restore();
+        if (lw) legendBox(L + pw + 12, T + 8, items, !bar);
+    }
+
     // ---- Search ----
     function queryParams(extra) {
         const p = new URLSearchParams();
         const c = S.crit;
-        for (const k of ['carrier', 'dep', 'arr', 'aid', 'type', 'from', 'to', 'offt', 'ont']) if (c[k]) p.set(k, c[k]);
-        if (!c.from && !c.to) p.set('days', '1');
+        if (S.mode === 'airspace') {
+            const a = airSpec();
+            if (a.spec) p.set('as', JSON.stringify(a.spec));
+        } else {
+            for (const k of ['carrier', 'dep', 'arr', 'aid', 'type', 'from', 'to', 'offt', 'ont']) if (c[k]) p.set(k, c[k]);
+            if (!c.from && !c.to) p.set('days', '1');
+            if (S.xc.length) p.set('xc', JSON.stringify(S.xc));
+        }
         p.set('by', S.by.join(','));
-        if (S.xc.length) p.set('xc', JSON.stringify(S.xc));
         const dq = dqRulesOf(S.dq);
         if (dq.length) p.set('dq', JSON.stringify(dq));
         if (props.bin !== 60) p.set('bin', props.bin);
@@ -550,31 +865,46 @@
         b.querySelector('[data-b=cancel]').onclick = () => { if (searchAbort) searchAbort.abort(); };
     }
     async function runSearch(restore) {
+        if (!restore && (S.page === 'flight' || S.page === 'airspace' || S.page === 'summary')) S.mode = S.page === 'airspace' ? 'airspace' : 'flight';
+        const air = S.mode === 'airspace';
+        if (air) { const a = airSpec(); if (a.error) return alertBox('POET', a.error); }
         status('Searching...', true);
         const p = queryParams({ limit: 2000 });
         const share = queryParams(); share.set('m', S.metrics.join(',')); if (S.crit.min > 1) share.set('min', S.crit.min);
-        share.delete('xc'); share.delete('dq');
+        share.delete('xc'); share.delete('dq'); share.delete('as');
         history.replaceState(null, '', location.pathname + '?' + share);
         store.set('dqLast', S.dq === 'Custom' ? 'Standard' : S.dq);
-        executing(searchText());
+        executing(air ? airText() : searchText());
         searchAbort = new AbortController();
         let data;
-        try { data = await (await fetch('/api/tfm/postops?' + p, { signal: searchAbort.signal })).json(); }
-        catch (e) { closeWin('exec'); status(e && e.name === 'AbortError' ? 'Search interrupted.' : 'Search failed.'); return; }
+        try {
+            const r = await fetch('/api/tfm/postops?' + p, { signal: searchAbort.signal });
+            data = await r.json();
+            if (!r.ok) throw new Error(data.error || 'Search failed.');
+        } catch (e) {
+            closeWin('exec'); status(e && e.name === 'AbortError' ? 'Search interrupted.' : 'Search failed.');
+            if (e && e.name !== 'AbortError' && e.message) alertBox('POET', e.message);
+            return;
+        }
         finally { searchAbort = null; }
         closeWin('exec');
         if (data.enabled === false) { status('Post-ops recorder is off.'); return; }
         if (data.available) S.avail = data.available;
+        const as = data.airspace, pend = as ? as.pendingHours : 0;
+        const notes = [];
+        if (as && as.unknownFixes && as.unknownFixes.length) notes.push(`Unknown fix: ${as.unknownFixes.join(', ')}.`);
+        if (pend) notes.push(`${pend} hour(s) of tracks are still being indexed from the replay recording; run the search again in a minute for them.`);
+        if (as && as.unrecordedHours) notes.push(`${as.unrecordedHours} hour(s) of the period are not in the replay recording.`);
         // Figure 72.
-        if (!data.total) { status('Ready'); alertBox('POET', 'No flights meet your search requirements.', true); return; }
+        if (!data.total) { status('Ready'); alertBox('POET', ['No flights meet your search requirements.', ...notes].join(' '), true); return; }
         S.n++;
         S.res = data; S.sel.clear(); S.deleted.clear(); S.reinst.clear(); S.open = new Set(['all']); S.groupFlights = {};
         S.subOf = {}; S.combined = []; chartView = null;
-        S.desc = searchText();
+        S.desc = air ? airText() : searchText();
         if (restore) applySaved(restore);
         const name = S.name || 'Search' + S.n;
         S.searches.push({ n: S.n, name, tpl: tplOf(), metrics: S.metrics.slice(), res: data, desc: S.desc, flights: [] });
-        status(`Ready (${data.total} flights)`);
+        status(`Ready (${data.total} flights)` + (notes.length ? '. ' + notes.join(' ') : ''));
         drawResults(true);
         if (S.note) noteWindow(true);
     }
@@ -1434,7 +1764,7 @@
             + s.flights.map(f => `<div class="i ii" data-h="${i}" data-w="f" data-k="${esc(f.k)}">${esc(f.label)}</div>`).join('')).join('') || '<div class="dis">No searches run yet.</div>'}</div>`;
         b.querySelectorAll('[data-h]').forEach(d => d.addEventListener('dblclick', () => {
             const s = S.searches[+d.dataset.h];
-            if (d.dataset.w === 'b') { applyTemplate(s.tpl); S.tab = 'crit'; showPage('flight'); return; }
+            if (d.dataset.w === 'b') { applyTemplate(s.tpl); S.tab = 'crit'; showPage(S.mode === 'airspace' ? 'airspace' : 'flight'); return; }
             showSearch(s);
             if (d.dataset.w === 'f') openFlight(d.dataset.k);
         }));

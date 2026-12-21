@@ -244,3 +244,19 @@ html.ws-embed .pt-title { display: none; }
 .pt-ch canvas { outline: none; }
 .pt-chs { display: flex; flex-direction: column; gap: 8px; }
 .pt-chs select { font: 11px Tahoma, sans-serif; }
+
+/* Airspace-Based Search Selection Criteria and the Advanced Charts builder (Figures 28, 64, 66):
+   algorithm tree on the left, Description and Parameters on the right. */
+.pt-air { display: flex; gap: 8px; height: 100%; min-height: 300px; }
+.pt-sb .pt-air.adv { flex: 1; }
+.pt-air > .pt-list { flex: 0 0 52%; }
+.pt-air .right { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pt-air .right .pt-desc { height: 140px; border: 1px solid; border-color: #808080 #fff #fff #808080; padding: 2px 4px; }
+.pt-air .right .grow { flex: 1; overflow: auto; }
+.pt-grid select, .pt-grid input[type=date] { width: 100%; box-sizing: border-box; border: 0; font: inherit; background: #fff; }
+.pt-mapf { display: flex; }
+.pt-mapf input { flex: 1; min-width: 0; }
+.pt-mapf .pt-btn { padding: 0 4px; min-width: 0; height: 16px; font-size: 10px; }
+.pt-pre { white-space: pre-wrap; }
+.pt-advwin .pt-cw-body { overflow: hidden; }
+canvas.pt-adv { display: block; width: 100%; height: 100%; }

@@ -254,7 +254,7 @@ function drawGraph(host, opts) {
         // FSM draws a vertical grid line at every hour.
         if (i > 0 && new Date(b.start).getUTCMinutes() === 0)
             svg.appendChild(el('line', { x1: x, x2: x, y1: padT, y2: H - padB, class: 'grid' }));
-        const g = el('g', { class: 'bar' + (opts.pickable && picked && picked.side === opts.side && b.start >= Math.min(picked.start, picked.end ?? picked.start) && b.start <= Math.max(picked.start, picked.end ?? picked.start) ? ' pick' : ''),
+        const g = el('g', { class: 'bar' + (opts.pickable && picked && !picked.tl && picked.side === opts.side && b.start >= Math.min(picked.start, picked.end ?? picked.start) && b.start <= Math.max(picked.start, picked.end ?? picked.start) ? ' pick' : ''),
                             'data-i': i, 'data-side': opts.side });
         g.appendChild(el('rect', { x, y: padT, width: bw, height: H - padT - padB, class: 'hit' }));
         let acc = 0;
@@ -345,7 +345,72 @@ function render() {
         '<span><i class="lrate"></i>Rate</span>'
         + (data.rates && data.rates.tfdm && data.rates.tfdm.demand ? '<span><i class="lfc"></i>TFDM forecast</span>' : '')
         + '<span><i class="lnow"></i>Now</span>');
+    renderMain();
+    renderTimeLine();
     renderList();
+}
+
+// ── FSM main window and Time Line ───────────────────────────────────────────
+
+// The main window's toolbar: Search By Callsign, GDT Mode and Update need a data set, as in
+// the screenshots. The element buttons (APT/E, APT/G) switch between the live data set and
+// GDT Setup; which one is active is drawn as FSM draws it.
+let mainElem = 'E', gdtOpened = false;
+function renderMain() {
+    const has = !!data;
+    for (const id of ['mbSearch', 'mbGdt', 'mbUpdate']) $(id).disabled = !has;
+    const gOpen = gdtOpened || !!gdp;
+    $('mbElems').hidden = !has;
+    if (has) {
+        const btns = [['E', `${data.apt}/E`]].concat(gOpen ? [['G', `${data.apt}/G`]] : []);
+        if (!gOpen && mainElem === 'G') mainElem = 'E';
+        $('mbElems').innerHTML = btns.map(([k, t]) => `<button type="button" data-el="${k}" class="${k === mainElem ? 'on' : ''}">${esc(t)}</button>`).join('');
+    }
+    $('mbStatus').textContent = 'Connected Servers: SWIM (TFMS, TFDM, TBFM)'
+        + (has ? `   Data Set: ${data.apt} ${fsmStamp(data.ts)} ${mainElem === 'G' ? 'GDT' : 'LIVE'}` : '');
+}
+$('mbOpen').addEventListener('click', () => showDlg('dlgOpen'));
+$('mbGdt').addEventListener('click', () => { mainElem = 'G'; openGdt(); renderMain(); });
+$('mbUpdate').addEventListener('click', () => load());
+$('mbSearch').addEventListener('click', () => { $('sMsg').textContent = ''; showDlg('dlgSearch'); });
+$('mbElems').addEventListener('click', e => {
+    const b = e.target.closest('[data-el]');
+    if (!b) return;
+    mainElem = b.dataset.el;
+    if (mainElem === 'G') openGdt(); else scrollTo({ top: 0, behavior: 'smooth' });
+    renderMain();
+});
+$('formSearch').addEventListener('submit', e => {
+    e.preventDefault();
+    const cs = $('sCs').value.trim().toUpperCase(), orig = $('sOrig').value.trim().toUpperCase().replace(/^K(?=[A-Z0-9]{3}$)/, '');
+    if (!data || !cs) return;
+    const hits = data.flights.filter(f => (f.cs || '').toUpperCase() === cs
+        && (!orig || String(f.dir === 'a' ? f.other || '' : data.apt).toUpperCase().replace(/^K(?=[A-Z0-9]{3}$)/, '') === orig));
+    if (!hits.length) { $('sMsg').textContent = `${cs} is not in the ${data.apt} data set.`; return; }
+    $('dlgSearch').hidden = true;
+    const t = hits.map(f => Math.floor(Date.parse(f.t) / 60000) * 60000);
+    picked = { tl: true, side: hits[0].dir, start: Math.min(...t), end: Math.max(...t) };
+    picked.search = cs;
+    render();
+});
+
+FsmTimeLine.init($('tl'), {
+    color: f => (STATUS.find(x => x.k === f.st) || STATUS[STATUS.length - 1]).col,
+    rate: () => { const r = pickRate(); return (dirs === 'd' ? r.adr : r.aar) || null; },
+    onSelect: s => { picked = { tl: true, side: dirs === 'd' ? 'd' : 'a', start: s.start, end: s.end }; render(); },
+});
+function renderTimeLine() {
+    if (!data || !FsmTimeLine.open) return;
+    const side = dirs === 'd' ? 'd' : 'a';
+    FsmTimeLine.update({ apt: data.apt, stamp: fsmStamp(data.ts), arr: side === 'a', from: data.from, to: data.to,
+        flights: data.flights.filter(f => f.dir === side) });
+}
+function openTimeLine() {
+    if (!data) return showDlg('dlgOpen');
+    const side = dirs === 'd' ? 'd' : 'a';
+    FsmTimeLine.show({ apt: data.apt, stamp: fsmStamp(data.ts), arr: side === 'a', from: data.from, to: data.to,
+        flights: data.flights.filter(f => f.dir === side) });
+    if ($('tl')._ws) $('tl')._ws.focus?.(); else $('tl').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 // FSM's window-title date: "2011/Dec/27 1700".
@@ -374,6 +439,16 @@ function fsmTable(cols, rows) {
 
 function renderList() {
     if (!picked || !data) { FsmFlightList.hide(); return; }
+    if (picked.tl) {
+        const fl = data.flights.filter(f => {
+            if (f.dir !== picked.side) return false;
+            if (picked.search && (f.cs || '').toUpperCase() !== picked.search) return false;
+            const m = Math.floor(Date.parse(f.t) / 60000) * 60000;
+            return m >= picked.start && m <= picked.end;
+        });
+        FsmFlightList.show({ apt: data.apt, ts: data.ts, arr: picked.side === 'a', start: picked.start, end: picked.end, flights: fl });
+        return;
+    }
     const bins = picked.side === 'a' ? window._binsA : window._binsD;
     const b = bins && bins.find(x => x.start === picked.start);
     if (!b) { FsmFlightList.hide(); return; }
@@ -663,9 +738,9 @@ function setStatus(text, bad) {
 async function load() {
     const apt = $('apt').value.trim().toUpperCase();
     if (!apt) {
-        setStatus('No element open. File > Open Element.');
+        setStatus('No data set open. File > Open Data Set.');
         $('fsmWt').textContent = 'Bar Graph';
-        $('note').textContent = 'Open an airport (ATL or KATL) with File > Open Element.';
+        $('note').textContent = 'Open an airport (ATL or KATL) with File > Open Data Set.';
         showDlg('dlgOpen');
         return;
     }
@@ -726,7 +801,7 @@ document.querySelectorAll('.fsm-dlg').forEach(d => {
 const clickIn = (id, sel) => () => { const b = $(id).querySelector(sel); if (b) b.click(); };
 const MENUS = {
     file: { label: 'File', items: [
-        ['Open Element...', () => showDlg('dlgOpen')],
+        ['Open Data Set...', () => showDlg('dlgOpen')],
         ['Refresh', () => load()],
         null,
         ['Save...', saveGraphs],
@@ -740,6 +815,7 @@ const MENUS = {
         [() => (rateLine ? '\u2713 ' : '\u2003') + 'ADL AAR Line', () => { rateLine = !rateLine; saveUrl(); render(); }],
         null,
         ['GDT Setup', openGdt],
+        ['Time Line', () => openTimeLine()],
         ['Bar Graph', () => scrollTo({ top: 0, behavior: 'smooth' })],
     ] },
     bargraph: { label: 'Bar Graph', items: [
@@ -752,6 +828,21 @@ const MENUS = {
         ['30 Minute Bins', clickIn('bins', '[data-min="30"]')],
         ['60 Minute Bins', clickIn('bins', '[data-min="60"]')],
     ] },
+    // The main window's menu bar (Figure of the FSM main window). What each of Reports,
+    // Alerts, Utilities and Window holds is not in any source here, so they are grayed.
+    mfile: { label: 'File', items: [
+        ['Open Data Set...', () => showDlg('dlgOpen')],
+        ['Update', () => load()],
+    ] },
+    mview: { label: 'View', items: [
+        ['Bar Graph', () => scrollTo({ top: 0, behavior: 'smooth' })],
+        ['Time Line', () => openTimeLine()],
+        ['GDT Setup', () => { mainElem = 'G'; openGdt(); renderMain(); }],
+    ] },
+    reports: { label: 'Reports', items: [['(not documented)', null]] },
+    alerts: { label: 'Alerts', items: [['(not documented)', null]] },
+    utilities: { label: 'Utilities', items: [['(not documented)', null]] },
+    window: { label: 'Window', items: [['(not documented)', null]] },
     gdtfile: { label: 'File', items: [
         ['Model', () => runGdp()],
         ['Clear Model', () => $('gClear').click()],
@@ -771,12 +862,14 @@ FsmFlightList.init($('list'), {
 });
 const WS_WINDOWS = !!(window.WsDetach && WsDetach.enabled());
 if (window.WsDetach) {
-    for (const id of ['dlgOpen', 'dlgRates', 'dlgHelp']) WsDetach.watch($(id), { bar: '.fsm-wt' });
+    for (const id of ['dlgOpen', 'dlgRates', 'dlgHelp', 'dlgSearch']) WsDetach.watch($(id), { bar: '.fsm-wt' });
     WsDetach.watch($('list'), { bar: '.fsm-wt', width: 900, onClose: () => { picked = null; render(); } });
+    WsDetach.watch($('tl'), { bar: '.fsm-wt', width: 560, onClose: () => { if (picked && picked.tl) { picked = null; FsmTimeLine.clear(); render(); } } });
     if (WS_WINDOWS) $('gdp').hidden = true;
     WsDetach.watch($('gdp'), { bar: '#gdtWt', width: 1000 });
 }
 function openGdt() {
+    gdtOpened = true;
     const g = $('gdp');
     if (WS_WINDOWS) { g.hidden = false; g._ws?.focus(); return; }
     g.hidden = false;
@@ -793,7 +886,8 @@ function openMenu(btn) {
         if (!it) { fsmMenu.appendChild(document.createElement('hr')); continue; }
         const b = document.createElement('button');
         b.type = 'button'; b.textContent = typeof it[0] === 'function' ? it[0]() : it[0];
-        b.addEventListener('click', () => { closeMenu(); it[1](); });
+        if (!it[1]) b.disabled = true;
+        else b.addEventListener('click', () => { closeMenu(); it[1](); });
         fsmMenu.appendChild(b);
     }
     const r = btn.getBoundingClientRect();

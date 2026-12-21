@@ -187,3 +187,12 @@ body.one .bay { display: none; min-width: 0; }
 body.one .bay.on { display: flex; }
 body.one .bay .bh { display: none; }
 body.one .bhint { padding-right: 0; }
+
+/* DELETE ALL on the printer and on each bay header (ours, ledger D18) */
+.bdel { font: 700 10px "Segoe UI", Arial, sans-serif; letter-spacing: .5px; padding: 2px 6px; background: #3a3a3a; color: #eee; border: 1px solid #222; border-radius: 2px; cursor: pointer; }
+.bdel:hover { background: #8a2a2a; }
+.bay .bh { display: flex; align-items: center; justify-content: center; gap: 8px; position: relative; }
+.bay .bh .bdel { position: absolute; right: 6px; }
+body.one .bay .bh { display: flex; justify-content: flex-end; padding: 3px 6px; }
+body.one .bay .bh .bn { display: none; }
+body.one .bay .bh .bdel { position: static; }

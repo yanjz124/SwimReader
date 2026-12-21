@@ -11,6 +11,7 @@
   let st = null;        // { printed:{key:rev}, tray:[strip], bays:{name:[strip]}, notes:{id:{blk:text}}, amend:{key:{...}}, local:{key:plan}, seq, online, queue:[] }
   let last = [];        // the last strips the server returned
   let selected = null;  // bay strip id
+  const cleared = {};   // DELETE ALL / CLEAR ALL undo, by scope ("all", "tray" or a bay name)
 
   function load(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } }
@@ -630,7 +631,13 @@
     row.querySelectorAll(".bl").forEach((l) => { keep[l.dataset.bay] = l.scrollTop; });
     row.replaceChildren(...bayNames().map((name) => {
       const bay = el("div", "bay");
-      bay.append(el("div", "bh", name));
+      const bh = el("div", "bh");
+      const bdel = el("button", "bdel", cleared[name] ? "UNDO DELETE" : "DELETE ALL");
+      bdel.type = "button";
+      bdel.title = cleared[name] ? `Put back the strips just deleted from ${name}` : `Delete every strip in ${name}. Press again to undo.`;
+      bdel.addEventListener("click", (e) => { e.stopPropagation(); clearScope(name); });
+      bh.append(el("span", "bn", name), bdel);
+      bay.append(bh);
       const list = el("div", "bl");
       const items = st.bays[name] || [];
       if (!items.length) list.append(el("div", "empty", "EMPTY"));
@@ -919,22 +926,40 @@
     persist(); renderStatus();
   });
   // CLEAR ALL empties the tray and the bays (ours; a real position pulls strips by hand). The
-  // printed record stays, so nothing reprints. One UNDO puts back what was cleared.
-  let cleared = null;
-  $("btnClear").addEventListener("click", () => {
-    if (cleared) {
-      st.tray = [...cleared.tray, ...st.tray];
-      for (const [b, l] of Object.entries(cleared.bays)) st.bays[b] = [...l, ...(st.bays[b] || [])];
-      Object.assign(st.notes, cleared.notes);
-      cleared = null;
-    } else {
+  // printed record stays, so nothing reprints. One UNDO puts back what was cleared. The printer
+  // and each bay also have their own DELETE ALL (scope "tray" or the bay's name), each with its
+  // own UNDO, so clearing the departures leaves the arrivals and the printer alone.
+  const takeNotes = (list) => { const n = {}; for (const d of list) if (st.notes[d.id]) { n[d.id] = st.notes[d.id]; delete st.notes[d.id]; } return n; };
+  function clearScope(scope) {
+    const c = cleared[scope];
+    if (c) {
+      if (c.tray) st.tray = [...c.tray, ...st.tray];
+      for (const [b, l] of Object.entries(c.bays || {})) st.bays[b] = [...l, ...(st.bays[b] || [])];
+      Object.assign(st.notes, c.notes);
+      delete cleared[scope];
+    } else if (scope === "all") {
       if (!st.tray.length && !Object.values(st.bays).some((l) => l.length)) return;
-      cleared = { tray: st.tray, bays: st.bays, notes: st.notes };
+      cleared.all = { tray: st.tray, bays: st.bays, notes: st.notes };
       st.tray = []; st.bays = {}; st.notes = {}; selected = null;
+    } else if (scope === "tray") {
+      if (!st.tray.length) return;
+      cleared.tray = { tray: st.tray, notes: takeNotes(st.tray) };
+      st.tray = [];
+    } else {
+      const l = st.bays[scope] || [];
+      if (!l.length) return;
+      if (l.some((d) => d.id === selected)) selected = null;
+      cleared[scope] = { bays: { [scope]: l }, notes: takeNotes(l) };
+      st.bays[scope] = [];
     }
-    $("btnClear").textContent = cleared ? "UNDO CLEAR" : "CLEAR ALL";
-    persist(); renderTray(); renderBays();
-  });
+    persist(); renderTray(); renderBays(); clearLabels();
+  }
+  function clearLabels() {
+    $("btnClear").textContent = cleared.all ? "UNDO CLEAR" : "CLEAR ALL";
+    $("btnTrayDel").textContent = cleared.tray ? "UNDO DELETE" : "DELETE ALL";
+  }
+  $("btnClear").addEventListener("click", () => clearScope("all"));
+  $("btnTrayDel").addEventListener("click", () => clearScope("tray"));
   $("btnSort").addEventListener("click", sortBays);
   $("btnBlank").addEventListener("click", () => print({ kind: "blank", lines: st.online }, { force: true }));
   $("btnDiag").addEventListener("click", () => print({ kind: "diag" }, { force: true }));
@@ -1187,7 +1212,7 @@
     setup = s; save("fdio.setup", s);
     document.body.classList.toggle("green", s.paper === "green");
     st = { ...fresh(), ...load(posKey(), {}) };
-    last = []; selected = null; cleared = null; $("btnClear").textContent = "CLEAR ALL";
+    last = []; selected = null; for (const k of Object.keys(cleared)) delete cleared[k]; clearLabels();
     $("setup").hidden = true;
     $("pos").textContent = s.mode === "enroute" ? `${s.fac} SECTOR ${s.sec.padStart(2, "0")}` : `${s.apts.join(" ")}${s.pos ? " · POS " + s.pos : ""}`;
     $("crtOut").replaceChildren();

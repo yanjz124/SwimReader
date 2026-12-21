@@ -1,6 +1,6 @@
 # FSM demand, GDP and GS modeler (`/tfm/demand`)
 
-Code: `tools/SwimServer/wwwroot/tfm/demand.*`, `tfm/fsm-flightlist.js`, `tfm/fsm-timeline.js`, `TfmsDemand.cs`, `Services/GsModel.cs`.
+Code: `tools/SwimServer/wwwroot/tfm/demand.*`, `tfm/fsm-flightlist.js`, `tfm/fsm-timeline.js`, `TfmsDemand.cs`, `Services/GdpModel.cs`, `Services/GsModel.cs`, `Services/AfpModel.cs`, `TfmsAfp.cs`.
 
 Sources: **ALG** = FSM v8.4 Algorithms (App. C RBS++, C.5.7 ground stop, C.6 airborne holding);
 **ADL** = ADL File Specification v14.1; **REF** = March 2012 FSM refresher and FSM/ESM 13 deck
@@ -29,6 +29,15 @@ Sources: **ALG** = FSM v8.4 Algorithms (App. C RBS++, C.5.7 ground stop, C.6 air
 | GS modeler | ALG C.5.7 | APPROX | Include Only Options as for the GDP; no user-category filter, specific exemptions or purge |
 | GS double-penalty test uses a controlled flight's CTA as its schedule | ALG C.5.7 aa | REAL | |
 | Proposed advisory draft | ADV | REAL | Marked as a model |
+| AFP modeler: the GDP algorithm on FCA entry times (ENTRY for ETA, IENTRY for wheel arrival, ETE = ENTRY - ETD) | ALG C.4 | APPROX | Same omissions as the GDP modeler (no compression, substitutions, purge, GAAP/UDP) |
+| AFP inputs: no arrival fix, aircraft type and carrier only, departure centers, exempt arrival airports | ALG C.4 inputs d-e, m, n | REAL | No specific flight or departure airport exemptions |
+| AFP: a flight controlled by an airport GDP or another FCA's AFP is exempt by control element and its slot removed | ALG C.4 Steps 2n, 2o, 7a | APPROX | Control element read from TFMS FCA flight lists: on this FCA's it is this program's, another's is that AFP's, none is taken as an airport GDP's. Override AFP not offered |
+| AFP entry time | ALG C.4 (ENTRY) | APPROX | TFMS's entry time when the area has a TFMS flight list; otherwise the first crossing of the TFMS route traversal into the polygon or across the line, interpolated between timed waypoints |
+| AFP altitude band | ADV AFP line 4 | APPROX | Printed in the advisory; not applied to the flights, since the TFMS traversal has no altitudes |
+| AFP rate with none entered | | OURS | An FCA has no published capacity; the model runs at the demand's own hourly average and says so |
+| AFP chosen in GDT Setup (Program Type AFP - DAS, then an FCA list) | ALG C.4 | APPROX | FSM opens the FCA as its own data set; ours picks it in the GDT window over the airport data set. The list is TFMS FEAs and FCAs whose window has not ended |
+| AFP flight list adds DEST and shows ENTRY for ETA | | OURS | No source shows an AFP flight list |
+| Proposed AFP advisory: header, CTL ELEMENT, ELEMENT TYPE, ALTITUDES INCLUDED, ADL TIME, DELAY ASSIGNMENT MODE, ENTRY ESTIMATED FOR, program period, rate, pop-up, FLT INCL dynamic list, DEP SCOPE ALL or MANUAL, EXEMPT ARR FACILITIES, DELAY LIMIT, max and average delay | ADV "AFP Advisory - Proposed" lines 1-24 | REAL | Lines 7, 14, 15, 17 and 23 left out (no override, facility or Canadian data, no user update time). Marked as a model in COMMENTS |
 | Bar Graph menu bar File / View / Bar Graph / Display / Help | REF, E13 | REAL | Menu titles only; no source opens these menus |
 | View > ADL AAR Line (show or hide the rate line) | AFB p. 2 | REAL | Rate from TFMS, TFDM or TBFM as above |
 | Menu items (Open Data Set, Refresh, Save, Print, Rates, tab and bin items) | | OURS | Item lists of the Bar Graph menus are not in any source; ours repeat the window's own controls |

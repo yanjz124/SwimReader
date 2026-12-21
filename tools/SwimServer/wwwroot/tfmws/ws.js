@@ -98,7 +98,9 @@
         rtfsa: { name: 'RT-FSA', kind: 'web', w: 1000, h: 700, url: () => '/tfm/compliance', match: /^\/tfm\/compliance/ },
         report: { name: 'Metering Report', kind: 'web', w: 1000, h: 700, url: () => '/tbfm/report', match: /^\/tbfm\/(.+\/)?report/ },
         prd: { name: 'Preferred Route Check', kind: 'web', w: 980, h: 680, url: () => '/tfm/prd', match: /^\/tfm\/prd/ },
-        poet: { name: 'Post-Ops (POET)', kind: 'web', w: 1100, h: 720, url: () => '/tfm/poet', match: /^\/tfm\/poet/ },
+        // POET is a Windows program (POET v2.2 User Guide p. 3: poet.exe, a desktop shortcut), not
+        // a web page: its own window, titled as Figure 3's main window, with no browser around it.
+        poet: { name: 'Post-Ops (POET)', kind: 'x', w: 1100, h: 720, url: () => '/tfm/poet', title: () => 'POET [POET 2.2]', match: /^\/tfm\/poet/ },
         dvrec: { name: 'Diversion Recovery', kind: 'web', w: 1100, h: 640, url: () => '/tfm/diversions', match: /^\/tfm\/diversions/ },
         firefox: { name: 'Firefox Web Browser', kind: 'web', w: 980, h: 700, url: () => '/tfm/advisories' },
     };

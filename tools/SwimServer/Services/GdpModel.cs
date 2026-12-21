@@ -100,6 +100,9 @@ internal static class GdpModel
         /// <summary>Its EDCT was issued by another control element (an AFP, by TFMS's FCA
         /// flight lists): it goes in Q3, not Q2 (C.3 Step 3c-b).</summary>
         public bool OtherElement { get; init; }
+        /// <summary>An exemption decided by the caller before the GDP rules (an AFP's exempt
+        /// arrival airport or control element, FSM C.4 Step 2).</summary>
+        public string? ForcedExempt { get; init; }
 
         /// <summary>En route time, ETA less ETD, when both are known and in order.</summary>
         public TimeSpan? Ete => Etd is { } d && Eta > d ? Eta - d : null;
@@ -166,6 +169,7 @@ internal static class GdpModel
     /// <summary>Why a flight is exempt, or null if it is controlled.</summary>
     public static string? ExemptReason(Flight f, Params p)
     {
+        if (f.ForcedExempt is not null) return f.ForcedExempt;
         if (f.Airborne) return ExActive;
         // Step 2b: the CTD if it has one, else its departure time.
         if ((f.Ctd ?? f.Etd) is { } dep && dep < p.Now.AddMinutes(p.PlusMin)) return ExDeparting;

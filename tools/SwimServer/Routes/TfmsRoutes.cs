@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.WebSockets;
+using System.Text.Json;
 
 namespace SwimServer;
 
@@ -486,6 +487,108 @@ static class TfmsRoutes
                 }).OrderBy(f => f.cta),
             }, ctx.JsonOpts);
         });
+        // A what-if Airspace Flow Program over a TFMS FEA/FCA (AfpModel: FSM v8.4 C.4, which is
+        // the GDP algorithm on entry times). start/end HHMM or ISO (default: the area's own window
+        // if still ahead, else the next hour for four hours); rates per hour of entries (default:
+        // the demand's own hourly average, so a run with no rate shows the demand undelayed);
+        // centers = non-exempt departure centers; exarr = exempt arrival airports; plus, ceiling,
+        // popup, actype, carrier as for the GDP.
+        app.MapGet("/api/tfms/afp/{fcaId}", (HttpContext http, string fcaId, string? start, string? end,
+                                             string? rates, int? after, int? plus, int? ceiling,
+                                             string? centers, string? exarr, string? popup,
+                                             string? actype, string? carrier) =>
+        {
+            var fca = ctx.Tfms.FcaById(fcaId);
+            if (fca is null) return Results.NotFound(new { error = "no such FEA/FCA" });
+            if (fca.Points is not { Count: >= 2 }) return Results.BadRequest(new { error = "this area has no shape yet" });
+            var now = DateTime.UtcNow;
+            var defStart = fca.Start is { } fs && fs > now ? DemandChart.BinStart(fs, 15)
+                         : DemandChart.BinStart(now, 60).AddHours(1);
+            var t0 = GdpModel.ParseTime(start, now) ?? defStart;
+            var t1 = GdpModel.ParseTime(end, now)
+                     ?? (fca.End is { } fe && fe > t0 && start is null ? fe : t0.AddHours(4));
+            while (t1 <= t0) t1 = t1.AddDays(1);
+            if ((t1 - t0).TotalHours > 24) return Results.BadRequest(new { error = "program longer than 24 h" });
+            var rateList = GdpModel.ParseRates(rates);
+            if (rates is not null && rateList is null) return Results.BadRequest(new { error = "rates must be 0-300 per hour, e.g. 60,60,50" });
+            var popupList = string.IsNullOrWhiteSpace(popup) ? null : GdpModel.ParseRates(popup);
+            if (!string.IsNullOrWhiteSpace(popup) && popupList is null) return Results.BadRequest(new { error = "popup must be 0-300 per hour, e.g. 2,2,1" });
+            HashSet<string>? Set(string? v, bool lid) =>
+                string.IsNullOrWhiteSpace(v) || v.Trim().Equals("ALL", StringComparison.OrdinalIgnoreCase) ? null
+                : v.Split(new[] { ',', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries)
+                   .Select(c => lid ? NasRoutes.Lid(c.Trim().ToUpperInvariant()) : c.Trim().ToUpperInvariant())
+                   .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var scope = Set(centers, false);
+            var exArr = Set(exarr, true);
+            // C.4 inputs d-e: type and carrier only; an AFP has no arrival fix.
+            var include = ProgramFilter.From(null, actype, carrier);
+
+            var reveal = LaddService.Reveal(http);
+            var entries = ctx.Tfms.FcaEntries(fca, t0.AddHours(-2), t1.AddHours(6), reveal);
+            var inWindow = entries.Count(x => x.Entry >= t0 && x.Entry < t1);
+            var hours = Math.Max(1, (t1 - t0).TotalHours);
+            var demandRate = Math.Max(1, (int)Math.Ceiling(inWindow / hours));
+            rateList ??= new List<int> { demandRate };
+            var afterRate = after is > 0 ? after.Value : rateList[^1];
+            var pl = Math.Clamp(plus ?? 45, 0, 240);
+            var edcts = EdctIndex(ctx);
+
+            var keyed = entries.Select((x, i) => (key: i.ToString(), x, edct: EdctFor(edcts, x.Flight).Edct)).ToList();
+            var model = GdpModel.Run(keyed.Select(k =>
+            {
+                var f = k.x.Flight;
+                var ctl = AfpModel.ControlOf(k.edct is not null, k.x.OnFca, fca.FcaId);
+                // Entry offset from departure: the element's ETE (C.4 Step 3).
+                DateTime? schedEntry = f.Etd is { } etd && k.x.Entry > etd ? (f.OrigDep ?? etd) + (k.x.Entry - etd) : null;
+                return new GdpModel.Flight(k.key, k.x.Entry, f.Etd, schedEntry, f.Airborne, f.DepCenter, null)
+                {
+                    Ctd = k.edct, BaseEtd = f.OrigDep, Carrier = f.Carrier, AcCat = f.AcCat,
+                    ForcedExempt = AfpModel.AfpExempt(ctl, f.ArrArpt, exArr),
+                };
+            }),
+                new GdpModel.Params(t0, t1, rateList, afterRate, now, pl, ceiling is > 0 ? ceiling : null,
+                    scope, null, popupList, include));
+            var byKey = keyed.ToDictionary(k => k.key);
+
+            var depCenters = entries.Where(x => x.Entry >= t0 && x.Entry < t1 && x.Flight.DepCenter is not null)
+                .GroupBy(x => x.Flight.DepCenter!).Select(g => new { id = g.Key, n = g.Count() })
+                .OrderByDescending(g => g.n).ThenBy(g => g.id).ToList();
+            var arrApts = entries.Where(x => x.Entry >= t0 && x.Entry < t1 && x.Flight.ArrArpt is not null)
+                .GroupBy(x => NasRoutes.Lid(x.Flight.ArrArpt!)).Select(g => new { id = g.Key, n = g.Count() })
+                .OrderByDescending(g => g.n).ThenBy(g => g.id).Take(15).ToList();
+
+            return Results.Json(new
+            {
+                type = "AFP", apt = fca.FcaId, element = fca.FcaId, name = fca.Name, elementType = fca.Type,
+                floorFt = fca.FloorFt, ceilingFt = fca.CeilingFt, fcaStart = fca.Start, fcaEnd = fca.End,
+                ts = now, start = t0, end = t1, rates = rateList, popup = popupList, after = afterRate,
+                aar = (int?)null, demandRate, plus = pl, ceiling, centers = scope?.OrderBy(c => c).ToArray(),
+                exarr = exArr?.OrderBy(c => c).ToArray(), include = IncludeJson(include),
+                entriesFromTfms = entries.Count(x => x.FromTfms), entriesFromRoute = entries.Count(x => !x.FromTfms),
+                summary = new
+                {
+                    included = model.Included, controlled = model.Controlled, delayed = model.Delayed,
+                    totalDelayMin = model.TotalDelayMin, maxDelayMin = model.MaxDelayMin,
+                    avgDelayMin = model.AvgDelayMin, exempt = model.Exempt, pastEnd = model.PastEnd,
+                    lastCta = model.LastCta, prevControlled = model.PrevControlled, excluded = model.Excluded,
+                },
+                depCenters,
+                arrApts,
+                flights = model.Flights.Select(a =>
+                {
+                    var k = byKey[a.Key]; var f = k.x.Flight;
+                    return new
+                    {
+                        cs = f.Callsign, type = f.Type, orig = f.DepArpt, dest = f.ArrArpt, ctr = f.DepCenter, car = f.Carrier,
+                        uc = f.UserCat, ac = f.AcCat, afix = f.Afix,
+                        st = DemandChart.FsmStatus(f.Status, f.Airborne, f.RwyArr, f.Diverted, k.edct, f.Etd, now),
+                        inc = a.Included, ex = a.Exempt, eta = a.Eta, etd = a.Etd, arr = f.Eta,
+                        cta = a.Cta, edct = a.Edct, delay = a.DelayMin, capped = a.Capped, edctNow = k.edct,
+                        prevEdct = a.PrevEdct, src = k.x.FromTfms ? "tfms" : "route",
+                    };
+                }).OrderBy(f => f.cta),
+            }, ctx.JsonOpts);
+        });
 
         // Predicted sector/center load in quarter hours (the Monitor Alert matrix at /tfm/sectors).
         // See SectorLoad for how spans are built and what n/peak mean.
@@ -740,6 +843,76 @@ static class TfmsRoutes
             return Results.Json(hit.Body, ctx.JsonOpts);
         });
 
+        // POET Map flown tracks (FlownTracks): the recorded ERAM positions of each listed leg, read
+        // from the per-hour index the heatmap's ERAM reduction writes. Up to two closed hours that
+        // are recorded but not yet indexed are built per request; the rest come back as
+        // pendingHours so the page asks again. LADD callsigns get no track unless revealed.
+        app.MapPost("/api/tfm/postops/tracks", async (HttpContext c) =>
+        {
+            List<TrackAsk>? asks;
+            try { asks = (await JsonSerializer.DeserializeAsync<TrackReq>(c.Request.Body, TrackReqJson))?.Flights; }
+            catch { return Results.BadRequest(new { error = "bad request" }); }
+            if (asks == null || asks.Count == 0 || asks.Count > 300) return Results.BadRequest(new { error = "1 to 300 flights" });
+            bool reveal = LaddService.Reveal(c);
+
+            var recorded = HeatmapRoutes.EramHours();
+            var indexed = FlownTracks.Hours();
+            DateTime? oldestRec = recorded.Count > 0 ? recorded.Keys.Min() : null;
+            FlownTracks.PruneTo(oldestRec);
+            var current = FlownTracks.Floor(DateTime.UtcNow);
+            var have = new HashSet<DateTime>(indexed.Where(h => oldestRec == null || h >= oldestRec));
+            var span = have.Concat(recorded.Keys.Where(h => h < current)).ToList();
+            DateTime? first = span.Count > 0 ? span.Min() : null, last = span.Count > 0 ? span.Max().AddHours(1) : null;
+
+            var windows = asks.Select(a => FlownTracks.Window(a.Off, a.On)).ToList();
+            var need = new SortedSet<DateTime>();
+            for (int i = 0; i < asks.Count; i++)
+                if (windows[i] is { } w)
+                    for (var h = FlownTracks.Floor(w.from); h <= w.to; h = h.AddHours(1)) need.Add(h);
+
+            int built = 0, pending = 0;
+            foreach (var h in need.Reverse())
+            {
+                if (have.Contains(h) || h >= current || !recorded.TryGetValue(h, out var files)) continue;
+                if (built >= 2) { pending++; continue; }
+                await HeatmapRoutes.EnsureFlownHour(h, files);
+                built++;
+                if (FlownTracks.Has(h)) have.Add(h);
+            }
+
+            var hours = new Dictionary<DateTime, Dictionary<string, List<FlownTracks.Seg>>?>();
+            var tracks = new List<object>();
+            for (int i = 0; i < asks.Count; i++)
+            {
+                var a = asks[i];
+                string state;
+                List<int>? pts = null;
+                if (windows[i] is not { } w || string.IsNullOrWhiteSpace(a.Aid)) state = "notime";
+                else if (!reveal && LaddService.IsBlocked(a.Aid, null)) state = "ladd";
+                else if (first == null || w.to < first) state = "before";
+                else
+                {
+                    var pieces = new List<FlownTracks.Seg>();
+                    bool waiting = false;
+                    for (var h = FlownTracks.Floor(w.from); h <= w.to; h = h.AddHours(1))
+                    {
+                        if (!have.Contains(h)) { if (recorded.ContainsKey(h) || h >= current) waiting = true; continue; }
+                        if (!hours.TryGetValue(h, out var idx)) hours[h] = idx = FlownTracks.Read(h);
+                        if (idx != null && idx.TryGetValue(a.Aid.Trim(), out var segs)) pieces.AddRange(segs);
+                    }
+                    pts = FlownTracks.Stitch(pieces, a.Dep, a.Arr, w.from, w.to);
+                    state = pts.Count >= 6 ? (waiting ? "partial" : "ok") : waiting ? "pending" : "none";
+                    if (pts.Count < 6) pts = null;
+                }
+                tracks.Add(new { i, state, p = pts });
+            }
+            return Results.Json(new
+            {
+                history = first == null ? null : new { first, last },
+                stepSec = FlownTracks.StepSec, pendingHours = pending, tracks,
+            }, ctx.JsonOpts);
+        });
+
         // Diversion recovery list (Diversions): SFDPS flights filed with DVRSN in the remarks, plus
         // TFMS's diversion indicator wherever it is not NO_DIVERSION. LADD flights are left out.
         app.MapGet("/api/tfm/diversions", (HttpContext c) =>
@@ -915,6 +1088,17 @@ static class TfmsRoutes
         title = a.Title, text = a.Text, asIssued = a.AsIssued, issuedKey = a.IssuedKey,
         lastSeen = a.LastSeen, seen = a.Seen,
     };
+
+    sealed class TrackAsk
+    {
+        public string Aid { get; set; } = "";
+        public string? Dep { get; set; }
+        public string? Arr { get; set; }
+        public DateTime? Off { get; set; }
+        public DateTime? On { get; set; }
+    }
+    sealed class TrackReq { public List<TrackAsk>? Flights { get; set; } }
+    private static readonly System.Text.Json.JsonSerializerOptions TrackReqJson = new() { PropertyNameCaseInsensitive = true };
 }
 
 /// <summary>Body of <c>POST /api/tfm/compliance/reason</c>.</summary>

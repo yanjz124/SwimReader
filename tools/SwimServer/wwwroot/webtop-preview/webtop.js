@@ -181,8 +181,8 @@
     // ── Launch ─────────────────────────────────────────────────────────────
     function launch(a, url) {
         url = url || a.url;
-        const one = running(a.k)[0];
-        if (one && !url.includes('?')) {           // a second click brings the running one forward
+        const one = running(a.k).find(r => r.url === url);
+        if (one) {                                 // starting it again brings the running one forward
             if (one.mode === 'window') one.w.focus();
             else if (one.mode === 'desk') { restore(one); focusWin(one); }
             else showKiosk(one);
@@ -372,7 +372,7 @@
             const native = cw.open.bind(cw);
             cw.open = function (u, name, feat) {
                 const a = u && appFor(new URL(u, cw.location.href).pathname);
-                if (a && mode !== 'window') { const n = launch(a, u); return n && n.frame ? n.frame.contentWindow : null; }
+                if (a && a !== r.app && mode !== 'window') { const n = launch(a, u); return n && n.frame ? n.frame.contentWindow : null; }
                 return native(u, name, feat);
             };
         });
@@ -383,10 +383,11 @@
         isWs: true,
         focus(cw) { const r = runOf(cw); if (r && r.mode === 'desk') focusWin(r); },
         title(cw, t) { const r = runOf(cw); if (r && t) { r.title = t; paint(r); paintTasks(); } },
-        link(href) {
+        link(href, cw) {
             const u = new URL(href, location.href);
             const a = appFor(u.pathname);
-            if (!a) return false;
+            // a link within the same application (a picker opening its scope) stays in its window
+            if (!a || (runOf(cw) && runOf(cw).app === a)) return false;
             launch(a, u.pathname + u.search);
             return true;
         },

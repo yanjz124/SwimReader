@@ -217,6 +217,7 @@ static class ApiDocs
         ["/api/login"] = "Operator sign-in via HTTP Basic Auth: valid credentials set the laddKey and sv cookies and redirect to the local path in query r; otherwise returns 401 with an HTML redirect.",
         ["/api/logout"] = "POST: deletes the operator sign-in cookies (laddKey, sv) and returns {ok: true}.",
         ["/api/metar/{station}"] = "Returns the live raw METAR text (plain text) for one station from aviationweather.gov; a 3-letter id gets a K prefix. 404 if empty, 502 on fetch failure.",
+        ["/api/taf/{station}"] = "Returns the live raw TAF text (plain text) for one station from aviationweather.gov; a 3-letter id gets a K prefix. 404 if empty, 502 on fetch failure.",
         ["/api/metars"] = "Returns raw METAR text, one per line, for up to 120 stations from aviationweather.gov, cached 2 minutes per station set. Query: ids (comma-separated).",
         ["/api/nasr/airports"] = "Returns the NASR airport overlay list (FAA LID, ICAO, lat/lon, airspace class). 503 if NASR data is not loaded.",
         ["/api/nasr/airways"] = "Returns NASR airways resolved to lat/lon polylines. Query: type (HI/HIGH for J/Q/T, LO/LOW for V, or an id prefix). 503 if NASR is not loaded.",

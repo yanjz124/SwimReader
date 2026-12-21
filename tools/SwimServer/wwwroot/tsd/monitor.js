@@ -654,37 +654,7 @@ const selInfo = () => sel ? rowInfo.get(sel.name) : null;
 
 // Menus drawn in the monitor's own document (a desktop window of its own in the workstation).
 function popup(items, x, y, doc = w?.el.ownerDocument || document, depth = 0) {
-    const all = doc.querySelectorAll('.mon-menu');
-    if (depth === 0) all.forEach(m => m.remove()); else [...all].filter(m => +m.dataset.depth >= depth).forEach(m => m.remove());
-    const m = doc.createElement('div'); m.className = 'menu mon-menu'; m.dataset.depth = depth;
-    for (const it of items) {
-        if (it === '-') { const s2 = doc.createElement('div'); s2.className = 'sep'; m.appendChild(s2); continue; }
-        const [text, act, o = {}] = it;
-        const d = doc.createElement('div');
-        const dis = o.dis || !act;
-        d.className = 'mi' + (dis ? ' dis' : '');
-        if (o.title) d.title = o.title;
-        d.innerHTML = (o.check ? `<span class="chk">${o.check() ? '&#10003;' : ''}</span>` : '') + `<span>${TSD.esc(text)}</span>`
-            + (o.key ? `<span class="key">${TSD.esc(o.key)}</span>` : '') + (Array.isArray(act) ? '<span class="sub">&#9656;</span>' : '');
-        if (Array.isArray(act)) {
-            const sub = () => { const r = d.getBoundingClientRect(); popup(act, r.right - 2, r.top - 3, doc, depth + 1); };
-            d.addEventListener('pointerenter', sub); d.addEventListener('click', sub);
-        } else {
-            d.addEventListener('pointerenter', () => [...doc.querySelectorAll('.mon-menu')].filter(x => +x.dataset.depth > depth).forEach(x => x.remove()));
-            if (!dis) d.addEventListener('click', () => { doc.querySelectorAll('.mon-menu').forEach(x => x.remove()); act(); });
-        }
-        m.appendChild(d);
-    }
-    m.style.zIndex = 2000;
-    doc.body.appendChild(m);
-    const vw = doc.defaultView?.innerWidth || innerWidth, vh = doc.defaultView?.innerHeight || innerHeight;
-    const r = m.getBoundingClientRect();
-    m.style.left = Math.max(0, Math.min(x, vw - r.width - 2)) + 'px';
-    m.style.top = Math.max(0, Math.min(y, vh - r.height - 2)) + 'px';
-    if (depth === 0) setTimeout(() => doc.addEventListener('pointerdown', function off(e) {
-        if (!e.target.closest('.mon-menu')) { doc.querySelectorAll('.mon-menu').forEach(x => x.remove()); doc.removeEventListener('pointerdown', off, true); }
-    }, true));
-    return m;
+    return TSD.dlgMenu(items, x, y, doc, depth, 'mon-menu');
 }
 const below = btn => { const r = btn.getBoundingClientRect(); return [r.left, r.bottom]; };
 

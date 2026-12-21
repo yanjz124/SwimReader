@@ -1,4 +1,4 @@
-@font-face { font-family: 'ERAM'; src: url('/ERAMv110.ttf') format('truetype'); }
+/* @font-face ERAM is in /shared/eram-style.css */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 /* Phones (iOS Safari especially) enlarge small text when the page is wider than the screen — the
  * scope is, its toolbar alone is ~820px. That inflates the data-block glyphs but not the portal fence,

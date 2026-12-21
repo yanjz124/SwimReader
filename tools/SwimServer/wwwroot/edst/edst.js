@@ -1738,15 +1738,15 @@
             g.stroke();
         }
     }
-    const h3 = (ft) => ft == null ? '' : String(Math.round(ft / 100)).padStart(3, '0');
-    // Line 2: interim T trajectory; climbing or descending: target arrow trajectory; level: C.
+    const h3 = EramFmt.fl3;
+    // Line 2 as on the R-side data block (shared/eram-fmt.js), from the probe's trajectory.
     function gpdAlt(r, p) {
         const traj = p.alt;
-        if (r.interim && r.cleared != null) return `${h3(r.cleared)}T${h3(traj)}`;
         if (r.cleared == null) return h3(traj);
-        if (traj == null) return h3(r.cleared);
-        if (Math.abs(traj - r.cleared) <= 200) return `${h3(r.cleared)}C`;
-        return `${h3(r.cleared)}${r.cleared > traj ? '\u2191' : '\u2193'}${h3(traj)}`;
+        return EramFmt.altLine({
+            assigned: r.cleared, reported: traj, interim: r.interim ? r.cleared : null,
+            initSide: traj == null ? 0 : (traj < r.cleared ? -1 : 1),
+        });
     }
     function gpdLine4(r, p) {
         if (r.interim && r.assigned != null && p.alt != null && r.assigned > p.alt) return h3(r.assigned);
@@ -1880,25 +1880,9 @@
     const metars = new Map();       // typed id -> { t: 'HHMM', body, alt: '994' | null }
     const FONT_PX = [0, 12, 14, 17];
     const validId = (s) => /^[A-Z0-9]{2,5}$/.test(s);
-    function icaoMatches(id, icao) {
-        if (id === icao) return true;
-        if (id.length !== 3) return false;
-        return icao === 'K' + id || icao === 'P' + id || icao === 'PA' + id.slice(1) || icao === 'PH' + id.slice(1);
-    }
-    function parseMetar(line) {
-        const tok = line.trim().replace(/^(METAR|SPECI)\s+/, '').split(/\s+/);
-        const icao = tok[0];
-        let t = '', i = 1;
-        const tm = /^\d{2}(\d{4})Z$/.exec(tok[1] || '');
-        if (tm) { t = tm[1]; i = 2; }
-        if (tok[i] === 'AUTO' || tok[i] === 'COR') i++;
-        const body = tok.slice(i).join(' ');
-        let alt = null;
-        const a = /\bA(\d{4})\b/.exec(body), q = /\bQ(\d{4})\b/.exec(body);
-        if (a) alt = a[1].slice(1);
-        else if (q) alt = String(Math.round(+q[1] * 2.95300)).padStart(4, '0').slice(-3);
-        return { icao, t, body, alt };
-    }
+    // METAR reading is shared with the ERAM scope (shared/metar.js).
+    const icaoMatches = SwimMetar.matchId;
+    const parseMetar = (line) => SwimMetar.parse(line, { dropMod: true });
     let wxBusy = false;
     async function pollWx() {
         const ids = [...new Set([...S.wx.ids, ...S.as.slots.filter(Boolean)])].filter((x) => /^[A-Z0-9]{3,4}$/.test(x));

@@ -65,10 +65,22 @@ static class StaticRoutes
             c.Response.ContentType = "text/html";
             await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "eram", "index.html"));
         });
+        // Stamped like /eram/edst: the scope and the EDST share modules in /shared, and a
+        // hand-kept ?v= would leave a returning browser on an old copy of one of them.
         app.MapGet("/eram/scope", async (HttpContext c) =>
         {
+            var dir = Path.Combine(ctx.WebRootPath, "eram");
+            var html = await File.ReadAllTextAsync(Path.Combine(dir, "scope.html"));
+            long ver = 0;
+            foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
+            {
+                if (!Directory.Exists(d)) continue;
+                foreach (var f in Directory.EnumerateFiles(d).Where(f => f.EndsWith(".js") || f.EndsWith(".css")))
+                    ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+            }
+            c.Response.Headers.CacheControl = "no-cache";
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "eram", "scope.html"));
+            await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
         });
 
         // Flight table & TFM clean URLs (non-parameterized — safe to register here)

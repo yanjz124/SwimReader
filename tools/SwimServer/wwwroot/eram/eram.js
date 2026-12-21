@@ -709,38 +709,21 @@ function extractMetarFromDatis(datis) {
     return datis;
 }
 
+// METAR reading lives in shared/metar.js (window.SwimMetar), shared with the EDST.
 function extractTimeFromMetar(metar) {
     if (!metar) return '????';
-    // METAR format: "DCA 121551Z..." or similar
-    // Extract time in format DDHHMMZ
-    const match = metar.match(/\s(\d{2})(\d{2})(\d{2})Z/);
-    if (match) {
-        return match[2] + match[3];  // Return HHMM
-    }
-    return '????';
+    return SwimMetar.parse(metar).t || '????';
 }
 
 function extractAltimeterFromMetar(metar) {
     if (!metar) return null;
-    // METAR format: "... A2995 ..." or "... A3012 ..."
-    const match = metar.match(/\bA(\d{4})\b/);
-    if (match) {
-        const raw = match[1];
-        return raw.substring(0, 2) + '.' + raw.substring(2);
-    }
-    return null;
+    return SwimMetar.parse(metar).inHg;   // '29.89'; a Q (hPa) report is converted
 }
 
 function cleanMetarText(metar) {
+    // Station and observation time have their own columns (CRC ERAM Fig. 17), so drop them.
     if (!metar) return '';
-    // Remove "METAR " prefix if present
-    let text = metar.replace(/^METAR\s+/, '');
-    // Remove station ID at the beginning (4 characters followed by space)
-    text = text.replace(/^[A-Z]{4}\s+/, '');
-    // Remove the observation time (DDHHMMZ) — it's already shown in its
-    // own column per CRC ERAM Fig. 17, so keeping it inline duplicates.
-    text = text.replace(/^\d{6}Z\s+/, '');
-    return text.trim();
+    return SwimMetar.parse(metar).body;
 }
 
 function updateWeatherMenuBody() {
@@ -3537,87 +3520,30 @@ function getPointoutIndicator(f) {
 }
 
 function formatAltLine(f) {
+    // Local controller overrides win when present; the server fills gaps. Server auto-clears
+    // local overrides only when it sends genuinely new values. The text rules are shared with
+    // the EDST GPD in shared/eram-fmt.js.
     const localA = localAssignedAlt.get(f.gufi);
     const localI = localInterimAlt.get(f.gufi);
     const localR = localReportedAlt.get(f.gufi);
-
-    // Local controller overrides win when present; server fills gaps
-    // Server auto-clears local overrides only when it sends genuinely new values
     const assigned = localA ? localA.feet : (f.assignedAltitude ?? null);
     const reported = localR ? localR.feet : (f.reportedAltitude ?? null);
     const interim = localI ? localI.feet : (f.interimAltitude ?? null);
 
-    const afl = assigned != null ? String(Math.round(assigned / 100)).padStart(3, '0') : '';
-    const rfl = reported != null ? String(Math.round(reported / 100)).padStart(3, '0') : '';
+    // VFR/OTP: local QZ override wins, then the server's assignedVfr
+    let vfr = null;
+    if (localA && (localA.rules === 'VFR' || localA.rules === 'OTP')) vfr = localA.rules;
+    else if (!localA && f.assignedVfr) vfr = 'VFR';
 
-    // VFR/OTP display — local QZ override wins, then server assignedVfr
-    const isVfr = (localA && (localA.rules === 'VFR' || localA.rules === 'OTP')) || (!localA && f.assignedVfr);
-    if (isVfr) {
-        const localRules = localA ? localA.rules : null;
-        const prefix = localRules === 'OTP' ? 'OTP' : 'VFR';
-        // VFR with altitude (vfrPlus) → VFR/055; VFR without → just VFR
-        if (afl) return rfl ? `${prefix}/${rfl}` : `${prefix}/${afl}`;
-        return rfl ? `${prefix}/${rfl}` : prefix;
-    }
+    let block = null;
+    if (localA && localA.block) block = { text: localA.block, floor: localA.floorFeet, ceil: localA.ceilFeet };
+    else if (!localA && f.blockFloor != null && f.blockCeiling != null) block = { floor: f.blockFloor, ceil: f.blockCeiling };
 
-    // Block altitude (per CRC spec):
-    //   Within block (±200ft): {floor}B{ceil} — conforming, hide Mode C
-    //   Outside block: {floor}B{reported} — ceiling replaced by actual position
-    if (localA && localA.block) {
-        if (reported != null && localA.floorFeet != null && localA.ceilFeet != null
-            && reported >= localA.floorFeet - 200 && reported <= localA.ceilFeet + 200)
-            return localA.block;
-        // Outside block: show floor + B + reported
-        const localFloor = localA.block.split('B')[0];
-        return rfl ? `${localFloor}B${rfl}` : localA.block;
-    }
-    if (!localA && f.blockFloor != null && f.blockCeiling != null) {
-        const floor = String(Math.round(f.blockFloor / 100)).padStart(3, '0');
-        const ceil = String(Math.round(f.blockCeiling / 100)).padStart(3, '0');
-        if (reported != null && reported >= f.blockFloor - 200 && reported <= f.blockCeiling + 200)
-            return `${floor}B${ceil}`;
-        // Outside block: show floor + B + reported
-        return rfl ? `${floor}B${rfl}` : `${floor}B${ceil}`;
-    }
-
-    // Interim/procedure/local altitude → T, P, or L indicator
-    if (interim != null) {
-        const ifl = String(Math.round(interim / 100)).padStart(3, '0');
-        const localType = localI ? localI.type : null;
-        const indicator = localType === 'P' ? 'P' : localType === 'L' ? 'L' : 'T';
-        return rfl ? `${ifl}${indicator}${rfl}` : `${ifl}${indicator}`;
-    }
-
-    if (assigned == null && reported == null) return '';
-    if (assigned == null) return rfl;
-
-    // No Mode C reported → X indicator: {assigned}XXXX
-    if (reported == null) return `${afl}XXXX`;
-
-    const aAlt = Math.round(assigned / 100);
-    const rAlt = Math.round(reported / 100);
-    const diff = rAlt - aAlt;
-
-    // Conforming (at altitude, within ±2 FL / 200ft) → C, hide Field C
-    if (Math.abs(diff) <= 2) return `${afl}C`;
-
-    // Non-conforming: track initial side to distinguish ↑↓ (on course) vs +- (overshoot)
-    // _altInitialSide records whether reported was above (+1) or below (-1) assigned
-    // when the aircraft first became non-conforming (or when assigned altitude changed).
-    // Same side as initial → ↑ or ↓ (still en route); crossed to opposite side → + or - (overshot).
-    const initSide = f._altInitialSide || 0;
-    if (initSide < 0) {
-        // Started below assigned (was climbing)
-        if (diff < 0) return `${afl}\u2191${rfl}`;  // ↑ still below, climbing to assigned
-        return `${afl}+${rfl}`;  // + overshot above assigned
-    } else if (initSide > 0) {
-        // Started above assigned (was descending)
-        if (diff > 0) return `${afl}\u2193${rfl}`;  // ↓ still above, descending to assigned
-        return `${afl}-${rfl}`;  // - overshot below assigned
-    }
-    // No initial side recorded yet — fall back to current position
-    if (diff < 0) return `${afl}\u2191${rfl}`;
-    return `${afl}\u2193${rfl}`;
+    return EramFmt.altLine({
+        assigned, reported, interim, vfr, block,
+        interimInd: localI ? localI.type : null,
+        initSide: f._altInitialSide || 0,
+    });
 }
 
 // Special code text for a reported beacon code (Table 4-3), else the code itself.

@@ -47,6 +47,12 @@ jobs:
       - name: Lint frontends
         run: npm run lint
 
+      # The pure frontend modules (rules with no DOM: STCA, TGUI delay notation, the taxi
+      # sequencer, D-ATIS and PDC parsing...) load in node, so their rules are tested here
+      # directly rather than only grepped by the C# contract tests. Node's own runner, no deps.
+      - name: Test frontend modules
+        run: npm run test:js
+
   # Ships the Release build the Pi runs, so the Pi downloads it instead of compiling on a
   # CPU-bound box whose watchdog reboots on load (see deploy/deploy.sh). Only on a push to
   # master, only after build + tests passed. The assets live on one rolling prerelease,

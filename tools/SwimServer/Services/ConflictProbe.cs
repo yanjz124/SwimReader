@@ -36,7 +36,13 @@ internal static class ConflictProbe
 
     /// <summary>One probed track. Vx/Vy are knots east and north; altitudes in feet.</summary>
     public sealed record Track(string Key, double Lat, double Lon, double AltFt, double? ClearedFt,
-        double Vx, double Vy, bool NonRvsm);
+        double Vx, double Vy, bool NonRvsm)
+    {
+        /// <summary>Points to fly through in order at the track's ground speed, then straight on
+        /// along the last leg. Null for the usual straight-line projection. Set by route trials
+        /// (<see cref="EdstTrial.ViaPath"/>).</summary>
+        public IReadOnlyList<(double Lat, double Lon)>? Path { get; init; }
+    }
 
     /// <summary>One predicted conflict, as seen from the subject. Times are seconds from now.</summary>
     public sealed record Conflict(string Other, bool Red, int StartSec, int EndSec, double MinNm, int MinAtSec,
@@ -46,9 +52,7 @@ internal static class ConflictProbe
     public static (double Lat, double Lon, double Alt) At(Track t, double sec)
     {
         var h = sec / 3600.0;
-        var lat = t.Lat + t.Vy * h / 60.0;
-        var cos = Math.Cos(t.Lat * Math.PI / 180);
-        var lon = t.Lon + (cos > 0.01 ? t.Vx * h / 60.0 / cos : 0);
+        var (lat, lon) = t.Path is { Count: > 0 } path ? AlongPath(t, path, Gs(t) * h) : Straight(t.Lat, t.Lon, t.Vx, t.Vy, h);
         var alt = t.AltFt;
         if (t.ClearedFt is double c && Math.Abs(c - alt) > 1)
         {
@@ -56,6 +60,38 @@ internal static class ConflictProbe
             alt = c > alt ? Math.Min(c, alt + dz) : Math.Max(c, alt - dz);
         }
         return (lat, lon, alt);
+    }
+
+    static (double Lat, double Lon) Straight(double lat, double lon, double vx, double vy, double h)
+    {
+        var cos = Math.Cos(lat * Math.PI / 180);
+        return (lat + vy * h / 60.0, lon + (cos > 0.01 ? vx * h / 60.0 / cos : 0));
+    }
+
+    /// <summary>The point <paramref name="nm"/> along the path from the track's position, and
+    /// past its last point straight on along the last leg.</summary>
+    static (double Lat, double Lon) AlongPath(Track t, IReadOnlyList<(double Lat, double Lon)> path, double nm)
+    {
+        double la = t.Lat, lo = t.Lon;
+        foreach (var p in path)
+        {
+            var leg = Nm(la, lo, p.Lat, p.Lon);
+            if (leg >= nm && leg > 1e-6)
+            {
+                var f = nm / leg;
+                return (la + (p.Lat - la) * f, lo + (p.Lon - lo) * f);
+            }
+            nm -= leg; la = p.Lat; lo = p.Lon;
+        }
+        // Past the end: keep the heading of the last leg (or the track's own if there is one point).
+        double pla = path.Count > 1 ? path[^2].Lat : t.Lat, plo = path.Count > 1 ? path[^2].Lon : t.Lon;
+        var last = Nm(pla, plo, la, lo);
+        if (last < 1e-6 || nm <= 0) return (la, lo);
+        var cos = Math.Cos(la * Math.PI / 180);
+        var dn = (la - pla) * 60; var de = (lo - plo) * 60 * cos;
+        var dLat = dn / last * nm / 60.0;
+        var dLon = cos > 0.01 ? de / last * nm / 60.0 / cos : 0;
+        return (la + dLat, lo + dLon);
     }
 
     public static double Nm(double lat1, double lon1, double lat2, double lon2)

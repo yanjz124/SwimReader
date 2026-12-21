@@ -90,4 +90,37 @@ public class EdstTrialTests
         Assert.Equal(476, EdstTrial.ParseSpeed("280", 35000, ias: true)!.Value, 0);
         Assert.Equal(280, EdstTrial.ParseSpeed("280", 35000)!.Value, 0);
     }
+
+    [Fact]
+    public void RouteTrialFliesThePathAndOnAlongTheLastLeg()
+    {
+        // At (0,0) heading east at 480 kt; the route turns north at (0,1) after joining it.
+        var route = new List<(double Lat, double Lon)> { (0, -1), (0, 1), (2, 1) };
+        var t = EdstTrial.ViaPath(T(0, 0, 35000, 480, 0), route)!;
+        Assert.Equal(new[] { (0.0, 1.0), (2.0, 1.0) }, t.Path);
+        // 60 NM in 7.5 min reaches (0,1); 15 min later it is 120 NM north of it at (2,1).
+        var a = ConflictProbe.At(t, 450);
+        Assert.Equal(0, a.Lat, 3); Assert.Equal(1, a.Lon, 3);
+        var b = ConflictProbe.At(t, 1350);
+        Assert.Equal(2, b.Lat, 3); Assert.Equal(1, b.Lon, 3);
+        // Past the end it keeps flying north.
+        var c = ConflictProbe.At(t, 1500);
+        Assert.True(c.Lat > 2.3); Assert.Equal(1, c.Lon, 3);
+    }
+
+    [Fact]
+    public void RouteTrialBehindTheAircraftIsNull()
+    {
+        var route = new List<(double Lat, double Lon)> { (0, 0.001) };
+        Assert.Null(EdstTrial.ViaPath(T(0, 0, 35000, 480, 0), route));
+    }
+
+    [Fact]
+    public void PathParameterParses()
+    {
+        Assert.Equal(new[] { (38.5, -77.25), (39.0, -76.0) }, EdstTrial.ParsePath("38.5,-77.25; 39,-76"));
+        Assert.Null(EdstTrial.ParsePath("38.5"));
+        Assert.Null(EdstTrial.ParsePath("95,0"));
+        Assert.Null(EdstTrial.ParsePath(""));
+    }
 }

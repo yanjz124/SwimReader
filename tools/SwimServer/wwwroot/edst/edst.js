@@ -78,7 +78,7 @@
     // ── Persistent state (per sector) ──────────────────────────────────────
     const KEY = `edst.v1.${FAC}.${SEC}`;
     const DEF = {
-        acl: { sort: 'boundary', sectorFirst: false, manual: false, adds: [], po: 'A', hs: true, type: true, code: true, iafdof: false, nrvsm: true },
+        acl: { sort: 'boundary', sectorFirst: false, manual: false, adds: [], po: 'A', hOpen: true, sOpen: true, type: true, code: true, iafdof: false, nrvsm: true },
         dep: { sort: 'ptime', manual: false, adds: [], type: true, code: true },
         ent: {}, dent: {},
         views: {
@@ -132,6 +132,8 @@
     } catch (e) { /* private window */ }
     S = Object.assign(structuredClone(DEF), S || {});
     for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'gi', 'saa', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+    // Older saves kept one hs flag for both halves of the Heading/Speed column.
+    if (typeof S.acl.hs === 'boolean') { S.acl.hOpen = S.acl.sOpen = S.acl.hs; delete S.acl.hs; }
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
     for (const k of ['feat', 'ac']) S.gpd[k] = Object.assign(structuredClone(DEF.gpd[k]), S.gpd[k] || {});
     // SIG and WIND data (TI 6110.101 ch. 10 and 7), declared here because the toolbar reads it.
@@ -553,11 +555,14 @@
 
     function aclHeader() {
         const n = poCount();
-        // 3.1.3.7: closed, the header stars the side that holds data (*H/S*, *H/S, H/S*).
+        // 3.1.3.7: heading and speed open and close on their own; a closed side reads H or S,
+        // starred when it holds data (the nine headings Hdg/Spd, Hdg/S, H/Spd, H/S, *H/S*, ...).
         const live = liveRows(aclRows, S.ent);
         const anyH = live.some((r) => r.hdg || (S.ent[r.gufi] || {}).sh);
         const anyS = live.some((r) => r.spd || (S.ent[r.gufi] || {}).ss);
-        const hsLbl = S.acl.hs ? 'Hdg/Spd' : `${anyH ? '*' : ''}H/S${anyS ? '*' : ''}`;
+        const hLbl = S.acl.hOpen ? 'Hdg' : (anyH ? '*H' : 'H');
+        const sLbl = S.acl.sOpen ? 'Spd' : (anyS ? 'S*' : 'S');
+        const hsLbl = `<span data-h="hOpen" title="Open or close Heading">${hLbl}</span>/<span data-h="sOpen" title="Open or close Speed">${sLbl}</span>`;
         acl.querySelector('.vhead').innerHTML =
             `<span class="c c-bk" title="Bookkeeping"><span style="color:var(--green)">&#9635;</span></span>` +
             `<span class="c c-al"><span class="alh" style="color:var(--red)">R</span><span class="alh" style="color:var(--yellow)">Y</span><span class="alh" style="color:var(--orange)">A</span></span>` +
@@ -568,7 +573,7 @@
             `<span class="c c-ty ${S.acl.type ? '' : 'closed'}" data-h="type">${S.acl.type ? 'Type' : 'T'}</span>` +
             `<span class="c c-alt">Alt</span>` +
             `<span class="c c-cd ${S.acl.code ? '' : 'closed'}" data-h="code">${S.acl.code ? 'Code' : 'C'}</span>` +
-            `<span class="c c-hs ${S.acl.hs ? '' : 'closed'}" data-h="hs">${hsLbl}</span>` +
+            `<span class="c c-hs ${hsCls()}">${hsLbl}</span>` +
             (aclHoldCol() ? `<span class="c c-hd">H</span>` : '') +
             (aclTfmCol() ? `<span class="c c-t">T</span>` : '') +
             `<span class="c c-rm"></span><span class="c c-rt">Route</span>`;
@@ -626,8 +631,14 @@
             `<span class="po ${(e.poAck || {})[p] ? '' : 'new'}" data-po="${esc(p)}">${esc(p)}</span>`).join('');
     }
 
+    // Column width by which halves are open: both, heading only, speed only, neither.
+    function hsCls() {
+        return S.acl.hOpen ? (S.acl.sOpen ? '' : 'h-only') : (S.acl.sOpen ? 's-only' : 'closed');
+    }
     function hsCell(r, e) {
-        if (!S.acl.hs) return `<span class="hs" data-hs="1">&nbsp;</span>`;     // closed: the header carries the stars
+        // Both closed: blank cell, the header carries the stars. Otherwise the slash shows on every
+        // entry (3.1.3.7) and a closed half stays blank.
+        if (!S.acl.hOpen && !S.acl.sOpen) return `<span class="hs" data-hs="1">&nbsp;</span>`;
         const part = (sys, scr, fmt, before) => {
             if (scr) {
                 const star = sys ? '*' : '';
@@ -635,8 +646,9 @@
             }
             return esc(fmt(sys || ''));
         };
-        if (!r.hdg && !e.sh && !r.spd && !e.ss) return `<span class="hs" data-hs="1">&nbsp;</span>`;
-        return `<span class="hs" data-hs="1">${part(r.hdg, e.sh, fmtHdg, true)}/${part(r.spd, e.ss, fmtSpd, false)}</span>`;
+        const h = S.acl.hOpen ? part(r.hdg, e.sh, fmtHdg, true) : '';
+        const sp = S.acl.sOpen ? part(r.spd, e.ss, fmtSpd, false) : '';
+        return `<span class="hs" data-hs="1">${h}/${sp}</span>`;
     }
 
     function routeCell(r, e) {
@@ -696,7 +708,7 @@
             `<span class="c c-ty ${S.acl.type ? '' : 'closed'}" data-k="ty">${S.acl.type ? esc(r.type || '') : ''}</span>` +
             `<span class="c c-alt"><span class="alt ${r.nonRvsm && S.acl.nrvsm ? 'nonrvsm' : ''} ${S.acl.iafdof && e.iaf ? 'iaf' + e.iaf : ''}" data-k="alt" title="${r.nonRvsm ? 'Not RVSM approved (no W in item 10a)' : ''}">${esc(r.alt || '')}</span></span>` +
             `<span class="c c-cd ${S.acl.code ? '' : 'closed'}">${S.acl.code ? esc(r.code || '') : ''}</span>` +
-            `<span class="c c-hs ${S.acl.hs ? '' : 'closed'}">${hsCell(r, e)}</span>` +
+            `<span class="c c-hs ${hsCls()}">${hsCell(r, e)}</span>` +
             (aclHoldCol() ? `<span class="c c-hd">${holdCell(e)}</span>` : '') +
             (aclTfmCol() ? `<span class="c c-t">${r.tfm ? `<span class="tfm" title="${esc('In the traffic of ATCSCC reroute ' + (r.tfm.name || '') + (r.tfm.tmi ? ' (' + r.tfm.tmi + ')' : ''))}">T</span>` : ''}</span>` : '') +
             `<span class="c c-rm">${r.remarks ? `<span class="rmk ${e.rmkRead ? '' : 'unread'}" data-k="rmk">*</span>` : ''}</span>` +
@@ -950,7 +962,7 @@
             } else if (ev.target.closest('[data-hs]')) {
                 if (btn === 0) e.hsEdit = !e.hsEdit;
                 else if (btn === 2) { delete e.sh; delete e.ss; }
-                else if (btn === 1) S.acl.hs = !S.acl.hs;
+                else if (btn === 1) { const open = !(S.acl.hOpen || S.acl.sOpen); S.acl.hOpen = S.acl.sOpen = open; }
             } else if (k === 'rt') {
                 if (btn === 1 && r) readout(r);
                 else if (btn === 0) selected = { list, gufi: g };
@@ -1295,15 +1307,18 @@
         for (const el of routeV.querySelectorAll('.apr.sel')) el.classList.remove('sel');
         a.classList.add('sel');
         const r = routeFor;
-        // A route trial is drawn on the GPD; the probe flies straight lines, so it is not probed.
-        const tr = await runTrial(r, null, `Route ${r.orig}..${p.route}..${r.dest}`,
-            { note: 'Drawn on the GPD; route trials are not probed (the probe follows the track, not a route)' });
+        // A route trial is drawn on the GPD and probed along the route: the trial track joins it
+        // at the nearest segment and flies its points at the present ground speed.
         const q = new URLSearchParams({ route: p.route, orig: r.orig || '', dest: r.dest || '' });
+        let pts = [];
         try {
             const res = await fetch('/api/tfm/route-resolve?' + q);
             const j = await res.json();
-            gpd.trial = { gufi: r.gufi, id: tr.id, route: p.route, pts: (j.pts || []).map((x) => [x[0], x[1], x[2]]) };
-        } catch (err) { gpd.trial = { gufi: r.gufi, id: tr.id, route: p.route, pts: [] }; }
+            pts = (j.pts || []).map((x) => [x[0], x[1], x[2]]);
+        } catch (err) { pts = []; }
+        const tr = await runTrial(r, pts.length ? { path: pathParam(pts) } : null, `Route ${r.orig}..${p.route}..${r.dest}`,
+            pts.length ? {} : { note: 'Route could not be resolved, so it was not probed' });
+        gpd.trial = { gufi: r.gufi, id: tr.id, route: p.route, pts };
         sendTrial(); renderPlans();
         openGpd(); gpdShow(r.gufi, 'show');
     });
@@ -1515,6 +1530,11 @@
         readouts.unshift({ t: zNow(), gufi: r.gufi, acid: r.acid, msg: text, cls });
         if (readouts.length > 30) readouts.pop();
         showPlans(); renderPlans();
+    }
+    // A route for /api/edst/trial's path parameter: "lat,lon;lat,lon;...".
+    function pathParam(pts) {
+        return pts.filter((x) => x[0] != null && x[1] != null).slice(0, 200)
+            .map((x) => `${(+x[0]).toFixed(4)},${(+x[1]).toFixed(4)}`).join(';');
     }
     async function runTrial(r, params, desc, extra) {
         const n = (trialN[r.acid] = (trialN[r.acid] || 0) + 1);
@@ -2279,8 +2299,8 @@
     // Opened by Graphic... with a GPD entry selected, or by right-clicking its data block (the
     // manual: the destination field). Left clicks on the map pick the points of a new route; a
     // rejoin fix from the columns completes it, and the graphic trial plan is drawn on the GPD.
-    // A trial with points is not probed (our probe flies direct to one fix); with no points it is
-    // a direct-to trial and is probed. Include PAR / Append * / Append (+) are amendment options,
+    // A trial with points is probed along them and the route from the rejoin fix; with no points
+    // it is a direct-to trial. Include PAR / Append * / Append (+) are amendment options,
     // grayed because nothing is sent to ERAM.
     const gfxV = fixedView('gfx', 'Graphic Menu', 'gfxm');
     gfxV.hidden = true; S.views.gfx.hidden = true;
@@ -2331,14 +2351,12 @@
         closeGfx();
         if (!pts.length) { runTrial(r, { fix: f.dataset.rj }, `Direct ${f.dataset.rj}`); openGpd(); return; }
         const desc = 'Graphic ' + pts.map((p) => llTxt(p[0], p[1])).join('..') + '..' + f.dataset.rj;
-        const tr = await runTrial(r, null, desc,
-            { note: 'Drawn on the GPD; graphic trials are not probed (the probe flies direct to one fix)' });
         const cur = aclRows.get(r.gufi) || r;
-        gpd.trial = {
-            gufi: r.gufi, id: tr.id, route: desc,
-            pts: [[cur.lat, cur.lon, ''], ...pts.map((p) => [p[0], p[1], '']),
-                ...fixes.slice(Math.max(0, i)).filter((x) => x.lat != null).map((x) => [x.lat, x.lon, x.id])],
-        };
+        const ahead = [...pts.map((p) => [p[0], p[1], '']),
+            ...fixes.slice(Math.max(0, i)).filter((x) => x.lat != null).map((x) => [x.lat, x.lon, x.id])];
+        // Probed along the picked points and the route from the rejoin fix on.
+        const tr = await runTrial(r, { path: pathParam([[cur.lat, cur.lon, ''], ...ahead]) }, desc);
+        gpd.trial = { gufi: r.gufi, id: tr.id, route: desc, pts: [[cur.lat, cur.lon, ''], ...ahead] };
         sendTrial(); renderPlans(); openGpd(); drawGpd();
     });
     new ResizeObserver(() => drawGpd()).observe(gpdBody);

@@ -112,6 +112,8 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .c-cd.closed { width: 2ch; }
 .c-hs { width: 13ch; text-align: center; }
 .c-hs.closed { width: 6ch; }
+.c-hs.h-only, .c-hs.s-only { width: 9ch; }
+.c-hs [data-h] { cursor: pointer; }
 .c-t { width: 2ch; text-align: center; }
 .c-rm { width: 2ch; text-align: center; }
 .c-rt { flex: 1 1 auto; min-width: 20ch; }

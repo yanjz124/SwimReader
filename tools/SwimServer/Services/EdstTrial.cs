@@ -11,7 +11,9 @@ namespace SwimServer;
 /// <item>speed: the track's ground speed, keeping today's wind (ground speed minus filed true
 /// airspeed) when the filed speed is known; a Mach entry is converted with the ISA speed of sound
 /// at the track's altitude;</item>
-/// <item>direct to a fix: the track turns toward the fix and keeps its speed.</item>
+/// <item>direct to a fix: the track turns toward the fix and keeps its speed;</item>
+/// <item>a route (APR or graphic trial): the track joins the route and flies its points at its
+/// present ground speed (<see cref="ViaPath"/>).</item>
 /// </list>
 /// Pure, so the rules can be pinned by tests.
 /// </summary>
@@ -102,6 +104,61 @@ internal static class EdstTrial
         var d = Math.Sqrt(dn * dn + de * de);
         if (d < 0.5 || gs < 1) return t;
         return t with { Vx = gs * de / d, Vy = gs * dn / d };
+    }
+
+    /// <summary>
+    /// The track flying a new route (an APR or a graphic trial): it joins the route at the nearest
+    /// segment, flies the points ahead of it in order at its present ground speed, and goes straight
+    /// on along the last leg. Points within 0.5 NM of the aircraft are dropped. Null when nothing
+    /// of the route is ahead.
+    /// </summary>
+    public static ConflictProbe.Track? ViaPath(ConflictProbe.Track t, IReadOnlyList<(double Lat, double Lon)> route)
+    {
+        var ahead = JoinAhead(route, t.Lat, t.Lon)
+            .Where(p => ConflictProbe.Nm(t.Lat, t.Lon, p.Lat, p.Lon) >= 0.5).ToList();
+        if (ahead.Count == 0) return null;
+        var turned = DirectTo(t, ahead[0].Lat, ahead[0].Lon);
+        return turned with { Path = ahead };
+    }
+
+    /// <summary>The route's points after the segment nearest the aircraft (the whole route when
+    /// it has one point).</summary>
+    public static List<(double Lat, double Lon)> JoinAhead(IReadOnlyList<(double Lat, double Lon)> route, double lat, double lon)
+    {
+        if (route.Count < 2) return route.ToList();
+        var cos = Math.Cos(lat * Math.PI / 180);
+        (double x, double y) P((double Lat, double Lon) p) => ((p.Lon - lon) * 60 * cos, (p.Lat - lat) * 60);
+        double best = double.MaxValue; var first = 1;
+        for (var i = 0; i + 1 < route.Count; i++)
+        {
+            var (ax, ay) = P(route[i]); var (bx, by) = P(route[i + 1]);
+            var dx = bx - ax; var dy = by - ay;
+            var len2 = dx * dx + dy * dy;
+            var tt = len2 < 1e-9 ? 1 : Math.Clamp(-(ax * dx + ay * dy) / len2, 0, 1);
+            var cx = ax + tt * dx; var cy = ay + tt * dy;
+            var dd = cx * cx + cy * cy;
+            if (dd < best) { best = dd; first = i + 1; }
+        }
+        return route.Skip(first).ToList();
+    }
+
+    /// <summary>Parses a path parameter, <c>lat,lon;lat,lon;...</c>. Null when malformed, out of
+    /// range or over <paramref name="max"/> points.</summary>
+    public static List<(double Lat, double Lon)>? ParsePath(string? s, int max = 200)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        var outp = new List<(double Lat, double Lon)>();
+        foreach (var part in s.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var xy = part.Split(',');
+            if (xy.Length != 2
+                || !double.TryParse(xy[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var la)
+                || !double.TryParse(xy[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lo)
+                || la is < -90 or > 90 || lo is < -180 or > 180) return null;
+            outp.Add((la, lo));
+            if (outp.Count > max) return null;
+        }
+        return outp.Count > 0 ? outp : null;
     }
 
     /// <summary>One point of a route still ahead of the aircraft, with its estimated time.</summary>

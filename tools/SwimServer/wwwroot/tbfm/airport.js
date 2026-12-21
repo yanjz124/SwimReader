@@ -419,7 +419,7 @@ TbfmMap.bindMapSize('mapwrap', () => map);
 
 renderHeader();
 load();
-setInterval(load, 8000);
+SwimLive.every(load, 8000);
 
 // ── holding and landings, seen on radar (ArrivalWatch) ─────────────────────
 // Not TBFM data: TBFM assigns a hold, this is what the aircraft were seen to fly. Holding is a
@@ -466,8 +466,8 @@ async function loadArrivals() {
     } catch { /* the board's own status shows connection trouble */ }
 }
 loadArrivals();
-setInterval(loadArrivals, 15000);
+SwimLive.every(loadArrivals, 15000);
 // Its own timer, matched to SFDPS's ~12 s cadence. Separate from load() on purpose: a position
 // refresh must not re-render the board, the chains and the adaptation just to move a dot.
 traffic.load();
-setInterval(() => traffic.load(), 12000);
+SwimLive.every(() => traffic.load(), 12000);

@@ -1145,8 +1145,8 @@
   // ── Start ──────────────────────────────────────────────────────────────────────────────────
   setInterval(() => { $("clock").textContent = utc() + "Z"; }, 1000);
   $("clock").textContent = utc() + "Z";
-  setInterval(poll, POLL_MS);
-  setInterval(pollAdvisories, 60000);
+  SwimLive.every(poll, POLL_MS);
+  SwimLive.every(pollAdvisories, 60000);
 
   const q = new URLSearchParams(location.search);
   const saved = load("fdio.setup", null);

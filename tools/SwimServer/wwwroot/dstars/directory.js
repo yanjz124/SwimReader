@@ -78,6 +78,6 @@ grid.addEventListener('click', (e) => {
 });
 
 refresh();
-let _pollTimer = setInterval(refresh, 5000);
+let _pollTimer = SwimLive.every(refresh, 5000);
 window.idleOnPause = () => { clearInterval(_pollTimer); };
-window.idleOnResume = () => { refresh(); _pollTimer = setInterval(refresh, 5000); };
+window.idleOnResume = () => { refresh(); _pollTimer = SwimLive.every(refresh, 5000); };

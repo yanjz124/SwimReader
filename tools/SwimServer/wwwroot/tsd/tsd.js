@@ -264,7 +264,7 @@ async function loadFca() {
     try { const r = await fetch('/api/tfms/fca').then(r => r.json()); fcas = r.areas || []; dirty = true; }
     catch (e) { console.warn('[TSD] fca', e); }
 }
-setInterval(loadFca, 60000);
+SwimLive.every(loadFca, 60000);
 
 // ── Monitor/Alert on the map ──────────────────────────────────────────────────
 // The rule and the worst-first list are ported from vatflow's alertLevel / alertList
@@ -363,7 +363,7 @@ async function loadAlerts() {
     dirty = true;
     wins.get('exalert')?.render?.();
 }
-setInterval(loadAlerts, 60000);
+SwimLive.every(loadAlerts, 60000);
 // Every slab of every sector, one path per sector number, so an alert fills the sector's whole
 // lateral footprint whatever stratum the Overlays dialog shows.
 const alertPolys = new Map();   // artcc -> Map(sector number -> {path, lat, lon}) | null while loading
@@ -434,7 +434,7 @@ async function loadAptStatus() {
     dirty = true;
     wins.get('aptstat')?.render?.();
 }
-setInterval(loadAptStatus, 60000);
+SwimLive.every(loadAptStatus, 60000);
 function drawAptStatus() {
     if (!S.aptStatus || !aptStatus) return;
     for (const a of aptStatus.airports || []) {
@@ -672,7 +672,7 @@ function refreshWx() {
         img.src = url;
     }, 500);
 }
-setInterval(() => { if (S.wx.on) refreshWx(); }, 120000);
+SwimLive.every(() => { if (S.wx.on) refreshWx(); }, 120000);
 // IEM paints "no coverage" gray and "no precipitation" black, both opaque, which would cover the
 // map with a gray quilt. Precipitation is always a saturated color, so keep only those pixels.
 function precipOnly(img) {
@@ -2315,7 +2315,7 @@ async function loadReroutes(force) {
         reroutes = r.reroutes || []; rrInfo = r; rebuildRrFlights(); dirty = true;
     } catch (e) { console.warn('[TSD] reroutes', e); }
 }
-setInterval(loadReroutes, 60000);
+SwimLive.every(loadReroutes, 60000);
 const ddhhmm = iso => iso ? iso.slice(8, 10) + iso.slice(11, 13) + iso.slice(14, 16) : '';
 function strokePts(pts, color, width, dash) {
     g.beginPath();

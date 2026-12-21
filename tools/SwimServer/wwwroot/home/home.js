@@ -617,10 +617,10 @@ refreshStats();
 refreshVersion();
 refreshUpdated();
 setInterval(refreshUpdated, 10 * 60 * 1000);
-setInterval(refreshVersion, 60000);
-let _pollTimer = setInterval(refreshStats, 10000);
+SwimLive.every(refreshVersion, 60000);
+let _pollTimer = SwimLive.every(refreshStats, 10000);
 window.idleOnPause = () => { clearInterval(_pollTimer); };
-window.idleOnResume = () => { refreshStats(); _pollTimer = setInterval(refreshStats, 10000); };
+window.idleOnResume = () => { refreshStats(); _pollTimer = SwimLive.every(refreshStats, 10000); };
 
 // Phone-width quick track: go straight to /track/{callsign}. Without this script the
 // form still works, as /track?q=, which the track page also reads.

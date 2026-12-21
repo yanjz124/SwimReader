@@ -862,7 +862,7 @@ async function updateFlow() {
     await load();
     // TBFM schedules and TFDM airport records both move on the order of a minute;
     // a 30 s refresh is well inside that and costs one small request.
-    flowTimer = setInterval(load, 30000);
+    flowTimer = SwimLive.every(load, 30000);
 }
 
 // ── Flow areas: FEA and FCA ────────────────────────────────────────────────────
@@ -906,7 +906,7 @@ async function updateFca() {
     await load();
     // Areas are adaptation-rate, not traffic-rate: they change when a traffic
     // manager draws one, which is minutes apart at the very fastest.
-    fcaTimer = setInterval(load, 60000);
+    fcaTimer = SwimLive.every(load, 60000);
 }
 
 function drawFca() {
@@ -1416,7 +1416,7 @@ function openDetail(t) {
     if (!t.cs) return;
     const load = () => fetchDetail(t.cs, t.id);
     load();
-    detailTimer = setInterval(load, 8000);
+    detailTimer = SwimLive.every(load, 8000);
 }
 
 async function fetchDetail(cs, id) {

@@ -266,4 +266,4 @@ sortEl.addEventListener('change', applyFilters);
 
 buildHead();
 refresh();
-setInterval(refresh, 15000);
+SwimLive.every(refresh, 15000);

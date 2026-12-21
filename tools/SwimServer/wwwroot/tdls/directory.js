@@ -142,7 +142,7 @@ function setMode(m) {
     const url = new URL(location.href);
     url.searchParams.delete('date');
     if (m === 'history') { url.searchParams.set('mode', 'history'); loadHistory(); }
-    else { url.searchParams.delete('mode'); refresh(); _pollTimer = setInterval(refresh, 5000); }
+    else { url.searchParams.delete('mode'); refresh(); _pollTimer = SwimLive.every(refresh, 5000); }
     history.replaceState(null, '', url);
 }
 document.getElementById('modeToggle').addEventListener('click', e => {
@@ -154,4 +154,4 @@ setMode(mode);
 // Run the prefilled search once the mode is set up (the box is filled above from ?q=).
 if (csInput.value.trim().length >= 3) findCallsign();
 window.idleOnPause = () => { clearInterval(_pollTimer); _pollTimer = null; };
-window.idleOnResume = () => { if (mode === 'live') { refresh(); _pollTimer = setInterval(refresh, 5000); } };
+window.idleOnResume = () => { if (mode === 'live') { refresh(); _pollTimer = SwimLive.every(refresh, 5000); } };

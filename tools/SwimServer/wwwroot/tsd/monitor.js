@@ -1004,7 +1004,7 @@ function open(opts = {}) {
     render(); load();
     // vTSD recomputes on every traffic refresh; the TFMS prediction changes on its own clock,
     // so once a minute is plenty. The columns' clock label advances with it.
-    clearInterval(timer); timer = setInterval(load, 60000);
+    clearInterval(timer); timer = SwimLive.every(load, 60000);
 }
 return { open, levels, alertState, aptLevels, airports: () => st.airports.slice() };
 })();

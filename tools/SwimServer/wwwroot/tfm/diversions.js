@@ -87,5 +87,5 @@
         }
     }
     load();
-    setInterval(load, 30000);
+    SwimLive.every(load, 30000);
 })();

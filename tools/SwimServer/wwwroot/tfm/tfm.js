@@ -342,5 +342,5 @@ function row(label, value, cls) {
 // ── Init ─────────────────────────────────────────────────────
 refreshStats();
 refreshFlights();
-setInterval(refreshStats, 10000);
-setInterval(refreshFlights, 15000);
+SwimLive.every(refreshStats, 10000);
+SwimLive.every(refreshFlights, 15000);

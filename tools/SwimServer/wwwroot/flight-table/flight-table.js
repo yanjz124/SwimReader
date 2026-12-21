@@ -1881,7 +1881,7 @@ async function loadPinState() {
     } catch (e) { console.error('loadPinState failed', e); }
 }
 // Refresh pin state every 60s so multiple users stay in sync
-setInterval(loadPinState, 60000);
+SwimLive.every(loadPinState, 60000);
 loadPinState();
 
 function showConfirm(title, body, onConfirm, dangerLabel) {
@@ -2022,10 +2022,10 @@ if (exportBtn) {
 
 // ── Auto-refresh selected flight every 3s ────────────────────
 const _fdioDetailRefresh = () => { if (selectedGufi && !(currentDetail && currentDetail._purged)) fetch(`/api/flights/${encodeURIComponent(selectedGufi)}`).then(r => r.ok ? r.json() : null).then(d => { if (d) { currentDetail = d; currentDetail._purged = false; renderDetailHeader(d); renderActiveTab(); } }).catch(() => {}); };
-let _fdioDetailTimer = setInterval(_fdioDetailRefresh, 3000);
+let _fdioDetailTimer = SwimLive.every(_fdioDetailRefresh, 3000);
 
 window.idleOnPause = () => { if (ws) { ws.onclose = null; ws.close(); ws = null; } clearInterval(_fdioDetailTimer); };
-window.idleOnResume = () => { connect(); _fdioDetailTimer = setInterval(_fdioDetailRefresh, 3000); };
+window.idleOnResume = () => { connect(); _fdioDetailTimer = SwimLive.every(_fdioDetailRefresh, 3000); };
 
 // ── Init ─────────────────────────────────────────────────────
 connect();

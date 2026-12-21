@@ -153,7 +153,7 @@ async function load(id) {
     // rather than set once, because whether this field has ITWS is only known from the
     // response.
     clearInterval(timer);
-    timer = setInterval(() => load(id), d?.itws?.available ? 20000 : 60000);
+    timer = SwimLive.every(() => load(id), d?.itws?.available ? 20000 : 60000);
 }
 
 // ── formatting helpers ──────────────────────────────────────────────────────

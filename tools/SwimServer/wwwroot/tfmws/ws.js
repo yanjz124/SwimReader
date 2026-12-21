@@ -312,9 +312,12 @@
     function minimize(w) {
         w.min = true; place(w); kids(w).forEach(place);
         if (focused === w) { focused = null; focus(topmost()); }
-        paint(w); save();
+        paint(w); save(); liveRecheck(w);
     }
-    function restore(w) { w.min = false; place(w); kids(w).forEach(place); focus(w); paint(w); save(); }
+    function restore(w) { w.min = false; place(w); kids(w).forEach(place); focus(w); paint(w); save(); liveRecheck(w); }
+    // A minimized window's page is still a visible document, so tell its poll helper
+    // (shared/live.js) to look again; it stops polling while minimized.
+    function liveRecheck(w) { try { w.frame?.contentWindow?.SwimLive?._recheck(); } catch { /* not loaded */ } }
     function toggleMax(w) { w.max = !w.max; place(w); focus(w); save(); }
     function lower(w) {
         const lo = Math.min(...wins.map(x => x.z));
@@ -781,6 +784,7 @@
         link(href, cw) { return openUrl(href, winOf(cw)); },
         close(cw) { const w = winOf(cw); if (w) close(w); },
         minimize(cw) { const w = winOf(cw); if (w) minimize(w); },
+        isMinimized(cw) { const w = winOf(cw); return !!(w && w.min); },
         child,
         dialogsSeparate,
         // webtop

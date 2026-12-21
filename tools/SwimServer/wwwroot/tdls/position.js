@@ -551,8 +551,8 @@
         showCfg();
         await loadDirectory();
         connect();
-        loadPlans(); setInterval(loadPlans, 30000);
-        loadAtis(); setInterval(loadAtis, 60000);
+        loadPlans(); SwimLive.every(loadPlans, 30000);
+        loadAtis(); SwimLive.every(loadAtis, 60000);
         setInterval(rebuild, 30000);
         window.addEventListener('resize', () => requestAnimationFrame(render));
     }

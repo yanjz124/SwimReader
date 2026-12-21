@@ -279,6 +279,7 @@
   }
 </style>
 <script defer src="/shared/pwa.js"></script>
+<script src="/shared/live.js"></script>
 </head>
 <body>
 <header>
@@ -1700,7 +1701,7 @@ refresh().then(() => {
     }
     if (selected && selectedSector) loadTransitions();
 });
-setInterval(refresh, 5000);
+SwimLive.every(refresh, 5000);
 setInterval(() => {
     // Refresh map data periodically (AIXM assignments, etc.) - only for priority facilities
     if (selected && selected === lastRenderedFacility && PRIORITY_FACILITIES.includes(selected)) {
@@ -1708,7 +1709,7 @@ setInterval(() => {
     }
 }, 60000);
 // Refresh transitions slower since counts only change on handoffs.
-setInterval(() => { if (selected && selectedSector) loadTransitions(); }, 30000);
+SwimLive.every(() => { if (selected && selectedSector) loadTransitions(); }, 30000);
 </script>
 <script src="/shared/disclaimer.js?v=2"></script>
 </body>

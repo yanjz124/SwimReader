@@ -284,7 +284,7 @@ static class EdstRoutes
             spd = fl.ClearanceSpeed,
             text = fl.ClearanceText,
             route = fl.Route,
-            remarks = mask ? null : fl.Remarks,
+            remarks = mask ? null : FdioStrips.CleanRemarks(fl.Remarks),   // SFDPS starts the field with a "|" separator; not part of the text
             orig = fl.Origin,
             dest = fl.Destination,
             rules = fl.FlightRules,

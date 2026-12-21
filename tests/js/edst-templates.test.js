@@ -28,6 +28,11 @@ test('a proposed flight shows its departure airport and P time', () => {
     assert.strictEqual(f.tim, 'P1405');
 });
 
+test('the route drops the feed\'s trailing time en route', () => {
+    const f = T.amendFields({ acid: 'N13180', type: 'C172/G', orig: 'KMTN', dest: 'KRJD', route: 'KMTN..KRJD/0020' });
+    assert.strictEqual(f.rte, 'KMTN..KRJD');
+});
+
 test('equipment state from items 10a, 10b and NAV/', () => {
     const e = T.equipState({ com: 'SDE2E3FGHIJ1J3J5M1RWXYZ', sur: 'LB1D1', nav: 'RNVD1E2A1' });
     assert.strictEqual(e.xpdr, 'L');

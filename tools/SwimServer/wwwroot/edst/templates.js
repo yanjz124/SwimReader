@@ -42,7 +42,8 @@
         r = r || {};
         const t = splitType(String(r.type || '').replace(/^\d{1,2}\//, ''));
         const proposed = !!r.pTime;
-        let route = String(r.route || '').trim();
+        // Without the feed's trailing time en route (KMSY/1821), which is not part of the route.
+        let route = String(r.route || '').trim().replace(/\/\d{4}$/, '');
         // The template carries the whole route of flight, origin to destination.
         if (r.orig && route && !route.toUpperCase().startsWith(String(r.orig).toUpperCase())) route = r.orig + '..' + route;
         if (r.dest && route && !route.toUpperCase().endsWith(String(r.dest).toUpperCase())) route = route + '..' + r.dest;

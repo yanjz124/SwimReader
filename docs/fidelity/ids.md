@@ -1,5 +1,15 @@
 # Tower information display (`/ids/{apt}`)
 
+**Shelved 2026-12-21** at the owner's request ("let's shelf it, just deactivate the page but keep
+the code"). `IdsRoutes.Shelved` is true: `/ids`, `/ids/...` and `/api/ids/...` answer 404 (static
+files included), the routes are not registered, the home card is commented out and the
+workstation's Applications > Tower menu no longer lists it. The code, this ledger and the tests
+stay. To restore: set `Shelved` false, uncomment the card in `home/index.html` and put
+`['Information Display (IDS)...', () => launch('ids')]` back in the Tower menu in `tfmws/ws.js`.
+Open asks at the time of shelving, not started: FREQS, EQUIP, CHARTS, WAKE and APCHs/SIDs pages,
+and showing the departure ATIS letter beside the arrival one at split-ATIS fields (today the big
+letter is the combined, else arrival, broadcast; the departure text only feeds runways and NOTAMs).
+
 Code: `tools/SwimServer/wwwroot/ids/` (`ids.js`, `ids-model.js`, `ids.css`), server
 `Routes/IdsRoutes.cs` (page, `GET /api/ids/{apt}`: time zone and default satellites).
 Workstation app `ids` (Applications > Tower).

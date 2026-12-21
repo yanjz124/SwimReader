@@ -1,5 +1,9 @@
 # Tower information display (`/ids/{airport}`)
 
+**Shelved 2026-12-21: the page and its API answer 404, the code is kept.** See the top of
+`docs/fidelity/ids.md` for what was turned off and how to restore it.
+
+
 A replica of a tower information display (ERIDS / NIDS / IDS4 style) laid out after photos of
 fielded screens (the ERIDS BUR tower page is primary; no IDS manual is in the reference folder):
 system bar and clock, facility title, ATIS letter, satellite rows, CFR / IDAC / EDCT / FLOW / GS /

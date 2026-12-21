@@ -34,4 +34,17 @@ public class IdsSatellitesTests
         var s = IdsRoutes.Satellites(bur, new[] { bur, A("VNY", 34.21, -118.49), A("WHP", 34.26, -118.41) }, 1);
         Assert.Single(s);
     }
+
+    /// <summary>While the IDS is shelved, its page, static files and API are all off, and nothing
+    /// that merely starts with the letters (an /idsX route) is caught.</summary>
+    [Theory]
+    [InlineData("/ids", true)]
+    [InlineData("/ids/", true)]
+    [InlineData("/IDS/bur", true)]
+    [InlineData("/ids/ids.js", true)]
+    [InlineData("/api/ids/BUR", true)]
+    [InlineData("/idsx", false)]
+    [InlineData("/api/idsx", false)]
+    [InlineData("/tdls/bur", false)]
+    public void ShelvedPathsAreOff(string path, bool off) => Assert.Equal(off, IdsRoutes.IsIdsPath(path));
 }

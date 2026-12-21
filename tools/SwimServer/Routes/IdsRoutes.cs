@@ -11,6 +11,29 @@ static class IdsRoutes
     /// <summary>Nautical miles within which a towered field is offered as a satellite.</summary>
     public const double SatelliteNm = 30;
 
+    /// <summary>Shelved 2026-12-21 at the owner's request: the page, its API and its static files
+    /// answer 404 and nothing links to it, but the code stays. Set false (and restore the home card
+    /// and the workstation menu item, see docs/fidelity/ids.md) to bring it back.</summary>
+    public static readonly bool Shelved = true;
+
+    /// <summary>While shelved, answers 404 for <c>/ids</c>, <c>/ids/...</c> and <c>/api/ids/...</c>.
+    /// Must run before the static file middleware, which would otherwise serve
+    /// <c>wwwroot/ids/index.html</c> at <c>/ids/</c>.</summary>
+    public static void Shelve(WebApplication app) => app.Use(async (c, next) =>
+    {
+        if (IsIdsPath(c.Request.Path.Value)) { c.Response.StatusCode = 404; return; }
+        await next();
+    });
+
+    internal static bool IsIdsPath(string? path)
+    {
+        var p = path ?? "";
+        foreach (var root in new[] { "/ids", "/api/ids" })
+            if (p.StartsWith(root, StringComparison.OrdinalIgnoreCase) && (p.Length == root.Length || p[root.Length] == '/'))
+                return true;
+        return false;
+    }
+
     public static void Register(WebApplication app, ServerContext ctx)
     {
         async Task SendPage(HttpContext c)

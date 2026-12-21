@@ -74,6 +74,8 @@
             match: /^\/tdls\/([a-z0-9]+\/)?position/i,
         },
         // Tower information display (docs/fidelity/ids.md), after the ERIDS / NIDS photos.
+        // Shelved 2026-12-21: off the Applications menu and the server answers 404; the entry stays
+        // so restoring it is one menu line.
         ids: {
             name: 'Tower Information Display', kind: 'x', w: 1280, h: 720, ask: 'apt',
             url: p => '/ids/' + lid(p.apt).toLowerCase(),
@@ -498,7 +500,7 @@
                 ['Arrival Board...', () => launch('tbfmboard')],
             ]],
             ['TFDM', [['Surface Manager...', () => launch('tfdm')]]],
-            ['Tower', [['TDLS Clearance Delivery...', () => launch('tdls')], ['Information Display (IDS)...', () => launch('ids')]]],
+            ['Tower', [['TDLS Clearance Delivery...', () => launch('tdls')]]],
             ['ERAM', [['D-Side (EDST)', () => launch('edst')], ['FDIO', () => launch('fdio')]]],
             ['Internet', [
                 ['Firefox Web Browser', () => launch('firefox')],

@@ -373,7 +373,8 @@ static class FdioRoutes
             if (a.Count == 0) return null;
             return new OverflightArea
             {
-                _apts = a, _nasr = nasr,
+                _apts = a,
+                _nasr = nasr,
                 RadiusNm = Math.Clamp(nm ?? DefaultNm, 5, 100),
                 TopHundreds = Math.Clamp(top ?? DefaultTop, 10, 600),
             };
@@ -443,7 +444,8 @@ static class FdioRoutes
         var arrow = departing ? "↑" : string.Equals(destArtcc, fac, StringComparison.OrdinalIgnoreCase) ? "↓" : null;
         var b = Base(ctx, fl, tf, departing ? "edep" : "enr", fac, reveal, keepOrigin: true) with
         {
-            Sector = sec, Arrow = arrow,
+            Sector = sec,
+            Arrow = arrow,
             NextCtr = FdioStrips.NextCenter(tf?.Centers?.Select(c => (c.Name, c.ElapsedEntryTime)), fac),
         };
 

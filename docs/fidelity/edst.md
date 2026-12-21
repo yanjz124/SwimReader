@@ -83,4 +83,4 @@ Source: **101** = TI 6110.101 ERAM RA-Position (D-side) User Manual (Jan 2017). 
 | R-SIDE and FULL SCREEN at the end of MORE | none | OURS | Dashed border. R-SIDE opens or brings forward the scope for this sector |
 | Polls pause while the window is hidden or its workstation window is minimized (`shared/live.js`) | none | OURS | A window on a second screen is not hidden, so both station windows keep updating |
 | GPD data block line 2 with no Mode C: `{cleared}XXXX` | 100 ch. 4 (FDB line 2) | REAL | Line 2 now comes from the scope's own rule (`shared/eram-fmt.js`) |
-| Font: DejaVu Sans Mono, not the ERAM font | none | OPEN | 101 names no font; the scope's ERAM font is much wider and breaks the list layout. Not checked against a live EDST |
+| Fonts: EDSTv300 in the views, ERAMv300 on the toolbar, MCA/RA and canvases (GPD, Wind Grid) | vEDST (`public/fonts`, `src/css`) | APPROX | 101 names no font. Owner's choice (2026-12-21): take vEDST's faces and its split (EDST face for window content, ERAM face for the toolbar, MCA/RA and GPD). vEDST is the secondary source after the manual and photos. GPL-3.0, credited. Not checked against a live EDST |

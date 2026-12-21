@@ -16,8 +16,11 @@
   --brown: #a0785a;
   --green: #40c040;
   --btn: #9a9a9a;
-  --font: "DejaVu Sans Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+  /* vEDST's EDSTv300 for the views, ERAMv300 for the toolbar (as vEDST does; owner 2026-12-21). */
+  --font: "EDSTv300", "DejaVu Sans Mono", "Cascadia Mono", Consolas, Menlo, monospace;
+  --tbfont: "ERAMv300", "DejaVu Sans Mono", Consolas, Menlo, monospace;
   --fs: 14px;
+  --eram-font: var(--tbfont);   /* MCA and RA (shared/eram-style.css) */
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #101010; color: var(--fg); font-family: var(--font); font-size: var(--fs); overflow: hidden; }
@@ -31,7 +34,7 @@ button { font: inherit; }
 .tbrow.r2 { padding-left: 98px; }
 .tbgap { flex: 1; }
 .toolbar.bottom { top: auto; bottom: 0; border-top: 1px solid #333; border-bottom: 0; }
-.tb { background: #000; color: #fff; border: 1px solid #fff; min-width: 52px; padding: 0 8px; cursor: pointer; white-space: nowrap; line-height: 26px; text-align: center; }
+.tb { font-family: var(--tbfont); background: #000; color: #fff; border: 1px solid #fff; min-width: 52px; padding: 0 8px; cursor: pointer; white-space: nowrap; line-height: 26px; text-align: center; }
 .tb.shown { background: #555; }
 .tb.on { background: #555; }
 .tb .n { color: #fff; margin-left: 6px; }

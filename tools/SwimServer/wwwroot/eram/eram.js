@@ -5191,20 +5191,24 @@ document.getElementById('btn-fullscreen').addEventListener('click', function () 
     }
 });
 
-// Font face: 'edst' (default, crisp hinted monospace) or 'pixel' (ERAMv110.ttf). Owner's choice
-// 2026-12-21, ledger docs/fidelity/eram.md.
-let fontFace = 'edst';
+// Font face: 'eram' (default, vEDST's ERAMv300), 'edst' (EDSTv300), 'mono' (DejaVu) or 'pixel'
+// (ERAMv110.ttf). Owner's choices 2026-12-21, ledger docs/fidelity/eram.md.
+const FONT_FACES = ['eram', 'edst', 'mono', 'pixel'];
+let fontFace = 'eram';
 function eramFontStack() {
     return getComputedStyle(document.documentElement).getPropertyValue('--eram-font').trim() || 'monospace';
 }
 function applyFontFace() {
-    document.documentElement.classList.toggle('eram-pixel-font', fontFace === 'pixel');
+    const root = document.documentElement;
+    root.classList.toggle('eram-pixel-font', fontFace === 'pixel');
+    root.classList.toggle('eram-face-edst', fontFace === 'edst');
+    root.classList.toggle('eram-face-mono', fontFace === 'mono');
     const sel = document.getElementById('sel-fontface');
     if (sel) sel.value = fontFace;
     try { invalidateAllMarkers(); drawOverlay(); } catch { /* scope not built yet: first render picks the face up */ }
 }
 document.getElementById('sel-fontface').addEventListener('change', function () {
-    fontFace = this.value === 'pixel' ? 'pixel' : 'edst';
+    fontFace = FONT_FACES.includes(this.value) ? this.value : 'eram';
     applyFontFace();
     saveSettingsToLocalStorage();
 });
@@ -6519,7 +6523,9 @@ function loadSettingsFromLocalStorage() {
         if (settings.line4Mode) line4Mode = settings.line4Mode;
         if (settings.showMapBg !== undefined) showMapBg = settings.showMapBg;
         if (settings.fontSize !== undefined) fontSize = settings.fontSize;
-        if (settings.fontFace === 'pixel') { fontFace = 'pixel'; applyFontFace(); }
+        // fontFace2: the old fontFace 'edst' meant DejaVu, before the vEDST faces; it is not carried over.
+        if (FONT_FACES.includes(settings.fontFace2)) { fontFace = settings.fontFace2; applyFontFace(); }
+        else if (settings.fontFace === 'pixel') { fontFace = 'pixel'; applyFontFace(); }
         if (settings.altFilterLow !== undefined) altFilterLow = settings.altFilterLow;
         if (settings.altFilterHigh !== undefined) altFilterHigh = settings.altFilterHigh;
         if (settings.ldbBrightness !== undefined) ldbBrightness = settings.ldbBrightness;
@@ -6665,7 +6671,7 @@ function saveSettingsToLocalStorage() {
         line4Mode,
         showMapBg,
         fontSize,
-        fontFace,
+        fontFace2: fontFace,
         altFilterLow,
         altFilterHigh,
         ldbBrightness,

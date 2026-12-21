@@ -32,6 +32,8 @@
         'ZLA', 'ZLC', 'ZMA', 'ZME', 'ZMP', 'ZNY', 'ZOA', 'ZOB', 'ZSE', 'ZTL'];
 
     const $ = (id) => document.getElementById(id);
+    // Canvas text (GPD, Wind Grid) in the ERAM face, as vEDST draws its GPD.
+    const cvFont = () => getComputedStyle(document.documentElement).getPropertyValue('--tbfont').trim() || 'monospace';
     const esc = SwimUtil.esc;
 
     // ── Sign on ────────────────────────────────────────────────────────────
@@ -1677,7 +1679,7 @@
         g.beginPath(); g.moveTo(4.5, 3.5); g.lineTo(4.5 + px, 3.5);
         for (let i = 0; i <= 5; i++) { const x = Math.round(4 + px * i / 5) + 0.5; g.moveTo(x, 1); g.lineTo(x, 6); }
         g.stroke();
-        g.font = '11px ' + getComputedStyle(document.body).fontFamily;
+        g.font = '11px ' + cvFont();
         g.fillText('0', 2, 15);
         const t = String(nm); g.fillText(t, 4 + px - g.measureText(t).width / 2, 15);
     }
@@ -1828,7 +1830,7 @@
     // other waypoints a plus, SAAs a solid line, airways thin lines.
     function drawFeatures(g, P, w, h) {
         const f = S.gpd.feat;
-        const fam = getComputedStyle(document.body).fontFamily;
+        const fam = cvFont();
         g.font = '11px ' + fam; g.lineWidth = 1; g.setLineDash([]);
         const on = (x, y) => x > -20 && y > -20 && x < w + 20 && y < h + 20;
         if (f.awy && featData.awy) {
@@ -2028,7 +2030,7 @@
                 g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.5; g.setLineDash([4, 3]);
                 g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]);
                 for (const [x, y] of [[ax, ay], [bx, by]]) { g.beginPath(); g.arc(x, y, 4, 0, 2 * Math.PI); g.stroke(); }
-                g.font = '12px ' + getComputedStyle(document.body).fontFamily;
+                g.font = '12px ' + cvFont();
                 g.fillText(`${hhmm(c.start)}`, ax + 6, ay - 6);
                 // The other aircraft, as surrounding traffic.
                 if (c.other) {
@@ -2049,17 +2051,17 @@
             gpd.trial.pts.forEach((p, i) => { const [x, y] = P(p[0], p[1]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
             g.stroke(); g.setLineDash([]);
             g.fillStyle = '#00e0e0';
-            g.font = '11px ' + getComputedStyle(document.body).fontFamily;
+            g.font = '11px ' + cvFont();
             for (const p of gpd.trial.pts) if (p[2]) { const [x, y] = P(p[0], p[1]); g.fillRect(x - 1.5, y - 1.5, 3, 3); g.fillText(p[2], x + 4, y - 3); }
             const p0 = gpd.trial.pts[Math.floor(gpd.trial.pts.length / 2)];
             const [tx, ty] = P(p0[0], p0[1]);
-            g.font = '12px ' + getComputedStyle(document.body).fontFamily;
+            g.font = '12px ' + cvFont();
             g.fillText(gpd.trial.id, tx + 6, ty + 14);
         }
 
         // Data blocks (TI 6110.101 5.1): line 0 alerts, ACID, altitude, destination and speed,
         // and the assigned altitude while climbing under an interim.
-        const fam = getComputedStyle(document.body).fontFamily;
+        const fam = cvFont();
         g.font = '13px ' + fam;
         gpd.hits = [];
         const AC = S.gpd.ac;
@@ -2201,6 +2203,7 @@
     }, { passive: false });
     new ResizeObserver(() => drawGpd()).observe(gpdBody);
     gpdTitle(); gpdMenu(); loadMaps();
+    if (document.fonts) document.fonts.ready.then(() => { drawGpd(); drawWind(); });
 
     // ── Station link (shared/eram-link.js) ─────────────────────────────────
     // With the ERAM scope (R-side) open in another window of this browser, the two follow one
@@ -2928,7 +2931,7 @@
         const scale = Math.min(w, h) / 2 / S.wind.range;
         const proj = SwimGeo.flat(lat0, lon0, scale, w, h), P = proj.P;
         wind.inv = proj.inv;
-        const fam = getComputedStyle(document.body).fontFamily;
+        const fam = cvFont();
 
         // Map: center boundaries (ours bold) and this position's sectors, as on the GPD.
         drawMap(g, P, { mine: '#bbb', mineW: 2, other: '#555', sector: '#8a8a8a' });

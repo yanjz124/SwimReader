@@ -258,8 +258,12 @@ shape.
   modules that need dedicated focus.
 - **Workaround:** None for now. STCA covers the most operationally
   critical conflict detection.
-- **Closeness:** STCA fires correctly for owned pairs; ATPA Monitor cone
-  drawn in Phase 3b is inert without volume data; CRDA totally absent.
+- **Closeness:** STCA fires correctly for owned pairs; CRDA totally absent.
+- **Update (2026-12-21):** ATPA is no longer inert where a DGScope ScopeServer
+  profile exists (PCT): the server computes cones from the profile's
+  `ATPAVolumes`, and the client keeps the F 2 ATPA state. Those volumes are
+  community-authored, not FAA adaptation, and facilities without a profile
+  have no ATPA at all. See G33 for the SSA lines.
 - **Test:** Phase 11 polish will land both.
 
 ### G20 — MinSep uses now-snapshot vs future-projection (Phase 9)
@@ -496,3 +500,25 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   carry them, and HD is the true ground track, not magnetic.
 
 (Phase implementations will append G34+ as discovered.)
+
+### G33 — SSA INTRAIL lines follow TI 6191.409 Rev 30 fields M2/M3 (2026-12-21)
+- **What was wrong:** the SSA printed "INTRAIL ON: " followed by every active
+  ATPA volume (at PCT about 40 IDs on one line), and "INTRAIL 2.5 ON: " with
+  every 2.5 nm volume. That was DGScope's `RenderStatus`; the real SSA does not
+  list enabled volumes.
+- **Manual (409 Rev 30 Table 2-19, p. 8-53, p. 8-55):** M2 shows "INTRAIL ON"
+  with no list when none of the volumes of interest to this TCP has been
+  disabled since the last configuration change, else "INTRAIL OFF" and the
+  disabled volume IDs (example "INTRAIL OFF: RG1 RG2 RG3 RG4"). M3 lists the
+  volumes with 2.5 nm reduced separation enabled ("INTRAIL 2.5 ON: RG5 RG6").
+  Both end in "+" when the volumes don't fit, and neither shows when ATPA is
+  disabled system-wide, in which case "INTRAIL" goes on the System OFF
+  indicators line.
+- **Now:** `stars/intrail.js` (tested in `tests/js/stars-intrail.test.js`)
+  builds both lines that way and `ssa.js` shows them.
+- **Ours:** the manual gives no width for "space limitations". We cut at 32
+  characters, the length STARS uses for the SSA's other free text (GI text,
+  system messages). "Of interest to this TCP" is per-position adaptation we
+  don't have, so every volume in the profile counts; the 2.5 line can still
+  be long at PCT and ends in "+".
+- **Data:** the volumes come from the DGScope profile, not FAA adaptation (G19).

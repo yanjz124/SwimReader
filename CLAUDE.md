@@ -20,7 +20,7 @@ frontends share the ERAM-yellow dark theme; the home page carries a cover title,
 
 **Before implementing any STARS display feature, command, color, or behavior, ALWAYS read `docs/crc-stars-reference.md` first.** This is a curated local capture of the authoritative CRC/vNAS STARS docs (https://docs.virtualnas.net/crc/stars/) — covers target/position symbols, data blocks (LDB/PDB/FDB), ownership colors, STCA/CA logic, special purpose codes, handoffs, and point outs. Match it exactly; if a detail is missing, fetch the live page and add it. This complements the DGScope WPF source in `../scope/` — use the source for rendering/algorithm details, the docs for user-facing behavior and appearance.
 
-**Real FAA manuals behind each replica: `docs/real-world-references.md`.** It lists which FAA manual and section each simulated tool follows (STARS, ERAM, EDST, ASDE-X, FDIO, TGUI/PGUI/IDST, FSM, advisories, TSD, RT-FSA, POET, TFDM, the TMU workstation) and where the private searchable reference library lives on the user's PC (`D:\Downloads\TMU\_Reference Library`, start at `INDEX.md` or run `search.py`). Per the user's standing rule, real manuals win over CRC/vatflow where they differ. **Never commit any of that folder's content** (manuals, extracts, screenshots) to this repo; cite by document title and section.
+**Real FAA manuals behind each replica: `docs/real-world-references.md`.** It lists which FAA manual and section each simulated tool follows (STARS, ERAM, EDST, ASDE-X, FDIO, TGUI/PGUI/IDST, FSM, advisories, TSD, RT-FSA, POET, TFDM, the TMU workstation) and where the private searchable reference library lives: `/mnt/project-files/reference-library` (project files, private, not in the repo; also on the user's PC at `D:\Downloads\TMU\_Reference Library`). Start at `INDEX.md` or run `python search.py "query"`. Per the user's standing rule, real manuals win over CRC/vatflow where they differ. **Never commit any of that folder's content** (manuals, extracts, screenshots) to this repo; cite by document title and section.
 
 **Every replica feature is traced in `docs/fidelity/`** (one ledger per replica, indexed in its README; FDIO's is `docs/fdio/REFERENCES.md`). Each row names the real source by title and section, or gives the reason it deviates: CRC is newer, the owner chose, the feed lacks the data (gray the real control out rather than hide it), or it is ours. Owner's rule (2026-12-20): nothing invented without a documented reason. **Any change to a replica updates its ledger in the same PR**, and a new replica page (`<html data-sim>` or a scope) needs a ledger row in the index or `FidelityLedgerTests` fails.
 
@@ -381,7 +381,7 @@ dotnet build tools/SwimServer
 Frontend module tests (node 20+, no dependencies): `npm run test:js` runs `tests/js/*.test.js`
 with node's own runner, also in CI. They cover the pure modules that load in node
 (`eram/stca.js`, `tbfm/tgui-model.js`, `tfdm/taxi-seq.js`, `shared/datis-parse.js`,
-`tdls/pdc-parse.js`, `ids/ids-model.js`, `asdex/targets.js`, `stars/emergency.js`, `tsd/tcf.js`,
+`tdls/pdc-parse.js`, `ids/ids-model.js`, `asdex/targets.js`, `stars/emergency.js`, `stars/intrail.js`, `tsd/tcf.js`,
 `tsd/runway-layout.js`, `tsd/overlays.js`, `tfm/poet-map.js`, `tfm/poet-model.js`);
 `tests/js/load.js` loads one the way a page does and returns its global. A new pure module
 gets a test file there.

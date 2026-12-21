@@ -74,10 +74,12 @@
     const APPS = {};
     GROUPS.forEach(g => g.apps.forEach(a => { if (a !== '-') APPS[a.k] = a; }));
     const ON_DESKTOP = ['eram', 'edst', 'stars', 'asdex', 'tmu', 'fdio', 'track', 'table', 'nas', 'airport'];
-    // The research pages and the other tools down the right edge (user 12-21): research in the
-    // rightmost column, the tools in the next one ('|' starts a column).
-    const ON_DESKTOP_RIGHT = ['airlines', 'airports', 'aircraft', 'api', '|',
-        'dispatch', 'scratch', 'incidents', 'sectors', 'heatmap', 'tdls', 'itws'];
+    // Down the right edge (user 12-21): the research pages, then a folder for the odds and ends
+    // (user: "for the more random ones we can have them in a folder"). '|' starts a new column.
+    const FOLDERS = {
+        tools: { name: 'Other Tools', apps: ['scratch', 'incidents', 'sectors', 'heatmap', 'tdls', 'itws', 'api'] },
+    };
+    const ON_DESKTOP_RIGHT = ['airlines', 'airports', 'aircraft', 'dispatch', 'folder:tools'];
 
     // Which product a URL belongs to, and the browser tab it opens in. Picker pages
     // (/eram, /stars, /asdex) are not products: they open here.
@@ -123,6 +125,7 @@
 
     function launch(a, p) {
         if (a.ask && !(p && p[a.ask])) { askAirport(a.name.replace(/\.\.\.$/, ''), v => launch(a, { ...(p || {}), apt: v })); return; }
+        if (a.folder) { openFolder(a.folder); return; }
         if (a.ws) { openTmu(a.ws); return; }
         if (a.picker) { openWeb(a.picker, { app: a, x: true }); return; }
         const url = typeof a.url === 'function' ? a.url(p || {}) : a.url;
@@ -455,6 +458,39 @@
     addEventListener('keydown', e => { if (e.key === 'Escape') hideMenu(); });
 
     // ── Desktop launchers ──────────────────────────────────────────────────
+    // A desktop folder: a file-manager window of launchers, one per folder.
+    function folderApp(f) {
+        return { k: 'folder:' + f, name: FOLDERS[f].name, icon: 'folder', desc: 'A folder of the smaller tools', folder: f };
+    }
+    function openFolder(f) {
+        const def = FOLDERS[f];
+        const open = wins.find(w => w.folder === f);
+        if (open) { if (open.min) restore(open); else focus(open); return; }
+        const w = frame(def.name, true);
+        w.folder = f;
+        w.el.classList.add('fm');
+        const body = w.el.querySelector('.xbody');
+        body.innerHTML = `<div class="fmloc"><span class="fmcrumb"></span></div><div class="fmview"></div>` +
+            `<div class="fmstat">${def.apps.length} items</div>`;
+        body.querySelector('.fmcrumb').textContent = def.name;
+        const view = body.querySelector('.fmview');
+        for (const k of def.apps) view.appendChild(launcher(APPS[k], view));
+        view.addEventListener('pointerdown', e => { if (e.target === view) view.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); });
+        place(w, 470, 300);
+        paint(w); focus(w);
+    }
+    function launcher(a, scope) {
+        const d = document.createElement('div');
+        d.className = 'dicon';
+        d.tabIndex = 0;
+        d.innerHTML = `<div class="img ${a.icon || 'web'}"></div><div class="lbl"></div>`;
+        d.querySelector('.lbl').textContent = a.name;
+        d.title = (a.desc ? a.desc + '. ' : '') + 'Double-click to open.';
+        d.addEventListener('pointerdown', () => { scope.querySelectorAll('.dicon.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); });
+        d.addEventListener('dblclick', () => launch(a));
+        d.addEventListener('keydown', e => { if (e.key === 'Enter') launch(a); });
+        return d;
+    }
     function renderIcons() {
         fillIcons($('icons'), ON_DESKTOP);
         fillIcons($('icons2'), ON_DESKTOP_RIGHT);
@@ -463,17 +499,8 @@
         box.replaceChildren();
         for (const k of keys) {
             if (k === '|') { box.appendChild(Object.assign(document.createElement('div'), { className: 'icol' })); continue; }
-            const a = APPS[k];
-            const d = document.createElement('div');
-            d.className = 'dicon';
-            d.tabIndex = 0;
-            d.innerHTML = `<div class="img ${a.icon || 'web'}"></div><div class="lbl"></div>`;
-            d.querySelector('.lbl').textContent = a.name;
-            d.title = (a.desc ? a.desc + '. ' : '') + 'Double-click to open.';
-            d.addEventListener('pointerdown', () => { desk.querySelectorAll('.dicon.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); });
-            d.addEventListener('dblclick', () => launch(a));
-            d.addEventListener('keydown', e => { if (e.key === 'Enter') launch(a); });
-            box.appendChild(d);
+            const a = k.startsWith('folder:') ? folderApp(k.slice(7)) : APPS[k];
+            box.appendChild(launcher(a, desk));
         }
     }
     desk.addEventListener('pointerdown', e => {

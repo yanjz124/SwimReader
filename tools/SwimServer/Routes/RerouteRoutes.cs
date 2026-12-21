@@ -38,6 +38,33 @@ static class RerouteRoutes
                 : Results.Json(svc.SearchPrefRoutes(q, Limit(c, 2000)), ctx.JsonOpts);
         });
 
+        // RMT NFDC Tool reference tables (LocID, Fixes, Airways, Navaids, Airports, DPs, STARs) from
+        // the NASR files of the current cycle. `missing` names any NASR column the files lacked.
+        app.MapGet("/api/tfm/nfdc", (HttpContext c) =>
+        {
+            var name = c.Request.Query["table"].ToString().ToLowerInvariant();
+            if (!NfdcTables.Columns.ContainsKey(name)) return Results.BadRequest(new { error = "unknown table" });
+            Func<string, string?> q = k => c.Request.Query[k].ToString();
+            if (RmtQuery.Validate(q) is string err) return Results.BadRequest(new { error = err });
+            var nasr = ctx.GetNasr();
+            if (nasr is null || string.IsNullOrEmpty(nasr.EffectiveDate))
+                return Results.Json(new { table = name, error = "NASR not loaded" }, ctx.JsonOpts, statusCode: 503);
+            var dir = Path.Combine(Directory.GetCurrentDirectory(), "nasr-data", nasr.EffectiveDate);
+            var t = NfdcTables.Get(name, dir, nasr);
+            if (t is null) return Results.Json(new { table = name, error = "NASR files not found" }, ctx.JsonOpts, statusCode: 503);
+            var (rows, matched) = NfdcTables.Search(t, q, Limit(c, 2000));
+            return Results.Json(new
+            {
+                table = name,
+                cycle = t.Cycle,
+                missing = t.Missing,
+                total = t.Rows.Count,
+                matched,
+                columns = t.Cols,
+                rows = rows.Select(r => t.Cols.Select((col, i) => (col, i)).ToDictionary(x => x.col, x => r[x.i])),
+            }, ctx.JsonOpts);
+        });
+
         app.MapGet("/api/tfm/route-resolve", (HttpContext c) =>
         {
             string route = c.Request.Query["route"].ToString();

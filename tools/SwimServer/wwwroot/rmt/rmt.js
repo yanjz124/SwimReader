@@ -49,12 +49,50 @@ const TOOLS = {
     rog: { tab: 'ROG Tool', off: true },
     adhoc: { tab: 'AD HOC Tool', off: true },
 };
-// NFDC reference tables ("Searching in the NFDC Tool"). Only PrefRoutes is wired; the others are
-// NASR tables we hold but have not built a query for.
-const NFDC_TABLES = [['PrefRoutes', true], ['LocID'], ['AwyIntxn'], ['Fixes'], ['Airways'], ['Navaids'], ['Airports'], ['DPs'], ['STARs']];
+// NFDC reference tables ("Searching in the NFDC Tool", "Query Fields in the NFDC Tool"). PrefRoutes
+// is the FAA's preferred route file; the others are built from the NASR cycle the server holds
+// (/api/tfm/nfdc). AwyIntxn has no NASR source: grayed. A null parameter is a field NASR does not
+// carry: shown, grayed. Only PrefRoutes records are routes, so only they go to the map.
+const NFDC_TABLES = [
+    ['PrefRoutes', 'pref'],
+    ['LocID', 'locid', [['LocID', 'locid'], ['Name', 'name'], ['Location', 'location'], ['FLTWO', null], ['Tie-in Facility', null], ['Center', 'center']],
+        [['LocID', 'locid'], ['Name', 'name', 'l'], ['Location', 'location', 'l'], ['FLTWO', 'fltwo'], ['Tie-in', 'tie'], ['Center', 'center']]],
+    ['AwyIntxn', null],
+    ['Fixes', 'fixes', [['Fix Name', 'name'], ['State', 'state'], ['Category', 'category'], ['Center', 'center'], ['Fix Use', 'use'],
+        ['Pitch', 'pitch'], ['Catch', 'catch'], ['SUA', 'sua'], ['Ext Name', 'ext']],
+        [['Fix Name', 'name'], ['State', 'state'], ['Latitude', 'lat'], ['Longitude', 'lon'], ['Category', 'category'], ['Center', 'center'],
+            ['Fix Use', 'use', 'l'], ['Pitch', 'pitch'], ['Catch', 'catch'], ['SUA', 'sua'], ['Ext Name', 'ext', 'l']]],
+    ['Airways', 'airways', [['Airway', 'airway'], ['Fix', 'fix'], ['Minimum Altitude', null], ['Type', 'type'], ['RNAV', 'rnav']],
+        [['Airway', 'airway'], ['Seq', 'seq'], ['Fix', 'fix'], ['Type', 'type'], ['Latitude', 'lat'], ['Longitude', 'lon'], ['Min Alt', 'minalt'], ['RNAV', 'rnav']]],
+    ['Navaids', 'navaids', [['Navaid', 'name'], ['Type', 'type'], ['Center', 'center'], ['Class', 'class'], ['Pitch', 'pitch'], ['Catch', 'catch'], ['SUA', 'sua']],
+        [['Navaid', 'name'], ['Type', 'type'], ['Latitude', 'lat'], ['Longitude', 'lon'], ['Center', 'center'], ['Class', 'class', 'l'],
+            ['Pitch', 'pitch'], ['Catch', 'catch'], ['SUA', 'sua']]],
+    ['Airports', 'airports', [['Airport', 'airport'], ['Name', 'name'], ['City', 'city'], ['State', 'state'], ['Center', 'center']],
+        [['Airport', 'airport'], ['Name', 'name', 'l'], ['Latitude', 'lat'], ['Longitude', 'lon'], ['Elev', 'elev'], ['City', 'city', 'l'],
+            ['State', 'state'], ['Center', 'center']]],
+    ['DPs', 'dps', procFields(), procCols()],
+    ['STARs', 'stars', procFields(), procCols()],
+];
+function procFields() {
+    return [['Procedure', 'proc'], ['Transition', 'trans'], ['Transition Name', 'tname'], ['Type', 'type'], ['Fix', 'fix'], ['Ext Name', 'ext']];
+}
+function procCols() {
+    return [['Procedure', 'proc'], ['Transition', 'trans'], ['Trans Name', 'tname'], ['Seq', 'seq'], ['Fix', 'fix'], ['Type', 'type'],
+        ['Latitude', 'lat'], ['Longitude', 'lon'], ['Ext Name', 'ext', 'l']];
+}
+const PREF = { url: TOOLS.nfdc.url, fields: TOOLS.nfdc.fields, cols: TOOLS.nfdc.cols, map: true };
+// The NFDC tool's current table: PrefRoutes, or one of the NASR tables.
+function nfdcDef() {
+    const t = NFDC_TABLES.find(x => x[1] === ui.nfdc && x[1]);
+    if (!t || t[1] === 'pref') return PREF;
+    return { url: '/api/tfm/nfdc', table: t[1], fields: t[2], cols: t[3], map: false };
+}
+const def = k => k === 'nfdc' ? { ...TOOLS.nfdc, ...nfdcDef() } : TOOLS[k];
+const stKey = k => k === 'nfdc' ? 'nfdc.' + (ui.nfdc || 'pref') : k;
 
 const state = {};   // per tool: { rows, sel:Set, sortKey, sortDir, updated, matched, total, q }
-for (const k of Object.keys(TOOLS)) state[k] = { rows: [], sel: new Set(), sortKey: null, sortDir: 1, updated: null, q: {} };
+const stFor = k => (state[k] ??= { rows: [], sel: new Set(), sortKey: null, sortDir: 1, updated: null, q: {} });
+for (const k of Object.keys(TOOLS)) stFor(k);
 let abort = null, plays = null;
 const playCache = new Map();
 
@@ -171,15 +209,17 @@ const fmtLoaded = iso => {
 };
 
 function render() {
-    const k = ui.tool, d = TOOLS[k], st = state[k], tool = $('tool');
+    const k = ui.tool, d = def(k), st = stFor(stKey(k)), tool = $('tool');
     const fields = d.fields.map(([lbl, p]) => p
         ? `<label>${esc(lbl)}<input type="text" data-q="${p}" value="${esc(st.q[p] || '')}" spellcheck="false" autocomplete="off"></label>`
-        : `<label class="off" title="Not in the published FAA file">${esc(lbl)}<input type="text" disabled></label>`).join('');
+        : `<label class="off" title="${k === 'nfdc' && d.table ? 'Not in the NASR files' : 'Not in the published FAA file'}">${esc(lbl)}<input type="text" disabled></label>`).join('');
     const tables = k === 'nfdc' ? `<fieldset class="tables"><legend>NFDC Tables</legend>
-        ${NFDC_TABLES.map(([n, on]) => `<label class="${on ? '' : 'off'}"><input type="radio" name="nt" ${on ? 'checked' : 'disabled'}> ${n}</label>`).join('')}</fieldset>` : '';
+        ${NFDC_TABLES.map(([n, key]) => key
+        ? `<label><input type="radio" name="nt" value="${key}" ${key === (ui.nfdc || 'pref') ? 'checked' : ''}> ${n}</label>`
+        : `<label class="off" title="No NASR source for airway intersections"><input type="radio" name="nt" disabled> ${n}</label>`).join('')}</fieldset>` : '';
     tool.innerHTML = `
       <div class="banner"><span class="nm">${d.name}</span>
-        <span class="eff">${st.updated ? 'LOADED ' + fmtLoaded(st.updated) : '&nbsp;'}</span><span class="nm">${d.name}</span></div>
+        <span class="eff">${st.cycle ? 'NASR CYCLE ' + esc(st.cycle) : st.updated ? 'LOADED ' + fmtLoaded(st.updated) : '&nbsp;'}</span><span class="nm">${d.name}</span></div>
       <div class="top">
         ${tables}
         <fieldset class="q"><legend>Query Fields: ${d.name} Operational</legend>
@@ -203,6 +243,7 @@ function render() {
         i.oninput = () => { st.q[i.dataset.q] = i.value.trim(); };
         i.onkeydown = e => { if (e.key === 'Enter') query(); };
     });
+    tool.querySelectorAll('input[name=nt]').forEach(r => r.onchange = () => { ui.nfdc = r.value; saveUi(); render(); });
     $('bQ').onclick = query;
     $('bC').onclick = () => { st.q = {}; st.rows = []; st.sel.clear(); st.matched = null; render(); };
     $('bX').onclick = () => { abort?.abort(); abort = null; msg('Search cancelled.'); };
@@ -215,7 +256,7 @@ function render() {
 const msg = t => { const e = $('msg'); if (e) e.textContent = t || ''; };
 
 function drawTable() {
-    const k = ui.tool, d = TOOLS[k], st = state[k];
+    const k = ui.tool, d = def(k), st = stFor(stKey(k));
     const order = st.rows.map((_, i) => i);
     if (st.sortKey) order.sort((a, b) => String(st.rows[a][st.sortKey] ?? '').localeCompare(String(st.rows[b][st.sortKey] ?? ''), 'en', { numeric: true }) * st.sortDir);
     $('tw').innerHTML = `<table class="rt"><tr>${d.cols.map(([h, f]) => `<th data-s="${f}">${esc(h)}${st.sortKey === f ? (st.sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>
@@ -240,11 +281,11 @@ function drawTable() {
         if (k === 'pb') tr.ondblclick = () => viewPlay(st.rows[+tr.dataset.i]);
     });
 }
-const selected = () => { const st = state[ui.tool]; return [...st.sel].sort((a, b) => a - b).map(i => st.rows[i]).filter(Boolean); };
+const selected = () => { const st = stFor(stKey(ui.tool)); return [...st.sel].sort((a, b) => a - b).map(i => st.rows[i]).filter(Boolean); };
 
 // ── Query ────────────────────────────────────────────────────────────────────────────────────
 async function query() {
-    const k = ui.tool, d = TOOLS[k], st = state[k];
+    const k = ui.tool, d = def(k), st = stFor(stKey(k));
     abort?.abort(); abort = new AbortController();
     msg('Searching...');
     try {
@@ -255,15 +296,18 @@ async function query() {
             st.matched = null;
         } else {
             const q = new URLSearchParams({ limit: 2000 });
+            if (d.table) q.set('table', d.table);
             for (const [, p] of d.fields) if (p && st.q[p]) q.set(p, st.q[p]);
             const res = await fetch(d.url + '?' + q, { signal: abort.signal });
             const r = await res.json();
             if (!res.ok) { msg(r.error || 'Search failed.'); return; }   // the guide's Fig 40 warning
-            st.rows = r.rows || []; st.matched = r.matched ?? null; st.updated = r.updated;
+            st.rows = r.rows || []; st.matched = r.matched ?? null; st.updated = r.updated; st.cycle = r.cycle;
+            st.missing = r.missing || [];
         }
         st.sel.clear(); st.sortKey = null;
         render();
-        msg(st.updated ? '' : 'The FAA file has not loaded on the server yet.');
+        if (d.table) msg(st.missing.length ? `Not in this NASR cycle's files: ${st.missing.join(', ')}.` : '');
+        else msg(st.updated ? '' : 'The FAA file has not loaded on the server yet.');
     } catch (e) {
         if (e.name !== 'AbortError') msg('Search failed.');
     } finally { abort = null; }
@@ -284,7 +328,7 @@ function openMap() {
     window.open('/tfm/rmt/map', 'rmtmap');
 }
 async function sendToMap() {
-    const rows = selected(), d = TOOLS[ui.tool];
+    const rows = selected(), d = def(ui.tool);
     if (!rows.length) { msg('Select records first.'); return; }
     const take = rows.slice(0, 25), out = [], bad = [];
     msg('Resolving routes...');
@@ -380,7 +424,7 @@ function openAbout() {
 // "Save Search Results": comma-delimited text, and a comma inside a field becomes a period.
 const csvCell = v => String(v ?? '').replace(/,/g, '.');
 function rowsCsv() {
-    const d = TOOLS[ui.tool], rows = selected();
+    const d = def(ui.tool), rows = selected();
     if (!rows.length) { msg('Select records first.'); return null; }
     return [d.cols.map(c => c[0]).join(','), ...rows.map(r => d.cols.map(([, f]) => csvCell(r[f])).join(','))].join('\n');
 }

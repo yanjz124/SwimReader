@@ -8933,7 +8933,7 @@ function layoutMcaRa() {
         if (ra.dataset.homePos) {
             try { applyStoredAnchor(ra, JSON.parse(ra.dataset.homePos)); } catch (e) {}
         }
-        clampBox(ra);               // keep it inside the display
+        clampBox(ra);               // keep it inside the display and off the MCA
         return;
     }
     // Undragged default: right-aligned with the MCA and sitting directly on
@@ -9063,6 +9063,21 @@ window.addEventListener('resize', () => {
 
 setupBoxDrag(document.getElementById('mca'));
 setupBoxDrag(document.getElementById('ra'));
+
+// MCA and RA never overlap (owner's rule 2026-12-21; the manual is silent). A drag is pushed
+// clear in clampBox; this also catches either view growing into the other (new RA lines, WIDTH,
+// FONT, PA LINES), by moving the RA clear of the MCA.
+function keepMcaRaApart() {
+    const mca = document.getElementById('mca'), ra = document.getElementById('ra');
+    if (!mca || !ra || ra.offsetParent === null || mca.offsetParent === null || _boxDragging) return;
+    const a = mca.getBoundingClientRect(), b = ra.getBoundingClientRect();
+    if (a.width && b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) clampBox(ra);
+}
+if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => requestAnimationFrame(keepMcaRaApart));
+    ro.observe(document.getElementById('mca'));
+    ro.observe(document.getElementById('ra'));
+}
 
 // ── View stack (TI 6110.101 2.3, 1.2.6.3; TI 6110.100 6.2) ──────────────
 // ERAM views overlap freely and sit in one stack: a click in a view raises it, the RA is

@@ -90,7 +90,7 @@ const pageConfigs = pageDirs.map((page) => ({
 }));
 
 export default [
-  { ignores: ["**/node_modules/**", "**/bin/**", "**/obj/**", "dstars-port/**", "**/*.min.js"] },
+  { ignores: ["**/node_modules/**", "**/bin/**", "**/obj/**", "dstars-port/**", "**/*.min.js", "**/vendor/**"] },
 
   js.configs.recommended,
 

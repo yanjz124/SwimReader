@@ -40,6 +40,9 @@ internal static class FdioStrips
         public string Kind { get; init; } = "";
         public string Acid { get; init; } = "";
         public int Rev { get; init; }
+        /// <summary>The amendment signature <see cref="Rev"/> is counted from. Not sent; the revision
+        /// is counted once per strip actually returned (<see cref="Counted"/>), not per flight copy.</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public string Sig { get; init; } = "";
         public string? Cid { get; init; }
         public string Type { get; init; } = "";
         public int? Tas { get; init; }
@@ -196,6 +199,13 @@ internal static class FdioStrips
 
     private static readonly ConcurrentDictionary<string, (string Sig, int Rev, DateTime Seen)> _revs = new();
     private static DateTime _lastPurge = DateTime.MinValue;
+
+    /// <summary>
+    /// The strip with its revision counted. Call once per strip returned, after copies of one
+    /// flight are reduced to one: counting every copy made two SFDPS copies with different plans
+    /// (seen live: IBE03LR at ORD, one copy with no type) bump the revision by two on every poll.
+    /// </summary>
+    public static Strip Counted(Strip s, DateTime now) => s with { Rev = Revision(s.Key, s.Sig, now) };
 
     public static int Revision(string key, string sig, DateTime now)
     {

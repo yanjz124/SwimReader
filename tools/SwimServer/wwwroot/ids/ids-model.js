@@ -39,8 +39,9 @@ function edctList(flights, apt) {
 
 /** IDAC list: TBFM scheduled departure (release) times, as DEST/HHMM (earliest). */
 function idacList(board) {
-    return byDest(((board && board.scheduled) || [])
-        .filter(f => f.sdt && !f.atd)
+    // /api/tbfm/airport/{apt}/departures wraps each scheduled flight: { flight: {...}, status }.
+    return byDest(((board && board.scheduled) || []).map(x => (x && x.flight) || x)
+        .filter(f => f && f.sdt && !f.atd)
         .map(f => ({ dest: f.dest, t: new Date(f.sdt) })));
 }
 
@@ -62,14 +63,20 @@ function cfrList(restr, apt) {
 
 /** FLOW: miles-in-trail and other restrictions that name this field, as TFMS publishes them. */
 function flowList(restr, apt) {
+    // TFMS reissues a restriction under a new id (new stop time) without deleting the old one,
+    // so the same line is listed once.
+    const seen = new Set();
     return ((restr && restr.restrictions) || [])
         .filter(r => !/APREQ|CFR|CALL FOR RELEASE|GROUND STOP|^GS$/i.test((r.type || '') + ' ' + (r.category || '')))
         .filter(r => namesField(r, apt))
         .map(r => {
-            const v = r.value != null ? r.value + (/MIT|TRAIL/i.test(r.type || '') ? 'MIT' : '') : (r.type || '');
+            // "MIT" is TFMS's category; the type is ARRIVAL / DEPARTURE.
+            const kind = (r.type || '') + ' ' + (r.category || '');
+            const v = r.value != null ? r.value + (/MIT|TRAIL/i.test(kind) ? 'MIT' : '') : (r.type || '');
             const via = r.element ? 'VIA ' + r.element : '';
             return [via, v, r.reason || ''].filter(Boolean).join(' ').trim();
-        });
+        })
+        .filter(line => !seen.has(line) && seen.add(line));
 }
 
 /** GS: every ground stop in force (a departure field is held for any of them). */

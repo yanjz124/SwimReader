@@ -117,17 +117,33 @@ public sealed class ReplayRecorder : IDisposable
 
     /// <summary>
     /// Dispose many recorders at once, sharing one budget. Shutdown has ~180 of them (one per
-    /// ASDE-X airport and STARS facility); disposing them one after another is what made the
-    /// "replay recorders" shutdown step cost 2-3 s.
+    /// ASDE-X airport and STARS facility). Every writer is told to finish first, then all of them
+    /// are awaited against ONE deadline, and only the ones still running at it are cancelled.
+    /// The previous version ran <see cref="Dispose(TimeSpan)"/> per recorder on four pool threads,
+    /// so each slow writer held a thread for its own full budget plus a second, and the step was
+    /// abandoned by the shutdown deadline on 13 of 14 restarts measured on the Pi (2026-12-20).
+    /// Blocking pool threads also starved the very continuations the writers needed to finish.
     /// </summary>
     public static void DisposeAll(IEnumerable<ReplayRecorder> recorders, TimeSpan budget)
     {
-        var list = recorders.ToList();
+        var list = recorders.Where(r => Interlocked.Exchange(ref r._disposed, 1) == 0).ToList();
         if (list.Count == 0) return;
-        Parallel.ForEach(list, new ParallelOptions { MaxDegreeOfParallelism = 4 }, r =>
+        foreach (var r in list) r._channel.Writer.TryComplete();
+        var tasks = list.Select(r => r._writerTask).ToArray();
+        if (!WaitQuietly(tasks, budget))
         {
-            try { r.Dispose(budget); } catch { }
-        });
+            // Past the budget: abandon what is still queued. The writers' finally blocks still
+            // flush and close their files.
+            foreach (var r in list) if (!r._writerTask.IsCompleted) try { r._cts.Cancel(); } catch { }
+            WaitQuietly(tasks, TimeSpan.FromSeconds(1));
+        }
+        foreach (var r in list) if (r._writerTask.IsCompleted) r._cts.Dispose();
+    }
+
+    static bool WaitQuietly(Task[] tasks, TimeSpan timeout)
+    {
+        try { return Task.WaitAll(tasks, timeout); }
+        catch (AggregateException) { return true; }   // a faulted writer is finished too
     }
 
     // ── Background writer ──────────────────────────────────────────────────

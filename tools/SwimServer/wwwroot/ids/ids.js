@@ -371,7 +371,9 @@ function renderWx() {
         for (const h of ['RWY', 'TD', 'MP', 'RO', 'E', 'C']) hr.append(el('th', null, h));
         t.append(hr);
         const v = (ft, tr, code) => code ? code : ft == null ? '' : String(Math.round(ft / 100)).padStart(2, '0') + (tr || '');
-        for (const r of list) {
+        const rk = r => { const m = /^(\d+)(.*)$/.exec(String(r.runway || r.rwy || '')); return m ? [+m[1], m[2]] : [99, '']; };
+        const sorted = [...list].sort((x, y) => rk(x)[0] - rk(y)[0] || rk(x)[1].localeCompare(rk(y)[1]));
+        for (const r of sorted) {
             const tr = el('tr');
             for (const c of [r.runway, v(r.touchdownFt, r.touchdownTrend, r.touchdownCode), v(r.midpointFt, r.midpointTrend, r.midpointCode),
                 v(r.rolloutFt, r.rolloutTrend, r.rolloutCode), r.edgeLights ?? '', r.centerlineLights ?? '']) tr.append(el('td', null, String(c)));
@@ -408,7 +410,7 @@ function renderRstn() {
     const s = el('div', 'sub');
     s.append(el('div', 'title', 'RESTRICTIONS'));
     const all = ((D.restr && D.restr.restrictions) || []).filter(r => M.namesField(r, APT));
-    const lines = all.map(r => [r.type, r.value != null ? r.value : '', r.element ? 'ELEMENT ' + r.element : '',
+    const lines = all.map(r => [r.type, r.category || '', r.value != null ? r.value : '', r.element ? 'ELEMENT ' + r.element : '',
         r.requesting ? 'REQ ' + r.requesting : '', r.providing ? 'PROV ' + r.providing : '',
         r.start ? M.hhmm(r.start) + '-' + (r.stop ? M.hhmm(r.stop) : '') + 'Z' : '', r.reason || ''].filter(x => x !== '').join('  '));
     s.append(panel('TFMS RESTRICTIONS FOR ' + APT, D.restr ? (lines.length ? lines : ['NONE IN FORCE']) : null, { flex: '1' }));

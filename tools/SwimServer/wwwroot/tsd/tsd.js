@@ -30,22 +30,30 @@ const APT = (/^\/tfm\/tsd\/([A-Za-z0-9]+)$/i.exec(PATH) || [])[1]?.toUpperCase()
 const RMT_MAP = /^\/tfm\/rmt\/map$/i.test(PATH);
 const KEY = RMT_MAP ? 'rmtmap.' : APT ? 'tsd2apt.' : 'tsd2.';
 if (RMT_MAP) document.title = 'RMT Map';
+const Ovl = window.TsdOverlays;
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 const DEFAULT_COLORS = {
     background: '#000000', boundary: '#7FFF00', artcc: '#D60000', sector: '#00CCFF',
     airport: '#0000FF', vor: '#FF9900', fix: '#FFFFFF', jet: '#FF0000', victor: '#800080',
     dataBlock: '#00CCFF', mapLabel: '#00CCFF', ring: '#888888', flight: '#FFFFFF',
-    found: '#FFFF00', fca: '#4F94CD', fea: '#C0C0C0',
+    found: '#FFFF00', fca: '#4F94CD', fea: '#C0C0C0', grid: '#666666', sua: '#B03060',
 };
 const DEFAULTS = {
     view: null,                       // {lat, lon, k}
     colors: { ...DEFAULT_COLORS },
     fonts: { block: 10, label: 9 },
-    ov: { states: true, countries: true, artcc: true, jet: false, victor: false,
-          airports: false, aptClass: 'BC', vors: false, sectors: [], strata: 'HIGH',
+    // Map Overlays (RM ch. 5): airports/nav/fix/sua values are false, 'on' or 'browse'; sectors is
+    // the ARTCCs whose sectors are drawn for each checked stratum in sec. overlays.js normalizes.
+    ov: { states: true, countries: true, artcc: true, jet: false, victor: false, grid: false, oceanic: false,
+          airports: false, nav: { H: false, L: false, T: false, O: false }, fix: { D: false, A: false, E: false },
+          sectors: [], sec: { LOW: false, HIGH: false, SUPERHIGH: false },
+          sua: { A: false, MOA: false, NSA: false, P: false, R: false, W: false },
           fca: false, fea: false },
-    lbl: { artcc: false, airports: true, vors: true, sectors: false, jet: false, victor: false, fca: true, fea: true },
+    lbl: { artcc: false, airports: true, jet: false, victor: false, grid: true, oceanic: false, fca: true, fea: true,
+           navH: true, navL: true, navT: true, navO: true, fixD: true, fixA: true, fixE: true,
+           secLOW: false, secHIGH: false, secSUPERHIGH: false,
+           suaA: false, suaMOA: false, suaP: false, suaR: false, suaW: false },
     flights: true,
     fd: { dataBlocks: false, orgDest: false, routeText: false, drawRoutes: false,
           leadLines: false, leadMin: 5, collectHist: false, histMin: 5, drawHist: false },
@@ -71,7 +79,12 @@ function loadSettings() {
             ? { ...out[k], ...s[k] } : s[k];
     }
     out.rings = (out.rings || []).map(normRing);
+    normOverlays(out);
     return out;
+}
+function normOverlays(o) {
+    const n = window.TsdOverlays.normalize(o.ov, o.lbl);
+    o.ov = n.ov; o.lbl = { ...DEFAULTS.lbl, ...n.lbl };
 }
 // A range rings set as the Select Range Ring dialog defines it (TSD-C RM 5-29..5-33). Sets
 // saved before 2026-12-20 were {id, int, dist}: an interval and a total distance.
@@ -235,12 +248,12 @@ async function loadAirways(which) {
     dirty = true;
 }
 const STRATA = { LOW: [0, 23000], HIGH: [24000, 34000], SUPERHIGH: [35000, 60000] };
-async function loadSectors(artcc) {
-    const key = artcc + ':' + S.ov.strata;
+async function loadSectors(artcc, strata) {
+    const key = artcc + ':' + strata;
     if (layers.sectors.has(key)) return;
     layers.sectors.set(key, null);
     try {
-        const [lo, hi] = STRATA[S.ov.strata] || STRATA.HIGH;
+        const [lo, hi] = STRATA[strata] || STRATA.HIGH;
         const gj = await fetch(`/api/airspace/favs/${artcc}?lowFt=${lo}&highFt=${hi}`).then(r => r.json());
         const p = new Path2D(); const lbl = new Map();
         for (const f of gj.features || []) {
@@ -257,7 +270,9 @@ async function loadSectors(artcc) {
     } catch (e) { console.warn('[TSD] sectors', e); }
     dirty = true;
 }
-function loadSectorsInView() { for (const a of S.ov.sectors) loadSectors(a); }
+function loadSectorsInView() {
+    for (const st of Ovl.SEC) if (S.ov.sec[st]) { if (!S.ov.sectors.length) S.ov.sectors = artccsInView(); for (const a of S.ov.sectors) loadSectors(a, st); }
+}
 
 // FEA/FCA outlines
 let fcas = [];
@@ -896,10 +911,16 @@ function draw() {
     const C = S.colors;
     if (S.ov.states) strokeLayer(layers.states, C.boundary, 0.8);
     if (S.ov.countries) strokeLayer(layers.countries, C.boundary, 0.8);
-    for (const a of S.ov.sectors) {
-        const L = layers.sectors.get(a + ':' + S.ov.strata);
-        if (L) { strokeLayer(L.path, C.sector, 1); if (S.lbl.sectors) labels(L.labels, C.mapLabel, 900); }
+    if (S.ov.grid) drawGrid();
+    for (const st of Ovl.SEC) {
+        if (!S.ov.sec[st]) continue;
+        for (const a of S.ov.sectors) {
+            const L = layers.sectors.get(a + ':' + st);
+            if (L) { strokeLayer(L.path, C.sector, 1); if (S.lbl['sec' + st]) labels(L.labels, C.mapLabel, 900); }
+        }
     }
+    if (S.ov.oceanic && layers.oceanic) { strokeLayer(layers.oceanic.path, C.sector, 1); if (S.lbl.oceanic) labels(layers.oceanic.labels, C.mapLabel, 0); }
+    drawSua();
     if (S.wx.on) drawWx();
     drawTcf();
     if (S.ov.artcc) { strokeLayer(layers.artcc, C.artcc, 1.5); if (S.lbl.artcc) labels(layers.artccLbl, C.artcc, 0); }
@@ -960,30 +981,115 @@ function draw() {
     }
     statusMid();
 }
+// Airports, NAVAIDs and fixes (RM ch. 5 Map Overlays). A browse row shows only the points near
+// the pointer. Airports thin out by airspace class as you zoom out, and fixes appear only when
+// zoomed in, so a CONUS view stays readable (ours: the RM gives no thresholds).
+const BROWSE_PX = 40;
+const nearMouse = p => Math.hypot(p[0] - mouse[0], p[1] - mouse[1]) <= BROWSE_PX;
 function drawOverlayPoints() {
     const C = S.colors;
     if (S.ov.airports && overlayApts) {
-        const want = S.ov.aptClass;
+        const browse = S.ov.airports === 'browse';
         for (const a of overlayApts) {
-            if (!want.includes(a.cls)) continue;
+            const minK = { B: 0, C: 1200, D: 3000 }[a.cls] ?? 6000;
+            if (k < minK && !browse) continue;
             const p = toScreen(a.lat, a.lon); if (!onScreen(p, 0)) continue;
+            if (browse && !nearMouse(p)) continue;
             g.fillStyle = C.airport; g.fillRect(p[0] - 2.5, p[1] - 2.5, 5, 5);
             const lblK = a.cls === 'B' ? 1500 : a.cls === 'C' ? 3000 : 6000;
-            if (S.lbl.airports && k > lblK) label(a.lid, p[0] + 5, p[1], C.airport, S.fonts.label);
+            if (S.lbl.airports && (browse || k > lblK)) label(a.lid, p[0] + 5, p[1], C.airport, S.fonts.label);
         }
     }
-    if (S.ov.vors && overlayVors && k > 1200) {
-        for (const v of overlayVors) {
-            const p = toScreen(v.lat, v.lon); if (!onScreen(p, 0)) continue;
+    if (overlayNav && Ovl.NAV.some(c => S.ov.nav[c])) {
+        for (const [id, la, lo, cls] of overlayNav) {
+            const st = S.ov.nav[cls]; if (!st) continue;
+            if (st === 'on' && k <= 1200) continue;
+            const p = toScreen(la, lo); if (!onScreen(p, 0)) continue;
+            if (st === 'browse' && !nearMouse(p)) continue;
             g.beginPath(); g.ellipse(p[0], p[1], 2.5, 4, 0, 0, 2 * Math.PI); g.strokeStyle = C.vor; g.lineWidth = 1; g.stroke();
-            if (S.lbl.vors && k > 2500) label(v.id, p[0] + 6, p[1], C.vor, S.fonts.label);
+            if (S.lbl['nav' + cls] && (st === 'browse' || k > 2500)) label(id, p[0] + 6, p[1], C.vor, S.fonts.label);
+        }
+    }
+    if (overlayFix && Ovl.FIX.some(c => S.ov.fix[c])) {
+        for (const [id, la, lo, cls] of overlayFix) {
+            // A fix on several charts carries each letter; the first shown class wins.
+            const c = [...cls].find(x => S.ov.fix[x]); if (!c) continue;
+            const st = S.ov.fix[c];
+            if (st === 'on' && k <= 2500) continue;
+            const p = toScreen(la, lo); if (!onScreen(p, 0)) continue;
+            if (st === 'browse' && !nearMouse(p)) continue;
+            g.beginPath(); g.moveTo(p[0], p[1] - 4); g.lineTo(p[0] - 3.5, p[1] + 2); g.lineTo(p[0] + 3.5, p[1] + 2); g.closePath();
+            g.strokeStyle = C.fix; g.lineWidth = 0.8; g.stroke();
+            if (S.lbl['fix' + c] && (st === 'browse' || k > 5000)) label(id, p[0] + 6, p[1], C.fix, S.fonts.label);
         }
     }
 }
-let overlayApts = null, overlayVors = null;
+// Lat/Long Grid (RM ch. 5, quick key [L). Spacing adapts to the zoom (ours: the RM gives none).
+function drawGrid() {
+    const [la0, lo0] = fromScreen(W / 2, H / 2);
+    const pxPerDeg = Math.abs(toScreen(la0 + 1, lo0)[1] - toScreen(la0, lo0)[1]) || 1;
+    const step = Ovl.gridStep(pxPerDeg);
+    const C = S.colors;
+    g.strokeStyle = C.grid; g.lineWidth = 0.6;
+    const lab = [];
+    for (let la = -80; la <= 85; la += step) {
+        g.beginPath();
+        for (let lo = -180; lo <= 180; lo += 1) { const p = toScreen(la, lo); if (lo === -180) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); }
+        g.stroke();
+        lab.push([la, lo0, true]);
+    }
+    for (let lo = -180; lo < 180; lo += step) {
+        g.beginPath();
+        for (let la = -80; la <= 85; la += 1) { const p = toScreen(la, lo); if (la === -80) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); }
+        g.stroke();
+        lab.push([la0, lo, false]);
+    }
+    if (!S.lbl.grid) return;
+    for (const [la, lo, isLat] of lab) {
+        const p = toScreen(isLat ? la : la0, isLat ? lo0 : lo);
+        if (!onScreen(p, 0)) continue;
+        label(Ovl.gridLabel(isLat ? la : lo, isLat), p[0] + 3, p[1] - 6, C.grid, S.fonts.label);
+    }
+}
+// SUAs (RM ch. 5: Alert, MOA, NSA, Prohibited, Restricted, Warning) from the FAA ADDS Special Use
+// Airspace layer. Browse shows only the areas under the pointer, with their name.
+function drawSua() {
+    if (!suaAreas || !Ovl.SUA.some(t => S.ov.sua[t])) return;
+    const C = S.colors;
+    const [mla, mlo] = fromScreen(mouse[0], mouse[1]);
+    for (const a of suaAreas) {
+        const st = S.ov.sua[a.type]; if (!st) continue;
+        if (st === 'browse' && !Ovl.inside(mlo, mla, a.ring)) continue;
+        if (!a.path) { a.path = new Path2D(); geomToPath(a.path, { type: 'Polygon', coordinates: [a.ring] }, true); }
+        strokeLayer(a.path, C.sua, 0.8);
+        if (S.lbl['sua' + a.type] || st === 'browse') {
+            if (!a.c) { let x = 0, y = 0; a.ring.forEach(q => { x += q[0]; y += q[1]; }); a.c = [y / a.ring.length, x / a.ring.length]; }
+            const p = toScreen(a.c[0], a.c[1]);
+            if (onScreen(p, 0) && (st === 'browse' || k > 2500)) label(a.name, p[0], p[1], C.sua, S.fonts.label, 'center');
+        }
+    }
+}
+let overlayApts = null, overlayNav = null, overlayFix = null, suaAreas = null;
+const getOverlay = kind => once('ov' + kind, () => fetch('/api/nasr/overlay/' + kind).then(r => r.json()));
+function loadOceanic() {
+    once('oceanic', () => fetch('/tsd/oceanic.geojson').then(r => r.json())).then(gj => {
+        if (layers.oceanic) return;
+        const p = new Path2D(), lbl = [];
+        for (const f of gj.features || []) {
+            geomToPath(p, f.geometry, true);
+            const ring = f.geometry.coordinates[0];
+            let la = 0, lo = 0; ring.forEach(c => { lo += c[0]; la += c[1]; });
+            lbl.push({ id: f.properties.id, lat: la / ring.length, lon: lo / ring.length });
+        }
+        layers.oceanic = { path: p, labels: lbl }; dirty = true;
+    }).catch(e => console.warn('[TSD] oceanic', e));
+}
 function ensureOverlays() {
     if (S.ov.airports && !overlayApts) getAirports().then(a => { overlayApts = a; dirty = true; }).catch(() => {});
-    if (S.ov.vors && !overlayVors) getVors().then(v => { overlayVors = v; dirty = true; }).catch(() => {});
+    if (!overlayNav && Ovl.NAV.some(c => S.ov.nav[c])) getOverlay('navaids').then(v => { overlayNav = Array.isArray(v) ? v : []; dirty = true; }).catch(() => {});
+    if (!overlayFix && Ovl.FIX.some(c => S.ov.fix[c])) getOverlay('fixes').then(v => { overlayFix = Array.isArray(v) ? v : []; dirty = true; }).catch(() => {});
+    if (!suaAreas && Ovl.SUA.some(t => S.ov.sua[t])) once('sua', () => fetch('/api/airspace/sua').then(r => r.json())).then(d => { suaAreas = d.areas || []; dirty = true; }).catch(() => {});
+    if (S.ov.oceanic) loadOceanic();
     if (S.ov.jet) loadAirways('jet');
     if (S.ov.victor) loadAirways('victor');
     loadSectorsInView();
@@ -1535,6 +1641,7 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
     mouse = [e.offsetX, e.offsetY];
+    if (anyBrowse()) dirty = true;
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
     if (pinch && pointers.size === 2) {
         const [a, b] = [...pointers.values()];
@@ -1592,24 +1699,25 @@ function toggleWx() { S.wx.on = !S.wx.on; save(); refreshWx(); loadTcf(); syncTc
 // tables). Keys whose function this TSD has no data or window for are not bound; docs/fidelity/tsd.md
 // lists each one with its reason. Ctrl plus an overlay key toggles that overlay's labels.
 let preZoom = null;
-function sectorKey(strata) {
-    if (S.ov.sectors.length && S.ov.strata === strata) { S.ov.prevSectors = S.ov.sectors; S.ov.sectors = []; return; }
-    S.ov.strata = strata;
-    if (!S.ov.sectors.length) {
-        let list = (S.ov.prevSectors || []).slice();
-        if (!list.length) {
-            // The ARTCCs whose label point is on screen, else the one nearest the center.
-            const pts = layers.artccLbl.map(l => ({ id: l.id, p: toScreen(l.lat, l.lon) }));
-            list = pts.filter(x => onScreen(x.p, 0)).map(x => x.id);
-            if (!list.length && pts.length) {
-                pts.sort((u, v) => Math.hypot(u.p[0] - W / 2, u.p[1] - H / 2) - Math.hypot(v.p[0] - W / 2, v.p[1] - H / 2));
-                list = [pts[0].id];
-            }
-        }
-        S.ov.sectors = list.filter(a => ARTCCS.includes(a));
+// The ARTCCs whose label point is on screen, else the one nearest the center.
+function artccsInView() {
+    const pts = layers.artccLbl.map(l => ({ id: l.id, p: toScreen(l.lat, l.lon) }));
+    let list = pts.filter(x => onScreen(x.p, 0)).map(x => x.id);
+    if (!list.length && pts.length) {
+        pts.sort((u, v) => Math.hypot(u.p[0] - W / 2, u.p[1] - H / 2) - Math.hypot(v.p[0] - W / 2, v.p[1] - H / 2));
+        list = [pts[0].id];
     }
-    layers.sectors.clear();
+    return list.filter(x => ARTCCS.includes(x));
 }
+function sectorKey(strata) {
+    S.ov.sec[strata] = !S.ov.sec[strata];
+    if (S.ov.sec[strata] && !S.ov.sectors.length) S.ov.sectors = artccsInView();
+}
+// A quick key on a three-state row steps it like its state button.
+function cycleOv(group, c, browsable = true) { S.ov[group][c] = Ovl.cycle(S.ov[group][c], browsable); }
+const anyBrowse = () => S.ov.airports === 'browse' || Ovl.NAV.some(c => S.ov.nav[c] === 'browse')
+    || Ovl.FIX.some(c => S.ov.fix[c] === 'browse') || Ovl.SUA.some(t => S.ov.sua[t] === 'browse');
+let suaPrefix = false;   // '[' was pressed: the next key picks the SUA row (RM ch. 7)
 function initializeTsd() {
     if (!confirm('Initialize the TSD to its default state?')) return;
     for (const k2 of Object.keys(DEFAULTS)) S[k2] = structuredClone(DEFAULTS[k2]);
@@ -1619,11 +1727,31 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { closeMenus(); hideCtx(); foundCs = null; dirty = true; return; }
     if (e.target.closest('input, textarea, select') || e.metaKey || e.altKey || SECTORS_PAGE) return;
     const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+    if (key === '[' && !e.ctrlKey) { suaPrefix = true; e.preventDefault(); return; }
+    if (e.ctrlKey && key === '[') { suaPrefix = 'lbl'; e.preventDefault(); return; }
+    if (suaPrefix) {
+        const lblOnly = suaPrefix === 'lbl'; suaPrefix = false;
+        if (key === 'Shift' || key === 'Control') { suaPrefix = lblOnly ? 'lbl' : true; return; }
+        const t = Ovl.SUA_KEYS[key];
+        if (key === 'L' && !lblOnly) S.ov.grid = !S.ov.grid;
+        else if (key === 'L') S.lbl.grid = !S.lbl.grid;
+        else if (t && lblOnly) S.lbl['sua' + t] = !S.lbl['sua' + t];
+        else if (t) cycleOv('sua', t);
+        else if (key === '+' && !lblOnly) for (const x of Ovl.SUA) { if (x !== 'NSA') S.ov.sua[x] = 'on'; }
+        else if (key === "'" && !lblOnly) for (const x of Ovl.SUA) S.ov.sua[x] = false;
+        else return;
+        e.preventDefault(); save(); ensureOverlays(); dirty = true; return;
+    }
+    const fk = Ovl.KEYS[key];
+    if (fk) {
+        if (e.ctrlKey) S.lbl[fk[0] + fk[1]] = !S.lbl[fk[0] + fk[1]]; else cycleOv(fk[0], fk[1]);
+        e.preventDefault(); save(); ensureOverlays(); dirty = true; return;
+    }
     if (e.ctrlKey) {
         // Labels: <Ctrl> + the overlay's key.
         if (key === 'Insert') { const on = !S.rings.some(r => r.label); S.rings.forEach(r => r.label = on); wins.get('rings')?.render?.(); }   // RM 7-8: range ring labels
         else {
-            const lb = { A: 'artcc', J: 'jet', V: 'victor', Y: 'airports', L: 'sectors', H: 'sectors', S: 'sectors' }[key];
+            const lb = { A: 'artcc', J: 'jet', V: 'victor', Y: 'airports', L: 'secLOW', H: 'secHIGH', S: 'secSUPERHIGH', O: 'oceanic' }[key];
             if (!lb) return;
             S.lbl[lb] = !S.lbl[lb];
         }
@@ -1644,7 +1772,8 @@ document.addEventListener('keydown', e => {
         case 'V': S.ov.victor = !S.ov.victor; break;
         case 'W': toggleWx(); break;
         case 'X': undoView(); break;
-        case 'Y': S.ov.airports = !S.ov.airports; break;
+        case 'Y': S.ov.airports = Ovl.cycle(S.ov.airports, true); break;
+        case 'O': S.ov.oceanic = !S.ov.oceanic; break;
         case 'Z': { const [la, lo] = fromScreen(mouse[0], mouse[1]); preZoom = { cx, cy, k }; remember(); [cx, cy] = proj(la, lo); zoomBy(2); break; }
         case '%': toggleAlerts(); break;
         case '@': openFindFlight(); break;
@@ -1852,39 +1981,57 @@ function openRingDefaults() {
 }
 
 const ARTCCS = ['ZAB', 'ZAU', 'ZBW', 'ZDC', 'ZDV', 'ZFW', 'ZHU', 'ZID', 'ZJX', 'ZKC', 'ZLA', 'ZLC', 'ZMA', 'ZME', 'ZMP', 'ZNY', 'ZOA', 'ZOB', 'ZSE', 'ZTL'];
+// Map Overlays dialog, laid out as the RM ch. 5 figure: groups in two columns, each row a state
+// button (Show, Show on Browse, Deselected) and a Label box, then OK / Apply / Cancel. Grayed rows
+// have no data source here (docs/fidelity/tsd.md). The ARTCC picker under Sectors is ours: the
+// real TSD draws its adapted sectors without one.
 function openOverlays() {
-    win('overlays', 'Overlays', w => {
-        const rows = [
-            ['states', 'States'], ['countries', 'Countries'], ['artcc', 'ARTCC Boundaries'],
-            ['jet', 'Jet Routes'], ['victor', 'Victor Routes'], ['airports', 'Airports'], ['vors', 'VORs'],
-            ['fca', 'FCAs'], ['fea', 'FEAs'],
+    win('overlays', 'Map Overlays', w => {
+        let ov = structuredClone(S.ov), lbl = structuredClone(S.lbl);
+        const get = path => path.split('.').reduce((o, x) => o?.[x], ov);
+        const set = (path, v) => { const ks = path.split('.'); const last = ks.pop(); ks.reduce((o, x) => o[x], ov)[last] = v; };
+        // [name, state path, label key, browse?, disabled?]
+        const L = [
+            ['Airports', [['Pacing', null, null, true, true], ['All', 'airports', 'airports', true]]],
+            ['NAVAIDs', [['High', 'nav.H', 'navH', true], ['Low', 'nav.L', 'navL', true], ['Terminal', 'nav.T', 'navT', true], ['Other', 'nav.O', 'navO', true]]],
+            ['Fixes', [['Departure', 'fix.D', 'fixD', true], ['Arrival', 'fix.A', 'fixA', true], ['Enroute', 'fix.E', 'fixE', true]]],
+            ['Airways', [['Jet', 'jet', 'jet'], ['Victor', 'victor', 'victor']]],
+            ['Misc', [['Boundaries', 'states', null], ['Lat/Long Grid', 'grid', 'grid']]],
         ];
-        const ov = structuredClone(S.ov), lbl = structuredClone(S.lbl);
+        const R = [
+            ['ARTCCs', [['All', 'artcc', 'artcc']]],
+            ['Sectors', [['Low', 'sec.LOW', 'secLOW'], ['High', 'sec.HIGH', 'secHIGH'], ['Superhigh', 'sec.SUPERHIGH', 'secSUPERHIGH'], ['Oceanic', 'oceanic', 'oceanic']]],
+            ['TRACONs', [['All', null, null, false, true]]],
+            ['SUAs', Ovl.SUA.map(t => [Ovl.SUA_NAMES[t], 'sua.' + t, 'sua' + t, true, t === 'NSA'])],
+        ];
+        const mark = v => v === 'browse' ? '\u2192' : v ? '\u2713' : '';
+        const row = ([n, path, lb, , dis]) => `<tr class="${dis ? 'dis' : ''}"><td><button type="button" class="ovst" ${dis || !path ? 'disabled' : `data-st="${path}"`}>${path ? mark(get(path)) : ''}</button></td>
+            <td class="l">${n}</td><td><input type="checkbox" ${dis || !lb ? 'disabled' : `data-lb="${lb}"`} ${lb && lbl[lb] ? 'checked' : ''}> Label</td></tr>`;
+        const col = groups => groups.map(([g2, rows]) => `<fieldset><legend>${g2}</legend><table class="ovtab">${rows.map(row).join('')}</table>
+            ${g2 === 'Sectors' ? `<div class="row ovart">${ARTCCS.map(x => `<label><input type="checkbox" data-sec="${x}" ${ov.sectors.includes(x) ? 'checked' : ''}>${x}</label>`).join('')}</div>` : ''}</fieldset>
+            ${g2 === 'TRACONs' ? `<fieldset><legend>Sector Overlays Drawn</legend><label><input type="radio" name="ovDrawn" checked> Current</label>
+              <label class="dis"><input type="radio" name="ovDrawn" disabled> Baseline</label></fieldset>` : ''}`).join('');
+        const browsable = path => [...L, ...R].some(([, rows]) => rows.some(r => r[1] === path && r[3]));
         const render = () => {
-            w.body.innerHTML = `<table class="grid"><tr><th>Overlay</th><th>State</th><th>Label</th></tr>
-              ${rows.map(([k2, n]) => `<tr><td class="l">${n}</td><td><button type="button" data-ov="${k2}" class="${ov[k2] ? 'on' : ''}">${ov[k2] ? 'On' : 'Off'}</button></td>
-                <td>${k2 in lbl ? `<input type="checkbox" data-lb="${k2}" ${lbl[k2] ? 'checked' : ''}>` : ''}</td></tr>`).join('')}
-              <tr><td class="l">Airport classes</td><td colspan="2"><select id="ovCls">
-                ${[['B', 'B'], ['BC', 'B, C'], ['BCD', 'B, C, D']].map(([v, t]) => `<option value="${v}" ${ov.aptClass === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td></tr>
-              </table>
-              <fieldset><legend>ARTCC Sectors</legend>
-                <div class="row">Stratum <select id="ovStr">${Object.keys(STRATA).map(s => `<option ${ov.strata === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
-                  <label><input type="checkbox" data-lb="sectors" ${lbl.sectors ? 'checked' : ''}> Labels</label></div>
-                <div class="row" style="max-width:330px">${ARTCCS.map(a => `<label><input type="checkbox" data-sec="${a}" ${ov.sectors.includes(a) ? 'checked' : ''}>${a}</label>`).join('')}</div>
-              </fieldset>
-              <div class="row"><button type="button" id="ovAll">Show All</button><button type="button" id="ovNone">Hide All</button></div>`;
-            w.body.querySelectorAll('[data-ov]').forEach(b => b.onclick = () => { ov[b.dataset.ov] = !ov[b.dataset.ov]; render(); });
+            w.body.innerHTML = `<div class="ovcols"><div>${col(L)}</div><div>${col(R)}</div></div>`;
+            w.body.querySelectorAll('[data-st]').forEach(b2 => b2.onclick = () => {
+                const path = b2.dataset.st;
+                const v = Ovl.cycle(get(path), browsable(path));
+                set(path, browsable(path) ? v : !!v);
+                if (path === 'states') ov.countries = ov.states;
+                b2.textContent = mark(get(path));
+            });
             w.body.querySelectorAll('[data-lb]').forEach(c => c.onchange = () => { lbl[c.dataset.lb] = c.checked; });
             w.body.querySelectorAll('[data-sec]').forEach(c => c.onchange = () => {
                 ov.sectors = c.checked ? [...new Set([...ov.sectors, c.dataset.sec])] : ov.sectors.filter(x => x !== c.dataset.sec);
             });
-            w.body.querySelector('#ovCls').onchange = e => { ov.aptClass = e.target.value; };
-            w.body.querySelector('#ovStr').onchange = e => { ov.strata = e.target.value; };
-            w.body.querySelector('#ovAll').onclick = () => { rows.forEach(([k2]) => { ov[k2] = true; }); render(); };
-            w.body.querySelector('#ovNone').onclick = () => { rows.forEach(([k2]) => { ov[k2] = false; }); ov.sectors = []; render(); };
         };
         w.render = null; render();
-        okApplyCancel(w, () => { S.ov = structuredClone(ov); S.lbl = structuredClone(lbl); save(); ensureOverlays(); dirty = true; });
+        okApplyCancel(w, () => {
+            if (Ovl.SEC.some(x => ov.sec[x]) && !ov.sectors.length) ov.sectors = artccsInView();
+            S.ov = structuredClone(ov); S.lbl = structuredClone(lbl); save(); ensureOverlays(); dirty = true;
+            ov = structuredClone(S.ov); render();
+        });
     });
 }
 
@@ -2358,7 +2505,7 @@ function openAdapt() {
         const c = { ...S.colors }, fn = { ...S.fonts };
         const names = { background: 'Background', boundary: 'State/Country', artcc: 'ARTCC', sector: 'Sectors', airport: 'Airports',
             vor: 'VORs', fix: 'Fixes', jet: 'Jet Routes', victor: 'Victor Routes', dataBlock: 'Data Blocks', mapLabel: 'Map Labels',
-            ring: 'Range Rings', flight: 'Flights (default)', found: 'Found Flight', fca: 'FCAs', fea: 'FEAs' };
+            ring: 'Range Rings', flight: 'Flights (default)', found: 'Found Flight', fca: 'FCAs', fea: 'FEAs', grid: 'Lat/Long Grid', sua: 'SUAs' };
         w.body.innerHTML = `<table class="grid"><tr><th>Item</th><th>Color</th></tr>
             ${Object.entries(names).map(([k2, n]) => `<tr><td class="l">${n}</td><td><input type="color" data-c="${k2}" value="${esc(c[k2])}"></td></tr>`).join('')}</table>
           <div class="row"><span class="lbl">Data block font:</span><input type="number" id="adB" value="${fn.block}" min="8" max="18"> px</div>
@@ -2377,7 +2524,7 @@ function openLegend() {
         const sw = (c, t) => `<div class="row"><span style="display:inline-block;width:22px;height:10px;background:${c};border:1px solid #555"></span>${t}</div>`;
         const C = S.colors;
         w.body.innerHTML = `<fieldset><legend>Map</legend>${sw(C.boundary, 'States and countries')}${sw(C.artcc, 'ARTCC boundaries')}${sw(C.sector, 'ARTCC sectors')}
-            ${sw(C.airport, 'Airports')}${sw(C.vor, 'VORs')}${sw(C.jet, 'Jet routes')}${sw(C.victor, 'Victor routes')}${sw(C.fca, 'FCA')}${sw(C.fea, 'FEA (dashed)')}</fieldset>
+            ${sw(C.airport, 'Airports')}${sw(C.vor, 'VORs')}${sw(C.jet, 'Jet routes')}${sw(C.victor, 'Victor routes')}${sw(C.fca, 'FCA')}${sw(C.fea, 'FEA (dashed)')}${sw(C.fix, 'Fixes')}${sw(C.grid, 'Lat/long grid')}${sw(C.sua, 'SUAs')}</fieldset>
           ${S.rr.on && reroutes.length ? `<fieldset><legend>Reroutes (dashed)</legend>${reroutes.filter(rrShown).map(r => sw(rrColor(r), esc(r.name))).join('')}</fieldset>` : ''}
           <fieldset><legend>Flights</legend>${sw(C.flight, 'Not selected by a row')}
             ${S.filters.map(r => sw(r.color, `${esc(r.dep || 'any')} to ${esc(r.arr || 'any')}`)).join('')}${sw(C.found, 'Found flight')}</fieldset>
@@ -2391,7 +2538,9 @@ function openKeys() {
         const k2 = [['A', 'ARTCCs (Ctrl+A labels)'], ['B', 'Boundaries'], ['D', 'Redraw'], ['E', 'Examine Alerts'], ['F', 'Flights'],
             ['H / L / S', 'High / low / superhigh sectors (Ctrl for labels)'], ['I', 'Initialize'], ['J / V', 'Jet / Victor airways (Ctrl for labels)'],
             ['M', 'Move center to the pointer'], ['Q', 'Quit'], ['U', 'Unzoom'], ['W', 'Weather'], ['X', 'Undo Move/Zoom'],
-            ['Y', 'All airports (Ctrl+Y labels)'], ['Z', 'Zoom on the pointer, factor 2'], ['%', 'Alerts'], ['@', 'Find flight'], ['#', 'Show Map Item'],
+            ['Y', 'All airports: show, browse, off (Ctrl+Y labels)'], ['O', 'Oceanic sectors (Ctrl+O labels)'],
+            ['F4 / F5 / F6 / F7', 'High / low / terminal / other NAVAIDs (Ctrl for labels)'], ['F3 / F2 / F8', 'Departure / arrival / enroute fixes (Ctrl for labels)'],
+            ['[ L', 'Lat/long grid (Ctrl+[ L labels)'], ['[ A / M / P / R / W', 'Alert / MOA / prohibited / restricted / warning SUAs (Ctrl+[ for labels)'], ["[ + / [ '", 'All SUAs on / off'], ['Z', 'Zoom on the pointer, factor 2'], ['%', 'Alerts'], ['@', 'Find flight'], ['#', 'Show Map Item'],
             ['|', 'Data blocks'], ['+', 'Org/Dest on data blocks'], ['&', 'Route on data blocks'], ['-', 'Draw routes'], ['_', 'History'],
             ['/', 'Lead lines'], ['\\', 'Delete the flight icon under the pointer'], ['Insert / Delete', 'Range rings at the pointer / remove them'], ['Ctrl+Insert', 'Range ring labels'], ['F1', 'This list'],
             ['Esc', 'Close menus, clear Find'], ['Wheel / drag', 'Zoom / pan'],
@@ -2437,7 +2586,7 @@ function openLoadSets(kind) {
                 : `<div class="note">Nothing saved. Use Display &gt; ${d.title} &gt; Save As.</div>`;
             w.body.querySelectorAll('[data-ld]').forEach(b => b.onclick = () => {
                 const v = store.get(KEY + d.key, {})[b.dataset.ld]; if (!v) return;
-                Object.assign(S, structuredClone(v)); S.rings = (S.rings || []).map(normRing); current[kind] = b.dataset.ld; store.set(curKey(kind), current[kind]);
+                Object.assign(S, structuredClone(v)); S.rings = (S.rings || []).map(normRing); normOverlays(S); current[kind] = b.dataset.ld; store.set(curKey(kind), current[kind]);
                 save(); applyView(); ensureOverlays(); dirty = true; w.close();
             });
             w.body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {

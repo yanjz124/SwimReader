@@ -20,6 +20,20 @@ static class AirspaceRoutes
             }, ctx.JsonOpts);
         });
 
+        // Special use airspace for the TSD Map Overlays (see TsdOverlays). From the FAA's ADDS
+        // Special_Use_Airspace layer, kept on disk for a day; a failed refresh keeps the old copy.
+        // Registered before "/api/airspace/{facility}" so "sua" is not taken for a facility.
+        app.MapGet("/api/airspace/sua", async () =>
+        {
+            var list = await Sua(ctx);
+            if (list is null) return Results.Json(new { ok = false, areas = Array.Empty<object>() }, ctx.JsonOpts, statusCode: 502);
+            return Results.Json(new
+            {
+                ok = true, fetchedAt = _suaAt,
+                areas = list.Select(a => new { name = a.Name, type = a.Type, lo = a.Lower, hi = a.Upper, times = a.Times, ring = a.Ring }),
+            }, ctx.JsonOpts);
+        });
+
         // ERAM Fixed Airspace Volumes from vNAS. Registered BEFORE "/api/airspace/{facility}" so
         // the literal "favs" can't be taken for a facility id (same rule as /asdex/ws/{airport}).
         app.MapGet("/api/airspace/favs", () => Results.Json(ctx.EramAirspace.Status(), ctx.JsonOpts));
@@ -71,5 +85,60 @@ static class AirspaceRoutes
             if (xml is null) return Results.NotFound(new { error = "no AIXM sample captured yet" });
             return Results.Content(xml, "application/xml");
         });
+    }
+
+    const string SuaUrl = "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/Special_Use_Airspace/FeatureServer/0/query"
+        + "?where=1%3D1&outFields=NAME,TYPE_CODE,LOWER_VAL,LOWER_UOM,LOWER_CODE,UPPER_VAL,UPPER_UOM,UPPER_CODE,TIMESOFUSE,COUNTRY"
+        + "&geometryPrecision=4&maxAllowableOffset=0.002&outSR=4326&f=geojson";
+    static readonly SemaphoreSlim SuaGate = new(1, 1);
+    static List<TsdOverlays.SuaArea>? _sua;
+    static DateTime _suaAt, _suaNextTry;
+
+    static async Task<List<TsdOverlays.SuaArea>?> Sua(ServerContext ctx)
+    {
+        if (_sua is not null && DateTime.UtcNow < _suaNextTry) return _sua;
+        await SuaGate.WaitAsync();
+        try
+        {
+            if (_sua is not null && DateTime.UtcNow < _suaNextTry) return _sua;
+            var dir = Path.Combine(Directory.GetCurrentDirectory(), "airspace-cache");
+            var file = Path.Combine(dir, "sua.geojson");
+            if (_sua is null && File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < TimeSpan.FromDays(1))
+            {
+                try
+                {
+                    _sua = TsdOverlays.ParseSua(await File.ReadAllTextAsync(file));
+                    _suaAt = File.GetLastWriteTimeUtc(file);
+                    _suaNextTry = _suaAt + TimeSpan.FromDays(1);
+                    return _sua;
+                }
+                catch (Exception) { /* a damaged cache is refetched below */ }
+            }
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                var text = await ctx.NexradHttp.GetStringAsync(SuaUrl, cts.Token);
+                var parsed = TsdOverlays.ParseSua(text);
+                if (parsed.Count > 0)
+                {
+                    Directory.CreateDirectory(dir);
+                    await File.WriteAllTextAsync(file, text);
+                    _sua = parsed;
+                    _suaAt = DateTime.UtcNow;
+                    _suaNextTry = _suaAt + TimeSpan.FromDays(1);
+                    return _sua;
+                }
+            }
+            catch (Exception ex) { Console.WriteLine($"[SUA] fetch failed: {ex.Message}"); }
+            // Keep whatever we had (or a stale disk copy) and try again in ten minutes.
+            if (_sua is null && File.Exists(file))
+            {
+                try { _sua = TsdOverlays.ParseSua(await File.ReadAllTextAsync(file)); _suaAt = File.GetLastWriteTimeUtc(file); }
+                catch (Exception) { _sua = null; }
+            }
+            _suaNextTry = DateTime.UtcNow + TimeSpan.FromMinutes(10);
+            return _sua;
+        }
+        finally { SuaGate.Release(); }
     }
 }

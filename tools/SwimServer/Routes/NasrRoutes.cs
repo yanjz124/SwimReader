@@ -288,6 +288,17 @@ static class NasrRoutes
             }, ctx.JsonOpts);
         });
 
+        // TSD Map Overlays: NAVAIDs by class (H/L/T/O) and fixes by chart (D/A/E), as compact rows
+        // [id, lat, lon, class] since the fix list runs to tens of thousands.
+        app.MapGet("/api/nasr/overlay/{kind}", (string kind) =>
+        {
+            var nasr = ctx.GetNasr();
+            if (nasr is null) return Results.Json(new { error = "NASR data not loaded" }, statusCode: 503);
+            var list = kind switch { "navaids" => nasr.NavaidClasses, "fixes" => nasr.FixClasses, _ => null };
+            if (list is null) return Results.NotFound();
+            return Results.Json(list.Select(p => new object[] { p.Id, Math.Round(p.Lat, 4), Math.Round(p.Lon, 4), p.Cls }), ctx.JsonOpts);
+        });
+
         app.MapGet("/api/nasr/centerlines", () =>
         {
             var nasr = ctx.GetNasr();

@@ -292,3 +292,11 @@ label.dis { color: var(--ink-dim, #888); }
 .rwy-legend td { padding: 3px 8px; font-size: 14px; }
 .rwy-legend span { display: inline-block; width: 64px; height: 16px; }
 .win-foot.center { justify-content: center; }
+/* Map Overlays dialog (RM ch. 5 figure): two columns of groups, state button + Label per row */
+.ovcols { display: flex; gap: 8px; align-items: flex-start; }
+.ovcols fieldset { margin: 0 0 6px; padding: 2px 6px 4px; }
+.ovtab td { padding: 1px 4px; white-space: nowrap; }
+.ovtab td.l { min-width: 80px; }
+.win .ovst { width: 20px; height: 18px; min-width: 0; padding: 0; line-height: 16px; font-weight: bold; text-align: center; }
+.ovtab tr.dis td, label.dis { color: #8a8a8a; }
+.ovart { max-width: 260px; flex-wrap: wrap; font-size: 11px; }

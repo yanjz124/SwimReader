@@ -1,0 +1,129 @@
+/* ── PGUI (/tbfm/center/{ctr}) — TI 6480.10G ch. 3 and the TMA PGUI Display screenshot ──────
+   A black Map Window; a large white UTC clock with the sequence list under it in a fixed-width
+   face, white rows and green ones; orange center lines and ids; the scratch pad's two empty boxes
+   and the data line bottom left; "(25 nm)" bottom right. Colors were sampled off the screenshot
+   (see docs/fidelity/tbfm.md). The Motif panels reuse tgui.css. */
+.pgui-page .pgui-wm { position: absolute; top: 0; left: 0; right: 0; height: 16px; z-index: 960; }
+.pgui-page .pgui-clock {
+    font: 22px "DejaVu Sans Mono", "Courier New", monospace; letter-spacing: 1px;
+    margin: 10px 0 0 16px !important; color: var(--pg-clock, #fff);
+}
+.pgui-page .pgui-clock.off { display: none; }
+.pgui-wrap { position: fixed; inset: 0; }
+.pgui-wrap #map { position: absolute; inset: 22px 0 0 0; height: auto; border: none; }
+.pgui-page .leaflet-container { background: #000; font-family: "DejaVu Sans Mono", "Courier New", monospace; }
+
+/* The sequence list sits on the map under the clock; v moves it, / hides it. */
+.pg-seq {
+    position: absolute; left: 16px; top: 64px; z-index: 900; pointer-events: none;
+    font: 12px/15px "DejaVu Sans Mono", "Courier New", monospace; white-space: pre;
+    color: #fff; max-height: calc(100% - 140px); overflow: hidden;
+}
+.pg-seq[hidden] { display: none; }
+.pg-seq .fz { color: var(--pg-frozen, #5fc232); }
+.pg-noact {
+    position: absolute; left: 16px; top: 50px; z-index: 901; color: #5fc232;
+    font: 12px "DejaVu Sans Mono", "Courier New", monospace; pointer-events: none;
+}
+.pg-noact[hidden] { display: none; }
+
+/* Scratch pad: two entry boxes, the left unused and the right for handoffs in development
+   simulations only, so both are inert. The data line under them is the message area. */
+.pg-sp {
+    position: absolute; left: 66px; bottom: 26px; z-index: 900;
+    font: 12px "DejaVu Sans Mono", "Courier New", monospace;
+}
+.pg-sp[hidden] { display: none; }
+.pg-spbox { display: flex; gap: 6px; }
+.pg-sp input {
+    width: 58px; height: 14px; background: #000; border: 1px solid #ddd; color: #fff;
+    font: inherit; padding: 1px 3px;
+}
+.pg-dl { color: #fff; min-height: 15px; margin-top: 3px; white-space: pre; }
+.pg-dl.bad { color: #ff3030; }
+.pg-scale {
+    position: absolute; right: 90px; bottom: 50px; z-index: 900; pointer-events: none;
+    color: #fff; font: 12px "DejaVu Sans Mono", "Courier New", monospace; display: flex;
+    align-items: center; gap: 8px;
+}
+.pg-scale i { display: block; height: 0; border-top: 1px solid #fff; }
+
+/* Update Failure (red) / Delayed Data (yellow): a big X across the whole window. */
+.pg-bigx { position: absolute; inset: 22px 0 0 0; width: 100%; height: calc(100% - 22px); z-index: 950; pointer-events: none; }
+.pg-bigx[hidden] { display: none; }
+.pg-bigx line { vector-effect: non-scaling-stroke; stroke-width: 6px; }
+.pg-bigx.red line { stroke: #ff1010; }
+.pg-bigx.yellow line { stroke: #ffff00; }
+
+/* Aircraft: the symbol at the position, a leader line, and the data block at its end. */
+.pg-ac { background: none; border: none; overflow: visible; }
+.pg-ac svg { position: absolute; left: -12px; top: -12px; overflow: visible; pointer-events: none; }
+.pg-ac .sym { pointer-events: all; cursor: default; }
+.pg-ac .ring { display: none; }
+.pg-ac.dwell .ring { display: inline; }
+.pg-db {
+    position: absolute; white-space: pre; color: var(--c); cursor: default;
+    font: var(--pg-dbf, 11px)/1.15 "DejaVu Sans Mono", "Courier New", monospace;
+    opacity: var(--pg-dbo, 1);
+}
+.pg-ac.dwell .pg-db { color: var(--pg-dwell, #5078ff); }
+.pg-lbl span { color: var(--c, #fff); }
+.pg-lbl {
+    color: #fff; font: 10px "DejaVu Sans Mono", "Courier New", monospace;
+    white-space: nowrap; pointer-events: none; transform: translate(6px, -50%);
+}
+
+/* ── Motif panels, as in figs. A-16 to A-22 ───────────────────────────────────────────────── */
+.pg-filebar {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-weight: normal;
+    border-bottom: 1px solid #8c8c8c; flex-wrap: wrap;
+}
+.pg-filebar span { margin-right: auto; }
+.pg-filebar .pg-ck { margin-right: 18px; }
+.pg-2col { display: grid; grid-template-columns: 1fr auto; gap: 0 14px; }
+.pg-2col > div + div { border-left: 1px solid #8c8c8c; padding-left: 12px; }
+.mo-win .pg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 5px 0; font-weight: normal; }
+.mo-win .pg-ck { display: flex; justify-content: flex-start; gap: 6px; font-weight: normal; margin: 4px 0 4px 12px; }
+.mo-win .off, .mo-win .off * { color: #7e7e7e; }
+.mo-win b { display: block; margin: 8px 0 2px; }
+.mo-win hr { border: none; border-top: 1px solid #8c8c8c; margin: 8px 0; }
+.mo-win input[type=number] { width: 52px; }
+.mo-win input[type=checkbox], .mo-win input[type=radio] { margin: 0; }
+.pg-grid {
+    display: grid; grid-template-columns: repeat(2, auto auto); gap: 3px 8px; align-items: center;
+    max-height: 170px; overflow: auto; background: #c4c4c4; border: 2px inset #e0e0e0; padding: 4px 6px;
+    font-weight: normal; margin: 4px 0;
+}
+.pg-grid:empty { display: none; }
+.pg-mpdir { grid-template-columns: auto auto; }
+.pg-mpsel { grid-template-columns: repeat(3, auto); justify-content: start; max-height: 260px; }
+.pg-inset {
+    background: #c4c4c4; border: 2px inset #e0e0e0; max-height: 230px; overflow: auto; padding: 2px 4px;
+    font-weight: normal;
+}
+.pg-bright { display: grid; grid-template-columns: 1fr 44px 100px; gap: 6px; align-items: center; margin: 3px 0 3px 12px; font-weight: normal; }
+.pg-bright input[type=range] { width: 100px; }
+.pg-f2 { width: 640px; }
+.pg-f3 { width: 640px; }
+.pg-f7 { width: 620px; }
+.pg-color { width: 380px; }
+.pg-stack { display: flex; flex-direction: column; gap: 8px; align-items: stretch; min-width: 200px; }
+.pg-stack .mo-btn:first-child { align-self: center; }
+.pg-co { display: grid; grid-template-columns: 70px 44px 1fr 36px; gap: 6px; align-items: center; margin: 4px 0; font-weight: normal; }
+.pg-co input[type=range] { width: 100%; }
+.pg-swatch { height: 14px; border: 2px inset #e0e0e0; margin: 6px 0; }
+.pg-conn { font-weight: normal; margin-bottom: 6px; }
+.pg-fp { width: 360px; }
+.pg-fp .mo-body { display: grid; grid-template-columns: 40px 1fr 1fr 44px 24px 52px; gap: 6px; font-weight: normal; }
+.pg-fp .f { background: #c4c4c4; border: 2px inset #e0e0e0; padding: 2px 4px; min-height: 13px; white-space: nowrap; overflow: hidden; }
+.pg-fp .f.wide { grid-column: 1 / -1; white-space: normal; word-break: break-word; }
+.pg-fp .f.mp { grid-column: 1 / 4; }
+.pg-fp .mo-btn { grid-column: 5 / -1; }
+.pg-alert { width: 340px; }
+.pg-alert .mo-body { font-weight: normal; line-height: 1.9; }
+.pg-alert .kv { display: grid; grid-template-columns: 1fr auto; }
+.pg-help { width: min(1080px, calc(100vw - 16px)); }
+.pg-help .mo-body { font: 12px/18px "DejaVu Sans Mono", "Courier New", monospace; }
+.pg-helpcols { display: grid; grid-template-columns: repeat(3, auto); gap: 0 34px; white-space: pre; }
+.pg-helpcols .na { color: #707070; }
+.pg-helpfoot { text-align: center; margin-top: 14px; white-space: normal; }

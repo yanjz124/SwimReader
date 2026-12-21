@@ -9,130 +9,224 @@
 <link rel="stylesheet" href="/shared/common.css?v=2">
 <link rel="stylesheet" href="/tbfm/tbfm.css?v=3">
 <link rel="stylesheet" href="/tbfm/tgui.css?v=1">
+<link rel="stylesheet" href="/tbfm/pgui.css?v=1">
 <link rel="stylesheet" href="/shared/frame.css?v=4">
+<script src="/shared/live.js"></script>
 </head>
 <body class="pgui-page">
-<!-- The PGUI per TI 6480.10G ch. 3: one Map Window filling the screen, a scratch pad and a data
-     line under it, and the Display Option Panels on the F keys. Our tables live in panels too. -->
+<!-- The PGUI, TI 6480.10G ch. 3 and the "TMA PGUI Display" screenshot (TMA CBI, PGUI page):
+     one Map Window with a big UTC clock and the sequence list top left, the scratch pad's two
+     boxes and the data line bottom left, the 25 nm scale bar bottom right. Every option panel is
+     opened by its F key; the General Menu (right-click off a target) is the mouse route. -->
 <div class="mapwrap pgui-wrap" id="mapwrap">
     <div id="map"></div>
-    <div class="pgui-sp" id="pgui-sp">
-        <input type="text" id="sp-left" disabled aria-label="Scratch pad (unused)">
-        <input type="text" id="sp-right" disabled aria-label="Sector handoff (development sims only)">
-        <span class="pgui-x" id="pgui-x" hidden></span>
-        <div class="pgui-dl" id="status">connecting…</div>
+    <div class="pg-noact" id="pg-noact" hidden>No Active Flights</div>
+    <div class="pg-seq" id="pg-seq"></div>
+    <div class="pg-sp" id="pg-sp">
+        <div class="pg-spbox"><input type="text" id="sp-left" disabled aria-label="Scratch pad (not used)"><input
+            type="text" id="sp-right" disabled aria-label="Scratch pad (sector handoff, development simulations only)"></div>
+        <div class="pg-dl" id="pg-dl"></div>
+    </div>
+    <div class="pg-scale" id="pg-scale"><i></i>(25 nm)</div>
+    <svg class="pg-bigx" id="pg-bigx" hidden viewBox="0 0 100 100" preserveAspectRatio="none">
+        <line x1="0" y1="0" x2="100" y2="100"/><line x1="100" y1="0" x2="0" y2="100"/></svg>
+</div>
+
+<!-- F2 General Setup Options (fig. A-16) -->
+<div class="mo-win pg-f2" id="w-f2" hidden>
+    <div class="mo-title">General Setup Options (F2)</div>
+    <div class="pg-filebar">Setup File: <span>No File Loaded</span>
+        <button type="button" class="mo-btn" disabled>Open...</button><button type="button" class="mo-btn" disabled>Save...</button>
+        <button type="button" class="mo-btn" data-close>OK</button></div>
+    <div class="mo-body pg-2col">
+        <div>
+            <b>Data Tag Features:</b>
+            <label class="pg-ck"><input type="checkbox" id="f2-drag"> Drag Capability</label>
+            <label class="pg-row">Set All Airport Datablocks:
+                <select id="f2-allapt"><option value="full">Full Datablock</option><option value="none">No Track</option></select></label>
+            <div class="pg-grid" id="f2-apts"></div>
+            <label class="pg-row">Remove Aircraft:
+                <select disabled><option>After Outside Radar Coverage</option></select></label>
+            <label class="pg-row">Set Datablock Color by:
+                <select id="f2-colorby"><option value="default">Default</option><option value="mp">Meter Point</option>
+                    <option value="apt">Arrival Airport</option></select></label>
+            <label class="pg-ck off"><input type="checkbox" disabled> Color Internal Departure Datablocks</label>
+            <label class="pg-ck"><input type="checkbox" id="f2-dirmp"> Set Datablock Direction by Meter Point</label>
+            <label class="pg-ck off"><input type="checkbox" disabled> Set Datablock Type by Meter Point</label>
+            <div class="pg-grid pg-mpdir" id="f2-mps"></div>
+        </div>
+        <div>
+            <b>Map Display Features:</b>
+            <label class="pg-ck"><input type="checkbox" id="f2-sp"> Scratch Pad Available</label>
+            <label class="pg-ck"><input type="checkbox" id="f2-zoom"> Zoom Available</label>
+            <label class="pg-ck"><input type="checkbox" id="f2-clock"> PGUI Clock</label>
+            <label class="pg-ck off"><input type="checkbox" disabled> VFR Aircraft</label>
+            <label class="pg-ck off"><input type="checkbox" disabled> No MP Aircraft</label>
+        </div>
     </div>
 </div>
 
-<!-- F2 General Setup -->
-<div class="mo-win" id="w-gen" hidden>
-    <div class="mo-title">General Setup</div>
+<!-- F3 Map Options (fig. A-17) -->
+<div class="mo-win pg-f3" id="w-f3" hidden>
+    <div class="mo-title">Map Options (F3)</div>
     <div class="mo-body">
-        <fieldset class="mo-grp"><legend>Data Tag Features</legend>
-            <label for="tf-vec">Velocity vector
-                <select id="tf-vec">
-                    <option value="0">Off</option><option value="1">1 min</option>
-                    <option value="2">2 min</option><option value="4">4 min</option>
-                    <option value="8">8 min</option>
-                </select></label>
-            <label for="tf-leader">Leader to scheduled point
-                <select id="tf-leader">
-                    <option value="0">Off</option><option value="20">20 nm</option>
-                    <option value="40">40 nm</option><option value="80">80 nm</option>
-                    <option value="Infinity">To the point</option>
-                </select></label>
-            <label><span>Leader on every flight</span><input type="checkbox" id="tf-links"></label>
-        </fieldset>
-        <fieldset class="mo-grp"><legend>Map Display Features</legend>
-            <label><span>Metered traffic</span><input type="checkbox" id="tf-traffic" checked></label>
-            <label><span>Full screen</span><button type="button" class="mo-btn" id="tf-full">FULL SCREEN</button></label>
-        </fieldset>
+        <b>Map View Options:</b>
+        <div class="pg-filebar">Center Zoom File: <span>No File Loaded</span>
+            <button type="button" class="mo-btn" disabled>Open...</button><button type="button" class="mo-btn" disabled>Save...</button>
+            <button type="button" class="mo-btn" data-close>OK</button></div>
+        <label class="pg-row off">Set View from Sector Menu: <select disabled><option>TBFM</option></select></label>
+        <label class="pg-row">Set Map Range: <select id="f3-range">
+            <option>25</option><option>50</option><option>100</option><option>200</option><option>400</option>
+            <option>800</option><option>1600</option></select>
+            <button type="button" class="mo-btn" id="f3-full">Full Map</button></label>
+        <label class="pg-row">Select Map: <select id="f3-map"></select></label>
+        <hr>
+        <b>Map Options:</b>
+        <div class="pg-filebar">Map File: <span>No File Loaded</span>
+            <button type="button" class="mo-btn" disabled>Open...</button><button type="button" class="mo-btn" disabled>Save...</button></div>
+        <div class="pg-2col">
+            <div>
+                <b>Brightness Controls:</b>
+                <div id="f3-bright"></div>
+                <b>Range Rings:</b>
+                <label class="pg-row">Initial Radius (n.m.): <input type="number" id="f3-r0" min="0" max="999"></label>
+                <label class="pg-row">Radius (n.m.): <input type="number" id="f3-rd" min="1" max="999"></label>
+                <label class="pg-row">Number: <input type="number" id="f3-rn" min="0" max="50"></label>
+                <b>Fixes:</b>
+                <div class="pg-inset" id="f3-fixes"></div>
+            </div>
+            <div>
+                <b>Routes:</b>
+                <label class="pg-ck off"><input type="checkbox" disabled> Preferred Departure Routes (PDR)</label>
+                <label class="pg-ck off"><input type="checkbox" disabled> Preferred Departure and Arrival Routes (PDAR)</label>
+                <b>Boundaries:</b>
+                <label class="pg-row off">Sector Boundary Altitude (FL) <input type="number" value="240" disabled></label>
+                <label class="pg-ck off"><input type="checkbox" disabled> FAV</label>
+                <label class="pg-ck off"><input type="checkbox" disabled> Sector</label>
+                <label class="pg-ck"><input type="checkbox" id="f3-ctr"> Center</label>
+                <label class="pg-ck off"><input type="checkbox" disabled> Approach</label>
+                <label class="pg-ck off"><input type="checkbox" disabled> Geopolitical</label>
+                <label class="pg-ck off"><input type="checkbox" disabled> Special Use Airspace (SUA)</label>
+                <b>Sector Data:</b>
+                <label class="pg-ck off"><input type="checkbox" disabled> Map1</label>
+                <label class="pg-ck off"><input type="checkbox" disabled> Map2</label>
+                <label class="pg-ck off"><input type="checkbox" disabled> Map3</label>
+                <label class="pg-ck off"><input type="checkbox" disabled> Map4</label>
+            </div>
+        </div>
     </div>
-    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
 </div>
 
-<!-- F3 Map Options: the key to what is drawn -->
-<div class="mo-win" id="w-map" hidden>
-    <div class="mo-title">Map Options</div>
-    <div class="mo-body pgui-key">
-        <fieldset class="mo-grp"><legend>Meter Reference Points</legend><div id="legend"></div></fieldset>
-        <fieldset class="mo-grp"><legend>Traffic</legend><div id="tlegend"></div></fieldset>
+<!-- F5 Select Weather -->
+<div class="mo-win" id="w-f5" hidden>
+    <div class="mo-title">Select Weather (F5)</div>
+    <div class="mo-body">
+        <label class="pg-ck"><input type="radio" name="wx" value="none"> None</label>
+        <label class="pg-ck"><input type="radio" name="wx" value="precip"> PRECIP</label>
+        <label class="pg-ck off"><input type="radio" name="wx" disabled> PRECIP Forecast</label>
+        <label class="pg-ck off"><input type="radio" name="wx" disabled> Echo Tops</label>
+        <label class="pg-ck off"><input type="radio" name="wx" disabled> Echo Tops Forecast</label>
+        <div class="mo-foot">PRECIP here is NEXRAD base reflectivity (IEM composite), refreshed every 5 minutes.</div>
     </div>
-    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>OK</button></div>
+</div>
+
+<!-- F7 Sequence List Options (fig. A-18) -->
+<div class="mo-win pg-f7" id="w-f7" hidden>
+    <div class="mo-title">Sequence List Options (F7)</div>
+    <div class="pg-filebar"><label class="pg-ck"><input type="checkbox" id="f7-on"> Display Sequence List</label>
+        Sequence File: <span>No File Loaded</span>
+        <button type="button" class="mo-btn" disabled>Open...</button><button type="button" class="mo-btn" disabled>Save...</button>
+        <button type="button" class="mo-btn" data-close>OK</button></div>
+    <div class="mo-body pg-2col">
+        <div>
+            <b>Sequence List Traffic:</b>
+            <div class="pg-row">Meter Point: <span><button type="button" class="mo-btn" id="f7-all">All</button>
+                <button type="button" class="mo-btn" id="f7-none">None</button></span></div>
+            <div class="pg-grid pg-mpsel" id="f7-mps"></div>
+            <label class="pg-row">Remove Aircraft: <select disabled><option>After Outside Radar Coverage</option></select></label>
+            <label class="pg-row">Flight Plan: <span class="pg-ck"><input type="checkbox" id="f7-planned"> Show Planned Flights (no track)</span></label>
+            <b>Sequence List Format:</b>
+            <label class="pg-row">Order Frozen List By: <select disabled><option>Meter Point</option></select></label>
+            <label class="pg-row">Time Precision: <select id="f7-prec"><option value="min">Minutes</option><option value="sec">Seconds</option></select></label>
+            <label class="pg-row">Format: <select id="f7-fmt"><option value="compact">Compact</option><option value="spread">Spread Out</option></select></label>
+        </div>
+        <div>
+            <b>Sequence List Data:</b>
+            <label class="pg-ck off"><input type="checkbox" checked disabled> Combine Frozen/Unfrozen Aircraft</label>
+            <div class="pg-inset" id="f7-cols"></div>
+        </div>
+    </div>
 </div>
 
 <!-- F8 TRACON Connection Status -->
-<div class="mo-win" id="w-conn" hidden>
-    <div class="mo-title">TRACON Connection Status</div>
+<div class="mo-win" id="w-f8" hidden>
+    <div class="mo-title">TRACON Connection Status (F8)</div>
     <div class="mo-body">
-        <table class="mo-kv" id="strip"></table>
-        <div class="mo-foot" id="info"></div>
-        <div class="mo-foot">TRACONs: <span id="tracons"></span></div>
+        <div class="pg-conn" id="f8-msg"></div>
+        <table class="mo-kv" id="f8-tbl"></table>
+        <label class="pg-ck off"><input type="checkbox" disabled> Popup Window on Status Change</label>
+        <div class="mo-foot">TBFM MIS does not carry the ARTS / STARS interface states, so each TRACON's status is
+            shown as unknown. The center's own TBFM feed: <span id="f8-feed"></span>.</div>
     </div>
-    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>OK</button></div>
 </div>
 
-<!-- Meter Points (General Menu) -->
-<div class="mo-win pgui-list" id="w-pts" hidden>
-    <div class="mo-title">Meter Points</div>
+<!-- F11 Researcher Control Panel (fig. A-20) and its Color Options (fig. A-21) -->
+<div class="mo-win" id="w-f11" hidden>
+    <div class="mo-title">Researcher Control Panel (F11)</div>
+    <div class="mo-body pg-stack">
+        <button type="button" class="mo-btn" data-close>OK</button>
+        <button type="button" class="mo-btn" disabled>Datablock Control Panel</button>
+        <button type="button" class="mo-btn" id="f11-color">Color Control Panel</button>
+    </div>
+</div>
+<div class="mo-win pg-color" id="w-color" hidden>
+    <div class="mo-title">Color Options</div>
     <div class="mo-body">
-        <label>Filter <input type="text" id="q" placeholder="point, gate, TRACON, airport" autocomplete="off"></label>
-        <label><span>Holding only</span><input type="checkbox" id="onlydly"></label>
-        <div class="mo-foot" id="count"></div>
-        <div class="pgui-tbl"><table class="rows" id="ptbl">
-            <thead><tr id="phdr"></tr></thead>
-            <tbody id="pbody"><tr><td class="empty" colspan="12">Loading…</td></tr></tbody>
-        </table></div>
+        <div class="pg-row"><button type="button" class="mo-btn" id="co-def">Load Default Colors</button>
+            <button type="button" class="mo-btn" data-close>OK</button></div>
+        <div class="pg-filebar">Color File: <span>No File Loaded</span>
+            <button type="button" class="mo-btn" disabled>Open...</button><button type="button" class="mo-btn" disabled>Save...</button></div>
+        <label class="pg-row">Colors : <select id="co-name"></select></label>
+        <div id="co-sliders"></div>
     </div>
-    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
 </div>
 
-<!-- Acceptance Rates (General Menu) -->
-<div class="mo-win pgui-list" id="w-rates" hidden>
-    <div class="mo-title">Acceptance Rates</div>
-    <div class="mo-body"><div class="pgui-tbl"><table class="rows">
-        <thead><tr><th>KIND</th><th>ID</th><th>TRACON</th><th class="num">RATE /HR</th>
-            <th>TYPE</th><th>EFFECTIVE</th></tr></thead>
-        <tbody id="rbody"></tbody>
-    </table></div></div>
-    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
+<!-- Flight Plan window (fig. A-22), opened by f while dwelling on an aircraft -->
+<div class="mo-win pg-fp" id="w-fp" hidden>
+    <div class="mo-title">Flight Plan</div>
+    <div class="mo-body" id="fp-body"></div>
 </div>
 
-<!-- Adapted Airports (General Menu) -->
-<div class="mo-win pgui-list" id="w-apts" hidden>
-    <div class="mo-title">Adapted Airports</div>
+<!-- Update Failure / Delayed Data dialogs (figs. 3-1, 3-2) -->
+<div class="mo-win pg-alert" id="w-fail" hidden>
+    <div class="mo-title">Update Failure</div>
+    <div class="mo-body" id="fail-body"></div>
+</div>
+<div class="mo-win pg-alert" id="w-late" hidden>
+    <div class="mo-title">Delayed Data</div>
+    <div class="mo-body" id="late-body"></div>
+</div>
+
+<!-- F12 Help (fig. 8-7) -->
+<div class="mo-win pg-help" id="w-f12" hidden>
+    <div class="mo-title">Help (F12)</div>
     <div class="mo-body">
-        <label><span>Show adapted but idle</span><input type="checkbox" id="allapts"></label>
-        <div class="mo-foot" id="aptnote"></div>
-        <div class="pgui-tbl"><table class="rows">
-            <thead><tr><th>APT</th><th>TRACON</th><th class="num">METERED</th>
-                <th>RUNWAYS</th><th>CONFIGS</th></tr></thead>
-            <tbody id="abody"></tbody>
-        </table></div>
+        <div class="pg-row"><span></span><button type="button" class="mo-btn" data-close>OK</button></div>
+        <div class="pg-helpcols" id="help-cols"></div>
+        <div class="pg-helpfoot" id="help-foot"></div>
     </div>
-    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
 </div>
 
-<!-- F12 Help -->
-<div class="mo-win mo-help" id="w-help" hidden>
-    <div class="mo-title">PGUI Help</div>
-    <div class="mo-body">
-        <p><b>Keys.</b> F2 General Setup, F3 Map Options, F8 TRACON Connection Status, F12 Help,
-            Esc closes the top panel. Right-click the map (off a target) for the General Menu:
-            meter points, acceptance rates, adapted airports, undo zoom and moving the scratch pad.</p>
-        <p><b>Not available here:</b> F4 Load Display Files, F5 Select Weather, F6 Winds/Temperature,
-            F7 Sequence List Options and F10 Timeline Options need data TBFM MIS does not carry.
-            The scratch pad is drawn but takes no entries: this display is read only.</p>
-        <div id="note"></div>
-    </div>
-    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
-</div>
-
-<div class="mo-menu" id="pgui-menu" hidden></div>
+<div class="mo-menu" id="pg-menu" hidden></div>
 
 <script src="/shared/vendor/leaflet/leaflet.js"></script>
-<script src="/tbfm/map.js?v=3"></script>
-<script src="/tbfm/center.js?v=7"></script>
+<script src="/shared/util.js"></script>
+<script src="/shared/winmgr.js"></script>
+<script src="/tbfm/tgui-model.js"></script>
+<script src="/tbfm/map.js?v=4"></script>
+<script src="/tbfm/center.js?v=8"></script>
 <script src="/idle-timer.js?v=3"></script>
 <script src="/shared/frame.js?v=4"></script>
 <script src="/shared/disclaimer.js?v=2"></script>

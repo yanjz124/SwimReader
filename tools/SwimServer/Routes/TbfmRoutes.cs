@@ -317,7 +317,7 @@ static class TbfmRoutes
                 pointLat = t.PointLat, pointLon = t.PointLon,
                 holdCtr = t.HoldCtr, holdPoint = t.HoldPoint, holdMin = t.HoldMin,
                 rwy = t.Rwy, staRwy = t.StaRwy,
-                centers = t.Centers, frozen = t.Frozen, suspended = t.Suspended,
+                centers = t.Centers, frozen = t.Frozen, suspended = t.Suspended, seq = t.Seq,
                 // SFDPS half. Null throughout for an oceanic inbound TBFM is already metering.
                 lat = f?.Latitude, lon = f?.Longitude,
                 alt = f?.ReportedAltitude, gs = f?.GroundSpeed,

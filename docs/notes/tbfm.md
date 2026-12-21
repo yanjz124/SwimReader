@@ -675,13 +675,19 @@ of separate web pages with site navigation. `wwwroot/tfmws/` (`index.html`, `ws.
   and a status line; RT-FSA compliance is the RT-FSA web app (title banner, bulleted left menu,
   `?view=report|summary|main|admin|help`, Site Administration holds the filters); advisories is a
   plain advisory list page (no real screenshot exists to copy). `/tbfm/center/{ctr}` is the PGUI
-  (TI 6480.10G ch. 3): a full-screen Map Window with a 25 nm scale bar, the scratch pad and data
-  line under it (read only), a red / yellow X when TBFM data is over 5 min / 1 min old, the
-  Display Option Panels on F2 (General Setup: vector, leaders, traffic, full screen), F3 (Map
-  Options: the key), F8 (TRACON Connection Status) and F12 (Help), and the right-click General
-  Menu, which also opens our Meter Points, Acceptance Rates and Adapted Airports lists and
-  carries Undo Zoom and Move Scratch Pad. F4-F7 and F10 are grayed. Panel positions are in
-  `localStorage['pgui.win.v1']`; the Motif styles come from `tgui.css`.
+  (TI 6480.10G ch. 3); its layout and panels are in the next bullet.
+- **The PGUI was rebuilt from the real references (2026-12-21).** The first version was our own
+  design (meter point / rate / airport tables, hold-colored targets, dashed leaders to the
+  point). It now follows the "TMA PGUI Display" screenshot on the TMA CBI PGUI sheet and the
+  F2 / F3 / F7 / F11 / F12 / Flight Plan figures in TI 6480.10G Appendix A: a big clock and the
+  sequence list (AID MFN M/STA M/ETA OFN O/STA O/ETA RWY, grouped by meter point, frozen rows
+  green) on the map top left, green triangles with three-line data blocks, dwell ring and blue
+  block, the real key set (fig. 8-7), and Update Failure / Delayed Data dialogs with the big red /
+  yellow X. The traffic endpoint grew a `seq` object per flight (gate, TRACON, cfg, CID, beacon,
+  requested altitude, engine, route, outer arcs) for the list and the Flight Plan window. The
+  three tables are gone: the list's AAR line and F2's airport grid carry that data. Settings are
+  in `localStorage['pgui.v2']`, panel positions in `pgui.win.v2`; styles in `tbfm/pgui.css` on
+  top of the Motif ones in `tgui.css`. Every row is in `docs/fidelity/tbfm.md`.
 
 ## The airport tab strip (`shared/aptnav.js`)
 

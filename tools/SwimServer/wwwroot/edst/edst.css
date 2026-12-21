@@ -332,3 +332,36 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .gpd .gmrow { gap: 2px; }
 .gpd .gmrow .mb { padding: 0 3px; }
 .gpd .ftt { width: 160px; }
+
+/* Flight Plan / Amendment / Equipment Templates (Figs 3-44, 3-45, 3-50..3-53). */
+.view.fixed .vbody { white-space: normal; overflow: visible; padding: 6px 10px 8px; }
+.view.fixed .vtitle .tt { flex: 1; }
+.tmpl { width: 640px; }
+.tmpl .trow, .eqpt .trow { display: flex; gap: 6px; align-items: flex-end; margin: 3px 0; }
+.tmpl .trow.right { justify-content: flex-end; }
+.tmpl .trow.ends, .eqpt .trow.ends { justify-content: space-between; margin-top: 8px; }
+.tmpl .fields .tf { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--dim, #aaa); }
+.tmpl .fields input { background: #000; color: #fff; border: 1px solid #888; font: inherit; padding: 0 2px; }
+.tmpl .fields input:disabled { color: var(--gray); border-color: #444; }
+.tmpl input[data-f="aid"] { width: 7.5ch; } .tmpl input[data-f="num"] { width: 2.5ch; } .tmpl input[data-f="sai"],
+.tmpl input[data-f="eqp"] { width: 1.5ch; } .tmpl input[data-f="typ"], .tmpl input[data-f="bcn"] { width: 4.5ch; }
+.tmpl input[data-f="spd"], .tmpl input[data-f="tim"] { width: 5.5ch; } .tmpl input[data-f="fix"] { width: 12.5ch; }
+.tmpl input[data-f="alt"] { width: 14ch; }
+.tmpl .tl { color: var(--dim, #aaa); margin-top: 4px; }
+.tmpl textarea { width: 100%; box-sizing: border-box; background: #000; color: #fff; border: 1px solid #888; font: inherit; resize: none; }
+.tb2 { border: 1px solid #fff; padding: 0 6px; cursor: pointer; color: #fff; white-space: nowrap; }
+.tb2.off { color: var(--gray); border-color: #555; cursor: default; }
+.tb2.on { background: #bbb; color: #000; }
+.tb2.push { margin-left: auto; }
+.tb2:not(.off):hover { outline: 1px solid var(--cyanText); }
+.eqpt { width: max-content; min-width: 760px; }
+.eqpt .ehead { text-align: center; margin-bottom: 4px; }
+.eqpt .ebody { min-height: 220px; border-top: 1px solid #555; border-bottom: 1px solid #555; padding: 6px 0; }
+.eqpt .ecols { display: flex; gap: 22px; }
+.eqpt .ecols u { display: block; margin-bottom: 2px; }
+.eqpt .ck { display: block; white-space: nowrap; }
+.eqpt .egap { margin-bottom: 8px; }
+.eqpt .ph { width: 4ch; background: #000; color: #fff; border: 1px solid #888; font: inherit; }
+.eqpt .etxt { margin-top: 6px; }
+.eqpt .etxt input { width: 60%; background: #000; color: #fff; border: 1px solid #888; font: inherit; }
+.eqpt input[type="checkbox"], .eqpt input[type="radio"] { accent-color: #ddd; }

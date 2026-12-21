@@ -91,6 +91,8 @@
             sig: { x: 120, y: 60, w: 0, h: 0, hidden: true },
             wind: { x: 300, y: 60, w: 760, h: 600, hidden: true },
             mca: { x: 8, y: 800, w: 0, h: 0, hidden: false },
+            tmpl: { x: 300, y: 110, w: 0, h: 0, hidden: true },
+            eqp: { x: 340, y: 150, w: 0, h: 0, hidden: true },
             ra: { x: 1020, y: 800, w: 0, h: 0, hidden: false },
         },
         gpd: { range: 100, lat: null, lon: null, suppress: false, saved: null,
@@ -465,7 +467,7 @@
             `<span class="mb" data-a="sort">Sort...</span>` +
             `<span class="mb" data-a="tools">Tools...</span>` +
             `<span class="mb" data-a="post">Posting Mode</span>` +
-            `<span class="mb off">Template...</span>` +
+            `<span class="mb" data-a="tmpl">Template...</span>` +
             `<span class="mb gap" data-a="clean">Clean Up</span>`;
     }
     acl.querySelector('.vmenu').addEventListener('click', (e) => {
@@ -502,6 +504,8 @@
             openPm('hold', aclRows.get(selected.gufi), 'acl');
         } else if (a === 'tools') {
             toolsMenu(b);
+        } else if (a === 'tmpl') {
+            openTemplate(selected && selected.list === 'acl' ? aclRows.get(selected.gufi) : null);
         }
     });
     function aclAddFind() {
@@ -717,7 +721,7 @@
             `<span class="mb ${selected && selected.list === 'dep' ? '' : 'off'}" data-a="plan">Plan Options...</span>` +
             `<span class="mb" data-a="sort">Sort...</span>` +
             `<span class="mb" data-a="post">Posting Mode</span>` +
-            `<span class="mb off">Template...</span>` +
+            `<span class="mb" data-a="tmpl">Template...</span>` +
             `<span class="mb gap" data-a="clean">Clean Up</span>`;
     }
     dep.querySelector('.vmenu').addEventListener('click', (e) => {
@@ -738,6 +742,8 @@
             save(); renderDep();
         } else if (a === 'clean') {
             cleanUp(depRows, S.dent); renderDep(); renderToolbar();
+        } else if (a === 'tmpl') {
+            openTemplate(selected && selected.list === 'dep' ? depRows.get(selected.gufi) : null);
         } else if (a === 'plan' && selected && selected.list === 'dep') {
             planOptions(b, depRows.get(selected.gufi), 'dep');
         }
@@ -979,7 +985,7 @@
 
     // ── Plans Display (TI 6110.101 ch. 6) ──────────────────────────────────
     // Current plans (FP readouts and messages) first, then trial plans. Menu per Figure 6-1;
-    // Send AM, Show INT, Tools and Template would send to or read from ERAM and are grayed.
+    // Send AM, Show INT and Tools would send to or read from ERAM and are grayed.
     const plans = makeView('plans', 'Plans Display', 'plans');
     plans.querySelector('.vaf').remove();
     plans.querySelector('.vhead').remove();
@@ -993,7 +999,7 @@
             `<span class="mb off" title="SWIM is read only">Send AM</span>` +
             `<span class="mb off" title="SWIM is read only">Show INT</span>` +
             `<span class="mb off">Tools...</span>` +
-            `<span class="mb off">Template...</span>` +
+            `<span class="mb" data-a="tmpl">Template...</span>` +
             `<span class="mb ${plansSel && plansSel.r ? '' : 'off'}" data-a="icao" title="Append the ICAO flight plan items">ICAO</span>` +
             `<span class="mb gap" data-a="clean">Clean Up</span>`;
     }
@@ -1004,6 +1010,7 @@
         const r = plansSel && (aclRows.get(plansSel.gufi) || depRows.get(plansSel.gufi) || plansSel.r);
         if (a === 'clean') { readouts.length = 0; trials.length = 0; plansSel = null; gpd.trial = null; sendTrial(); drawGpd(); renderPlans(); }
         else if (a === 'icao' && plansSel) { plansSel.icao = true; renderPlans(); }
+        else if (a === 'tmpl') openTemplate(r || null);
         else if (a === 'plan' && r) planOptions(b, r, depRows.has(r.gufi) && !aclRows.has(r.gufi) ? 'dep' : 'acl');
         else if (a === 'show' && r) { openGpd(); gpdShow(r.gufi, 'show'); }
         else if (a === 'showall' && r) { openGpd(); gpdShow(r.gufi, 'all'); }
@@ -1476,6 +1483,123 @@
         return tr;
     }
 
+    // ── Flight Plan, Amendment and Equipment Templates (3.2.6-3.2.8) ───────
+    // Read only: the fields can be typed in, but Send is grayed because nothing goes to ERAM.
+    // The Amendment Template opens filled from the selected entry (Table 3-4); with nothing
+    // selected, the blank Flight Plan Template (Table 3-3). Not resizable (3.2.6).
+    const T = window.EdstTemplates;
+    function fixedView(id, title, cls) {
+        const v = makeView(id, title, 'small fixed ' + cls);
+        const t = v.querySelector('.vtitle');
+        t.querySelectorAll('.mm, .min').forEach((n) => n.remove());
+        return v;
+    }
+    const tmplV = fixedView('tmpl', 'Amendment Template', 'tmpl');
+    tmplV.hidden = true; S.views.tmpl.hidden = true;
+    let tmpl = null;    // { r, eqpDone }
+    function openTemplate(r) {
+        tmpl = { r: r || null, eqpDone: false };
+        const f = r ? T.amendFields(r) : {};
+        tmplV.querySelector('.tt').textContent = r ? 'Amendment Template' : 'Flight Plan Template';
+        const fld = (k, label, max) => k === 'eqp'
+            ? `<div class="tf"><span class="tb2" data-t="eqp">EQP...</span><input data-f="eqp" maxlength="${max}" value="${esc(f.eqp || '')}"></div>`
+            : `<div class="tf"><span>${label}</span><input data-f="${k}" maxlength="${max}" value="${esc(f[k] || '')}"></div>`;
+        tmplV.querySelector('.vbody').innerHTML =
+            `<div class="trow right"><span class="tb2 off" title="Flight Plan (More) Template: not built">More...</span></div>` +
+            `<div class="trow fields">${T.FIELDS.map(([k, l, m]) => fld(k, l, m)).join('')}</div>` +
+            `<div class="tl">RTE</div>` +
+            `<textarea data-f="rte" rows="3" maxlength="${T.RTE_MAX}" spellcheck="false">${esc(f.rte || '')}</textarea>` +
+            (r ? `<div class="trow right"><span class="tb2" data-t="createfp">Create FP...</span></div>` : '') +
+            `<div class="tl">RMK</div>` +
+            `<textarea data-f="rmk" rows="2" maxlength="${T.RMK_MAX}" spellcheck="false">${esc(f.rmk || '')}</textarea>` +
+            `<div class="trow ends"><span class="tb2 off" title="Read only: nothing is sent to ERAM">Send</span><span class="tb2" data-t="exit">Exit</span></div>`;
+        for (const el of tmplV.querySelectorAll('input, textarea')) el.addEventListener('input', () => { el.value = el.value.toUpperCase(); });
+        tmplV.hidden = false; S.views.tmpl.hidden = false; tmplV.style.zIndex = ++zTop; save();
+        const first = tmplV.querySelector('input[data-f="aid"]');
+        if (first) first.focus();
+    }
+    tmplV.querySelector('.vbody').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-t]');
+        if (!b || b.classList.contains('off')) return;
+        const t = b.dataset.t;
+        if (t === 'exit') closeTemplate();
+        else if (t === 'eqp') openEquipment();
+        else if (t === 'createfp') {
+            // Create FP: the Flight Plan Template filled from this one; equipment data dropped.
+            const vals = {};
+            for (const el of tmplV.querySelectorAll('[data-f]')) vals[el.dataset.f] = el.value;
+            openTemplate(null);
+            for (const el of tmplV.querySelectorAll('[data-f]')) if (el.dataset.f !== 'eqp') el.value = vals[el.dataset.f] || '';
+        }
+    });
+    function closeTemplate() { tmplV.hidden = true; S.views.tmpl.hidden = true; eqpV.hidden = true; S.views.eqp.hidden = true; tmpl = null; save(); }
+
+    const eqpV = fixedView('eqp', 'Equipment Template', 'eqpt');
+    eqpV.hidden = true; S.views.eqp.hidden = true;
+    let eqp = null;     // { tab, init, cur }
+    function openEquipment() {
+        const r = tmpl && tmpl.r;
+        const init = T.equipState(r && r.icao);
+        eqp = { tab: 'surv', init, cur: structuredClone(init) };
+        renderEquipment();
+        eqpV.hidden = false; S.views.eqp.hidden = false; eqpV.style.zIndex = ++zTop; save();
+    }
+    function renderEquipment() {
+        const r = tmpl && tmpl.r;
+        const c = eqp.cur;
+        const cb = (grp, k, label) => `<label class="ck"><input type="checkbox" data-g="${grp}" data-k="${k}"${c[grp][k] ? ' checked' : ''}> ${esc(label)}</label>`;
+        const rb = (name, val, cur, label) => `<label class="ck"><input type="radio" name="${name}" value="${val}"${cur === val ? ' checked' : ''}> ${esc(label)}</label>`;
+        let body = '';
+        if (eqp.tab === 'surv') {
+            body = `<div class="ecols"><div><u>TRANSPONDER CATEGORY</u>${T.SURV_XPDR.map(([k, l]) => rb('xp', k, c.xpdr, l)).join('')}</div>` +
+                `<div><u>ADS-B CATEGORY</u>${T.SURV_ADSB.map((opts, i) => '<div class="egap">' + opts.map(([k, l]) => rb('ad' + i, k, c.adsb[i], l)).join('') + '</div>').join('')}</div>` +
+                `<div><u>ADS-B CERTIFICATION</u><label class="ck"><input type="checkbox" disabled> 260B (1090)</label><label class="ck"><input type="checkbox" disabled> 282B (UAT)</label></div></div>` +
+                `<div class="etxt">SUR/<input data-x="surText" value="${esc(c.surText)}"></div>`;
+        } else if (eqp.tab === 'nav') {
+            body = `<div class="ecols"><div><u>NAVAIDS</u>${T.NAV_AIDS.map(([k, l]) => cb('nav', k, l)).join('')}</div>` +
+                `<div><u>RNAV</u>${T.NAV_RNAV.map(([k, l]) => cb('nav', k, l)).join('')}</div>` +
+                `<div>${rb('rnp', 'rnav', c.rnp ? 'rnp' : 'rnav', 'RNAV')} ${rb('rnp', 'rnp', c.rnp ? 'rnp' : 'rnav', 'RNP')}` +
+                T.NAV_PHASE.map(([k, l]) => `<label class="ck"><input class="ph" data-p="${k}" maxlength="4" value="${esc(c.phase[k] || '')}"> ${esc(l)}</label>`).join('') + `</div>` +
+                `<div><u>RVSM</u><label class="ck"><input type="checkbox" data-r="rvsm"${c.rvsm ? ' checked' : ''}> W (RVSM)</label></div></div>` +
+                `<div class="etxt">NAV/<input data-x="navText" value="${esc(c.navText)}"></div>`;
+        } else if (eqp.tab === 'comm') {
+            body = `<div class="ecols">${T.COMM.map(([h, list]) => `<div><u>${h}</u>${list.map(([k, l]) => cb('comm', k, l)).join('')}</div>`).join('')}</div>` +
+                `<div class="etxt">DAT/<input data-x="datText" value="${esc(c.datText)}"></div>` +
+                `<div class="etxt">COM/<input data-x="comText" value="${esc(c.comText)}"></div>`;
+        } else {
+            body = `<div class="ecols"><div>${T.APP.map(([k, l]) => cb('app', k, l)).join('')}</div>` +
+                `<div><label class="ck"><input type="checkbox" data-r="std"${c.std ? ' checked' : ''}> S (STANDARD)</label></div></div>`;
+        }
+        const tab = (k, l) => `<span class="tb2 ${eqp.tab === k ? 'on' : ''}" data-e="tab" data-k="${k}">${l}</span>`;
+        eqpV.querySelector('.vbody').innerHTML =
+            `<div class="ehead">${esc(r ? `${pad3(r.cid)} ${r.acid || ''}` : '')}</div>` +
+            `<div class="trow">${tab('surv', 'SURV')}${tab('nav', 'NAV')}${tab('comm', 'COMM')}${tab('app', 'APP/SERV')}<span class="tb2 push" data-e="reset">RESET</span></div>` +
+            `<div class="ebody">${body}</div>` +
+            `<div class="trow ends"><span class="tb2" data-e="ok">OK</span><span class="tb2" data-e="cancel">Cancel</span></div>`;
+    }
+    eqpV.querySelector('.vbody').addEventListener('change', (e) => {
+        const el = e.target, c = eqp.cur;
+        if (el.dataset.g) c[el.dataset.g][el.dataset.k] = el.checked;
+        else if (el.dataset.r) c[el.dataset.r] = el.checked;
+        else if (el.dataset.x) c[el.dataset.x] = el.value.toUpperCase();
+        else if (el.dataset.p) c.phase[el.dataset.p] = el.value;
+        else if (el.name === 'xp') c.xpdr = el.value;
+        else if (/^ad\d$/.test(el.name)) c.adsb[+el.name[2]] = el.value;
+        else if (el.name === 'rnp') c.rnp = el.value === 'rnp';
+    });
+    eqpV.querySelector('.vbody').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-e]');
+        if (!b) return;
+        const a = b.dataset.e;
+        if (a === 'tab') { eqp.tab = b.dataset.k; renderEquipment(); }
+        else if (a === 'reset') { eqp.cur = structuredClone(eqp.init); renderEquipment(); }
+        else {
+            // OK keeps the choices and grays the template's EQP box (Table 3-11); Cancel drops them.
+            if (a === 'ok' && tmpl) { tmpl.eqpDone = true; const i = tmplV.querySelector('input[data-f="eqp"]'); if (i) i.disabled = true; }
+            eqpV.hidden = true; S.views.eqp.hidden = true; save();
+        }
+    });
+
     // ── Graphic Plan Display (TI 6110.101 ch. 5) ───────────────────────────
     const gpdV = makeView('gpd', 'Graphic Plan Display - Current Time', 'gpd');
     gpdV.querySelector('.vaf').remove();
@@ -1512,7 +1636,7 @@
             `<span class="mb" data-a="clean">Clean Up</span>` +
             `<span class="mb off" title="Read only: amendments are not sent to ERAM">Send AM</span>` +
             `<span class="mb off" title="Read only: interim altitudes are not sent to ERAM">Send INT</span>` +
-            `<span class="mb off">Template...</span>` +
+            `<span class="mb" data-a="tmpl">Template...</span>` +
             `<span class="mb" data-a="exit" title="Close the GPD (the map center and range are not kept)">Exit</span>` +
             `</div><div class="gmrow">` +
             `<span class="mb" data-a="recenter">Recenter</span>` +
@@ -1605,6 +1729,7 @@
             return;
         }
         else if (a === 'saved' && S.gpd.saved) { Object.assign(S.gpd, { range: S.gpd.saved.range, lat: S.gpd.saved.lat, lon: S.gpd.saved.lon }); }
+        else if (a === 'tmpl') { openTemplate(selected && selected.list === 'acl' ? aclRows.get(selected.gufi) : null); return; }
         else if (a === 'mapopt') { ev.stopPropagation(); mapOptions(b); return; }
         else if (a === 'tools') {
             ev.stopPropagation();   // the menu opens on this press; don't let it close it

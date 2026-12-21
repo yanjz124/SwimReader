@@ -139,17 +139,19 @@
         return geo;
     }
 
-    // Figure 147's rows, in its order. on: whether this replica can draw it; def: checked by default.
+    // Figure 147's rows, in its order: [key, title, has labels, has a filter, drawable here,
+    // shown by default]. Not drawable (no data): Canadian centers and provinces, Mexico, the
+    // Caribbean, TRACONs, and the CCFP and NCWD weather (see tfm/poet-mapov.js).
     const OVERLAYS = [
-        ['airports', 'Airports', 1, 1], ['ccfp', 'CCFP Weather', 1, 0], ['cdr', 'CDR Routes', 1, 0],
-        ['cancen', 'Canadian Centers', 1, 1], ['canprov', 'Canadian Provinces', 1, 1], ['carib', 'Caribbean Islands', 1, 1],
-        ['centers', 'Centers', 1, 1, true, true], ['country', 'Country Map', 1, 1, true, true], ['etms', 'ETMS Sectors', 1, 1],
-        ['fca', 'FCA/FEA', 1, 0], ['fixes', 'Fixes', 1, 1], ['jet', 'Jet Routes', 1, 1], ['grid', 'Latitude Longitude Grid', 1, 0, true, false],
-        ['mexico', 'Mexico States', 1, 1], ['ncwd', 'NCWD Weather', 0, 0], ['navaids', 'Navaids', 1, 1], ['playbooks', 'Playbooks', 1, 0],
-        ['pref', 'Pref Routes', 1, 1], ['rings', 'Range Rings', 1, 0], ['routes', 'Routes', 0, 0, true, true],
-        ['shigh', 'Sectors - High', 1, 1], ['slow', 'Sectors - Low', 1, 1], ['ssuper', 'Sectors - Superhigh', 1, 1],
-        ['tracons', 'Tracons', 1, 1], ['victor', 'Victor Routes', 1, 1],
-    ].map(([k, t, lab, filt, on = false, def = false]) => ({ k, t, lab: !!lab, filt: !!filt, on, def }));
+        ['airports', 'Airports', 1, 1, 1], ['ccfp', 'CCFP Weather', 1, 0, 0], ['cdr', 'CDR Routes', 1, 1, 1],
+        ['cancen', 'Canadian Centers', 1, 1, 0], ['canprov', 'Canadian Provinces', 1, 1, 0], ['carib', 'Caribbean Islands', 1, 1, 0],
+        ['centers', 'Centers', 1, 1, 1, 1], ['country', 'Country Map', 1, 1, 1, 1], ['etms', 'ETMS Sectors', 1, 1, 1],
+        ['fca', 'FCA/FEA', 1, 1, 1], ['fixes', 'Fixes', 1, 1, 1], ['jet', 'Jet Routes', 1, 1, 1], ['grid', 'Latitude Longitude Grid', 1, 0, 1],
+        ['mexico', 'Mexico States', 1, 1, 0], ['ncwd', 'NCWD Weather', 0, 0, 0], ['navaids', 'Navaids', 1, 1, 1], ['playbooks', 'Playbooks', 1, 1, 1],
+        ['pref', 'Pref Routes', 1, 1, 1], ['rings', 'Range Rings', 1, 0, 1], ['routes', 'Routes', 0, 0, 1, 1],
+        ['shigh', 'Sectors - High', 1, 1, 1], ['slow', 'Sectors - Low', 1, 1, 1], ['ssuper', 'Sectors - Superhigh', 1, 1, 1],
+        ['tracons', 'Tracons', 1, 1, 0], ['victor', 'Victor Routes', 1, 1, 1],
+    ].map(([k, t, lab, filt, on = 0, def = 0]) => ({ k, t, lab: !!lab, filt: !!filt, on: !!on, def: !!def }));
 
     /**
      * Builds the map into a child window body. host: { popup(items, x, y), dialog(id, title, rect)
@@ -169,8 +171,7 @@
         const legend = body.querySelector('.pm-legend'), xyEl = body.querySelector('.xy'), histEl = body.querySelector('.hist');
         const M = {
             tracks: [], view: null, undo: [], legend: true, autoZoom: true, fitted: '', poly: [], polyDone: false,
-            layers: Object.fromEntries(OVERLAYS.map(o => [o.k, o.def])), labels: { centers: false, grid: false },
-            filter: { on: false, text: '' },
+            layers: Object.fromEntries(OVERLAYS.map(o => [o.k, o.def])),
             route: { flown: { show: true, width: 1, color: '#000000' }, filed: { show: true, width: 2, color: '#048204' } },
             // Animation (guide pp 125-134, Figures 136-144); defaults as the figures show them.
             anim: {
@@ -186,19 +187,20 @@
         if (body._pmAbort) body._pmAbort.abort();
         const ac = new AbortController();
         body._pmAbort = ac;
+        // Overlays, Display Options, range rings and the query windows (tfm/poet-mapov.js).
+        if (body._pmOv) body._pmOv.detach();
+        const ov = body._pmOv = root.PoetMapOv.attach({
+            M, host, OVERLAYS, project, toScreen, redraw: () => { if (body.isConnected) { base = null; draw(); } },
+            centers: () => (g ? g.centers : []), span: () => span(),
+        });
         loadGeo().then(d => { g = d; base = null; draw(); });
 
         function size() { return [cv.clientWidth, cv.clientHeight]; }
         function view() { const [W, H] = size(); if (!M.view) M.view = homeView(W, H); return M.view; }
         function setView(v) { if (!v) return; M.undo.push(M.view); if (M.undo.length > 30) M.undo.shift(); M.view = v; draw(); }
 
-        function centerMatch(id) {
-            if (!M.filter.on || !M.filter.text.trim()) return true;
-            return M.filter.text.toUpperCase().split(/[\s,]+/).filter(Boolean)
-                .some(p => new RegExp('^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$').test(id));
-        }
         function paintBase(W, H, dpr) {
-            const key = [W, H, dpr, M.view.cx, M.view.cy, M.view.s, JSON.stringify(M.layers), JSON.stringify(M.labels), JSON.stringify(M.filter), !!g].join('|');
+            const key = [W, H, dpr, M.view.cx, M.view.cy, M.view.s, ov.key(), !!g].join('|');
             if (base && key === baseKey) return base;
             base = base || document.createElement('canvas');
             base.width = W * dpr; base.height = H * dpr;
@@ -214,34 +216,14 @@
                 }
             };
             if (g && M.layers.country) {
+                const f = M.filters.country.on ? M.filters.country.text : '';
+                const states = g.states.filter(s => !f || root.PoetMapOv.matchAny(s.name, f));
                 c.fillStyle = '#c4c2c4';
-                for (const s of g.states) { path(s.rings); c.fill('evenodd'); }
-                c.strokeStyle = '#acaeac'; c.lineWidth = 1;
-                for (const s of g.states) { path(s.rings); c.stroke(); }
+                for (const s of states) { path(s.rings); c.fill('evenodd'); }
+                c.strokeStyle = M.style.country.color; c.lineWidth = M.style.country.w / 2;
+                for (const s of states) { path(s.rings); c.stroke(); }
             }
-            if (M.layers.grid) {
-                c.strokeStyle = '#808080'; c.lineWidth = 0.5; c.fillStyle = '#404040'; c.font = '10px Tahoma, sans-serif';
-                for (let lo = -180; lo <= -40; lo += 5) {
-                    c.beginPath();
-                    for (let la = 10; la <= 75; la += 1) { const [x, y] = toScreen(v, W, H, ...project(la, lo)); if (la === 10) c.moveTo(x, y); else c.lineTo(x, y); }
-                    c.stroke();
-                }
-                for (let la = 10; la <= 75; la += 5) {
-                    c.beginPath();
-                    for (let lo = -180; lo <= -40; lo += 1) { const [x, y] = toScreen(v, W, H, ...project(la, lo)); if (lo === -180) c.moveTo(x, y); else c.lineTo(x, y); }
-                    c.stroke();
-                    if (M.labels.grid) { const [x, y] = toScreen(v, W, H, ...project(la, -96)); c.fillText(la + 'N', x + 2, y - 2); }
-                }
-            }
-            if (g && M.layers.centers) {
-                c.strokeStyle = '#049acc'; c.lineWidth = 1.5;
-                for (const z of g.centers) if (centerMatch(z.id)) { path(z.rings); c.stroke(); }
-                if (M.labels.centers) {
-                    c.fillStyle = '#04628c'; c.font = 'bold 11px Tahoma, sans-serif'; c.textAlign = 'center';
-                    for (const z of g.centers) if (centerMatch(z.id)) { const [x, y] = toScreen(v, W, H, z.lx, z.ly); c.fillText(z.id, x, y); }
-                    c.textAlign = 'left';
-                }
-            }
+            ov.paint(c, W, H, v, g);
             baseKey = key;
             return base;
         }
@@ -626,28 +608,34 @@
             }));
             if (best) host.pick(best.key, additive);
         }
+        // The map's own accelerators; they stop here so POET's main window (Ctrl+S is Save
+        // there) does not act on them too.
+        const KEYS = { u: () => undoZoom(), r: () => resetZoom(), o: () => overlays(), s: () => ov.showElements(), d: () => ov.displayOptions(), g: () => exportGif(), w: () => { } };
         area.addEventListener('keydown', e => {
-            if (!e.ctrlKey) return;
-            const k = e.key.toLowerCase();
-            if (k === 'u') { e.preventDefault(); undoZoom(); }
-            else if (k === 'r') { e.preventDefault(); resetZoom(); }
-            else if (k === 'o') { e.preventDefault(); overlays(); }
+            const f = e.ctrlKey && !e.altKey && KEYS[e.key.toLowerCase()];
+            if (!f) return;
+            e.preventDefault(); e.stopPropagation();
+            f();
         });
         area.addEventListener('contextmenu', e => {
             e.preventDefault();
+            const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, [W, H] = size();
+            const at = unproject(...fromScreen(view(), W, H, px, py)), ring = ov.ringNear(px, py, W, H, view());
             host.popup([['Zoom to Fit Tracks', M.tracks.length ? fitTracks : null], ['Undo Zoom', M.undo.length ? undoZoom : null],
-                ['Reset Zoom', resetZoom], '-', ['Show/Hide Overlays...', overlays]], e.clientX, e.clientY);
+                ['Reset Zoom', resetZoom], '-', ['Show/Hide Overlays...', overlays], ['Show Overlay Elements...', ov.showElements],
+                ['Add Range Rings...', () => ov.addRings(at)], ['Remove Range Rings', ring >= 0 ? () => ov.removeRings(ring) : null]], e.clientX, e.clientY);
         });
 
         // ---- The map window's own menu ----
         const MENUS = {
-            file: () => [['Export Map as GIF...', exportGif]],
+            file: () => [['Save as Gif\tCtrl+G', exportGif], '-', ['Save Map Settings...', ov.saveFile], ['Load Map Settings...', ov.loadFile]],
             view: () => [['Zoom to Fit Tracks', M.tracks.length ? fitTracks : null], ['Undo Zoom\tCtrl+U', M.undo.length ? undoZoom : null],
                 ['Reset Zoom\tCtrl+R', resetZoom], '-', ['Legend', () => { M.legend = !M.legend; drawLegend(); }, M.legend], '-',
                 ['Enable Animation Mode', () => setAnim(!M.anim.on), M.anim.on],
                 ['Show Animation Controls', M.anim.on ? () => { M.anim.controls = !M.anim.controls; animEl.hidden = !M.anim.controls; draw(); } : null, M.anim.on && M.anim.controls],
-                ['Playbook Routes...', null]],
-            settings: () => [['Show/Hide Overlays...\tCtrl+O', overlays], ['Animation Options...', animOptions]],
+                '-', ['Playbook Routes...', ov.playbooks], ['CDR...', ov.cdrs], ['FCA/FEA...', ov.fcas], ['Show Overlay Elements...\tCtrl+S', ov.showElements], '-',
+                ['NCWD Weather...', null], ['NCWD Legend...', null], ['CCFP Weather...\tCtrl+W', null], ['CCFP Legend...', null]],
+            settings: () => [['Show/Hide Overlays...\tCtrl+O', overlays], ['Display Options...\tCtrl+D', () => ov.displayOptions()], ['Animation Options...', animOptions]],
         };
         body.querySelectorAll('.pm-menubar span').forEach(s => s.addEventListener('mousedown', e => {
             e.stopPropagation();
@@ -655,34 +643,7 @@
             host.popup(MENUS[s.dataset.m](), r.left, r.bottom, s);
         }));
 
-        // ---- Show/Hide Overlays (Figure 147) ----
-        function overlays() {
-            const b = host.dialog('overlays', 'Show/Hide Overlays', [0.3, 0.04, 0.34, 0.9]);
-            const was = JSON.stringify([M.layers, M.labels, M.filter]);
-            const row = o => {
-                const dis = o.on ? '' : ' disabled';
-                const lab = o.lab ? `<input type="checkbox" data-l="${o.k}"${o.k in M.labels ? (M.labels[o.k] ? ' checked' : '') : ' disabled'}>` : '';
-                const flt = o.filt ? (o.k === 'centers'
-                    ? `<input type="checkbox" id="ovFon"${M.filter.on ? ' checked' : ''}><input id="ovFtx" value="${M.filter.text.replace(/"/g, '&quot;')}">`
-                    : '<input type="checkbox" disabled><input disabled>') : '';
-                return `<tr class="${o.on ? '' : 'off'}"><td><label><input type="checkbox" data-k="${o.k}"${M.layers[o.k] ? ' checked' : ''}${dis}>${o.t}</label></td><td>${lab}</td><td class="f">${flt}</td></tr>`;
-            };
-            b.innerHTML = `<div class="pt-dlg"><div class="pm-ov"><table><thead><tr><th>LAYER</th><th>LABELS</th><th>Use filters? (unchecked or blank shows all)</th></tr></thead>
-                <tbody>${OVERLAYS.map(row).join('')}</tbody></table></div>
-                <div class="btns"><button class="pt-btn def" data-b="ok">OK</button><button class="pt-btn" data-b="pv">Preview</button><button class="pt-btn" data-b="cancel">Cancel</button></div></div>`;
-            const read = () => {
-                b.querySelectorAll('[data-k]').forEach(i => { if (!i.disabled) M.layers[i.dataset.k] = i.checked; });
-                b.querySelectorAll('[data-l]').forEach(i => { if (!i.disabled) M.labels[i.dataset.l] = i.checked; });
-                M.filter = { on: b.querySelector('#ovFon').checked, text: b.querySelector('#ovFtx').value };
-                draw();
-            };
-            b.querySelector('[data-b=ok]').onclick = () => { read(); host.close('overlays'); };
-            b.querySelector('[data-b=pv]').onclick = read;
-            b.querySelector('[data-b=cancel]').onclick = () => {
-                [M.layers, M.labels, M.filter] = JSON.parse(was);
-                draw(); host.close('overlays');
-            };
-        }
+        const overlays = () => ov.showHide();
 
         new ResizeObserver(() => draw()).observe(cv);
         return {
@@ -698,7 +659,7 @@
             setHistory(text) { histEl.textContent = text; },
             setPolygon(pts) { M.poly = pts.map(p => p.slice()); M.polyDone = true; draw(); },
             clearPolygon() { M.poly = []; M.polyDone = false; draw(); },
-            draw, fitTracks, resetZoom, undoZoom, overlays, setAnim, animOptions, exportGif,
+            draw, fitTracks, resetZoom, undoZoom, overlays, setAnim, animOptions, exportGif, ov,
         };
     }
 

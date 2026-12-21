@@ -49,10 +49,8 @@ const flightHistory = new Map();
 let MAX_HISTORY = 5;
 let TRACK_COLOR = '#cccc44';  // dynamic, updated by FDB brightness slider
 let PR_HIST_COLOR = '#cccc44';  // dynamic, updated by PR HIST brightness slider
-let UNP_TGT_COLOR = '#cccc44';  // dynamic, updated by UNP TGT brightness slider
 let UNP_HIST_COLOR = '#cccc44';  // dynamic, updated by UNP HIST brightness slider
 const EMRG_COLOR = '#ff4444';
-const MAP_COLOR = '#555555';
 const RENDER_INTERVAL = 2000;  // render repaint interval (ms)
 const SCAN_INTERVAL = 12000;   // SFDPS update cadence (used for history decay cutoff)
 const SETTINGS_VERSION = 3;    // Increment when pushing breaking changes to reset user settings to defaults once
@@ -104,7 +102,6 @@ let showHistory = true;
 let vectorMinutes = 0;
 // showBoundaries removed — boundaries always on, controlled by brightness sliders
 let selectedGufi = null;
-let wsConnected = false;
 let msgRate = 0;
 let altFilterLow = 0;      // FL (hundreds of feet), 0 = no filter
 let altFilterHigh = 999;    // FL (hundreds of feet), 999 = no filter
@@ -257,7 +254,7 @@ async function pollHolding() {
     } catch { /* keep the last answer */ }
 }
 setTimeout(pollHolding, 3000);
-setInterval(pollHolding, HOLD_POLL_MS);
+SwimLive.every(pollHolding, HOLD_POLL_MS);
 
 const TBFM_POLL_MS = 15000;
 
@@ -284,7 +281,7 @@ async function pollTbfm() {
         tbfmByCallsign = byCs;
     } catch { /* keep the last good set */ }
 }
-setInterval(pollTbfm, TBFM_POLL_MS);
+SwimLive.every(pollTbfm, TBFM_POLL_MS);
 setTimeout(pollTbfm, 1500);  // a toggle persisted ON shouldn't wait a full poll period
 
 // The TBFM record THIS scope's controller would see. A flight carries one record per ARTCC metering
@@ -698,49 +695,21 @@ function getWeatherObsAgeMinutes(updatedAt) {
     }
 }
 
-function extractMetarFromDatis(datis) {
-    if (!datis) return null;
-    // DATIS format: "LAX ATIS INFO Y 0253Z. 24013KT 10SM BKN010 19/16 A2995..."
-    // Extract everything after the time and period (e.g., after "0253Z.")
-    const match = datis.match(/\d{4}Z\.\s*(.+)/);
-    if (match) {
-        return match[1].trim();
-    }
-    return datis;
-}
-
+// METAR reading lives in shared/metar.js (window.SwimMetar), shared with the EDST.
 function extractTimeFromMetar(metar) {
     if (!metar) return '????';
-    // METAR format: "DCA 121551Z..." or similar
-    // Extract time in format DDHHMMZ
-    const match = metar.match(/\s(\d{2})(\d{2})(\d{2})Z/);
-    if (match) {
-        return match[2] + match[3];  // Return HHMM
-    }
-    return '????';
+    return SwimMetar.parse(metar).t || '????';
 }
 
 function extractAltimeterFromMetar(metar) {
     if (!metar) return null;
-    // METAR format: "... A2995 ..." or "... A3012 ..."
-    const match = metar.match(/\bA(\d{4})\b/);
-    if (match) {
-        const raw = match[1];
-        return raw.substring(0, 2) + '.' + raw.substring(2);
-    }
-    return null;
+    return SwimMetar.parse(metar).inHg;   // '29.89'; a Q (hPa) report is converted
 }
 
 function cleanMetarText(metar) {
+    // Station and observation time have their own columns (CRC ERAM Fig. 17), so drop them.
     if (!metar) return '';
-    // Remove "METAR " prefix if present
-    let text = metar.replace(/^METAR\s+/, '');
-    // Remove station ID at the beginning (4 characters followed by space)
-    text = text.replace(/^[A-Z]{4}\s+/, '');
-    // Remove the observation time (DDHHMMZ) — it's already shown in its
-    // own column per CRC ERAM Fig. 17, so keeping it inline duplicates.
-    text = text.replace(/^\d{6}Z\s+/, '');
-    return text.trim();
+    return SwimMetar.parse(metar).body;
 }
 
 function updateWeatherMenuBody() {
@@ -1069,12 +1038,10 @@ function deleteCrrGroup(label, event) {
 }
 
 let crrGroupDeletePopupOpen = false;
-let crrGroupDeletePopupLabel = null;
 
 function openCrrGroupDeletePopup(label, event) {
     closeCrrGroupDeletePopup();
     crrGroupDeletePopupOpen = true;
-    crrGroupDeletePopupLabel = label;
 
     const group = crrGroups.get(label);
     const menu = document.getElementById('crr-group-delete-popup');
@@ -1096,7 +1063,6 @@ function openCrrGroupDeletePopup(label, event) {
 
 function closeCrrGroupDeletePopup() {
     crrGroupDeletePopupOpen = false;
-    crrGroupDeletePopupLabel = null;
     const menu = document.getElementById('crr-group-delete-popup');
     if (menu) menu.style.display = 'none';
 }
@@ -1117,14 +1083,10 @@ function deleteCrrGroupAllAircraft(label, event) {
 }
 
 let crrAircraftDeletePopupOpen = false;
-let crrAircraftDeletePopupLabel = null;
-let crrAircraftDeletePopupGufi = null;
 
 function openCrrAircraftDeletePopup(label, gufi, callsign, event) {
     closeCrrAircraftDeletePopup();
     crrAircraftDeletePopupOpen = true;
-    crrAircraftDeletePopupLabel = label;
-    crrAircraftDeletePopupGufi = gufi;
 
     const menu = document.getElementById('crr-aircraft-delete-popup');
     const html = `<div class="crr-popup-option" onclick="deleteCrrAircraft('${label}', '${gufi}', event); event.stopPropagation();">Delete ${callsign}</div>`;
@@ -1137,8 +1099,6 @@ function openCrrAircraftDeletePopup(label, gufi, callsign, event) {
 
 function closeCrrAircraftDeletePopup() {
     crrAircraftDeletePopupOpen = false;
-    crrAircraftDeletePopupLabel = null;
-    crrAircraftDeletePopupGufi = null;
     const menu = document.getElementById('crr-aircraft-delete-popup');
     if (menu) menu.style.display = 'none';
 }
@@ -1155,52 +1115,6 @@ function deleteCrrAircraft(label, gufi, event) {
     lastRenderTime = 0;  // Force immediate render
 }
 
-function addCrrGroup(label, lat, lon) {
-    if (crrGroups.has(label)) {
-        return { feedback: [{ type: 'err', text: `GROUP ${label} EXISTS` }] };
-    }
-    crrGroups.set(label, { lat, lon, aircraft: [] });
-    updateCrrMenuBody();
-    return { feedback: [
-        { type: 'ok', text: 'ACCEPT' },
-        { type: 'info', text: `CRR GROUP ${label}` }
-    ]};
-}
-
-function addAircraftToCrrGroup(label, flids) {
-    const group = crrGroups.get(label);
-    if (!group) {
-        return { feedback: [{ type: 'err', text: `GROUP ${label} NOT FOUND` }] };
-    }
-
-    for (const flid of flids) {
-        const flight = findFlight(flid);
-        if (!flight || !flight.latitude || !flight.longitude) {
-            return { feedback: [{ type: 'err', text: `${flid} NOT FOUND OR NO POS` }] };
-        }
-
-        const distance = calculateNmDistance(group.lat, group.lon, flight.latitude, flight.longitude);
-        const existing = group.aircraft.find(a => a.gufi === flight.gufi);
-        if (!existing) {
-            group.aircraft.push({
-                gufi: flight.gufi,
-                callsign: flight.callsign,
-                cid: getCid(flight),
-                distance: distance
-            });
-            // Invalidate marker to update RDB visibility
-            invalidateMarker(flight.gufi);
-        }
-    }
-
-    updateCrrMenuBody();
-    lastRenderTime = 0;  // Force immediate render
-    return { feedback: [
-        { type: 'ok', text: 'ACCEPT' },
-        { type: 'info', text: `CRR AC ADDED` }
-    ]};
-}
-
 function calculateNmDistance(lat1, lon1, lat2, lon2) {
     const R = 3440.065;
     const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -1215,7 +1129,7 @@ function calculateNmDistance(lat1, lon1, lat2, lon2) {
 function getCrrRdbDistance(f) {
     // Find the closest CRR group this aircraft is in, return distance
     let minDistance = null;
-    for (const [label, group] of crrGroups) {
+    for (const [, group] of crrGroups) {
         for (const ac of group.aircraft) {
             if (ac.gufi === f.gufi) {
                 const distance = calculateNmDistance(group.lat, group.lon, f.latitude, f.longitude);
@@ -1230,7 +1144,7 @@ function getCrrRdbDistance(f) {
 
 // Update distances for all CRR groups
 function updateCrrDistances() {
-    for (const [label, group] of crrGroups) {
+    for (const [, group] of crrGroups) {
         for (const ac of group.aircraft) {
             const flight = flights.get(ac.gufi);
             if (flight && flight.latitude && flight.longitude) {
@@ -1756,7 +1670,6 @@ const shapesForCat = (artcc, cat) => sectorShapes.filter(s =>
 const boundaryLayers = {};        // keyed by 'ARTCC:category'
 let activeBoundaryArtcc = '';
 const BOUNDARY_CATS = ['Ultra High', 'High Altitude', 'Low Altitude', 'Approach Control'];
-const BOUNDARY_CAT_LABELS = { 'Ultra High': 'UHI', 'High Altitude': 'HI', 'Low Altitude': 'LO', 'Approach Control': 'APP' };
 const BOUNDARY_CAT_SLIDER = { 'Ultra High': 'rng-bnd-uhi', 'High Altitude': 'rng-bnd-hi', 'Low Altitude': 'rng-bnd-lo', 'Approach Control': 'rng-bnd-app' };
 const BOUNDARY_CAT_LABEL = { 'Ultra High': 'lbl-bnd-uhi', 'High Altitude': 'lbl-bnd-hi', 'Low Altitude': 'lbl-bnd-lo', 'Approach Control': 'lbl-bnd-app' };
 let boundaryBrightness = { 'Ultra High': 60, 'High Altitude': 60, 'Low Altitude': 0, 'Approach Control': 0 };
@@ -2268,7 +2181,7 @@ document.getElementById('rng-proc').addEventListener('input', function () {
     nasrBrightness.proc = parseInt(this.value);
     document.getElementById('lbl-proc').textContent = nasrBrightness.proc;
     const col = nasrColor(nasrBrightness.proc);
-    for (const [key, entry] of activeProcedures) {
+    for (const [, entry] of activeProcedures) {
         if (nasrBrightness.proc <= 0) {
             if (map.hasLayer(entry.layer)) map.removeLayer(entry.layer);
         } else {
@@ -2280,7 +2193,7 @@ document.getElementById('rng-proc').addEventListener('input', function () {
 });
 
 function clearProcOverlay() {
-    for (const [key, entry] of activeProcedures) {
+    for (const [, entry] of activeProcedures) {
         if (map.hasLayer(entry.layer)) map.removeLayer(entry.layer);
     }
     activeProcedures.clear();
@@ -2613,7 +2526,7 @@ function refreshNexrad() {
 // A replay page builds no NEXRAD layer yet: it has no clock to ask the archive for, and
 // building one now would fetch live weather. onStart creates it once the clock exists.
 if (nexradLevel > 0 && !REPLAY_PAGE) updateNexrad();
-setInterval(refreshNexrad, 5 * 60 * 1000);
+SwimLive.every(refreshNexrad, 5 * 60 * 1000);
 
 document.getElementById('sel-nxlvl').addEventListener('change', function () {
     const v = this.value;
@@ -2819,8 +2732,6 @@ function hoEventType(evt) {
 //   P=procedure, ↑=climbing, ↓=descending, +=above, -=below,
 //   X=no Mode C, N=no target, B=block alt, /=VFR
 
-const LDR_DX = 20;
-const LDR_DY = 0;   // flat horizontal leader line (ERAM default position 5 = right)
 const LDR_LEN = 40; // leader line length
 let CHAR_W = fontSize * 0.625;  // approx char width in ERAM font
 let LINE_H = fontSize * 1.25;   // line-height
@@ -3030,17 +2941,6 @@ function isCidRecycled(gufi, f) {
     return owner != null && owner.gufi !== gufi;
 }
 
-function getSymbolClass(f) {
-    // Coast: no position update for >2 scan cycles
-    if (isCoasting(f)) return 'ac-sym-coast';
-    // Reduced separation: at or below FL230 → dot
-    if (f.callsign && isReducedSep(f)) return 'ac-sym-reduced-sep';
-    // SFDPS en route flights are virtually all transponder-equipped correlated targets.
-    if (f.callsign) return 'ac-sym-corr-bcn';      // \ Correlated Beacon (most common)
-    if (f.squawk) return 'ac-sym-uncorr-bcn';       // / Uncorrelated Beacon
-    return 'ac-sym-flat-track';                      // ◇ Unknown/no identification
-}
-
 // History symbol character per target type (drawn on canvas)
 function getSymbolChar(f) {
     // Coast: no position update for >2 scan cycles
@@ -3155,7 +3055,6 @@ function applyDwell(el, gufi) {
         b.style.cssText = `position:absolute;top:${topStyle};left:calc(1.5ch + 1px);width:${w - chOff}px;height:${h - heightAdj}px;border:1px solid #FFFF44;pointer-events:none;box-sizing:border-box;z-index:10;opacity:1;`;
         dbEl.appendChild(b);
     }
-    const f = flights.get(gufi);
     // Brighten both FDB and LDB on hover
     dbEl.style.opacity = '1';
 }
@@ -3210,7 +3109,7 @@ function buildTargetSym(symChar, isEmrg, extraStyle) {
     }
     if (symChar === '#') {
         // Coast track: # — 2 horizontal lines + 2 slanted vertical lines (like /)
-        const sz = 14, g = 5, w = 2, slant = 3;
+        const sz = 14, g = 5, w = 2;
         return hit + `<div style="position:absolute;pointer-events:none;z-index:2;${st}">`
             + `<div style="position:absolute;width:${sz}px;height:${w}px;left:${-sz/2}px;top:${-g/2 - w/2}px;background:${c}"></div>`
             + `<div style="position:absolute;width:${sz}px;height:${w}px;left:${-sz/2}px;top:${g/2 - w/2}px;background:${c}"></div>`
@@ -3368,22 +3267,6 @@ function radarFilterShowsLdb(f) {
     return isPairedTrack(f) ? rfPrLdb : rfUnpLdb;
 }
 
-function formatDatablock(f, cls) {
-    // Line 1: Field A (callsign)
-    const l1 = f.callsign || '???';
-
-    // Line 2: Field B + status + Field C (per ERAM spec)
-    const l2 = formatAltLine(f);
-
-    // Line 3: Field D (CID) + Field E
-    const l3 = formatLine3(f, cls);
-
-    // Line 4: Field F (full ICAO destination)
-    const l4 = f.destination || '';
-
-    return l4 ? `${l1}\n${l2}\n${l3}\n${l4}` : `${l1}\n${l2}\n${l3}`;
-}
-
 // Format FDB with Column 0 inline (VCI, R) — returns HTML
 const VCI_SVG = '<svg viewBox="0 0 16 16" width="1.2em" height="1.2em" style="vertical-align:-0.2em;"><path d="M3,5 L3,13 L11,13" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5,8 A3,3 0 0,1 8,11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M5,5.5 A5.5,5.5 0 0,1 10.5,11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 
@@ -3537,87 +3420,30 @@ function getPointoutIndicator(f) {
 }
 
 function formatAltLine(f) {
+    // Local controller overrides win when present; the server fills gaps. Server auto-clears
+    // local overrides only when it sends genuinely new values. The text rules are shared with
+    // the EDST GPD in shared/eram-fmt.js.
     const localA = localAssignedAlt.get(f.gufi);
     const localI = localInterimAlt.get(f.gufi);
     const localR = localReportedAlt.get(f.gufi);
-
-    // Local controller overrides win when present; server fills gaps
-    // Server auto-clears local overrides only when it sends genuinely new values
     const assigned = localA ? localA.feet : (f.assignedAltitude ?? null);
     const reported = localR ? localR.feet : (f.reportedAltitude ?? null);
     const interim = localI ? localI.feet : (f.interimAltitude ?? null);
 
-    const afl = assigned != null ? String(Math.round(assigned / 100)).padStart(3, '0') : '';
-    const rfl = reported != null ? String(Math.round(reported / 100)).padStart(3, '0') : '';
+    // VFR/OTP: local QZ override wins, then the server's assignedVfr
+    let vfr = null;
+    if (localA && (localA.rules === 'VFR' || localA.rules === 'OTP')) vfr = localA.rules;
+    else if (!localA && f.assignedVfr) vfr = 'VFR';
 
-    // VFR/OTP display — local QZ override wins, then server assignedVfr
-    const isVfr = (localA && (localA.rules === 'VFR' || localA.rules === 'OTP')) || (!localA && f.assignedVfr);
-    if (isVfr) {
-        const localRules = localA ? localA.rules : null;
-        const prefix = localRules === 'OTP' ? 'OTP' : 'VFR';
-        // VFR with altitude (vfrPlus) → VFR/055; VFR without → just VFR
-        if (afl) return rfl ? `${prefix}/${rfl}` : `${prefix}/${afl}`;
-        return rfl ? `${prefix}/${rfl}` : prefix;
-    }
+    let block = null;
+    if (localA && localA.block) block = { text: localA.block, floor: localA.floorFeet, ceil: localA.ceilFeet };
+    else if (!localA && f.blockFloor != null && f.blockCeiling != null) block = { floor: f.blockFloor, ceil: f.blockCeiling };
 
-    // Block altitude (per CRC spec):
-    //   Within block (±200ft): {floor}B{ceil} — conforming, hide Mode C
-    //   Outside block: {floor}B{reported} — ceiling replaced by actual position
-    if (localA && localA.block) {
-        if (reported != null && localA.floorFeet != null && localA.ceilFeet != null
-            && reported >= localA.floorFeet - 200 && reported <= localA.ceilFeet + 200)
-            return localA.block;
-        // Outside block: show floor + B + reported
-        const localFloor = localA.block.split('B')[0];
-        return rfl ? `${localFloor}B${rfl}` : localA.block;
-    }
-    if (!localA && f.blockFloor != null && f.blockCeiling != null) {
-        const floor = String(Math.round(f.blockFloor / 100)).padStart(3, '0');
-        const ceil = String(Math.round(f.blockCeiling / 100)).padStart(3, '0');
-        if (reported != null && reported >= f.blockFloor - 200 && reported <= f.blockCeiling + 200)
-            return `${floor}B${ceil}`;
-        // Outside block: show floor + B + reported
-        return rfl ? `${floor}B${rfl}` : `${floor}B${ceil}`;
-    }
-
-    // Interim/procedure/local altitude → T, P, or L indicator
-    if (interim != null) {
-        const ifl = String(Math.round(interim / 100)).padStart(3, '0');
-        const localType = localI ? localI.type : null;
-        const indicator = localType === 'P' ? 'P' : localType === 'L' ? 'L' : 'T';
-        return rfl ? `${ifl}${indicator}${rfl}` : `${ifl}${indicator}`;
-    }
-
-    if (assigned == null && reported == null) return '';
-    if (assigned == null) return rfl;
-
-    // No Mode C reported → X indicator: {assigned}XXXX
-    if (reported == null) return `${afl}XXXX`;
-
-    const aAlt = Math.round(assigned / 100);
-    const rAlt = Math.round(reported / 100);
-    const diff = rAlt - aAlt;
-
-    // Conforming (at altitude, within ±2 FL / 200ft) → C, hide Field C
-    if (Math.abs(diff) <= 2) return `${afl}C`;
-
-    // Non-conforming: track initial side to distinguish ↑↓ (on course) vs +- (overshoot)
-    // _altInitialSide records whether reported was above (+1) or below (-1) assigned
-    // when the aircraft first became non-conforming (or when assigned altitude changed).
-    // Same side as initial → ↑ or ↓ (still en route); crossed to opposite side → + or - (overshot).
-    const initSide = f._altInitialSide || 0;
-    if (initSide < 0) {
-        // Started below assigned (was climbing)
-        if (diff < 0) return `${afl}\u2191${rfl}`;  // ↑ still below, climbing to assigned
-        return `${afl}+${rfl}`;  // + overshot above assigned
-    } else if (initSide > 0) {
-        // Started above assigned (was descending)
-        if (diff > 0) return `${afl}\u2193${rfl}`;  // ↓ still above, descending to assigned
-        return `${afl}-${rfl}`;  // - overshot below assigned
-    }
-    // No initial side recorded yet — fall back to current position
-    if (diff < 0) return `${afl}\u2191${rfl}`;
-    return `${afl}\u2193${rfl}`;
+    return EramFmt.altLine({
+        assigned, reported, interim, vfr, block,
+        interimInd: localI ? localI.type : null,
+        initSide: f._altInitialSide || 0,
+    });
 }
 
 // Special code text for a reported beacon code (Table 4-3), else the code itself.
@@ -4078,13 +3904,11 @@ function connectWs() {
     const ws = _ws = new WebSocket(`${proto}//${location.host}/ws`);
 
     ws.onopen = () => {
-        wsConnected = true;
         document.getElementById('connection-status').textContent = 'Connected';
         document.getElementById('connection-status').style.color = '#cccc44';
     };
 
     ws.onclose = () => {
-        wsConnected = false;
         document.getElementById('connection-status').textContent = 'Disconnected \u2014 reconnecting...';
         document.getElementById('connection-status').style.color = '#cc4444';
         if (!window.idlePaused || !window.idlePaused()) setTimeout(connectWs, 3000);
@@ -4304,6 +4128,7 @@ function applyAutoVci(gufi, now, f) {
             vciActive.add(gufi);
             vciAutoManaged.add(gufi);
             invalidateMarker(gufi);
+            stationVci(gufi);
         }
     } else {
         ownedSince.delete(gufi);
@@ -4317,6 +4142,7 @@ function applyAutoVci(gufi, now, f) {
                 vciAutoManaged.delete(gufi);
                 leftOwnAt.delete(gufi);
                 invalidateMarker(gufi);
+                stationVci(gufi);
             }
         }
     }
@@ -4866,6 +4692,7 @@ function doRender() {
                         if (vciActive.has(gufi)) vciActive.delete(gufi);
                         else vciActive.add(gufi);
                         vciAutoManaged.delete(gufi);  // manual toggle → stop auto-managing this track
+                        stationVci(gufi);
                         el._lastHash = '';
                         lastRenderTime = 0;
                         return;
@@ -5013,6 +4840,7 @@ function doRender() {
                         if (vciActive.has(gufi)) vciActive.delete(gufi);
                         else vciActive.add(gufi);
                         vciAutoManaged.delete(gufi);  // manual toggle → stop auto-managing this track
+                        stationVci(gufi);
                         el._lastHash = '';
                         lastRenderTime = 0;
                         return;
@@ -6607,7 +6435,7 @@ function updateActiveRoutes() {
         const maxNm = speed * mins / 60;
         const prog = findRouteProgress(r.waypoints, f.latitude, f.longitude,
             f.trackVelocityX, f.trackVelocityY);
-        const { latlngs, reachedDest } = trimRouteForward(r.waypoints, prog.index, prog.frac, maxNm);
+        const { latlngs } = trimRouteForward(r.waypoints, prog.index, prog.frac, maxNm);
         if (latlngs.length > 0) latlngs[0] = [f.latitude, f.longitude];
         if (latlngs.length < 2) continue;
 
@@ -6787,6 +6615,7 @@ function saveSettingsToLocalStorage() {
     // While replaying an incident the facility/sectors belong to that incident, not to the live
     // scope — persist them separately and leave the live selection exactly as it was.
     if (INCIDENT_ID) saveIncidentSelection();
+    else stationAnnounce();
     const settings = {
         settingsVersion: SETTINGS_VERSION,
         facility: INCIDENT_ID ? _liveSel.facility : myFacility,
@@ -7278,6 +7107,7 @@ function processCommand(cmd) {
                 if (vciActive.has(f.gufi)) vciActive.delete(f.gufi);
                 else vciActive.add(f.gufi);
                 vciAutoManaged.delete(f.gufi);  // manual // toggle → stop auto-managing this track
+                stationVci(f.gufi);
                 const m4 = markers.get(f.gufi);
                 if (m4) { const el = m4.getElement(); if (el) el._lastHash = ''; }
                 lastRenderTime = 0;
@@ -8063,7 +7893,6 @@ function processCommand(cmd) {
             if (!f) return { feedback: [{ type: 'err', text: 'FLID NOT STORED' }] };
             if (!isOwnTrack(f)) return rejectNotOwned('ASSIGNED ALT', f);
             const floor = parseInt(blockMatch[1]) * 100;
-            const ceil = parseInt(blockMatch[2]) * 100;
             const blockDisp = blockMatch[1].padStart(3, '0') + 'B' + blockMatch[2].padStart(3, '0');
             localAssignedAlt.set(f.gufi, { feet: floor, rules: null, block: blockDisp, serverVal: f.assignedAltitude ?? null });
             invalidateMarker(f.gufi);
@@ -10424,7 +10253,7 @@ try {
     const _fac = (_q.get('facility') || _q.get('fac') || '').trim().toUpperCase();
     if (_fac) {
         myFacility = _fac;
-        const _secs = (_q.get('sectors') || _q.get('sector') || '').split(',').map(s => s.trim()).filter(Boolean);
+        const _secs = (_q.get('sectors') || _q.get('sector') || _q.get('sec') || '').split(',').map(s => s.trim()).filter(Boolean);
         mySectors = new Set(_secs);
         facilityOnly = false;
         saveSettingsToLocalStorage();
@@ -10441,6 +10270,80 @@ try {
 } catch (e) { /* ignore bad deep-link params */ }
 rebuildFacilityDropdown();
 rebuildSectorCheckboxes();
+
+// ════════════════════════════════════════════════════════════════════════════
+// Station link: this scope (R-side) and an EDST (D-side) open in another window of the same
+// browser work as one sector (shared/eram-link.js). What crosses follows TI 6110.100/101: the
+// sector position, and the on-frequency (VCI) state, which the RA manual says the ACL shows when
+// the radar controller sets it on the FDB (6110.101 3.1.3.1). Selections, QU routes and
+// highlights stay at their own position, as in both manuals. Auto-following the other window's
+// sector is ours (real positions sign on separately, 6110.100 1.4.8).
+// ════════════════════════════════════════════════════════════════════════════
+function stationSector() {
+    if (!mySectors.size) return '';
+    return [...mySectors].sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || a.localeCompare(b))[0];
+}
+function stationAnnounce(force) {
+    if (!window.EramLink || REPLAY_PAGE) return;
+    const sec = stationSector();
+    if (myFacility && sec) EramLink.announce(myFacility, sec, force);
+}
+function stationVci(gufi) {
+    if (!window.EramLink) return;
+    const f = flights.get(gufi);
+    EramLink.send('vci', { gufi, callsign: f ? f.callsign : null, on: vciActive.has(gufi) });
+}
+function stationFind(m) {
+    if (m.gufi && flights.has(m.gufi)) return flights.get(m.gufi);
+    if (!m.callsign) return null;
+    for (const f of flights.values()) if (f.callsign === m.callsign && isVisible(f)) return f;
+    return null;
+}
+if (window.EramLink && !REPLAY_PAGE) {
+    EramLink.on('position', (m) => {
+        const norm = EramLink.normSec;
+        const known = knownFacilities.has(m.fac) ? [...knownFacilities.get(m.fac)] : [];
+        const sec = known.find(s => norm(s) === m.sec) || m.sec.padStart(2, '0');
+        if (myFacility === m.fac && mySectors.has(sec)) { stationSendVci(); return; }
+        if (myFacility !== m.fac) {
+            const facSelect = document.getElementById('sel-facility');
+            if (![...facSelect.options].some(o => o.value === m.fac)) {
+                const o = document.createElement('option'); o.value = o.textContent = m.fac; facSelect.appendChild(o);
+            }
+            facSelect.value = m.fac;
+            facSelect.dispatchEvent(new Event('change'));
+        } else {
+            for (const s of [...mySectors]) demoteSectorFlights(s);
+            mySectors.clear();
+        }
+        mySectors.add(sec);
+        purgeStaleWasOwnOrHo();
+        rebuildSectorCheckboxes();
+        invalidateAllMarkers();
+        saveSettingsToLocalStorage();
+        stationSendVci();
+    });
+    EramLink.on('hello', () => { stationAnnounce(true); stationSendVci(); });
+    EramLink.on('vci', (m) => {
+        const f = stationFind(m);
+        if (!f) return;
+        if (m.on) vciActive.add(f.gufi); else vciActive.delete(f.gufi);
+        vciAutoManaged.delete(f.gufi);
+        invalidateMarker(f.gufi);
+        lastRenderTime = 0;
+    });
+    stationAnnounce();
+}
+// The whole on-frequency list, for a D-side that has just signed on.
+function stationSendVci() {
+    if (!window.EramLink) return;
+    const list = [];
+    for (const g of vciActive) { const f = flights.get(g); list.push({ gufi: g, callsign: f ? f.callsign : null }); }
+    EramLink.send('vcistate', { list });
+}
+document.getElementById('btn-open-dside')?.addEventListener('click', () => {
+    if (window.EramLink) EramLink.openPartner(myFacility, stationSector());
+});
 
 // Save map position/zoom on pan/zoom (debounced)
 let _mapSaveTimer = null;
@@ -12146,19 +12049,6 @@ function refreshAllButtons() {
     updateTearoffColors();
 }
 
-// Refresh ONLY the buttons whose spec.label matches the given string. Goes
-// through the full refreshButton(key) path (which also syncs floating
-// tearoff clones, momentary indicators, etc.) so a label-targeted refresh
-// is indistinguishable from a click-driven one — just without iterating
-// all ~100 buttons on every keystroke. The previous "manual valDiv set"
-// shortcut skipped the tearoff-clone sync (line 9667), which is why
-// PageUp/PageDown looked broken when VECTOR lived in a floating tearoff.
-function refreshButtonsByLabel(label) {
-    for (const [key, entry] of tbElements) {
-        if (entry.spec?.label === label) refreshButton(key);
-    }
-}
-
 function refreshAllSubMenus() {
     refreshAllButtons();
 }
@@ -12753,7 +12643,6 @@ function initReplayBar() {
         viewport: paddedBounds,
         onStart: () => {
             if (_ws) { _ws.onclose = null; _ws.close(); _ws = null; }
-            wsConnected = false;
             clearReplayState();
             replayActive = true;
             _nexradReplaySlot = null;

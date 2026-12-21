@@ -5201,6 +5201,20 @@ checked against a live response from here. SIG lists SIGMETs whose outline touch
 boundary and CWAs from its own CWSU; PRINT only acknowledges (no printer). The Wind Grid Display
 draws the FD stations, interpolated between FD levels, rather than ERAM's regular model grid.
 
+**One station in two windows (`shared/eram-link.js`, `window.EramLink`).** The scope (R-side) and
+the EDST (D-side) open in two windows of one browser talk over a BroadcastChannel
+(`eram-station`): each announces its position (`position {fac, sec}`; the scope sends its lowest
+selected sector, and saveSettingsToLocalStorage is the hook, so every way of changing sectors
+announces), and the other follows; an EDST at the sign-on form sends `hello` and signs on to the
+scope's answer. The on-frequency state crosses both ways (`vci`, plus `vcistate` on hello), because
+TI 6110.101 3.1.3.1 says the ACL shows the icon the radar controller sets on the FDB. Nothing else
+crosses: per both manuals selections, QU / Show routes, highlights, the scratchpad and free text
+belong to one position. Following each other's sector is ours (real positions sign on one by one).
+"Open D-side (EDST)" in the scope's YOUR POSITION and R-SIDE / FULL SCREEN in the EDST MORE row
+open the partner window. Off in replay. Shared with the scope as well: `shared/metar.js`
+(`SwimMetar`: METAR time, body, altimeter), `shared/eram-fmt.js` (`EramFmt.altLine`: FDB line 2,
+used by the GPD) and `shared/eram-style.css` (ERAM font face and colors). The EDST keeps DejaVu.
+
 ## FDIO strip printer and terminal (`/fdio`)
 
 **Every strip field, command and visual is traced to its real-world source in

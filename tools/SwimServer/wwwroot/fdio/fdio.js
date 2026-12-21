@@ -127,17 +127,55 @@
   // Route block: the departure airport, the route, then the destination (owner's photo of real
   // strips: "KDCA CLTCH3 FLASK OZZZI1 KATL"),
   // wrapped on words; remarks take the third line when the route leaves it free (vStrips).
-  function termLines(route, remarks, width) {
+  function termLines(route, remarks, width, dest) {
     const words = route.split(" ").filter(Boolean), lines = [];
     let cur = "";
     for (const w of words) {
-      const join = cur && !w.startsWith("***") ? cur + " " + w : cur + w;
+      const join = cur ? cur + " " + w : w;
       if (join.length <= width || !cur) { cur = join; continue; }
       lines.push(cur); cur = w;
     }
     if (cur) lines.push(cur);
+    if (lines.length > 3 && dest) {
+      // A route longer than the block is cut on the third line and closed with "***" and the
+      // destination, as on the real PHL strips ("WINDU***KAUS", "THANK***TNCM"); no remarks then.
+      const body = words.slice(0, words.length - 1);
+      const out = []; let c = "", i = 0;
+      for (; i < body.length && out.length < 2; i++) {
+        const j = c ? c + " " + body[i] : body[i];
+        if (j.length <= width || !c) { c = j; continue; }
+        out.push(c); c = ""; i--;
+      }
+      for (; i < body.length; i++) {
+        const j = c ? c + " " + body[i] : body[i];
+        if ((j + "***" + dest).length > width) break;
+        c = j;
+      }
+      out.push(c + "***" + dest);
+      return out.map((l) => l.slice(0, width));
+    }
     if (remarks && lines.length < 3) lines.push(RMK() + remarks);
     return lines.slice(0, 3).map((l) => l.slice(0, width));
+  }
+  // An amended route marks the part that changed with "+" before its first word and after its
+  // last (cheat sheet photo: "+MXE V474 PADRE DELRO+"), worked out against the route last printed
+  // for the flight.
+  function markAmended(prev, route, orig, dest) {
+    const bare = (r) => {
+      const t = String(r || "").split(" ").filter(Boolean);
+      const same = (a, b) => a && b && (a === b || a.replace(/^K/, "") === b.replace(/^K/, ""));
+      if (orig && same(t[0], orig)) t.shift();
+      if (dest && same(t[t.length - 1], dest)) t.pop();
+      return t;
+    };
+    const a = bare(prev), b = bare(route);
+    if (!b.length || a.join(" ") === b.join(" ")) return null;
+    let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    let j = 0; while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    if (i >= b.length - j) return null;                 // only words removed: nothing to mark
+    const m = b.slice();
+    m[i] = "+" + m[i]; m[b.length - 1 - j] += "+";
+    return m.join(" ");
   }
   function routeWithDest(route, orig, dest) {
     let toks = route.split(" ").filter(Boolean);
@@ -188,7 +226,7 @@
     const z = (v) => (stripFont ? String(v ?? "") : String(v ?? "").replace(/0/g, "\u00d8"));
     const orig = d.origIcao || d.orig || "", dest = d.destIcao || d.dest || "";
     put(s, "aid", z(d.acid), 2.8, T_ROW[0]);                                   // 1
-    put(s, "rev", d.rev > 1 ? String(d.rev) : "", 2.8, 30);                   // 2 revision
+    put(s, "rev", d.rev > 1 ? String(d.rev - 1) : "", 2.8, 30);               // 2 revision: none on the first strip, then 1, 2 (PHL photo)
     put(s, "rev", d.sr || "", 15, 30);                                         // 2A SR originator
     put(s, "", z(d.type), 2.8, T_ROW[1]);                                      // 3
     put(s, "", z(d.cid), 2.8, T_ROW[2]);                                       // 4
@@ -201,7 +239,7 @@
       const ra = d.vfr ? "VFR" + (d.reqAlt ? "/" + d.reqAlt : "") : d.reqAlt;
       put(s, ra && ra.length > 5 ? "sm" : "", z(ra), 22.4, T_ROW[2]);          // 7 requested altitude
       put(s, "", orig, 31, T_ROW[0]);                                          // 8 departure airport (TBL 2-3-4, photo)
-      lines = termLines(routeWithDest(d.route || "", orig, dest), d.remarks, width); // 9 route, destination, remarks
+      lines = termLines(routeWithDest(d.amRoute || d.route || "", orig, dest), d.remarks, width, dest); // 9 route, destination, remarks
     } else {
       put(s, "", z(d.fixTime), 22.4, T_ROW[1]);                                // 8 ETA at the coordination fix
       put(s, "", z(d.vfr ? "VFR" : d.alt), 22.4, T_ROW[2]);                    // 9 altitude
@@ -260,7 +298,7 @@
   }
 
   // ── Amendments (AM) are local; they reprint the strip with the next revision ───────────────
-  const AM_FIELDS = { "03": "type", TYP: "type", "04": "beacon", BCN: "beacon", "05": "tas", SPD: "tas", "06": "fix", FIX: "fix",
+  const AM_FIELDS = { "02": "acid", AID: "acid", ACID: "acid", "03": "type", TYP: "type", "04": "beacon", BCN: "beacon", "05": "tas", SPD: "tas", "06": "fix", FIX: "fix",
     "07": "fixTime", TIM: "fixTime", "08": "alt", ALT: "alt", "09": "reqAlt", RAL: "reqAlt", "10": "route", RTE: "route", "11": "remarks", RMK: "remarks" };
   function withAmend(d) {
     const a = st.amend[d.key];
@@ -297,6 +335,14 @@
     if (!["blank", "test", "diag", "advzy"].includes(p.kind)) {
       if (opts.sr) p.sr = setup.mode === "enroute" ? setup.sec : setup.pos || "";
       Object.assign(p, withAmend(p));
+      if (p.key && p.route != null && p.kind === "dep") {
+        const r = (st.routes ||= {}), prev = r[p.key];
+        if (prev && prev.rev === p.rev) p.amRoute = prev.m;
+        else {
+          p.amRoute = prev && p.rev > prev.rev ? markAmended(prev.r, p.route, p.orig, p.dest) : null;
+          r[p.key] = { r: p.route, rev: p.rev, m: p.amRoute };
+        }
+      }
     }
     if (!st.online && !opts.force) { st.queue.push(p); persist(); renderStatus(); return; }
     supersede(p);
@@ -381,6 +427,7 @@
     // Keep the printed record to strips the server still knows, plus a day of the rest.
     const keys = new Set(strips.map((s) => s.key));
     for (const k of Object.keys(st.printed)) if (!keys.has(k) && !k.startsWith("adv:") && Object.keys(st.printed).length > 3000) delete st.printed[k];
+    if (st.routes) for (const k of Object.keys(st.routes)) if (!keys.has(k) && Object.keys(st.routes).length > 1500) delete st.routes[k];
     if (crossOut(keys, Date.now())) redraw = true;
     if (redraw) { renderTray(); renderBays(); }
     persist();
@@ -872,10 +919,28 @@
       print(d);
       ok(`${acid} ${cid}`);
     },
-    AM(args) {
+    async AM(args) {
       if (args.length < 3) return rej("FORMAT");
       const d = known(args[0]);
       if (!d || !d.key) return rej("FLID NOT STORED");
+      // ICAO-only fields (cheat sheet photo: AM <ACID> EQP +R, AM <ACID> RND 1 RNE 2 RNA 1) are
+      // kept for the FR I readout; nothing on a terminal strip shows them, so no strip prints.
+      const ICAO = { EQP: "eqp", RND: "rnd", RNE: "rne", RNA: "rna" };
+      if (ICAO[up(args[1])]) {
+        const ic = ((st.icao ||= {})[d.key] ||= {});
+        if (ic.eqp == null && args.some((a) => up(a) === "EQP")) ic.eqp = await filedEqp(d.acid);
+        for (let i = 1; i < args.length; i += 2) {
+          const k = ICAO[up(args[i])], v = up(args[i + 1] || "");
+          if (!k || !v) return rej("FORMAT");
+          if (k === "eqp" && /^[+-][A-Z0-9]+$/.test(v)) {
+            const cur = ic.eqp ?? "";
+            ic.eqp = v[0] === "+" ? (cur.includes(v.slice(1)) ? cur : cur + v.slice(1)) : cur.replace(v.slice(1), "");
+          } else if (k === "eqp" || /^\d{1,2}$/.test(v)) ic[k] = v;
+          else return rej("FORMAT");
+        }
+        persist();
+        return ok(`${d.acid} ${d.cid || ""}`.trim());
+      }
       const f = {};
       for (let i = 1; i < args.length;) {
         const fld = AM_FIELDS[up(args[i])];
@@ -903,12 +968,56 @@
       persist(); renderBays();
       ok(`${d.acid} ${t}`);
     },
+    // FR <FLID>: one-line flight plan readout on the CRT, NAS form (as the readouts on the owner's
+    // strip photo). FR <FLID> I: the ICAO fields, in the form of the cheat sheet by the real
+    // keyboard ("644 UAL123 FLR I FLT S WAK M EQP SGRZ SRV C RND 1 RNE 2 RNA 1"); RND/RNE/RNA
+    // only when amended here, since the feed carries no RNP values.
+    async FR(args) {
+      if (args.length < 1) return rej("FORMAT");
+      let d = known(args[0]);
+      if (!d || !d.key) d = (await srFetch(args[0])) || d;
+      if (!d) return rej("FLID NOT STORED");
+      d = withAmend(d);
+      const ic = st.icao?.[d.key] || {};
+      if (up(args[1] || "") === "I") {
+        let f = null;
+        try {
+          const r = await fetch(`/api/track/${encodeURIComponent(d.acid)}`, { cache: "no-store" });
+          if (r.ok) f = ((await r.json()).sfdps || [])[0] || null;
+        } catch { /* readout from what the strip has */ }
+        const rules = f?.rules ? up(f.rules)[0] : "";
+        const ft = f?.flightType ? ({ SCHEDULED: "S", NON_SCHEDULED: "N", GENERAL: "G", MILITARY: "M", OTHER: "X" })[up(f.flightType)] || up(f.flightType)[0] : "";
+        const eqp = ic.eqp ?? [f?.comm, f?.nav].filter(Boolean).join("");
+        const parts = [d.cid || f?.cid || "", d.acid];
+        const add = (k, v) => { if (v) parts.push(k, v); };
+        add("FLR", rules); add("FLT", ft); add("WAK", f?.wake ? up(f.wake)[0] : ""); add("EQP", eqp); add("SRV", f?.surv || "");
+        add("RND", ic.rnd); add("RNE", ic.rne); add("RNA", ic.rna);
+        return out(parts.join(" "), "ok");
+      }
+      const typ = String(d.type || "").split("/").length === 3 ? String(d.type).replace(/^[A-Z]\//, "") : d.type || "";
+      const time = d.kind === "dep" || d.kind === "edep" ? (d.pTime || "") : (d.fixTime || "");
+      const o = d.origIcao || d.orig || "", de = d.destIcao || d.dest || "";
+      const route = [o, ...(String(d.route || "").split(" ").filter(Boolean)), de].filter((w, i, a) => w && (i === 0 || w !== a[i - 1])).join("..");
+      out([d.cid || "", d.acid, typ, d.beacon || "", d.tas || "", o || d.fix || "", time, d.vfr ? "VFR" : (d.reqAlt || d.alt || ""), route].filter((x) => x !== "").join(" "), "ok");
+    },
     TD() { print({ kind: "test" }); ok("TEST STRIP"); },
+    HELP() {
+      out("SR <FLID> STRIP REQUEST · FR <FLID> [I] READOUT · FP AID TYP [BCN] SPD FIX TIM RAL RTE [RMK ...]", "rj");
+      out("AM <FLID> <FIELD> <DATA>  FIELDS 02 AID 03 TYP 04 BCN 05 SPD 06 FIX 07 TIM 08 ALT 09 RAL 10 RTE 11 RMK · EQP +X/-X · RND RNE RNA", "rj");
+      out("DM <FLID> [TIME] · TD TEST STRIP · CLR", "rj");
+    },
     HM() { na("HM"); },
     PR() { na("PR"); },
     RF() { na("RF"); },
     CLR() { $("crtOut").replaceChildren(); },
   };
+  async function filedEqp(acid) {
+    try {
+      const r = await fetch(`/api/track/${encodeURIComponent(acid)}`, { cache: "no-store" });
+      const f = r.ok ? ((await r.json()).sfdps || [])[0] : null;
+      return [f?.comm, f?.nav].filter(Boolean).join("");
+    } catch { return ""; }
+  }
   function ok(t) { out("ACCEPT", "ok"); if (t) out(t, "ok"); }
   function rej(why) { out("REJECT - " + why, "rj"); }
   function na(c) { out(`${c}: NOT AVAILABLE IN THIS SIMULATION (NO HOST TO SEND TO)`, "rj"); }
@@ -924,6 +1033,15 @@
     line.focus({ preventScroll: true });
     const n = line.value.length; line.setSelectionRange(n, n);
   });
+
+  // Soft keys for the FDIO keyboard keys that are not typed commands (keyboard photo).
+  $("crtKeys").addEventListener("click", (e) => {
+    const k = e.target.closest("button")?.dataset.k;
+    if (k === "help") CMDS.HELP();
+    else if (k === "line") $("crtLine").value = "";
+    else if (k === "scrn") $("crtOut").replaceChildren();
+  });
+  $("crtLine").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); $("crtLine").value = ""; } });
 
   $("crtForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -985,7 +1103,7 @@
     $("pos").textContent = s.mode === "enroute" ? `${s.fac} SECTOR ${s.sec.padStart(2, "0")}` : `${s.apts.join(" ")}${s.pos ? " · POS " + s.pos : ""}`;
     $("crtOut").replaceChildren();
     out("FDIO READY " + utc() + "Z");
-    out("SR <FLID> STRIP REQUEST · FP AID TYP [BCN] SPD FIX TIM RAL RTE [RMK ...] · AM <FLID> <FIELD> <DATA> · DM <FLID> [TIME] · TD TEST", "rj");
+    CMDS.HELP();
     renderTray(); renderBays(); renderStatus(); setOne(oneMode);
     poll(); pollAdvisories();
   }

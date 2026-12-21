@@ -270,3 +270,23 @@ body.dm-page { background: #6f7f8f; }
 .fl-lvr select { min-width: 120px; }
 .fl-bins { padding-top: 4px; display: flex; gap: 12px; }
 .fl-gbtns { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* FSM main window (toolbar, element buttons, Connected Servers line). */
+.fsm-main .fsm-tb button:disabled { color: #8a8a8a; cursor: default; background: #d6d6d6; }
+.fsm-elems button { min-width: 64px; }
+.fsm-elems button.on { background: #ffcc33; border-color: #333; }
+#fsmMenu button:disabled { color: #8a8a8a; cursor: default; }
+
+/* Time Line: one gray column per hour, a row per minute, aircraft icons in Status colors. */
+.fsm-tl .tl-body { max-height: 70vh; overflow: auto; background: #b8b8b8; }
+.fsm-tl .tl-cols { display: flex; align-items: flex-start; gap: 2px; padding: 2px; }
+.fsm-tl .tl-col { flex: 0 0 132px; background: #cccccc; border: 1px solid #666; }
+.fsm-tl .tl-hd { text-align: center; font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; border-bottom: 1px solid #666;
+    padding: 2px 0; position: sticky; top: 0; background: #cccccc; }
+.fsm-tl .tl-row { display: flex; align-items: center; gap: 1px; padding: 0 3px; cursor: pointer;
+    font: 10px Dialog, 'DejaVu Sans', Arial, sans-serif; white-space: nowrap; overflow: hidden; }
+.fsm-tl .tl-row:hover { background: #dcdcdc; }
+.fsm-tl .tl-row.sel { outline: 1px solid #000; outline-offset: -1px; background: #e6e6e6; }
+.fsm-tl .tl-row.anchor { outline: 2px solid #000; outline-offset: -2px; }
+.fsm-tl .tl-m { width: 16px; flex: none; color: #222; }
+.fsm-tl .tl-more { font-size: 9px; margin-left: 2px; }

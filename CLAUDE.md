@@ -4893,6 +4893,13 @@ Flights tree, Sort Flights and Add/Remove Columns, kept inside the list element 
 it into a workstation window (`docs/fidelity/fsm.md`). LADD callsigns are
 masked as in every other TFMS endpoint.
 
+Above the Bar Graph sits FSM's main window (menu bar, Open Data Set / Map / Search By Callsign /
+GDT Mode / IPM Mode / Update / ECR, element buttons APT/E and APT/G, Connected Servers line).
+View > Time Line opens `tfm/fsm-timeline.js` (`window.FsmTimeLine`): a column per hour, a row per
+minute, an aircraft icon per flight in its Status color; click a minute and Shift+click another
+to list those flights. A Time Line or callsign-search selection is `picked.tl` in `demand.js`,
+which `renderList` filters by minute instead of by bar.
+
 ### FSM breakdowns and the GDP modeler (2026-12-20)
 
 The page is drawn as FSM's bar graph window: save and print icons and 15/30/60 buttons, the

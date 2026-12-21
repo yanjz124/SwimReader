@@ -14,7 +14,7 @@
 <!-- FSM desktop: the Bar Graph, Flight List and GDT Setup windows (FSM 2012 refresher). Our
      controls live in the windows' own menus and dialogs. -->
 <div class="fsm-dlg" id="dlgOpen" hidden>
-  <div class="fsm-wt">Open Element</div>
+  <div class="fsm-wt">Open Data Set</div>
   <form id="form" class="fsm-dbody">
     <label for="apt">Airport <input id="apt" autocomplete="off" spellcheck="false" placeholder="ATL"></label>
     <label for="hours">Hours Ahead
@@ -51,6 +51,28 @@
   </div>
 </div>
 <div class="fsm-menu" id="fsmMenu" hidden></div>
+
+<!-- The FSM main window (FSM 2018 training material, Figures of the main window with and
+     without a data set): menu bar, toolbar, element buttons and the Connected Servers line. -->
+<section class="fsm-win fsm-main" id="fsmMain">
+    <div class="fsm-wt">FSM</div>
+    <div class="fsm-mb" data-menus="mfile mview reports alerts utilities window help"></div>
+    <div class="fsm-tb fsm-maintb">
+        <button type="button" id="mbOpen">Open Data Set</button><button type="button" id="mbMap" disabled title="No map data on this feed">Map</button><button type="button" id="mbSearch" disabled>Search By Callsign</button><button type="button" id="mbGdt" disabled>GDT Mode</button><button type="button" id="mbIpm" disabled title="Not modeled">IPM Mode</button><button type="button" id="mbUpdate" disabled>Update</button><button type="button" id="mbEcr" disabled title="Not modeled">ECR</button>
+    </div>
+    <div class="fsm-tb fsm-elems" id="mbElems" hidden></div>
+    <div class="fsm-status" id="mbStatus">Connected Servers: SWIM (TFMS, TFDM, TBFM)</div>
+</section>
+<div class="fsm-dlg" id="dlgSearch" hidden>
+  <div class="fsm-wt">Search By Callsign</div>
+  <form id="formSearch" class="fsm-dbody">
+    <label for="sCs">Callsign <input id="sCs" autocomplete="off" spellcheck="false"></label>
+    <label for="sOrig">Origin Airport <input id="sOrig" autocomplete="off" spellcheck="false"></label>
+    <div class="dm-note" id="sMsg"></div>
+    <div class="fsm-dbtns"><button type="submit">OK</button><button type="button" data-close>Cancel</button></div>
+  </form>
+</div>
+<section class="fsm-win fsm-tl" id="tl" hidden></section>
 
 <!-- One FSM-style bar graph window: toolbar (15/30/60), breakdown tabs, then the graphs. -->
 <section class="fsm-win">
@@ -156,6 +178,7 @@
 <script src="/shared/airport-names.js"></script>
 <script src="/shared/ws-embed.js"></script>
 <script src="/tfm/fsm-flightlist.js"></script>
+<script src="/tfm/fsm-timeline.js"></script>
 <script src="/tfm/demand.js"></script>
 <script src="/idle-timer.js"></script>
 <script src="/shared/frame.js"></script>

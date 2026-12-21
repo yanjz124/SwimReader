@@ -97,6 +97,7 @@
       <label title="A strip posted to a bay goes in at its time (proposed time, coordination fix or posted fix), earliest at the top. Strips without a time stay where they are"><input type="checkbox" id="suSort" checked> SORT BAYS BY TIME</label>
       <label title="Mark a strip with an X when a newer revision prints, and once the server no longer lists its flight (landed, cancelled, out of the sector; not departures)"><input type="checkbox" id="suXo" checked> CROSS OUT DONE STRIPS</label>
       <label title="A strip that has been crossed out for 5 minutes, by hand or automatically, is deleted from the tray and the bays. Take the X off within that time to keep it"><input type="checkbox" id="suXoDel" checked> DELETE CROSSED-OUT STRIPS</label>
+      <label title="A departure strip is deleted 5 minutes after its flight's wheels-up time (SFDPS actual departure; if SFDPS has no time yet, 5 minutes after the flight is first reported airborne)"><input type="checkbox" id="suDepDel" checked> DELETE DEPARTED STRIPS</label>
     </div>
     <div class="sn">How long before the proposed time, coordination fix or posted fix a strip prints
       is site adaptation that the FAA does not publish; 30 minutes is a guess you can change. En route

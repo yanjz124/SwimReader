@@ -2093,7 +2093,7 @@
             ['Print...\tCtrl+P', () => print()], '-',
             ['Export Table As HTML...', S.res ? () => exportTable('html') : null], ['Export Table As CSV...', S.res ? () => exportTable('csv') : null],
             ['Export Table (raw data only) As CSV...', S.res ? () => exportTable('raw') : null], ['Export Chart As JPEG...', chartCanvas ? exportChart : null],
-            ['Export Map As GIF...', null], ['Export Instance As HTML...', hasFlightWin() ? exportInstance : null], '-', ['Exit', exitPoet]],
+            ['Export Map As GIF...', mapObj && wins.map ? () => mapObj.exportGif() : null], ['Export Instance As HTML...', hasFlightWin() ? exportInstance : null], '-', ['Exit', exitPoet]],
         edit: () => [['Delete', S.res && S.sel.size ? deleteSelected : null], ['Insert Note', () => noteWindow()],
             ['Remove Subgroupings', S.res && S.sel.size ? removeSubgroupings : null], '-', ['POET Properties...', propertiesDialog]],
         view: () => [['Toolbar', () => toggleBar('toolbar'), S.toolbar], ['Status Bar', () => toggleBar('statusbar'), S.statusbar], '-', ['History', historyWindow], '-',

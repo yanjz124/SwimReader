@@ -314,3 +314,47 @@ canvas.pt-adv { display: block; width: 100%; height: 100%; }
 .pm-wi th { background: #cccecc; font-weight: normal; border: 1px solid; border-color: #fff #808080 #808080 #fff; position: sticky; top: 0; }
 .pm-wi td { border: 1px solid #e0e0e0; padding: 0 3px; cursor: default; }
 .pm-wi tr.sel td { background: #c8c8f0; }
+
+/* Map overlays (guide pp 138-157): Display Options (Figures 159, 161), Grid Settings (162), Add
+   Range Rings (163), Show Overlay Elements (157) and the query windows (149-151). */
+.pm-do { font: 11px Tahoma, sans-serif; }
+.pm-do-top { display: flex; gap: 8px; }
+.pm-do-top > .pt-fs { flex: 1; min-width: 0; }
+.pm-do-list { height: 144px; overflow-y: scroll; background: #fff; border: 1px solid; border-color: #808080 #fff #fff #808080; }
+.pm-do-list div { padding: 0 3px; line-height: 18px; font-size: 12px; white-space: nowrap; cursor: default; }
+.pm-do-list div.sel { background: #ccccff; }
+.pm-do-list div.off { color: #808080; }
+.pm-do-f { flex: 1.3; display: flex; flex-direction: column; gap: 8px; }
+.pm-do-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; align-items: center; }
+.pm-do-grid select { width: 100%; }
+.pm-do-grid3 { display: grid; grid-template-columns: auto auto auto; gap: 4px 6px; align-items: center; }
+.pm-do-grid4 { display: grid; grid-template-columns: auto auto auto auto; gap: 4px 6px; align-items: center; }
+.pm-do-bar { display: block; height: 22px; line-height: 22px; text-align: center; font-weight: bold; }
+.pm-do-bot { display: flex; gap: 6px; flex: 1; min-height: 0; }
+.pm-do-col { flex: 1.4; display: flex; flex-direction: column; min-width: 0; }
+.pm-do-cp { flex: 1; border: 1px solid #808080; border-top: 0; display: flex; align-items: center; justify-content: center; padding: 8px; }
+.pm-do-cp.off { opacity: 0.5; pointer-events: none; }
+.pm-do-x { flex: 1; min-width: 0; }
+.pm-do-sw { display: flex; gap: 10px; align-items: flex-start; }
+.pm-do-sw .grid { display: grid; grid-template-columns: repeat(31, 8px); grid-auto-rows: 8px; gap: 1px; border: 1px solid #000; background: #000; }
+.pm-do-sw .grid.r { grid-template-columns: repeat(5, 8px); background: #808080; }
+.pm-do-sw .grid i { display: block; background: #d4d0c8; cursor: pointer; }
+.pm-do-sw .rec { display: flex; flex-direction: column; gap: 2px; }
+.pm-do-rgb { display: flex; flex-direction: column; gap: 8px; }
+.pm-do-rgb label { display: grid; grid-template-columns: 80px 200px 50px; gap: 6px; align-items: center; }
+.pm-do-ticks { display: flex; justify-content: space-between; width: 180px; padding: 0 4px; }
+.pm-q .pm-q-top { display: flex; gap: 8px; }
+.pm-q .pm-q-f { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.pm-q .pm-q-b { display: flex; flex-direction: column; gap: 4px; }
+.pm-q .pm-q-b .pt-btn { width: 90px; }
+.pm-q-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; font-weight: bold; }
+.pm-q-g2 input { background: #ffffc0; }
+.pm-q-g5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.pm-q-g5 label, .pm-q-wide { display: flex; flex-direction: column; font-weight: bold; }
+.pm-q-g5 input, .pm-q-wide input { min-width: 0; }
+.pm-q-fca { display: grid; grid-template-columns: auto auto auto auto auto auto; gap: 6px 8px; align-items: center; font-weight: bold; }
+.pm-q-fca > span:last-child { grid-column: span 5; font-weight: normal; }
+.pm-q .pm-q-res { flex: 1; min-height: 0; }
+.pm-q .pm-q-tb { flex: 1; min-height: 0; overflow: auto; background: #fff; border: 1px solid #808080; }
+.pm-oe-st { min-height: 14px; text-align: center; }
+.pm-do .pm-ao-tabs span { flex: none; padding: 2px 10px; }

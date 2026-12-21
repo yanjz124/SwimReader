@@ -85,3 +85,17 @@ length. Legs closed before this change have no routes: the filed-route search fi
 them, but `POST /api/tfm/postops/routes` falls back to flight history (`flight-history/`, same
 callsign and airports, nearest after ON) so their Routing Information tab and Map filed route still
 draw. The same endpoint returns the flight-history SFDPS messages for the Message History tab.
+
+## Map overlays (`tfm/poet-mapov.js`)
+
+The overlay rows, Display Options, grid, range rings, Show Overlay Elements, the Playbook/CDR/FCA
+query windows and Save/Load Map Settings live in `poet-mapov.js`; `poet-map.js` calls
+`ov.paint` inside `paintBase`, and `ov.key()` is part of the base image's cache key (it carries a
+data version that rises whenever an overlay fetch lands, so a late load redraws). Data is fetched
+on first use and shared by every map on the page: NASR airports/fixes/navaids/airways, vNAS FAV
+sectors per ARTCC and stratum (only the centers in view, or the ones a filter names), Playbook
+plays, CDR rows, preferred routes (only for airports named in the Pref Routes filter), and FCA
+history. Route text is resolved through `/api/tfm/route-resolve`, at most six at a time, cached
+per orig|route|dest. All of it is today's adaptation, not the one in force on the flights' day.
+The map's Ctrl keys stop propagation: POET's main window also listens on window, where Ctrl+O
+opens a search and Ctrl+S saves one.

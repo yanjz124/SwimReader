@@ -46,7 +46,9 @@ test('tracksBox spans every point, and the overlay list follows Figure 147', () 
     assert.deepEqual(bb, [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)]);
     assert.equal(P.tracksBox([]), null);
     assert.equal(P.OVERLAYS.length, 25);
-    assert.deepEqual(P.OVERLAYS.filter(o => o.on).map(o => o.t), ['Centers', 'Country Map', 'Latitude Longitude Grid', 'Routes']);
+    assert.deepEqual(P.OVERLAYS.filter(o => !o.on).map(o => o.t),
+        ['CCFP Weather', 'Canadian Centers', 'Canadian Provinces', 'Caribbean Islands', 'Mexico States', 'NCWD Weather', 'Tracons']);
+    assert.deepEqual(P.OVERLAYS.filter(o => o.def).map(o => o.t), ['Centers', 'Country Map', 'Routes']);
     assert.ok(Math.abs(P.segDist(5, 5, 0, 0, 10, 0) - 5) < 1e-9);
 });
 

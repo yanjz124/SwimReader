@@ -264,3 +264,21 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .tis-wrap { max-height: 360px; overflow: auto; }
 .tis-nav { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
 .tis-nav .tis-when { min-width: 80px; text-align: center; font-weight: bold; }
+/* Select Range Ring (TSD-C RM 5-29) */
+.rr-scroll { max-height: 320px; overflow: auto; }
+.rr-grid td { padding: 1px 4px; }
+.rr-grid td.rr-num { cursor: pointer; min-width: 18px; }
+.rr-grid tr.rr-sel td { background: #c8c8a0; }
+.rr-grid input[type=text].rr-loc { width: 96px; }
+.rr-grid input[type=number] { width: 52px; }
+.rr-grid input[type=color] { width: 28px; height: 18px; padding: 0; border: 0; }
+.wx-rep { white-space: pre-wrap; min-height: 60px; max-width: 560px; max-height: 360px; overflow: auto; background: #fff; padding: 4px; }
+/* Times box (TSD-C RM 5-4) */
+.times-box { position: fixed; top: 40px; right: 12px; z-index: 400; background: var(--panel, #fafad2); color: #000; border: 1px solid #000;
+  font: 11px Arial, sans-serif; padding: 2px 6px; cursor: move; user-select: none; touch-action: none; min-width: 110px; }
+.times-box div { display: flex; justify-content: space-between; gap: 12px; }
+.times-box div.old { color: #d00000; animation: times-old 1s steps(1) 60; }
+@keyframes times-old { 50% { color: #000; } }
+/* RVSM status icon (real TSD screen: a boxed RVSM after Tools) */
+.menubar > button.rvsm-icon { border: 1px solid var(--ink); margin: 2px 6px; padding: 0 4px; font-size: 12px; }
+label.dis { color: var(--ink-dim, #888); }

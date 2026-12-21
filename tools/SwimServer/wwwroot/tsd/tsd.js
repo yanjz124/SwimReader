@@ -52,11 +52,13 @@ const DEFAULTS = {
     alt: { on: false, lo: 0, hi: 600 },
     filters: [],                      // Select Flights rows
     items: [],                        // Show Map Item entries
-    rings: [],                        // Range rings
+    rings: [],                        // Range rings sets: {loc, lat, lon, n, sep, show, label, color}
+    ringDef: { n: 5, sep: 20, show: true, label: true, color: null },   // RM 5-30: five rings, 20 NM
     wx: { on: false, layer: 'mrms_a2m', opacity: 0.6 },
     rr: { on: false, labels: true, fixes: true, colorFlights: true, hidden: [], colors: {} },
     alerts: { on: false, map: 18, bin: -1, artccs: [], fill: true, apts: true },
     aptStatus: false,
+    times: { on: false, x: null, y: null },   // Display > Show/Hide Times
 };
 function loadSettings() {
     const s = store.get(KEY + 'settings', {});
@@ -66,7 +68,14 @@ function loadSettings() {
         out[k] = (out[k] && typeof out[k] === 'object' && !Array.isArray(out[k]))
             ? { ...out[k], ...s[k] } : s[k];
     }
+    out.rings = (out.rings || []).map(normRing);
     return out;
+}
+// A range rings set as the Select Range Ring dialog defines it (TSD-C RM 5-29..5-33). Sets
+// saved before 2026-12-20 were {id, int, dist}: an interval and a total distance.
+function normRing(r) {
+    if (r.int != null) return { loc: r.id || '', lat: r.lat, lon: r.lon, n: Math.max(1, Math.floor(r.dist / r.int)), sep: r.int, show: true, label: true, color: null };
+    return { loc: '', lat: null, lon: null, n: 5, sep: 20, show: true, label: true, color: null, ...r };
 }
 const S = loadSettings();
 if (APT && store.get(KEY + 'apt', '') !== APT) {
@@ -339,7 +348,7 @@ async function loadAlerts() {
     try {
         const r = await fetch('/api/tfms/sector-load?level=sector&hours=2');
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        alertLoad = await r.json(); alertErr = '';
+        alertLoad = await r.json(); alertErr = ''; alertsAt = Date.now();
         computeAlerts();
     } catch (e) { alertErr = 'Sector load unavailable (' + e.message + ').'; }
     if (S.alerts.apts !== false) {
@@ -530,9 +539,9 @@ function applyMsg(m) {
         groundStep(f, now);
     }
     for (const id of m.del || []) flights.delete(id);
-    if (S.fd.collectHist) {
+    if (S.fd.collectHist || [...perFlight.values()].some(p => p.hist)) {
         const iv = S.fd.histMin * 60000;
-        for (const f of flights.values()) if (now - f.histT >= iv) {
+        for (const f of flights.values()) if ((S.fd.collectHist || perFlight.get(f.cs)?.hist) && now - f.histT >= iv) {
             f.hist.push([f.lat, f.lon]); if (f.hist.length > 60) f.hist.shift(); f.histT = now;
         }
     }
@@ -644,7 +653,7 @@ setInterval(() => {
 const ROUTE_ALL_CAP = 60;
 
 // ── Weather (MRMS) ────────────────────────────────────────────────────────────
-let wxImg = null, wxBox = null, wxTimer = null, wxReq = 0;
+let wxImg = null, wxBox = null, wxTimer = null, wxReq = 0, wxAt = 0, alertsAt = 0;
 function refreshWx() {
     clearTimeout(wxTimer);
     if (!S.wx.on || SECTORS_PAGE) { wxImg = null; dirty = true; return; }
@@ -657,7 +666,7 @@ function refreshWx() {
         const img = new Image(); img.crossOrigin = 'anonymous';
         img.onload = () => {
             if (id !== wxReq) return;
-            wxImg = precipOnly(img); wxBox = b; dirty = true;
+            wxImg = precipOnly(img); wxBox = b; wxAt = Math.floor(Date.now() / 120000) * 120000; dirty = true;
             if (!wxImg) console.warn('[TSD] MRMS image could not be read; weather not drawn');
         };
         img.src = url;
@@ -737,9 +746,24 @@ function drawPlane(x, y, hdg, color, s) {
     g.closePath(); g.fillStyle = color; g.fill();
 }
 const fmtAlt = a => a == null ? '---' : (a >= 18000 ? 'F' : '') + String(Math.round(a / 100)).padStart(3, '0');
+// Minutes to arrival, a data block field in the RM glossary ("from the time in the time box
+// until the flight is projected to land"). TFMS's ETA is not on the traffic stream, so it is
+// the great-circle distance to the destination at the current ground speed.
+let aptPos = null;
+function minsToArr(f) {
+    if (!f.dst || !(f.gs > 30)) return null;
+    if (!aptPos) { aptPos = new Map(); getAirports().then(list => { for (const a of list) { aptPos.set(a.lid, a); if (a.icao) aptPos.set(a.icao, a); } dirty = true; }).catch(() => {}); return null; }
+    const a = aptPos.get(f.dst) || aptPos.get(normApt(f.dst));
+    if (!a) return null;
+    const r = Math.PI / 180, dLa = (a.lat - f.lat) * r, dLo = (a.lon - f.lon) * r;
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(f.lat * r) * Math.cos(a.lat * r) * Math.sin(dLo / 2) ** 2;
+    const nm = 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h)));
+    return Math.round(nm / f.gs * 60);
+}
 function blockLines(f) {
     const p = perFlight.get(f.cs) || {};
-    const lines = [f.cs, `${(f.type || '----').padEnd(4)} ${fmtAlt(f.alt)}`, String(f.gs ?? '')];
+    const mta = minsToArr(f);
+    const lines = [f.cs, `${(f.type || '----').padEnd(4)} ${fmtAlt(f.alt)}`, (mta != null ? String(mta).padEnd(4) + ' ' : '') + String(f.gs ?? '')];
     lines.push((p.orgDest || S.fd.orgDest) ? `${f.org || '----'} ${f.dst || '----'}` : (f.dst || ''));
     if (p.routeText || S.fd.routeText || f.row?.showRoute) {
         const rc = routeCache.get(f.cs);
@@ -815,14 +839,17 @@ function draw() {
         if (!onScreen(pt)) continue;
         if (onScreen(pt, 0)) onScreenN++;
         const col = flightColor(f);
-        if (C2.drawHist && f.hist.length) {
+        const pp = perFlight.get(f.cs);
+        if ((C2.drawHist || pp?.hist) && f.hist.length) {
             g.fillStyle = col;
             for (const h of f.hist) { const q = toScreen(h[0], h[1]); g.fillRect(q[0] - 1, q[1] - 1, 2, 2); }
         }
-        if (C2.leadLines && f.gs > 30) {
+        if ((C2.leadLines || pp?.lead) && f.gs > 30) {
+            // RM 3-8: a dotted line in the direction of flight, as long as the lead time.
             const [la, lo] = stepNm(f.lat, f.lon, f.trk || 0, f.gs * C2.leadMin / 60);
             const q = toScreen(la, lo);
-            g.beginPath(); g.moveTo(pt[0], pt[1]); g.lineTo(q[0], q[1]); g.strokeStyle = col; g.lineWidth = 1; g.stroke();
+            g.beginPath(); g.moveTo(pt[0], pt[1]); g.lineTo(q[0], q[1]); g.strokeStyle = col; g.lineWidth = 1;
+            g.setLineDash([2, 3]); g.stroke(); g.setLineDash([]);
         }
         drawPlane(pt[0], pt[1], f.trk, col, size);
     }
@@ -896,22 +923,24 @@ function drawFca() {
 }
 function drawRings() {
     for (const r of S.rings) {
-        const n = Math.floor(r.dist / r.int);
-        g.strokeStyle = S.colors.ring; g.lineWidth = 0.8;
-        for (let i = 1; i <= n; i++) {
-            const nm = i * r.int;
+        if (!r.show || r.lat == null) continue;
+        const col = r.color || S.colors.ring;
+        g.strokeStyle = col; g.lineWidth = 0.8;
+        for (let i = 1; i <= r.n; i++) {
+            const nm = i * r.sep;
             g.beginPath();
             for (let s = 0; s <= 72; s++) {
                 const [la, lo] = stepNm(r.lat, r.lon, s * 5, nm); const p = toScreen(la, lo);
                 if (s) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]);
             }
             g.stroke();
+            // RM 5-33: the labels give each ring's distance from the center (and so the spacing).
             const top = toScreen(...stepNm(r.lat, r.lon, 0, nm));
-            if (onScreen(top, 0)) label(nm + 'nm', top[0], top[1] - 8, S.colors.ring, 12, 'center');
+            if (r.label && onScreen(top, 0)) label(nm + 'nm', top[0], top[1] - 8, col, 12, 'center');
         }
         const c = toScreen(r.lat, r.lon);
-        g.fillStyle = S.colors.ring; g.fillRect(c[0] - 2, c[1] - 2, 4, 4);
-        label(r.id, c[0] + 4, c[1], S.colors.ring, S.fonts.label);
+        g.fillStyle = col; g.fillRect(c[0] - 2, c[1] - 2, 4, 4);
+        if (r.label) label(r.loc, c[0] + 4, c[1], col, S.fonts.label);
     }
 }
 function drawItems() {
@@ -964,7 +993,32 @@ function sendView(force) {
     lastView = msg; ws.send(msg);
 }
 setInterval(() => { if (!SECTORS_PAGE && lastMsg && Date.now() - lastMsg > 20000) setFeed('SWIM stale', true); }, 5000);
+// Times box (TSD-C RM 5-4/5-5): the current time and the last update of each overlay shown
+// (flights, alerts, weather), red once out of date. Drag it anywhere on the display.
+function drawTimes() {
+    let el = $('timesBox');
+    if (!S.times.on || SECTORS_PAGE) { el?.remove(); return; }
+    if (!el) {
+        el = document.createElement('div'); el.id = 'timesBox'; el.className = 'times-box';
+        document.body.appendChild(el);
+        el.addEventListener('pointerdown', e => {
+            const r = el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+            el.setPointerCapture(e.pointerId);
+            const mv = ev => { el.style.left = (S.times.x = Math.max(0, Math.min(innerWidth - 40, ev.clientX - ox))) + 'px'; el.style.top = (S.times.y = Math.max(0, Math.min(innerHeight - 20, ev.clientY - oy))) + 'px'; el.style.right = 'auto'; };
+            const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); save(); };
+            el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
+        });
+        if (S.times.x != null) { el.style.left = S.times.x + 'px'; el.style.top = S.times.y + 'px'; el.style.right = 'auto'; }
+    }
+    const now = Date.now(), hm = t => t ? new Date(t).toISOString().slice(11, 16).replace(':', '') : 'N/A';
+    const rows = [['Current', hm(now), false]];
+    if (S.flights) rows.push(['Flights', hm(lastMsg), !lastMsg || now - lastMsg > 60000]);
+    if (S.alerts.on) rows.push(['Alerts', hm(alertsAt), !alertsAt || now - alertsAt > 10 * 60000]);
+    if (S.wx.on) rows.push([S.wx.layer === 'mrms_p1h' ? 'Precip 1 hr' : 'Precip Rate', hm(wxAt), !wxAt || now - wxAt > 15 * 60000]);
+    el.innerHTML = rows.map(([k, v, old]) => `<div${old ? ' class="old"' : ''}><span>${k}</span><span>${v}</span></div>`).join('');
+}
 setInterval(() => {
+    drawTimes();
     const d = new Date();
     $('sbClock').textContent = d.toISOString().slice(11, 19) + 'Z' + (innerWidth > 600 ? '  ' + d.toISOString().slice(0, 10) : '');
 }, 1000);
@@ -1081,7 +1135,7 @@ const TSD_MENUS = () => [
     ['Display', [
         // A browser tab cannot minimize itself; inside the workstation this is the window's own.
         ['Minimize', () => window.WsHost?.minimize?.(window), { dis: !window.WsHost?.minimize }],
-        ['Show/Hide Times', null, { dis: true }],
+        [S.times.on ? 'Hide Times' : 'Show Times', () => { S.times.on = !S.times.on; save(); drawTimes(); }],
         ['Adapt', [
             ['Recall', null, { dis: true }], ['Save', null, { dis: true }], ['Delete', null, { dis: true }],
             ['Initialize', () => { if (confirm('Restore default colors and fonts?')) { S.colors = { ...DEFAULT_COLORS }; S.fonts = { block: 10, label: 9 }; save(); dirty = true; } }],
@@ -1092,7 +1146,7 @@ const TSD_MENUS = () => [
         ['Filters', [['Save', () => saveSet('filter', current.filter)], ['Save As...', () => saveSet('filter', null)], ['Load...', () => openLoadSets('filter')]]],
         ['Redraw', redraw, { key: 'D' }],
         ['Legend', openLegend],
-        ['RVSM', null, { dis: true }],
+        ['RVSM...', openRvsm],
         '-',
         ['Quit', () => { if (window.WsHost) window.WsHost.close(window); else location.href = '/'; }],
     ]],
@@ -1200,6 +1254,7 @@ function buildMenu(items, x, y, depth = 0) {
         const dis = o.dis || (!act);
         d.className = 'mi' + (dis ? ' dis' : '');
         d.setAttribute('role', 'menuitem');
+        if (o.title) d.title = o.title;
         d.innerHTML = (o.check ? `<span class="chk">${o.check() ? '&#10003;' : ''}</span>` : '') + `<span>${esc(text)}</span>`
             + (o.key ? `<span class="key">${o.key}</span>` : '') + (Array.isArray(act) ? '<span class="sub">&#9656;</span>' : '');
         if (Array.isArray(act)) {
@@ -1224,6 +1279,41 @@ function buildMenu(items, x, y, depth = 0) {
     openMenus.push(m);
     return m;
 }
+// A pull-down menu inside a dialog, drawn in the dialog's own document (a dialog is its own
+// desktop window in the workstation). Shared with the NAS Monitor.
+function dlgMenu(items, x, y, doc = document, depth = 0, cls = 'dlg-menu') {
+    const all = doc.querySelectorAll('.' + cls);
+    if (depth === 0) all.forEach(m => m.remove()); else [...all].filter(m => +m.dataset.depth >= depth).forEach(m => m.remove());
+    const m = doc.createElement('div'); m.className = 'menu ' + cls; m.dataset.depth = depth;
+    for (const it of items) {
+        if (it === '-') { const s2 = doc.createElement('div'); s2.className = 'sep'; m.appendChild(s2); continue; }
+        const [text, act, o = {}] = it;
+        const d = doc.createElement('div');
+        const dis = o.dis || !act;
+        d.className = 'mi' + (dis ? ' dis' : '');
+        if (o.title) d.title = o.title;
+        d.innerHTML = (o.check ? `<span class="chk">${o.check() ? '&#10003;' : ''}</span>` : '') + `<span>${esc(text)}</span>`
+            + (o.key ? `<span class="key">${esc(o.key)}</span>` : '') + (Array.isArray(act) ? '<span class="sub">&#9656;</span>' : '');
+        if (Array.isArray(act)) {
+            const sub = () => { const r = d.getBoundingClientRect(); dlgMenu(act, r.right - 2, r.top - 3, doc, depth + 1, cls); };
+            d.addEventListener('pointerenter', sub); d.addEventListener('click', sub);
+        } else {
+            d.addEventListener('pointerenter', () => [...doc.querySelectorAll('.' + cls)].filter(x => +x.dataset.depth > depth).forEach(x => x.remove()));
+            if (!dis) d.addEventListener('click', () => { doc.querySelectorAll('.' + cls).forEach(x => x.remove()); act(); });
+        }
+        m.appendChild(d);
+    }
+    m.style.zIndex = 2000;
+    doc.body.appendChild(m);
+    const vw = doc.defaultView?.innerWidth || innerWidth, vh = doc.defaultView?.innerHeight || innerHeight;
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(0, Math.min(x, vw - r.width - 2)) + 'px';
+    m.style.top = Math.max(0, Math.min(y, vh - r.height - 2)) + 'px';
+    if (depth === 0) setTimeout(() => doc.addEventListener('pointerdown', function off(e) {
+        if (!e.target.closest('.' + cls)) { doc.querySelectorAll('.' + cls).forEach(x => x.remove()); doc.removeEventListener('pointerdown', off, true); }
+    }, true));
+    return m;
+}
 function buildMenubar() {
     const bar = $('menubar'); bar.innerHTML = '';
     for (const [name, items, o = {}] of MENUS()) {
@@ -1237,7 +1327,24 @@ function buildMenubar() {
         b.addEventListener('click', e => { e.stopPropagation(); if (b.classList.contains('open')) closeMenus(); else open(); });
         b.addEventListener('pointerenter', () => { if (openMenus.length && !b.classList.contains('open')) open(); });
         bar.appendChild(b);
+        if (name === 'Tools' && !RMT_MAP) {
+            // The boxed RVSM status icon after Tools (real TSD screen); it opens the RVSM options.
+            const r = document.createElement('button'); r.type = 'button'; r.className = 'rvsm-icon'; r.textContent = 'RVSM';
+            r.title = 'RVSM display options: all off (no RVSM data on our feed)';
+            r.onclick = e => { e.stopPropagation(); closeMenus(); openRvsm(); };
+            bar.appendChild(r);
+        }
     }
+}
+// Display > RVSM (TSD-C RM 5-18/5-19). Each option needs RVSM data the traffic stream does not
+// carry (equipment and conformance), so all three are shown and grayed.
+function openRvsm() {
+    win('rvsm', 'Select RVSM Display Options', w => {
+        const why = 'Needs per-flight RVSM equipment and conformance, which our traffic stream does not carry';
+        w.body.innerHTML = ['RVSM Non-Conformant indicators for Drawn flights', 'RVSM Counts (Timelines, Center Monitor)', 'RVSM Sector Alerts']
+            .map(t => `<div class="row"><label class="dis" title="${esc(why)}"><input type="checkbox" disabled> ${esc(t)}</label></div>`).join('');
+        okApplyCancel(w, () => {});
+    });
 }
 document.addEventListener('pointerdown', e => {
     if (!e.target.closest('.menu') && !e.target.closest('.menubar')) { closeMenus(); hideCtx(); }
@@ -1247,19 +1354,22 @@ document.addEventListener('pointerdown', e => {
 function hideCtx() { const c = $('ctx'); c.hidden = true; c.innerHTML = ''; }
 function showCtx(items, x, y) { closeMenus(); hideCtx(); buildMenu(items, x, y, 0); }
 const COLORS = [['White', '#FFFFFF'], ['Cyan', '#00FFFF'], ['Green', '#00FF00'], ['Yellow', '#FFFF00'], ['Orange', '#FFA500'], ['Red', '#FF0000'], ['Magenta', '#FF00FF'], ['Reset', '']];
+// Flight icon right-click menu, in the RM's order (TSD-C RM 3-8).
 function flightCtx(f) {
     const p = pf(f.cs);
     const routeOn = p.drawRoute || (!p.noRoute && (S.fd.drawRoutes || f.row?.drawRoute));
     return [
         [`${f.cs}  ${f.type || ''}`, null, { dis: true }], '-',
-        [p.db ? 'Hide Data Block' : 'Show Data Block', () => { p.db = !p.db; dirty = true; }],
-        [p.orgDest ? 'Hide Org/Dest' : 'Show Org/Dest', () => { p.orgDest = !p.orgDest; dirty = true; }],
-        [routeOn ? 'Hide Route' : 'Draw Route', () => { if (routeOn) { p.drawRoute = false; p.noRoute = true; } else { p.drawRoute = true; p.noRoute = false; routeWant.add(f.cs); } dirty = true; }],
-        [p.routeText ? 'Hide Route Text' : 'Show Route Text', () => { p.routeText = !p.routeText; if (p.routeText) { p.db = true; routeWant.add(f.cs); } dirty = true; }],
-        ['Change Color', COLORS.map(([n, hex]) => [n, () => { p.color = hex || null; dirty = true; }])],
+        ['Toggle Data Block', () => { p.db = !p.db; dirty = true; }, { check: () => !!p.db }],
+        ['Toggle Org/Dest', () => { p.orgDest = !p.orgDest; if (p.orgDest) p.db = true; dirty = true; }, { check: () => !!p.orgDest }],
+        ['Toggle Route', () => { p.routeText = !p.routeText; if (p.routeText) { p.db = true; routeWant.add(f.cs); } dirty = true; }, { check: () => !!p.routeText }],
+        ['Toggle Draw Route', () => { if (routeOn) { p.drawRoute = false; p.noRoute = true; } else { p.drawRoute = true; p.noRoute = false; routeWant.add(f.cs); } dirty = true; }, { check: () => routeOn }],
+        ['History', () => { p.hist = !p.hist; dirty = true; }, { check: () => !!p.hist }],
+        ['Last TZ', null, { dis: true, title: 'The icon is already at the last reported position: the fused feed sends no separate TZ track message' }],
+        ['Delete Aircraft Icon', () => { p.hidden = true; dirty = true; }],
+        ['Lead Lines', () => { p.lead = !p.lead; dirty = true; }, { check: () => !!p.lead }],
         '-',
-        ['Flight Detail...', () => openFlightDetail(f.cs)],
-        ['Delete Icon', () => { p.hidden = true; dirty = true; }],
+        ['Change Color', COLORS.map(([n, hex]) => [n, () => { p.color = hex || null; dirty = true; }])],
     ];
 }
 function itemCtx(it) {
@@ -1398,9 +1508,12 @@ document.addEventListener('keydown', e => {
     const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
     if (e.ctrlKey) {
         // Labels: <Ctrl> + the overlay's key.
-        const lb = { A: 'artcc', J: 'jet', V: 'victor', Y: 'airports', L: 'sectors', H: 'sectors', S: 'sectors' }[key];
-        if (!lb) return;
-        S.lbl[lb] = !S.lbl[lb];
+        if (key === 'Insert') { const on = !S.rings.some(r => r.label); S.rings.forEach(r => r.label = on); wins.get('rings')?.render?.(); }   // RM 7-8: range ring labels
+        else {
+            const lb = { A: 'artcc', J: 'jet', V: 'victor', Y: 'airports', L: 'sectors', H: 'sectors', S: 'sectors' }[key];
+            if (!lb) return;
+            S.lbl[lb] = !S.lbl[lb];
+        }
     } else switch (key) {
         case 'A': S.ov.artcc = !S.ov.artcc; break;
         case 'B': { const on = S.ov.states || S.ov.countries; S.ov.states = !on; S.ov.countries = !on; break; }
@@ -1429,8 +1542,14 @@ document.addEventListener('keydown', e => {
         case '-': S.fd.drawRoutes = !S.fd.drawRoutes; break;
         case '_': S.fd.drawHist = !S.fd.drawHist; if (S.fd.drawHist) S.fd.collectHist = true; break;
         case '/': S.fd.leadLines = !S.fd.leadLines; break;
-        case 'Insert': { const [la, lo] = fromScreen(mouse[0], mouse[1]); S.rings.push({ id: 'PTR', lat: la, lon: lo, int: 10, dist: 50 }); break; }
-        case 'Delete': S.rings = []; break;
+        case '\\': { const f = hover != null && flights.get(hover); if (!f) return; pf(f.cs).hidden = true; hover = null; break; }   // RM 7-10: Delete Flight Icon under the pointer
+        case 'Insert': {
+            // RM 7-8: rings around the pointer, with the Range Rings Defaults.
+            const [la, lo] = fromScreen(mouse[0], mouse[1]);
+            S.rings.push({ ...newRing(), loc: fmtLatLon(la, lo), lat: la, lon: lo });
+            wins.get('rings')?.render?.(); break;
+        }
+        case 'Delete': ringUndo = { sets: S.rings.map((r, i) => [i, r]) }; S.rings = []; wins.get('rings')?.render?.(); break;
         case 'F1': openKeys(); break;
         default: return;
     }
@@ -1498,29 +1617,125 @@ function openMapItems() {
     });
 }
 
+// Select Range Ring dialog (TSD-C RM 5-29..5-33): one row per set with Show, Label, Color,
+// Location, Number (1-200, default 5) and Distance (1-3000 NM, default 20); File and Functions
+// menus; row numbers select (Shift a range, Ctrl toggles); OK / Apply / Cancel.
+let ringUndo = null;
+const newRing = () => ({ loc: '', lat: null, lon: null, n: S.ringDef.n, sep: S.ringDef.sep, show: S.ringDef.show, label: S.ringDef.label, color: S.ringDef.color });
+const fmtLatLon = (la, lo) => {
+    const dm = (v, w) => { const t = Math.round(Math.abs(v) * 60); return String(Math.floor(t / 60)).padStart(w, '0') + String(t % 60).padStart(2, '0'); };
+    return dm(la, 2) + '/' + dm(lo, 3);
+};
+// Location: an airport, fix, navaid, lat/lon (3545/14059, north and west) or fix-radial-
+// distance (DCA360010). The radial is taken as true, since no variation is held for fixes.
+async function locateRing(loc) {
+    loc = loc.trim().toUpperCase();
+    let m = loc.match(/^(\d{2})(\d{2})\/(\d{2,3})(\d{2})$/);
+    if (m) return { lat: +m[1] + +m[2] / 60, lon: -(+m[3] + +m[4] / 60) };
+    m = loc.match(/^([A-Z0-9]{2,5}?)(\d{3})(\d{3})$/);
+    if (m) {
+        const c = await locate(m[1]);
+        if (!c) return null;
+        const [lat, lon] = stepNm(c.lat, c.lon, +m[2] % 360, +m[3]);
+        return { lat, lon };
+    }
+    const r = await locate(loc);
+    return r ? { lat: r.lat, lon: r.lon } : null;
+}
 function openRings() {
-    win('rings', 'Range Rings', w => {
+    let rows = S.rings.map(r => ({ ...r }));
+    let sel = [];                              // selected row indexes, in the order selected
+    let anchor = null;
+    win('rings', 'Select Range Ring', w => {
+        const doc = () => w.el.ownerDocument;
+        const msg = t => { const n = w.body.querySelector('#rrMsg'); if (n) n.textContent = t || ''; };
+        const commit = () => { S.rings = rows.map(r => ({ ...r })); save(); dirty = true; };
         const render = () => {
-            w.body.innerHTML = `
-              <div class="row"><span class="lbl">Center:</span><input class="id" type="text" id="rrC" placeholder="DCA"></div>
-              <div class="row"><span class="lbl">Interval (NM):</span><input type="number" id="rrI" value="10" min="1"></div>
-              <div class="row"><span class="lbl">Distance (NM):</span><input type="number" id="rrD" value="50" min="1"></div>
-              <div class="row"><button type="button" id="rrAdd">Add Range Rings</button></div>
-              <table class="grid"><tr><th>Center</th><th>Interval</th><th>Distance</th><th></th></tr>
-              ${S.rings.map((r, i) => `<tr><td>${esc(r.id)}</td><td>${r.int}</td><td>${r.dist}</td><td><button type="button" data-rm="${i}">&times;</button></td></tr>`).join('')}</table>
+            w.body.innerHTML = `<div class="mon-menubar"><button type="button" class="rf"><u>F</u>ile</button><button type="button" class="rn">F<u>u</u>nctions</button></div>
+              <div class="rr-scroll"><table class="grid rr-grid"><tr><th></th><th>Show</th><th>Label</th><th>Color</th><th>Location</th><th>Number</th><th>Distance</th></tr>
+              ${rows.map((r, i) => `<tr class="${sel.includes(i) ? 'rr-sel' : ''}"><td class="rr-num" data-i="${i}">${i + 1}</td>
+                <td><input type="checkbox" data-f="show" data-i="${i}" ${r.show ? 'checked' : ''}></td>
+                <td><input type="checkbox" data-f="label" data-i="${i}" ${r.label ? 'checked' : ''}></td>
+                <td><input type="color" data-f="color" data-i="${i}" value="${esc(r.color || S.colors.ring)}"></td>
+                <td><input type="text" class="rr-loc" data-f="loc" data-i="${i}" value="${esc(r.loc)}" spellcheck="false"></td>
+                <td><input type="number" data-f="n" data-i="${i}" min="1" max="200" value="${r.n}"></td>
+                <td><input type="number" data-f="sep" data-i="${i}" min="1" max="3000" step="10" value="${r.sep}"></td></tr>`).join('')}</table></div>
               <div class="note" id="rrMsg"></div>`;
-            w.body.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { S.rings.splice(+b.dataset.rm, 1); save(); dirty = true; render(); });
-            w.body.querySelector('#rrAdd').onclick = async () => {
-                const id = w.body.querySelector('#rrC').value.trim().toUpperCase();
-                const int = Math.max(1, +w.body.querySelector('#rrI').value || 10), dist = Math.max(int, +w.body.querySelector('#rrD').value || 50);
-                let lat, lon;
-                if (!id) [lat, lon] = fromScreen(W / 2, H / 2);
-                else { const r = await locate(id); if (!r) { w.body.querySelector('#rrMsg').textContent = id + ' not found'; return; } ({ lat, lon } = r); }
-                S.rings.push({ id: id || 'CTR', lat, lon, int, dist: Math.min(dist, int * 40) }); save(); dirty = true; render();
+            w.body.querySelectorAll('[data-f]').forEach(inp => inp.onchange = () => {
+                const r = rows[+inp.dataset.i], f = inp.dataset.f;
+                if (f === 'show' || f === 'label') r[f] = inp.checked;
+                else if (f === 'color') r.color = inp.value;
+                else if (f === 'loc') { const v = inp.value.trim().toUpperCase(); if (v !== r.loc) { r.loc = v; r.lat = r.lon = null; } inp.value = v; }
+                else if (f === 'n') r.n = Math.min(200, Math.max(1, Math.round(+inp.value) || 5));
+                else r.sep = Math.min(3000, Math.max(1, Math.round(+inp.value) || 20));
+            });
+            w.body.querySelectorAll('.rr-num').forEach(td => td.onclick = e => {
+                const i = +td.dataset.i;
+                if (e.shiftKey && anchor != null) { sel = []; for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) sel.push(k); }
+                else if (e.ctrlKey || e.metaKey) { sel = sel.includes(i) ? sel.filter(k => k !== i) : [...sel, i]; anchor = i; }
+                else { sel = [i]; anchor = i; }
+                render();
+            });
+            const near = b => { const r = b.getBoundingClientRect(); return [r.left, r.bottom]; };
+            const saved = () => store.get(KEY + 'ringSets', {});
+            w.body.querySelector('.rf').onclick = e => {
+                const names = Object.keys(saved()).sort();
+                dlgMenu([
+                    ['Save...', () => {
+                        const name = (doc().defaultView || window).prompt('Save range rings as:'); if (!name) return;
+                        const all = saved(); all[name.trim()] = rows.map(r => ({ ...r })); store.set(KEY + 'ringSets', all);
+                    }],
+                    ['Recall', names.length ? names.map(n => [n, () => { rows = saved()[n].map(normRing); sel = []; commit(); render(); }]) : null],
+                    ['Delete', names.length ? names.map(n => [n, () => { const all = saved(); delete all[n]; store.set(KEY + 'ringSets', all); }]) : null],
+                ], ...near(e.currentTarget), doc());
             };
+            w.body.querySelector('.rn').onclick = e => dlgMenu([
+                ['Add', () => { rows.push(newRing()); render(); w.body.querySelectorAll('.rr-loc')[rows.length - 1]?.focus(); }],
+                ['Copy', sel.length ? () => { rows = [...sel.map(i => ({ ...rows[i] })), ...rows]; sel = []; commit(); render(); } : null],
+                ['Delete', sel.length ? () => { ringUndo = { sets: sel.map(i => [i, rows[i]]).sort((a, b) => a[0] - b[0]) }; rows = rows.filter((_, i) => !sel.includes(i)); sel = []; commit(); render(); } : null],
+                ['Delete All', rows.length ? () => { ringUndo = { sets: rows.map((r, i) => [i, r]) }; rows = []; sel = []; commit(); render(); } : null],
+                ['Undo Delete', ringUndo ? () => { for (const [i, r] of ringUndo.sets) rows.splice(Math.min(i, rows.length), 0, r); ringUndo = null; sel = []; commit(); render(); } : null],
+                '-',
+                ['Defaults...', openRingDefaults],
+            ], ...near(e.currentTarget), doc());
         };
-        w.render = render; render();
-        foot(w, [['Clear All', () => { S.rings = []; save(); dirty = true; w.render(); }], ['Close', () => w.close()]]);
+        w.render = () => { rows = S.rings.map(r => ({ ...r })); sel = []; render(); };
+        render();
+        const apply = async () => {
+            const bad = [];
+            for (const r of rows) {
+                if (!r.loc || r.lat != null) continue;
+                const p = await locateRing(r.loc);
+                if (p) Object.assign(r, p); else bad.push(r.loc);
+            }
+            commit(); render();
+            if (bad.length) { ringError(bad); return false; }
+            return true;
+        };
+        foot(w, [['OK', async () => { if (await apply()) w.close(); }], ['Apply', apply], ['Cancel', () => w.close()]]);
+    });
+}
+function ringError(bad) {
+    win('rrErr', 'Error', w => {
+        w.body.innerHTML = `<div class="fd">Location not recognized: ${esc(bad.join(', '))}<br>Enter an airport, fix, navaid, lat/lon (3545/14059) or fix-radial-distance (DCA360010).</div>`;
+        foot(w, [['OK', () => w.close()]]);
+        w.el.addEventListener('keydown', e => { if (e.key === 'Escape') w.close(); });
+    }, { refresh: false });
+}
+function openRingDefaults() {
+    win('rrDef', 'Range Rings Defaults', w => {
+        const d = S.ringDef;
+        w.body.innerHTML = `<div class="row"><label><input type="checkbox" id="rdShow" ${d.show ? 'checked' : ''}> Show</label>
+            <label><input type="checkbox" id="rdLbl" ${d.label ? 'checked' : ''}> Label</label>
+            <span class="lbl">Color:</span><input type="color" id="rdCol" value="${esc(d.color || S.colors.ring)}"></div>
+          <div class="row"><span class="lbl">Number:</span><input type="number" id="rdN" min="1" max="200" value="${d.n}">
+            <span class="lbl">Distance:</span><input type="number" id="rdS" min="1" max="3000" step="10" value="${d.sep}"></div>`;
+        const q = id => w.body.querySelector('#' + id);
+        okApplyCancel(w, () => {
+            S.ringDef = { show: q('rdShow').checked, label: q('rdLbl').checked, color: q('rdCol').value,
+                n: Math.min(200, Math.max(1, Math.round(+q('rdN').value) || 5)), sep: Math.min(3000, Math.max(1, Math.round(+q('rdS').value) || 20)) };
+            save();
+        });
     });
 }
 
@@ -1811,21 +2026,38 @@ function openWeather() {
     });
 }
 
+// WX Report (TSD-C RM 5-139..5-141): the Weather Report Prompts dialog takes a 3- or 4-letter
+// location (LID or KLID); the report opens in its own window, METAR first and TAF second,
+// with a Print button.
 function openWxReport() {
-    win('wxr', 'WX Report', w => {
-        w.body.innerHTML = `<div class="row"><span class="lbl">Station:</span><input class="id" type="text" id="wrId" placeholder="DCA"><button type="button" id="wrGo">Get</button></div>
-          <div class="fd"><div class="mono" id="wrOut" style="min-height:60px;max-width:520px"></div></div>`;
-        const go = async () => {
-            const id = w.body.querySelector('#wrId').value.trim().toUpperCase(); if (!id) return;
-            const out = w.body.querySelector('#wrOut'); out.textContent = '...';
-            const r = await fetch('/api/airport/' + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).catch(() => null);
-            const m = r?.metar;
-            out.textContent = m ? (m.rawOb || m.raw || JSON.stringify(m)) : `No METAR for ${id}.`;
+    win('wxr', 'Weather Report Prompts', w => {
+        w.body.innerHTML = `<div class="row"><span class="lbl">Location:</span><input class="id" type="text" id="wrId" maxlength="4" spellcheck="false"></div>
+          <div class="note" id="wrMsg"></div>`;
+        const q = w.body.querySelector('#wrId');
+        const apply = () => {
+            const id = q.value.trim().toUpperCase();
+            if (!/^[A-Z0-9]{3,4}$/.test(id)) { w.body.querySelector('#wrMsg').textContent = 'Enter a 3- or 4-character location identifier.'; return false; }
+            showWxReport(id); return true;
         };
-        w.body.querySelector('#wrGo').onclick = go;
-        w.body.querySelector('#wrId').onkeydown = e => { if (e.key === 'Enter') go(); };
-        foot(w, [['Close', () => w.close()]]);
+        q.onkeydown = e => { if (e.key === 'Enter' && apply()) w.close(); };
+        foot(w, [['OK', () => { if (apply()) w.close(); }], ['Apply', apply], ['Cancel', () => w.close()]]);
+        setTimeout(() => q.focus());
     });
+}
+async function showWxReport(id) {
+    const w = win('wxrep:' + id, 'Weather Report: ' + id, x => {
+        x.body.innerHTML = '<div class="mono wx-rep">...</div>';
+        foot(x, [['Print', () => {
+            const pw = window.open('', '_blank'); if (!pw) return;
+            pw.document.write(`<pre style="font:12px monospace;white-space:pre-wrap">${esc(x.body.querySelector('.wx-rep').textContent)}</pre>`);
+            pw.document.close(); pw.print();
+        }], ['Close', () => x.close()]]);
+    }, { refresh: false });
+    const get = kind => fetch(`/api/${kind}/` + encodeURIComponent(id)).then(r => r.ok ? r.text() : '').catch(() => '');
+    const [metar, taf] = await Promise.all([get('metar'), get('taf')]);
+    const out = w.body.querySelector('.wx-rep');
+    if (out) out.textContent = `METAR\n${metar.trim() || 'No METAR for ' + id + '.'}\n\nTAF\n${taf.trim() || 'No TAF for ' + id + '.'}`;
+    fit(w);
 }
 
 // Weather > RVR Report (TSD-C RM 9.6 p. 5-142/5-143): the RVR PROMPTS dialog takes an airport,
@@ -1960,7 +2192,7 @@ function openKeys() {
             ['M', 'Move center to the pointer'], ['Q', 'Quit'], ['U', 'Unzoom'], ['W', 'Weather'], ['X', 'Undo Move/Zoom'],
             ['Y', 'All airports (Ctrl+Y labels)'], ['Z', 'Zoom on the pointer, factor 2'], ['%', 'Alerts'], ['@', 'Find flight'], ['#', 'Show Map Item'],
             ['|', 'Data blocks'], ['+', 'Org/Dest on data blocks'], ['&', 'Route on data blocks'], ['-', 'Draw routes'], ['_', 'History'],
-            ['/', 'Lead lines'], ['Insert / Delete', 'Range rings at the pointer / remove them'], ['F1', 'This list'],
+            ['/', 'Lead lines'], ['\\', 'Delete the flight icon under the pointer'], ['Insert / Delete', 'Range rings at the pointer / remove them'], ['Ctrl+Insert', 'Range ring labels'], ['F1', 'This list'],
             ['Esc', 'Close menus, clear Find'], ['Wheel / drag', 'Zoom / pan'],
             ['Left-click', 'Flight detail'], ['Right-click', 'Flight, map item or map menu']];
         w.body.innerHTML = `<table class="grid">${k2.map(([a, b]) => `<tr><td>${a}</td><td class="l">${b}</td></tr>`).join('')}</table>`;
@@ -2004,7 +2236,7 @@ function openLoadSets(kind) {
                 : `<div class="note">Nothing saved. Use Display &gt; ${d.title} &gt; Save As.</div>`;
             w.body.querySelectorAll('[data-ld]').forEach(b => b.onclick = () => {
                 const v = store.get(KEY + d.key, {})[b.dataset.ld]; if (!v) return;
-                Object.assign(S, structuredClone(v)); current[kind] = b.dataset.ld; store.set(curKey(kind), current[kind]);
+                Object.assign(S, structuredClone(v)); S.rings = (S.rings || []).map(normRing); current[kind] = b.dataset.ld; store.set(curKey(kind), current[kind]);
                 save(); applyView(); ensureOverlays(); dirty = true; w.close();
             });
             w.body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
@@ -2239,11 +2471,11 @@ function loadRmtRoutes(fitNew) {
 
 // ── Startup ───────────────────────────────────────────────────────────────────
 function applyView() {
-    if (S.view && isFinite(S.view.lat) && isFinite(S.view.k)) { [cx, cy] = proj(S.view.lat, S.view.lon); k = S.view.k; }
+    if (S.view && isFinite(S.view.lat) && isFinite(S.view.k) && S.view.k > 0) { [cx, cy] = proj(S.view.lat, S.view.lon); k = S.view.k; }
     else fitConus();
     dirty = true; sendView(true);
 }
-window.TSD = { win, fit, foot, okApplyCancel, esc, store, centerOn, sectorsPage: SECTORS_PAGE, apt: APT,
+window.TSD = { dlgMenu, win, fit, foot, okApplyCancel, esc, store, centerOn, sectorsPage: SECTORS_PAGE, apt: APT,
     examine: set => { examined = set && set.size ? set : null; dirty = true; } };
 buildMenubar();
 new ResizeObserver(resize).observe(cv);

@@ -4699,12 +4699,13 @@ contents, default colors, keyboard keys, what each right-click menu offers. No c
 assets came from it (the airplane icon is our own outline). This repo is GPLv3 and NC is an added
 restriction GPLv3 forbids, so its code cannot be merged in.
 
-What works: Move/Zoom, Show Map Item (airports, VORs, fixes, airways), Range Rings, Overlays
+What works: Move/Zoom, Show Map Item (airports, VORs, fixes, airways), Range Rings (the RM's
+Select Range Ring dialog), Overlays
 (states, countries, ARTCCs, jet/victor routes, airports by class, VORs, ARTCC sectors from the
 vNAS FAVs by stratum, FCAs, FEAs), Select Flights (rows of arrival/departure with color, data
 block, route text, draw route, and Filter, which turns the rows into a whitelist), Flight Count,
-Find Flight, Customize Flight Display, Altitude Filter, color by TMI delay, NAS Monitor, MRMS
-weather, Examine FEA/FCA, WX Report (METAR), Snapshot, Identifier Lookup, saved filter sets, an
+Find Flight, Customize Flight Display, Altitude Filter, NAS Monitor, MRMS weather, the Times
+box, Examine FEA/FCA, WX Report (METAR and TAF, `/api/taf`), Snapshot, Identifier Lookup, saved filter sets, an
 Adapt dialog for colors and fonts, and the keys A B D F I M U W X Z. Items the real system has
 and this cannot do are shown **disabled**, as the real menus show them. Left-click a flight for
 Flight Detail (from `/api/track`), right-click for its menu.

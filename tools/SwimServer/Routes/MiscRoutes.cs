@@ -4,6 +4,7 @@ namespace SwimServer;
 /// Miscellaneous endpoints that don't fit a feature group:
 ///   - /api/nexrad/tile  (NEXRAD tile proxy through ctx.NexradHttp so canvas pixel manipulation works without CORS)
 ///   - /api/metar/{station}, /api/metars?ids=  (live METARs from aviationweather.gov; batch is cached)
+///   - /api/taf/{station}  (live TAF from aviationweather.gov)
 ///   - /api/kml + /api/kml/{name}  (KML overlay file listing/serving from repo root)
 /// </summary>
 static class MiscRoutes
@@ -88,6 +89,23 @@ static class MiscRoutes
             try
             {
                 var resp = await http.GetAsync($"https://aviationweather.gov/api/data/metar?ids={Uri.EscapeDataString(station)}");
+                if (!resp.IsSuccessStatusCode) return Results.StatusCode((int)resp.StatusCode);
+                var text = (await resp.Content.ReadAsStringAsync()).Trim();
+                if (string.IsNullOrEmpty(text)) return Results.NotFound();
+                return Results.Text(text);
+            }
+            catch { return Results.StatusCode(502); }
+        });
+
+        // Live TAF fetch (the second half of the TSD's WX Report, TSD-C RM 5-140)
+        app.MapGet("/api/taf/{station}", async (string station) =>
+        {
+            station = station.ToUpperInvariant();
+            if (station.Length == 3) station = "K" + station;
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            try
+            {
+                var resp = await http.GetAsync($"https://aviationweather.gov/api/data/taf?ids={Uri.EscapeDataString(station)}");
                 if (!resp.IsSuccessStatusCode) return Results.StatusCode((int)resp.StatusCode);
                 var text = (await resp.Content.ReadAsStringAsync()).Trim();
                 if (string.IsNullOrEmpty(text)) return Results.NotFound();

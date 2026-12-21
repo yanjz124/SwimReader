@@ -22,28 +22,28 @@ Dialog contents are not yet checked line by line (rows marked OPEN).
 | Menubar order Display, Maps, Flights, Alerts, Weather, RAPT, Reroute, FEA/FCA, CTOP, Tools, Help | SCR; RM ch. 4 | REAL | |
 | Menubar color light goldenrod yellow `#FAFAD2` | SCR | REAL | |
 | State lines chartreuse, ARTCC `#D60000`, airports blue, FCA steel blue with dot stipple, reroute color cycle | SCR (X11 named colors) | REAL | |
-| Boxed RVSM indicator after Tools on the menubar | SCR | OPEN | What it toggles is not in the RM; not drawn |
+| Boxed RVSM indicator after Tools on the menubar | SCR; RM 5-19 "RVSM Status Icon" | APPROX | It is the RVSM Status icon, which opens the RVSM options. Drawn in its all-off state; the RM does not give its colors per option |
 | Beige dialog windows with OK / Apply / Cancel | RM ch. 5 dialog figures | REAL | Exact widget look approximated in CSS |
 | Nothing drawn until asked (data blocks, routes, leads, history off) | RM ch. 5 Customize Flight Display defaults | REAL | |
 | Flight icon (airplane outline) | RM ch. 5 flight icons | APPROX | Our own outline drawn to the RM's shape; vTSD assets not used (license) |
 | Surface traffic (under 40 kt) hidden, 10 s hold | none | OURS | The TSD is an en route picture; landed arrivals otherwise pile up on the field. Hold prevents blinking (see CLAUDE.md) |
 | Flight positions from fused SFDPS + STARS + ASDE-X | RM: TSD positions come from TFMS (ETMS) | APPROX | TFMS track data is not separable on our feed; the fused index is fresher |
-| Data block content and layout | RM ch. 5 Flight Display | OPEN | Not yet compared line by line |
-| Status bar contents | none in RM | OPEN | |
+| Data block content and layout | RM glossary "data block", "minutes to arrival" | APPROX | Fields per the glossary: call sign; type and altitude; minutes to arrival and ground speed; destination (or origin and destination). Arrangement is ours (the RM shows it only in figures). Minutes to arrival is great-circle distance to the destination at current ground speed, because TFMS's ETA is not on the traffic stream |
+| Status bar (feed state, flights displayed, clock) | none in RM | OURS | The only place a lost or stale feed shows; the real TSD's time display is the Times box (Display > Show Times), which is built too |
 
 ## Display menu (RM p. 63)
 
 | Item | Source | Status | Ours / reason |
 |---|---|---|---|
 | Minimize | RM | REAL | Works inside the workstation; grayed in a bare browser tab (a page cannot minimize its tab) |
-| Show/Hide Times | RM | GRAYED | Not built yet |
+| Show/Hide Times | RM 5-4/5-5 | APPROX | Draggable Times box: Current, then Flights, Alerts and the weather layer when each is shown, red and flashing once out of date. Expiry limits are ours (flights 1 min, alerts 10 min, weather 15 min); the RM does not give them |
 | Adapt > Recall / Save / Delete | RM | GRAYED | Adaptation files are host side; our settings save automatically in the browser |
 | Adapt > Initialize | RM | REAL | Resets colors and fonts |
 | Adapt > Change Colors and Fonts | RM | REAL | |
 | Filters (Save / Save As / Load) | vTSD Display menu | OURS | Not in the RM (the real TSD saves through each dialog's File menu). vTSD has it on its Display menu; owner chose to keep it 2026-12-20. Saves Select Flights, flight display, altitude filter, overlays and the view in the browser |
 | Redraw (D) | RM | REAL | |
 | Legend | RM | REAL | |
-| RVSM | RM | GRAYED | Function not described in the RM |
+| RVSM | RM 5-18/5-19 Select RVSM Display Options | GRAYED | Dialog built with the RM's three options (Non-Conformant indicators, RVSM Counts, RVSM Sector Alerts), all grayed: they need per-flight RVSM equipment and conformance, which the traffic stream does not carry |
 | Quit | RM | REAL | Closes the workstation window; in a bare tab returns to `/` |
 | Profiles (Save / Save As / Load) | vTSD Display menu | OURS | Not in the RM. vTSD has it beside Filters; restored 2026-12-20 at the owner's choice. A profile is every TSD setting, kept in the browser |
 
@@ -54,7 +54,8 @@ Dialog contents are not yet checked line by line (rows marked OPEN).
 | Move/Zoom | RM | REAL | |
 | Views (CONUS, Northeast, ...) | vatflow presets | OURS | Not in the RM. OPEN decision: remove, or keep as a stand-in for Display > Adapt > Recall of saved views |
 | Show Map Item (#) | RM | APPROX | No File Recall/Save/Delete inside the dialog |
-| Range Rings | RM | APPROX | RM dialog has File + Add/Copy/Delete/Delete All/Undo Delete/Defaults; ours has Add / remove / Clear All. OPEN |
+| Range Rings (Select Range Ring dialog) | RM 5-29..5-33 | REAL | Rows of Show, Label, Color, Location, Number (1-200, default 5), Distance (1-3000 NM, default 20); row selection with Shift and Ctrl; File (Save, Recall, Delete) and Functions (Add, Copy, Delete, Delete All, Undo Delete, Defaults) menus; OK / Apply / Cancel; Error dialog for an unknown location. Saved sets live in the browser |
+| Range ring locations | RM 5-30 | APPROX | Airport, fix, navaid, lat/lon (3545/14059, north and west) and fix-radial-distance (DCA360010). The radial is taken as true: no magnetic variation is held for fixes |
 | Overlays | RM ch. 5 Map Overlays | APPROX | Have: boundaries, ARTCCs, jet/victor, airports by class, VORs, sectors by stratum (vNAS FAVs), FCA/FEA. Missing: pacing airports, NAVAID classes, fix classes, lat/lon grid, oceanic sectors, TRACONs, SUAs. OPEN |
 | Runway Layout, DME, Projection | RM | GRAYED | Not built |
 
@@ -72,7 +73,8 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 | Customize > Flight Display | RM ch. 5 | REAL | Data blocks, Org/Dest, route text, draw route, lead lines, history |
 | Customize > Altitude Filter | RM | REAL | |
 | Customize > Color by TMI Delay | none | REMOVED | Not in the RM or vTSD; removed 2026-12-20 at the owner's choice |
-| Restore Hidden Flights | RM (Delete Flight Icon `\` has an undo) | OPEN | Check the RM wording |
+| Restore Hidden Flights | none | OURS | The RM gives Delete Flight Icon (`\`, right-click Delete Aircraft Icon) and no way back short of Initialize; kept so a deleted icon can return without resetting the display |
+| Flight icon right-click menu | RM 3-8 | REAL | Toggle Data Block, Toggle Org/Dest, Toggle Route, Toggle Draw Route, History, Last TZ, Delete Aircraft Icon, Lead Lines, in the RM's order. Last TZ is grayed (the fused feed has no separate TZ track message; the icon is already at the last report). Change Color under a separator is ours: one flight colored without a Select Flights row |
 
 ## Alerts menu (RM p. 67-68)
 
@@ -117,7 +119,7 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 |---|---|---|---|
 | Show/Hide Weather (W) | RM | REAL | |
 | Select Weather | RM | APPROX | Real: NOWRAD/CCFP/CIWS products. Ours: IEM MRMS composite (the products are not on SWIM) |
-| WX Report | RM | APPROX | METAR only. RM shows METAR and TAF. OPEN: add TAF |
+| WX Report | RM 5-139..5-141 | REAL | Weather Report Prompts dialog (3- or 4-letter id, LID or KLID), then a report window with the METAR and then the TAF, and Print. From aviationweather.gov (`/api/metar`, `/api/taf`) |
 | RVR Report | RM pp. 5-142/5-143 | REAL | Added 2026-12-20, from APDS RVR (`/api/rvr`). `FFF` where the sensor sends a code |
 
 ## RAPT, Reroute, FEA/FCA, CTOP (RM p. 70-72)
@@ -150,15 +152,16 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 ## Quick keys (RM ch. 7, pp. 449-458)
 
 Bound 2026-12-20: A, B, D, E, F, H, I, J, L, M, Q, S, U, V, W, X, Y, Z, %, @, #, `|`, +, &, -,
-_, /, Insert, Delete, F1, and Ctrl + A/J/V/Y/L/H/S for labels. All REAL to the RM table, with:
+_, /, \\, Insert, Delete, F1, Ctrl+Insert, and Ctrl + A/J/V/Y/L/H/S for labels. All REAL to the RM table, with:
 
 | Key | Source | Status | Ours / reason |
 |---|---|---|---|
 | L was "alerts", R was "reroutes", U was "zoom out", I was "CONUS view" | RM | REMOVED | Fixed 2026-12-20: % is alerts, R unbound, U unzoom, I initialize |
 | H / L / S sectors | RM | APPROX | Sector strata from vNAS FAVs (LOW < FL240, HIGH 240-340, SUPERHIGH 350+). Shows the ARTCCs in view when none are chosen |
 | Z zoom | RM ("factor of 2", on the pointer) | REAL | |
-| Insert range rings | RM | APPROX | At the pointer, 10 NM interval to 50 NM (RM does not give the default) |
+| Insert / Delete / Ctrl+Insert range rings | RM 7-8 | REAL | Insert puts a set at the pointer with the Range Rings Defaults (5 rings, 20 NM); Delete removes them; Ctrl+Insert toggles the labels |
 | Q quit | RM | REAL | Confirm dialog; Ctrl+Q is the browser's |
 | O oceanic, P pacing, ^ TRACONs, T radar tops, F2-F8 fixes/NAVAIDs, [ SUA keys, ~ labels | RM | GRAYED | Overlays not built (no data loaded); keys unbound |
 | C, G, R, = (bar chart, turn green, report, examine flights) | RM ch. 7 and "NAS Monitor Functions Menu" pointer rules | REAL | C/G/R act on the NAS Monitor cell or row under the pointer (inside the selection keeps it); G only on an alerted cell; = toggles while the monitor is open |
-| K recall, ; command line, $ replay, \ delete icon, * last TZ, . lat/lon point, N create reroute, " reconnect | RM | GRAYED | Host functions or not built; keys unbound |
+| \ Delete Flight Icon | RM 7-10 | REAL | Deletes the flight icon under the pointer |
+| K recall, ; command line, $ replay, * last TZ, . lat/lon point, N create reroute, " reconnect | RM | GRAYED | Host functions or not built; keys unbound |

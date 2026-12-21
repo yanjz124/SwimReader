@@ -121,12 +121,27 @@ public class FdioStripsTests
     [Fact]
     public void SurfaceBeacon_takes_a_fresh_discrete_code()
     {
-        Assert.Equal("4521", FdioStrips.SurfaceBeacon([("4521", T0.AddSeconds(-5))], T0));
-        Assert.Null(FdioStrips.SurfaceBeacon([("4521", T0.AddSeconds(-90))], T0));   // stale
-        Assert.Null(FdioStrips.SurfaceBeacon([("1200", T0)], T0));                    // VFR, not assigned
-        Assert.Null(FdioStrips.SurfaceBeacon([("2000", T0)], T0));                    // non-discrete block code
-        Assert.Null(FdioStrips.SurfaceBeacon([("4529", T0)], T0));                    // not octal
-        Assert.Equal("3312", FdioStrips.SurfaceBeacon([("1200", T0), ("3312", T0.AddSeconds(-20))], T0));
+        Assert.Equal("4521", Sb([Leg("4521", T0.AddSeconds(-5))]));
+        Assert.Null(Sb([Leg("4521", T0.AddSeconds(-90))]));   // stale
+        Assert.Null(Sb([Leg("1200", T0)]));                    // VFR, not assigned
+        Assert.Null(Sb([Leg("2000", T0)]));                    // non-discrete block code
+        Assert.Null(Sb([Leg("4529", T0)]));                    // not octal
+        Assert.Equal("3312", Sb([Leg("1200", T0), Leg("3312", T0.AddSeconds(-20))]));
+    }
+
+    private static FdioStrips.SurfaceTrack Leg(string sq, DateTime seen, string dep = "KATL", string dest = "KMCO") =>
+        new(sq, seen, null, dep, dest);
+    private static string? Sb(FdioStrips.SurfaceTrack[] t) => FdioStrips.SurfaceBeacon(t, T0, "KATL", "KMCO", "G1");
+
+    [Fact]
+    public void SurfaceBeacon_takes_only_this_leg()
+    {
+        // The inbound leg taxiing in under the same callsign (MCO-ATL) never gives its code.
+        Assert.Null(Sb([Leg("4521", T0, "KMCO", "KATL")]));
+        Assert.Null(Sb([Leg("4521", T0, "KATL", "KBOS")]));                 // another leg out of ATL
+        Assert.Null(Sb([new("4521", T0)]));                                 // says nothing: not used
+        Assert.Equal("4521", Sb([new("4521", T0, "G1")]));                  // the flight's own GUFI
+        Assert.Equal("4521", Sb([Leg("4521", T0, "ATL", "MCO")]));          // FAA ids match ICAO
     }
 
     [Fact]
@@ -186,6 +201,23 @@ public class FdioStripsTests
         var used = new[] { Pdc(T0.AddMinutes(-120), "5315"), new FdioStrips.TdlsMsg("DEPART", T0.AddMinutes(-80), null, null, null, T0.AddMinutes(-85)) };
         Assert.Null(FdioStrips.PdcBeacon(used, "SKW5196", "KMKE", T0));
         Assert.Equal("5315", FdioStrips.PdcBeacon(new[] { Pdc(T0.AddMinutes(-20), "5315", dest: "MKE") }, "SKW5196", "KMKE", T0));
+    }
+
+    [Fact]
+    public void PdcBeacon_must_be_this_legs_clearance()
+    {
+        // No destination anywhere on the clearance, or on the flight: cannot be shown to be this leg.
+        Assert.Null(FdioStrips.PdcBeacon(new[] { Pdc(T0.AddMinutes(-20), "5315", dest: null) }, "SKW5196", "KMKE", T0));
+        Assert.Null(FdioStrips.PdcBeacon(new[] { Pdc(T0.AddMinutes(-20), "5315") }, "SKW5196", null, T0));
+        // The body names the destination when the element is missing.
+        Assert.Equal("5315", FdioStrips.PdcBeacon(new[] { Pdc(T0.AddMinutes(-20), "5315", "001 SKW5196 5315 KMKE E75L/L P1145", null) },
+            "SKW5196", "KMKE", T0));
+        Assert.Null(FdioStrips.PdcBeacon(new[] { Pdc(T0.AddMinutes(-20), "5315", "001 SKW5196 5315 KORD E75L/L P1145", null) },
+            "SKW5196", "KMKE", T0));
+        // Same route, another day or leg: too far from this flight's proposed time.
+        var p = T0.AddHours(4);
+        Assert.Null(FdioStrips.PdcBeacon(new[] { Pdc(T0.AddMinutes(-20), "5315") }, "SKW5196", "KMKE", T0, p));
+        Assert.Equal("5315", FdioStrips.PdcBeacon(new[] { Pdc(T0.AddMinutes(-20), "5315") }, "SKW5196", "KMKE", T0, T0.AddMinutes(10)));
     }
 
     [Theory]

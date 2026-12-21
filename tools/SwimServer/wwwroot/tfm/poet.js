@@ -18,7 +18,7 @@
     // ---- Metrics (guide "Available FAA Performance Metrics", Figure 93 order) ----
     const METRICS = [
         { k: 'edct', t: 'EDCT', lab: 'EDCT(%)' },
-        { k: 'dist', t: 'Distance', lab: 'Distance(miles)', off: true },
+        { k: 'dist', t: 'Distance', lab: 'Distance(miles)' },
         { k: 'fix', t: 'Changed ETMS Arrival Fix', lab: 'Changed ETMS Arrival Fix(%)' },
         { k: 'hold', t: 'Circular Holding', lab: 'Circular Holding(%)' },
         { k: 'nrp', t: 'NRP', lab: 'NRP(%)' },
@@ -36,6 +36,8 @@
         { h: 'Arrival Date', items: [{ k: 'day', t: 'Actual ON' }] },
         { h: 'Arrival Time Bin', items: [{ k: 'hour', t: 'Actual ON' }] },
         { h: 'Fix', items: [{ k: 'fix', t: 'ETMS Final "Actual" Arrival Fix' }] },
+        { h: 'Routings', items: [{ k: 'route', t: 'Filed Route' }] },
+        { h: 'Sector/Center', items: [{ k: 'depctr', t: 'Filed Departure Center' }, { k: 'arrctr', t: 'Filed Arrival Center' }] },
     ];
     const GNAME = {};
     for (const g of GROUPS) for (const i of g.items) GNAME[i.k] = g.h + ': ' + i.t;
@@ -46,10 +48,12 @@
 
     // ---- State ----
     const qp = new URLSearchParams(location.search);
-    const blankCrit = () => ({ carrier: '', dep: '', arr: '', aid: '', type: '', from: '', to: '', min: props.minInst, offt: '', ont: '' });
+    const blankCrit = () => ({ carrier: '', dep: '', arr: '', aid: '', type: '', from: '', to: '', min: props.minInst, offt: '', ont: '', route: '', dctr: '', actr: '', ctrs: '' });
+    const CRITK = ['carrier', 'dep', 'arr', 'aid', 'type', 'route', 'dctr', 'actr', 'ctrs'];
     const S = {
         crit: Object.assign(blankCrit(), { carrier: qp.get('carrier') || '', dep: qp.get('dep') || '', arr: qp.get('arr') || '', aid: qp.get('aid') || '',
-            type: qp.get('type') || '', from: qp.get('from') || '', to: qp.get('to') || '', min: +(qp.get('min') || props.minInst) || 1 }),
+            type: qp.get('type') || '', from: qp.get('from') || '', to: qp.get('to') || '', min: +(qp.get('min') || props.minInst) || 1,
+            route: qp.get('route') || '', dctr: qp.get('dctr') || '', actr: qp.get('actr') || '', ctrs: qp.get('ctrs') || '' }),
         by: (qp.get('by') || 'dep,arr').split(',').filter(k => GNAME[k]).slice(0, 3),
         metrics: (qp.get('m') || props.metric).split(',').filter(k => MET[k] && !MET[k].off),
         xc: [], dq: store.get('dqLast', 'Standard'), dqRules: null, sub: [],
@@ -214,6 +218,10 @@
         if (c.arr) p.push('ArrApt: ' + c.arr.replace(/,/g, ', '));
         if (c.aid) p.push('CallSign: ' + c.aid.replace(/,/g, ', '));
         if (c.type) p.push('AcType: ' + c.type.replace(/,/g, ', '));
+        if (c.dctr) p.push('FiledDptCtr: ' + c.dctr.replace(/,/g, ', '));
+        if (c.actr) p.push('FiledArrCtr: ' + c.actr.replace(/,/g, ', '));
+        if (c.route) p.push('FiledRoute: ' + c.route.replace(/,/g, ', '));
+        if (c.ctrs) p.push('FiledCtrs: ' + c.ctrs.replace(/,/g, ', '));
         const a = S.avail;
         const from = c.from || (a && a.last), to = c.to || (a && a.last);
         if (from) p.push(`ArrDate: ${mdy(from)} To ${mdy(to)}`);
@@ -264,8 +272,8 @@
             ${fld('carrier', 'Airline', c.carrier, 'any (e.g. DAL,UAL)')}
             ${fld('dep', 'Departure Airport', c.dep, 'any (e.g. LAX,ATL)')}
             ${fld('arr', 'Arrival Airport (actual)', c.arr, 'any (e.g. DFW)')}
-            <label class="off">Filed Departure Center<input type="text" disabled></label>
-            <label class="off">Filed Arrival Center<input type="text" disabled></label>
+            ${fld('dctr', 'Filed Departure Center', c.dctr, 'any (e.g. ZTL)')}
+            ${fld('actr', 'Filed Arrival Center', c.actr, 'any (e.g. ZDC)')}
             <label class="off"><span><input type="checkbox" checked disabled> Show Major Airlines Only</span><span><input type="checkbox" checked disabled> Show Major Airports Only</span></label>
             <fieldset><legend>Arrival Date: Actual ON (Z)</legend>From <input type="date" id="c_from" value="${esc(c.from || a.last || '')}" min="${esc(a.first || '')}" max="${esc(a.last || '')}">
                 To <input type="date" id="c_to" value="${esc(c.to || a.last || '')}" min="${esc(a.first || '')}" max="${esc(a.last || '')}"></fieldset>
@@ -273,8 +281,8 @@
                 &nbsp; Arrival Time: Actual ON (Z) From <input type="text" id="c_n1" size="5" maxlength="4" value="${esc(n1)}" placeholder="0000"> To <input type="text" id="c_n2" size="5" maxlength="4" value="${esc(n2)}" placeholder="2359"></fieldset>
             ${fld('aid', 'Flight: Call Sign', c.aid, 'any')}
             ${fld('type', 'Flight: Aircraft Type', c.type, 'any (e.g. B738)')}
-            <label class="off">Routings: Filed Route<input type="text" disabled></label>
-            <label class="off">Filed Centers or Sectors<input type="text" disabled></label>
+            ${fld('route', 'Routings: Filed Route', c.route, 'any (e.g. TXO.UKW3, JEN)')}
+            ${fld('ctrs', 'Filed Centers or Sectors', c.ctrs, 'any center (e.g. ZDC,ZNY)')}
             <div class="row"><button class="pt-btn" id="c_xc">Additional Selection Criteria...</button>
                 <span class="hint">Several values in one field mean any of them; values in different fields must all match.</span></div></div>`;
         pane.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { readCrit(); runSearch(); } }));
@@ -283,7 +291,9 @@
     }
     function readCrit() {
         const v = id => { const e = $('c_' + id); return e ? e.value.trim().toUpperCase().replace(/[\s;]+/g, ',').replace(/,+/g, ',').replace(/^,|,$/g, '') : null; };
-        for (const k of ['carrier', 'dep', 'arr', 'aid', 'type']) { const x = v(k); if (x != null) S.crit[k] = x; }
+        for (const k of ['carrier', 'dep', 'arr', 'aid', 'type', 'dctr', 'actr', 'ctrs']) { const x = v(k); if (x != null) S.crit[k] = x; }
+        // A filed route segment keeps its dots and spaces ("TXO.UKW3"); commas separate segments.
+        if ($('c_route')) S.crit.route = $('c_route').value.toUpperCase().split(',').map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean).join(',');
         if ($('c_from')) { S.crit.from = $('c_from').value; S.crit.to = $('c_to').value; }
         if ($('c_min')) S.crit.min = Math.max(1, +$('c_min').value || 1);
         const win4 = (a, b) => {
@@ -958,7 +968,7 @@
             const a = airSpec();
             if (a.spec) p.set('as', JSON.stringify(a.spec));
         } else {
-            for (const k of ['carrier', 'dep', 'arr', 'aid', 'type', 'from', 'to', 'offt', 'ont']) if (c[k]) p.set(k, c[k]);
+            for (const k of [...CRITK, 'from', 'to', 'offt', 'ont']) if (c[k]) p.set(k, c[k]);
             if (!c.from && !c.to) p.set('days', '1');
             if (S.xc.length) p.set('xc', JSON.stringify(S.xc));
         }
@@ -1084,6 +1094,7 @@
         const sum = k => gs.reduce((s, g) => s + (g[k] || 0), 0);
         return { flights: sum('flights'), avgOff: w('avgOff', 'nOff'), avgOn: w('avgOn', 'nOn'), avgAir: w('avgAir', 'nAir'),
             avgPlanAir: w('avgPlanAir', 'nAir'), avgActAir: w('avgActAir', 'nAir'), hold: sum('hold'), fixChanged: sum('fixChanged'),
+            avgDist: w('avgDist', 'nDist'), avgPlanDist: w('avgPlanDist', 'nDist'), avgActDist: w('avgActDist', 'nDist'), nDist: sum('nDist'),
             nrp: sum('nrp'), edct: sum('edct'), edctOk: sum('edctOk'), deleted: sum('deleted') };
     }
     // Sub-grouping of a row: Data Mining's for that row if any, else (top-level groups) the
@@ -1144,6 +1155,7 @@
             case 'hold': return ['', s.hold, '', pct(p(s.hold))];
             case 'fix': return ['', s.fixChanged, '', pct(p(s.fixChanged))];
             case 'edct': return ['', s.edct, '', pct(p(s.edct))];
+            case 'dist': return [f1(s.avgPlanDist), f1(s.avgActDist), f1(s.avgDist), s.avgPlanDist ? pct(100 * s.avgDist / s.avgPlanDist) : ''];
         }
         return ['', '', '', ''];
     }
@@ -1157,6 +1169,7 @@
             case 'hold': return ['', yn(f.hold), '', ''];
             case 'fix': return [f.fixFirst || '', f.fixLast || '', f.fixFirst && f.fixLast ? yn(f.fixChanged) : '', ''];
             case 'edct': return [f.edct ? hm(f.edct) : '', f.edct ? hm(f.off) : '', f.edct ? (f.edctOk === false ? 'No' : 'Yes') : 'No', ''];
+            case 'dist': return f.dist == null ? ['', '', '', ''] : [f1(f.filedNm), f1(f.flownNm), f1(f.dist), f.filedNm ? pct(100 * f.dist / f.filedNm) : ''];
         }
         return ['', '', '', ''];
     }
@@ -1377,13 +1390,74 @@
         let tab = 'gi';
         const draw = () => {
             body.innerHTML = `<div class="pt-fw"><div class="pt-tabs"><span data-t="gi">General Information</span><span data-t="pm">Performance Metrics</span>
-                <span class="off">Routing Information</span><span class="off">Message History</span></div><div class="pt-tabpane" style="background:${tab === 'pm' ? '#fff' : ''}">${flightPane(f, tab)}</div></div>`;
+                <span data-t="ri">Routing Information</span>${props.msgHist ? '<span data-t="mh">Message History</span>' : ''}</div><div class="pt-tabpane" style="background:${tab === 'gi' ? '' : '#fff'}">${flightPane(f, tab)}</div></div>`;
             body.querySelectorAll('.pt-tabs span').forEach(s => {
                 s.classList.toggle('cur', s.dataset.t === tab);
                 s.addEventListener('click', () => { if (s.dataset.t) { tab = s.dataset.t; draw(); } });
             });
+            if (tab === 'ri') wireRouting(body, f);
+            if ((tab === 'ri' || tab === 'mh') && !S.fdet.has(k)) loadFlightDetail(f).then(draw);
         };
         draw();
+    }
+    // Routing Information and Message History (Figures 91, 92), fetched once per flight.
+    S.fdet = new Map();
+    async function loadFlightDetail(f) {
+        const k = fKey(f);
+        S.fdet.set(k, { loading: true });
+        try {
+            const r = await fetch('/api/tfm/postops/routes', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ msgs: true, flights: [{ aid: f.aid, dep: f.dep, arr: f.arr, off: f.off, on: f.on, filed: f.filed, route: f.route }] }),
+            });
+            const d = await r.json();
+            const x = (d.routes || [])[0] || {};
+            S.fdet.set(k, { r: x, msgs: d.msgs || null });
+            if (x.filed) S.rte.set(k, { filed: x.filed, amended: x.amended });
+        } catch { S.fdet.set(k, { error: true }); }
+        updateMap();
+    }
+    function routingPane(f) {
+        const d = S.fdet.get(fKey(f));
+        if (!d || d.loading) return '<div class="pt-ri-msg">Loading...</div>';
+        if (d.error) return '<div class="pt-ri-msg">The routes could not be loaded.</div>';
+        const r = d.r || {};
+        const nul = a => a && a.length ? a.join(' ') : '<null>';
+        const block = (type, t, x, rk) => `<tr data-rk="${rk}"><td>${esc(type)}</td><td>${esc(t)}</td><td class="lab">Route:<br>Fix List:<br>Airway List:<br>Sector List:</td>
+            <td>${esc(x.text || '')}<br>${esc(nul(x.fixes))}<br>${esc(nul(x.airways))}<br>${esc(nul(x.centers))}</td></tr>`;
+        const at = t => t ? `${mdy(t)} ${hm(t)}` : '';
+        let rows = '';
+        if (r.filed) rows += block('Filed Route(1)', at(f.off || f.planOff), r.filed, 'filed');
+        if (r.amended) rows += block('Amendment(1)', '', r.amended, 'amended');
+        const t = S.trk.get(fKey(f));
+        rows += `<tr data-rk="flown"><td>Actual Route</td><td>${esc(at(f.off))}</td><td class="lab">${t && t.p ? 'Track Points:' : ''}</td><td>${t && t.p ? Math.floor(t.p.length / 3) + ' (ERAM replay, one a minute)' : ''}</td></tr>`;
+        const note = !r.filed ? 'No filed route is on file for this flight.' : r.fromHistory ? 'Routes from flight history (recorded before routes were kept with post-ops legs).' : '';
+        return `<table class="pt-ri"><tr><th>Route Type</th><th>Time</th><th></th><th></th></tr>${rows}</table>${note ? `<div class="pt-ri-msg">${esc(note)}</div>` : ''}`;
+    }
+    // Clicking a route highlights it on the Search Results Map (guide p 85).
+    function wireRouting(body, f) {
+        body.querySelectorAll('tr[data-rk]').forEach(tr => tr.addEventListener('click', () => {
+            body.querySelectorAll('tr[data-rk]').forEach(x => x.classList.toggle('sel', x === tr));
+            S.hl = { k: fKey(f), kind: tr.dataset.rk };
+            if (!mapObj && S.res) drawMap();
+            updateMap();
+        }));
+    }
+    function msgPane(f) {
+        const d = S.fdet.get(fKey(f));
+        if (!d || d.loading) return '<div class="pt-ri-msg">Loading...</div>';
+        const m = d.msgs;
+        if (!m || !m.events || !m.events.length) return '<div class="pt-ri-msg">No messages are on file for this flight.</div>';
+        // Figure 92's form: 4/18/2004 8:43:17 PM (UTC here).
+        const ts = t => {
+            const x = new Date(t);
+            if (!t || isNaN(x)) return t || '';
+            const h = x.getUTCHours(), p2 = n => String(n).padStart(2, '0');
+            return `${x.getUTCMonth() + 1}/${x.getUTCDate()}/${x.getUTCFullYear()} ${h % 12 || 12}:${p2(x.getUTCMinutes())}:${p2(x.getUTCSeconds())} ${h < 12 ? 'AM' : 'PM'}`;
+        };
+        return `<table class="pt-mh"><tr><th>fid</th><th>Msg Time</th><th>Msg Type</th><th>Msg Subtype</th><th>Dept Airport</th><th>Arr Airport</th><th>Altitude</th><th>Message</th></tr>
+            ${m.events.map(e => `<tr><td>${esc(m.cid || '')}</td><td>${esc(ts(e.time))}</td><td>${esc(e.source || '')}</td><td>${esc(e.center || '')}</td>
+            <td>${esc(m.dep || '')}</td><td>${esc(m.arr || '')}</td><td class="n">-</td><td>${esc(e.summary || '')}</td></tr>`).join('')}</table>`;
     }
     function flightGI(f) {
         const carrier = /^[A-Z]{3}\d/.test(f.aid) ? f.aid.slice(0, 3) : '';
@@ -1397,14 +1471,16 @@
             ['Arrival Date: Actual ON(Z)', nul(mdy(f.on))], ['Arrival Time: Planned ON(Z)', nul(hm(f.planOn))],
             ['Arrival Time: Actual ON(Z)', nul(hm(f.on))], ['Day of Week: Departure (Actual)', dow(f.off)],
             ['Day of Week: Arrival (Actual)', dow(f.on)], ['Fix: ETMS First Arrival Fix', nul(f.fixFirst)], ['Fix: ETMS Final "Actual" Arrival Fix', nul(f.fixLast)],
+            ['Sector/Center: Filed Departure Center', nul(PM.ctrsOf(f)[0])], ['Sector/Center: Filed Arrival Center', nul(PM.ctrsOf(f).slice(-1)[0])],
         ];
     }
     function flightPMTable(f) {
         return `<table class="pt-pm"><tr><th>Performance Metrics</th><th>Planned</th><th>Actual</th><th>Difference (Actual - Planned)</th><th></th></tr>
-            ${METRICS.slice().reverse().filter(m => !m.off).map(m => `<tr><td>${esc(m.lab)}</td>${cellsFlight(m.k, f).map(c => `<td class="n">${esc(c)}</td>`).join('')}</tr>`).join('')}
-            <tr><td style="color:#808080">Distance(miles)</td><td colspan="4" style="color:#808080">not computed</td></tr></table>`;
+            ${METRICS.slice().reverse().filter(m => !m.off).map(m => `<tr><td>${esc(m.lab)}</td>${cellsFlight(m.k, f).map(c => `<td class="n">${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;
     }
     function flightPane(f, tab) {
+        if (tab === 'ri') return routingPane(f);
+        if (tab === 'mh') return msgPane(f);
         return tab === 'gi' ? `<div class="pt-gi">${flightGI(f).map(([a, b]) => `<span class="k">${esc(a)}:</span><span>${esc(b)}</span>`).join('')}</div>` : flightPMTable(f);
     }
 
@@ -1427,7 +1503,7 @@
     // What each chart shows. Scatter: y metric against x (a date or a metric); Bar: a histogram
     // of one metric; Special: one of the pre-defined analyses.
     const CMET = [['air', 'AirTime'], ['off', 'Departure Time (OFF)'], ['on', 'Arrival Time (ON)'], ['hold', 'Circular Holding'],
-        ['fix', 'Changed ETMS Arrival Fix'], ['nrp', 'NRP'], ['edct', 'EDCT'], ['dist', 'Distance', true]];
+        ['fix', 'Changed ETMS Arrival Fix'], ['nrp', 'NRP'], ['edct', 'EDCT'], ['dist', 'Distance']];
     const XDATE = [['offPlanD', 'Departure Date: Filed OFF', 'planOff'], ['offD', 'Departure Date: Actual OFF', 'off'],
         ['onPlanD', 'Arrival Date: Filed ON', 'planOn'], ['onD', 'Arrival Date: Actual ON', 'on']];
     const WHICH = [['plan', 'User Filed'], ['act', 'Actual'], ['diff', 'Actual - User Filed']];
@@ -1722,6 +1798,7 @@
             mapObj.el = body.firstChild;
         }
         mapObj.M.autoZoom = props.autoZoom;
+        if (!mapObj.inited) { mapObj.inited = true; mapObj.M.route.filed.show = props.showFiled; mapObj.M.route.flown.show = props.showFlown; }
         updateMap();
     }
     function mapFlights() {
@@ -1737,10 +1814,16 @@
         const now = Date.now();
         const want = fl.filter(f => { const t = S.trk.get(fKey(f)); return !t || (t.next && now >= t.next); });
         if (want.length && !trkBusy) fetchTracks(want);
+        if (mapObj.M.route.filed.show) {
+            const wantR = fl.filter(f => !S.rte.has(fKey(f)));
+            if (wantR.length && !rteBusy) fetchRoutes(wantR);
+        }
         const shown = [], none = { before: 0, none: 0, wait: 0 };
         for (const f of fl) {
-            const t = S.trk.get(fKey(f));
-            if (t && t.p) shown.push({ key: fKey(f), label: `${mdy(f.off || f.on)} ${f.aid}`, p: t.p, sel: S.sel.has('f:' + fKey(f)) });
+            const t = S.trk.get(fKey(f)), r = S.rte.get(fKey(f)), k = fKey(f);
+            const fp = r && r.filed ? tri(r.filed) : null;
+            if ((t && t.p) || fp) shown.push({ key: k, label: `${mdy(f.off || f.on)} ${f.aid}`, p: t && t.p, f: fp, a: r && r.amended ? tri(r.amended) : null,
+                sel: S.sel.has('f:' + k), hl: S.hl && S.hl.k === k ? S.hl.kind : null });
             if (!t || t.state === 'pending') none.wait++;
             else if (t.state === 'before') none.before++;
             else if (!t.p) none.none++;
@@ -1764,6 +1847,33 @@
     // A leg whose hours are recorded but not yet indexed comes back pending (the server indexes a
     // couple of hours per request), or partial while its last hour is still being recorded; both
     // are asked for again later, a pending one every 5 s up to 60 times.
+    // Filed routes for the Map (Show Filed Route): resolved points come as lat/lon pairs (x1e5);
+    // the map takes the track layout, triples with altitude.
+    S.rte = new Map();
+    let rteBusy = false;
+    const TRI = new WeakMap();
+    function tri(x) {
+        if (!x || !x.p || x.p.length < 4) return null;
+        let a = TRI.get(x);
+        if (!a) { a = []; for (let i = 0; i + 1 < x.p.length; i += 2) a.push(x.p[i], x.p[i + 1], 0); TRI.set(x, a); }
+        return a;
+    }
+    async function fetchRoutes(list) {
+        rteBusy = true;
+        const batch = list.slice(0, 300);
+        try {
+            const r = await fetch('/api/tfm/postops/routes', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ flights: batch.map(f => ({ aid: f.aid, dep: f.dep, arr: f.arr, off: f.off, on: f.on, filed: f.filed, route: f.route })) }),
+            });
+            const d = await r.json();
+            for (const x of d.routes || []) S.rte.set(fKey(batch[x.i]), { filed: x.filed, amended: x.amended });
+        } catch { /* left unasked; drawn without filed routes */ }
+        for (const f of batch) if (!S.rte.has(fKey(f))) S.rte.set(fKey(f), {});
+        rteBusy = false;
+        if (list.length > batch.length) setTimeout(updateMap, 50);
+        updateMap();
+    }
     async function fetchTracks(list) {
         trkBusy = true;
         const batch = list.slice(0, 300);
@@ -1814,14 +1924,18 @@
             Color: <select id="rt_${k}_c"${off ? ' disabled' : ''}>${opts(r.color)}</select></div>
             <div class="r">Preview: <i id="rt_${k}_p" style="${sw(r.color, r.width)}"></i></div></fieldset>`;
         b.innerHTML = `<div class="pt-dlg"><div>${esc(sel.length === 1 ? `${mdy(sel[0].off || sel[0].on)} ${sel[0].aid}` : `${mapFlights().length} flights`)}</div>
-            ${box('filed', 'Show Filed Route', M.route.filed, true)}${box('flown', 'Show Flown Route', M.route.flown, false)}
+            ${box('filed', 'Show Filed Route', M.route.filed, false)}${box('flown', 'Show Flown Route', M.route.flown, false)}
             <div class="btns"><button class="pt-btn" data-b="def" style="margin-right:auto">Defaults</button><button class="pt-btn def" data-b="ok">OK</button><button class="pt-btn" data-b="cancel">Cancel</button></div></div>`;
-        const pv = () => { const c = b.querySelector('#rt_flown_c').value, w = +b.querySelector('#rt_flown_w').value || 1; b.querySelector('#rt_flown_p').setAttribute('style', sw(c, w)); };
-        b.querySelector('#rt_flown_c').onchange = pv; b.querySelector('#rt_flown_w').oninput = pv;
-        b.querySelector('[data-b=def]').onclick = () => { b.querySelector('#rt_flown_s').checked = true; b.querySelector('#rt_flown_w').value = 1; b.querySelector('#rt_flown_c').value = '#000000'; pv(); };
+        const q = (k, x) => b.querySelector(`#rt_${k}_${x}`);
+        const pv = k => q(k, 'p').setAttribute('style', sw(q(k, 'c').value, +q(k, 'w').value || 1));
+        for (const k of ['filed', 'flown']) { q(k, 'c').onchange = () => pv(k); q(k, 'w').oninput = () => pv(k); }
+        const DEF = { filed: [2, '#048204'], flown: [1, '#000000'] };
+        b.querySelector('[data-b=def]').onclick = () => {
+            for (const k of ['filed', 'flown']) { q(k, 's').checked = true; q(k, 'w').value = DEF[k][0]; q(k, 'c').value = DEF[k][1]; pv(k); }
+        };
         b.querySelector('[data-b=ok]').onclick = () => {
-            M.route.flown = { show: b.querySelector('#rt_flown_s').checked, width: Math.max(1, Math.min(8, +b.querySelector('#rt_flown_w').value || 1)), color: b.querySelector('#rt_flown_c').value };
-            closeWin('routes'); mapObj.draw();
+            for (const k of ['filed', 'flown']) M.route[k] = { show: q(k, 's').checked, width: Math.max(1, Math.min(8, +q(k, 'w').value || 1)), color: q(k, 'c').value };
+            closeWin('routes'); updateMap();
         };
         b.querySelector('[data-b=cancel]').onclick = () => closeWin('routes');
     }
@@ -1904,9 +2018,9 @@
                 <label class="off">Logging Level:<input value="${p.logLevel}" disabled></label>
                 <label>Bin Size for Time Data (mins.):<input id="pBin" value="${p.bin}"></label>
                 <label>Auto Zoom To Fit Tracks:<select id="pZoom"><option value="1"${p.autoZoom ? ' selected' : ''}>Yes</option><option value="0"${p.autoZoom ? '' : ' selected'}>No</option></select></label>
-                <label class="off">Display Message History<input type="checkbox" checked disabled></label></div>`;
+                <label>Display Message History<input type="checkbox" id="pMsg"${p.msgHist ? ' checked' : ''}></label></div>`;
             const rts = `<div class="pt-props"><div>Default Route Display for Low Level Flights:</div>
-                <fieldset class="pm-rt off"><label><input type="checkbox" disabled${p.showFiled ? ' checked' : ''}> Show Filed Route</label></fieldset>
+                <fieldset class="pm-rt"><label><input type="checkbox" id="pFiled"${p.showFiled ? ' checked' : ''}> Show Filed Route</label></fieldset>
                 <fieldset class="pm-rt"><label><input type="checkbox" id="pFlown"${p.showFlown ? ' checked' : ''}> Show Flown Route</label></fieldset>
                 <div><button class="pt-btn" disabled>Additional Route Settings...</button></div></div>`;
             b.innerHTML = `<div class="pt-dlg"><div class="pt-tabs"><span data-t="gen">General</span><span data-t="rts">Routes</span></div>
@@ -1914,12 +2028,13 @@
             const read = () => {
                 const v = id => b.querySelector('#' + id);
                 if (v('pMin')) { p.minInst = Math.max(1, +v('pMin').value || 1); p.metric = v('pMet').value; p.bin = Math.max(5, Math.min(1440, +v('pBin').value || 60)); p.autoZoom = v('pZoom').value === '1'; }
-                if (v('pFlown')) p.showFlown = v('pFlown').checked;
+                if (v('pFlown')) { p.showFlown = v('pFlown').checked; p.showFiled = v('pFiled').checked; }
+                if (v('pMsg')) p.msgHist = v('pMsg').checked;
             };
             b.querySelectorAll('.pt-tabs span').forEach(s => { s.classList.toggle('cur', s.dataset.t === tab); s.onclick = () => { read(); tab = s.dataset.t; draw(); }; });
             b.querySelector('[data-b=ok]').onclick = () => {
                 read(); Object.assign(props, p); store.set('props', props); closeWin('props');
-                if (mapObj) { mapObj.M.autoZoom = props.autoZoom; mapObj.M.route.flown.show = props.showFlown; mapObj.draw(); }
+                if (mapObj) { mapObj.M.autoZoom = props.autoZoom; mapObj.M.route.flown.show = props.showFlown; mapObj.M.route.filed.show = props.showFiled; updateMap(); }
             };
             b.querySelector('[data-b=cancel]').onclick = () => closeWin('props');
         };
@@ -2065,6 +2180,6 @@
             if (d.enabled === false) status('Post-ops recorder is off.');
         } catch { /* Home still opens */ }
         showPage('home', false);
-        if (['dep', 'arr', 'carrier', 'aid', 'type', 'from', 'by'].some(k => qp.get(k))) runSearch();
+        if ([...CRITK, 'from', 'by'].some(k => qp.get(k))) runSearch();
     })();
 })();

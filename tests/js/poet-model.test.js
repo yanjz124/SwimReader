@@ -65,3 +65,16 @@ test('data quality presets use known expressions and operators', () => {
 test('CSV quotes cells that need it', () => {
     assert.equal(M.csv([['a', 'b,c'], ['"x"', null]]), 'a,"b,c"\r\n"""x""",\r\n');
 });
+
+test('filed routes, filed centers and distance', () => {
+    const f = { aid: 'USA1406', filed: 'KCLT PAN5 MERIL DCT RDU..RIC.OTT6 KBWI/0059', ctrs: 'ZTL ZDC', dist: 20, filedNm: 300, flownNm: 320 };
+    assert.equal(M.routeText(f.filed), 'KCLT PAN5 MERIL RDU RIC OTT6 KBWI');
+    assert.equal(M.subKey(f, 'dctr'), 'ZTL');
+    assert.equal(M.subKey(f, 'actr'), 'ZDC');
+    assert.equal(M.subKey(f, 'distBin', 10), '20 To 30');
+    assert.equal(M.metricValue(f, 'dist', 'plan'), 300);
+    const s = M.statsOf([f, { aid: 'X1' }]);
+    assert.equal(s.avgDist, 20);
+    assert.equal(s.nDist, 1);
+    assert.equal(s.avgActDist, 320);
+});

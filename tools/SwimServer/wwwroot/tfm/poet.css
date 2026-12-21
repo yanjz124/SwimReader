@@ -279,3 +279,13 @@ canvas.pt-adv { display: block; width: 100%; height: 100%; }
 .pt-findst span { border: 1px solid; border-color: #808080 #fff #fff #808080; height: 14px; padding: 0 4px; font-size: 11px; }
 .pt-findst .msg { flex: 1; }
 .pt-findst span:last-child { width: 90px; }
+
+/* Routing Information and Message History tabs (POET Figures 91, 92) */
+.pt-ri, .pt-mh { border-collapse: collapse; width: 100%; background: #fff; }
+.pt-ri th, .pt-mh th { background: #d4d0c8; font-weight: normal; border: 1px solid; border-color: #fff #808080 #808080 #fff; padding: 1px 4px; text-align: left; white-space: nowrap; }
+.pt-ri td { border-bottom: 1px solid #7fa5d8; padding: 1px 4px; vertical-align: top; cursor: default; }
+.pt-ri td.lab { text-align: right; white-space: nowrap; }
+.pt-ri tr.sel td { background: #0a246a; color: #fff; }
+.pt-mh td { border: 1px solid #c0c0c0; padding: 0 4px; white-space: nowrap; }
+.pt-mh td.n { text-align: right; }
+.pt-ri-msg { padding: 4px; color: #404040; }

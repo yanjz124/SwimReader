@@ -3,7 +3,8 @@
 // Figures 8, 128-135, 145-148). The window's own File/View/Settings menu, the cursor position
 // readout, the Routes Legend, rubber-band zoom (down-right in, up-left out), Zoom to Fit Tracks,
 // Undo Zoom (Ctrl+U), Reset Zoom (Ctrl+R) and Show/Hide Overlays. Flown tracks are the ERAM replay
-// recording (/api/tfm/postops/tracks); filed routes are not recorded and stay grayed. Sources and
+// recording (/api/tfm/postops/tracks); filed routes are the SFDPS filed route resolved through
+// NASR (/api/tfm/postops/routes). Sources and
 // deviations: docs/fidelity/postops.md. Colors are measured from Figure 8.
 (function (root) {
     const D2R = Math.PI / 180;
@@ -63,8 +64,9 @@
     }
     function tracksBox(tracks) {
         let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
-        for (const t of tracks) {
-            const q = xyOf(t.p);
+        for (const t of tracks) for (const p of [t.p, t.f]) {
+            if (!p) continue;
+            const q = xyOf(p);
             for (let k = 0; k < q.length; k += 2) { if (q[k] < a) a = q[k]; if (q[k + 1] < b) b = q[k + 1]; if (q[k] > c) c = q[k]; if (q[k + 1] > d) d = q[k + 1]; }
         }
         return a === Infinity ? null : [a, b, c, d];
@@ -131,7 +133,7 @@
             tracks: [], view: null, undo: [], legend: true, autoZoom: true, fitted: '', poly: [], polyDone: false,
             layers: Object.fromEntries(OVERLAYS.map(o => [o.k, o.def])), labels: { centers: false, grid: false },
             filter: { on: false, text: '' },
-            route: { flown: { show: true, width: 1, color: '#000000' }, filed: { show: false, width: 2, color: '#048204' } },
+            route: { flown: { show: true, width: 1, color: '#000000' }, filed: { show: true, width: 2, color: '#048204' } },
         };
         let g = null, base = null, baseKey = '';
         // Window-level listeners belong to this map only; a new map in the same window body
@@ -209,20 +211,33 @@
             c.setTransform(1, 0, 0, 1, 0, 0);
             c.drawImage(paintBase(W, H, dpr), 0, 0);
             c.setTransform(dpr, 0, 0, dpr, 0, 0);
-            if (M.layers.routes && M.route.flown.show) {
-                c.lineJoin = 'round';
-                const order = M.tracks.map((t, i) => [t, i]).sort((a, b) => (a[0].sel ? 1 : 0) - (b[0].sel ? 1 : 0));
-                for (const [t, i] of order) {
-                    c.strokeStyle = color(t, i); c.lineWidth = M.route.flown.width + (t.sel ? 2 : 0);
-                    c.beginPath();
-                    const a = xyOf(t.p), hw = W / 2, hh = H / 2;
-                    for (let k = 0; k < a.length; k += 2) {
-                        const x = hw + (a[k] - v.cx) * v.s, y = hh - (a[k + 1] - v.cy) * v.s;
-                        if (k) c.lineTo(x, y); else c.moveTo(x, y);
-                    }
-                    c.stroke();
+            const line = p => {
+                c.beginPath();
+                const a = xyOf(p), hw = W / 2, hh = H / 2;
+                for (let k = 0; k < a.length; k += 2) {
+                    const x = hw + (a[k] - v.cx) * v.s, y = hh - (a[k + 1] - v.cy) * v.s;
+                    if (k) c.lineTo(x, y); else c.moveTo(x, y);
                 }
-            }
+                c.stroke();
+            };
+            const order = M.tracks.map((t, i) => [t, i]).sort((a, b) => (a[0].sel ? 1 : 0) - (b[0].sel ? 1 : 0));
+            c.lineJoin = 'round';
+            // Filed routes under the flown ones (Figure 129: green filed, black actual). A route the
+            // Routing Information tab highlights is drawn wider.
+            if (M.layers.routes && M.route.filed.show)
+                for (const [t] of order) {
+                    if (!t.f) continue;
+                    c.strokeStyle = M.route.filed.color === 'rainbow' ? '#048204' : M.route.filed.color;
+                    c.lineWidth = M.route.filed.width + (t.sel ? 1 : 0) + (t.hl === 'filed' ? 3 : 0);
+                    line(t.f);
+                    if (t.a && t.hl === 'amended') { c.lineWidth = M.route.filed.width + 3; c.setLineDash([6, 4]); line(t.a); c.setLineDash([]); }
+                }
+            if (M.layers.routes && M.route.flown.show)
+                for (const [t, i] of order) {
+                    if (!t.p) continue;
+                    c.strokeStyle = color(t, i); c.lineWidth = M.route.flown.width + (t.sel ? 2 : 0) + (t.hl === 'flown' ? 3 : 0);
+                    line(t.p);
+                }
             if (M.poly.length) {
                 c.strokeStyle = '#ff0000'; c.fillStyle = 'rgba(255,0,0,0.12)'; c.lineWidth = 2;
                 c.beginPath();
@@ -239,7 +254,7 @@
             const r = M.route;
             const line = (col, w) => `<i style="border-top:${Math.max(1, w)}px solid ${col}"></i>`;
             let h = `<div class="pm-lrow${r.filed.show ? '' : ' off'}"><span>Filed Route(s)</span>${line(r.filed.color, r.filed.width)}</div>`;
-            if (r.flown.color === 'rainbow') M.tracks.slice(0, 12).forEach((t, i) => { h += `<div class="pm-lrow"><span>${esc(t.label)}</span>${line(color(t, i), r.flown.width)}</div>`; });
+            if (r.flown.color === 'rainbow') M.tracks.filter(t => t.p).slice(0, 12).forEach((t, i) => { h += `<div class="pm-lrow"><span>${esc(t.label)}</span>${line(color(t, i), r.flown.width)}</div>`; });
             else h += `<div class="pm-lrow"><span>Actual Route(s)</span>${line(r.flown.color, r.flown.width)}</div>`;
             legend.querySelector('.pm-lb').innerHTML = h;
         }
@@ -306,15 +321,16 @@
         function pickAt(px, py, additive) {
             const [W, H] = size(), v = view();
             let best = null, bd = 6;
-            M.tracks.forEach(t => {
-                const a = xyOf(t.p);
+            M.tracks.forEach(t => [M.route.flown.show && t.p, M.route.filed.show && t.f].forEach(p => {
+                if (!p) return;
+                const a = xyOf(p);
                 let px0 = 0, py0 = 0;
                 for (let k = 0; k < a.length; k += 2) {
                     const qx = W / 2 + (a[k] - v.cx) * v.s, qy = H / 2 - (a[k + 1] - v.cy) * v.s;
                     if (k) { const dd = segDist(px, py, px0, py0, qx, qy); if (dd < bd) { bd = dd; best = t; } }
                     px0 = qx; py0 = qy;
                 }
-            });
+            }));
             if (best) host.pick(best.key, additive);
         }
         area.addEventListener('keydown', e => {

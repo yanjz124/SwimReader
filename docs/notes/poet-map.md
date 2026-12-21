@@ -71,3 +71,17 @@ file a day from the TFMS purge timer, kept 90 days. `AsOf(id, at)` gives the def
 at a time; the FCA airspace searches turn it into an area spec with its floor and ceiling as the
 altitude band, and a flow-constrained line counts a crossing. Nothing before the first recorded
 day can be found. `GET /api/tfm/postops/fca?name&from&to` backs the viewer (31 days, 500 rows).
+
+## Filed routes and the Distance metric
+
+Post-ops legs now carry the SFDPS filed route (`OriginalRoute`, else `Route`), the latest amended
+route when it differs, the filed and flown lengths in NM, and the centers the filed route passes
+through (`ArtccBounds` over `wwwroot/ARTCC_BOUND.geojson`). All of it is computed in the post-ops
+join when the leg closes (`PostOpsRoutes` in Program.cs), so it costs one NASR resolve per leg.
+Flown distance is accumulated on `FlightState.AccumulateFlown` at every SFDPS position (one
+haversine per update); a flight restored from the snapshot after a restart has no first position
+and gets no flown distance, and `PostOpsReport.Distance` drops any track under 70% of the filed
+length. Legs closed before this change have no routes: the filed-route search fields cannot find
+them, but `POST /api/tfm/postops/routes` falls back to flight history (`flight-history/`, same
+callsign and airports, nearest after ON) so their Routing Information tab and Map filed route still
+draw. The same endpoint returns the flight-history SFDPS messages for the Message History tab.

@@ -25,6 +25,11 @@
         { k: 'fixFirst', t: 'Fix: ETMS Filed Arrival Fix', kind: 'text' },
         { k: 'fixLast', t: 'Fix: ETMS Final "Actual" Arrival Fix', kind: 'text' },
         { k: 'type', t: 'Flight: Aircraft Type', kind: 'text' },
+        { k: 'distPlan', t: 'Distance: User Filed', kind: 'num' },
+        { k: 'distAct', t: 'Distance: Actual', kind: 'num' },
+        { k: 'distDiff', t: 'Distance: Actual - User Filed', kind: 'num' },
+        { k: 'route', t: 'Routings: Filed Route', kind: 'text' },
+        { k: 'ctrs', t: 'Center: Filed Centers', kind: 'text' },
     ];
     const OPS = ['>', '>=', '=', '<=', '<', '<>', 'between', 'contains'];
     const OPNAME = { between: 'Between', contains: 'Contains' };
@@ -58,7 +63,10 @@
         { h: 'Airtime Bin', items: [{ k: 'airBin', t: 'Actual', p: 30 }, { k: 'airDiffBin', t: 'Actual - User Filed', p: 5 }] },
         { h: 'Day of Week', items: [{ k: 'offDow', t: 'Departure (actual)' }, { k: 'onDow', t: 'Arrival (actual)' }] },
         { h: 'Fix', items: [{ k: 'fixFirst', t: 'ETMS Filed Arrival Fix' }, { k: 'fixLast', t: 'ETMS Final "Actual" Arrival Fix' }, { k: 'fixChg', t: 'Changed ETMS Arrival Fix' }] },
-        { h: 'Routings', off: true }, { h: 'Sector/Center', off: true }, { h: 'Route', off: true }, { h: 'FCA/FEA', off: true }, { h: 'CDR', off: true },
+        { h: 'Routings', items: [{ k: 'route', t: 'Filed Route' }] },
+        { h: 'Sector/Center', items: [{ k: 'dctr', t: 'Filed Departure Center' }, { k: 'actr', t: 'Filed Arrival Center' }] },
+        { h: 'Distance Bin', items: [{ k: 'distBin', t: 'Actual - User Filed', p: 10 }] },
+        { h: 'Route', off: true }, { h: 'FCA/FEA', off: true }, { h: 'CDR', off: true },
     ];
     const SUBLEAF = {};
     for (const g of SUB) for (const i of g.items || []) SUBLEAF[i.k] = { ...i, h: g.h, name: g.h + ': ' + i.t };
@@ -102,9 +110,16 @@
             case 'fixFirst': return f.fixFirst || '(none)';
             case 'fixLast': return f.fixLast || '(none)';
             case 'fixChg': return 'Changed Arrival Fix: ' + yn(f.fixFirst && f.fixLast && f.fixChanged);
+            case 'route': return routeText(f.filed) || '(none)';
+            case 'dctr': return ctrsOf(f)[0] || '(none)';
+            case 'actr': { const c = ctrsOf(f); return c[c.length - 1] || '(none)'; }
+            case 'distBin': return numBin(f.dist, m);
         }
         return '(none)';
     }
+    // A route's elements without DCT, separators or a /time suffix (PostOpsReport.RouteTokens).
+    const routeText = r => String(r || '').toUpperCase().split(/[\s.]+/).map(t => t.replace(/\/.*$/, '')).filter(t => t && t !== 'DCT').join(' ');
+    const ctrsOf = f => String(f.ctrs || '').split(' ').filter(Boolean);
     // Flights split by one leaf, largest sub-group first (as the server orders groups).
     function subgroup(flights, k, p) {
         const m = new Map();
@@ -117,9 +132,11 @@
         const avg = a => { const x = a.filter(v => v != null); return x.length ? { v: x.reduce((s, y) => s + y, 0) / x.length, n: x.length } : { v: null, n: 0 }; };
         const off = avg(flights.map(f => f.offMin)), on = avg(flights.map(f => f.onMin)), air = avg(flights.map(f => f.airMin));
         const pa = avg(flights.map(f => f.airMin != null ? f.planAir : null)), aa = avg(flights.map(f => f.airMin != null ? f.actAir : null));
+        const di = avg(flights.map(f => f.dist)), pd = avg(flights.map(f => f.dist != null ? f.filedNm : null)), ad = avg(flights.map(f => f.dist != null ? f.flownNm : null));
         return { flights: flights.length, avgOff: off.v, nOff: off.n, avgOn: on.v, nOn: on.n, avgAir: air.v, nAir: air.n, avgPlanAir: pa.v, avgActAir: aa.v,
             hold: flights.filter(f => f.hold).length, fixChanged: flights.filter(f => f.fixChanged).length, nrp: flights.filter(f => f.nrp).length,
-            edct: flights.filter(f => f.edct).length, edctOk: flights.filter(f => f.edctOk === true).length };
+            edct: flights.filter(f => f.edct).length, edctOk: flights.filter(f => f.edctOk === true).length,
+            avgDist: di.v, nDist: di.n, avgPlanDist: pd.v, avgActDist: ad.v };
     }
 
     // A chart metric's value for a flight: m is air/off/on/hold/fix/nrp/edct, w is plan/act/diff.
@@ -133,6 +150,7 @@
             case 'fix': return f.fixFirst && f.fixLast ? (f.fixChanged ? 1 : 0) : null;
             case 'nrp': return f.nrp ? 1 : 0;
             case 'edct': return f.edct ? 1 : 0;
+            case 'dist': return w === 'plan' ? f.filedNm ?? null : w === 'act' ? f.flownNm ?? null : f.dist ?? null;
         }
         return null;
     }
@@ -168,5 +186,5 @@
     const csvCell = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const csv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 
-    root.PoetModel = { EXPR, OPS, OPNAME, opsFor, DQ, dqRules, SUB, SUBLEAF, subKey, subgroup, statsOf, metricValue, niceStep, histBins, csv };
+    root.PoetModel = { routeText, ctrsOf, EXPR, OPS, OPNAME, opsFor, DQ, dqRules, SUB, SUBLEAF, subKey, subgroup, statsOf, metricValue, niceStep, histBins, csv };
 })(typeof window !== 'undefined' ? window : globalThis);

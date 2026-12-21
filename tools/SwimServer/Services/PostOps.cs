@@ -44,14 +44,24 @@ sealed class PostOpsFlight
     public bool Nrp { get; set; }
     public DateTime? Edct { get; set; }
     public string? Status { get; set; }
+    // Filed (first) route and the latest amended route when it differs, from SFDPS at close.
+    public string? Filed { get; set; }
+    public string? Route { get; set; }
+    // Length of the filed route and of the flown track, nautical miles (POET's Distance metric).
+    public int? FiledNm { get; set; }
+    public int? FlownNm { get; set; }
+    // Centers the filed route passes through, in order, space separated ("ZTL ZDC ZNY").
+    public string? Ctrs { get; set; }
 }
 
 /// <summary>One TFMS flight on one pass.</summary>
 sealed record PostOpsSample(string Aid, string Dep, string Arr, string? Type, DateTime? Off, DateTime? On,
     DateTime? OrigDep, DateTime? OrigArr, DateTime? Etd, DateTime? Eta, string? ArrFix, string? Status, bool Holding);
 
-/// <summary>What SFDPS adds at close: the EDCT, NRP, and an actual departure when TFMS has none.</summary>
-sealed record PostOpsJoin(DateTime? Edct, bool Nrp, DateTime? Atd);
+/// <summary>What SFDPS adds at close: the EDCT, NRP, an actual departure when TFMS has none, and the
+/// filed and amended routes with the filed and flown distances and the filed centers.</summary>
+sealed record PostOpsJoin(DateTime? Edct, bool Nrp, DateTime? Atd, string? Filed = null, string? Route = null,
+    int? FiledNm = null, int? FlownNm = null, string? Ctrs = null);
 
 sealed class PostOpsRecorder
 {
@@ -128,6 +138,11 @@ sealed class PostOpsRecorder
                 o.Edct = j.Edct;
                 o.Nrp = j.Nrp;
                 o.Off ??= j.Atd;
+                o.Filed = j.Filed;
+                o.Route = j.Route;
+                o.FiledNm = j.FiledNm;
+                o.FlownNm = j.FlownNm;
+                o.Ctrs = j.Ctrs;
             }
         // A leg that never left the ground is not a flown leg.
         done.RemoveAll(o => o.Off == null && o.On == null);
@@ -223,7 +238,13 @@ static class PostOpsReport
 {
     public const int EdctEarly = 5, EdctLate = 5;
 
-    public sealed record Metrics(double? OffMin, double? OnMin, double? AirMin, bool FixChanged, bool? EdctOk);
+    public sealed record Metrics(double? OffMin, double? OnMin, double? AirMin, bool FixChanged, bool? EdctOk, double? DistNm = null);
+
+    /// <summary>POET's Distance: flown minus filed ground track, nautical miles. A flown track
+    /// shorter than 70% of the filed route was not tracked end to end (a restart, or a flight that
+    /// entered the NAS from outside), so it is left out.</summary>
+    public static double? Distance(PostOpsFlight f) =>
+        f.FiledNm is { } p && f.FlownNm is { } a && p > 0 && a >= 0.7 * p && a <= 3 * p + 200 ? a - p : null;
 
     public static Metrics Of(PostOpsFlight f)
     {
@@ -245,10 +266,14 @@ static class PostOpsReport
             var m = (T(off2) - T(e)).TotalMinutes;
             edct = m >= -EdctEarly && m <= EdctLate;
         }
-        return new Metrics(off, on, air, fix, edct);
+        return new Metrics(off, on, air, fix, edct, Distance(f));
     }
 
-    public sealed record Query(string? Dep, string? Arr, string? Carrier, string? Type, string? Aid);
+    /// <summary>Route: comma-separated route segments, any of which the filed route must contain
+    /// ("TXO.UKW3"); DepCtr/ArrCtr: the center of the filed route's first and last point; Ctrs: centers
+    /// the filed route passes through (POET guide pp 47-48, Figure 38).</summary>
+    public sealed record Query(string? Dep, string? Arr, string? Carrier, string? Type, string? Aid,
+        string? Route = null, string? DepCtr = null, string? ArrCtr = null, string? Ctrs = null);
 
     /// <summary>Carrier = the three-letter prefix of an airline callsign, else null.</summary>
     public static string? Carrier(string aid) =>
@@ -261,7 +286,36 @@ static class PostOpsReport
         Any(q.Dep, v => Eq(f.Dep, v)) && Any(q.Arr, v => Eq(f.Arr, v))
         && Any(q.Carrier, v => string.Equals(Carrier(f.Aid), v, StringComparison.OrdinalIgnoreCase))
         && Any(q.Type, v => string.Equals(f.Type, v, StringComparison.OrdinalIgnoreCase))
-        && Any(q.Aid, v => string.Equals(f.Aid, v, StringComparison.OrdinalIgnoreCase));
+        && Any(q.Aid, v => string.Equals(f.Aid, v, StringComparison.OrdinalIgnoreCase))
+        && Any(q.Route, v => RouteHas(f.Filed, v))
+        && Any(q.DepCtr, v => string.Equals(FiledCenters(f).FirstOrDefault(), v, StringComparison.OrdinalIgnoreCase))
+        && Any(q.ArrCtr, v => string.Equals(FiledCenters(f).LastOrDefault(), v, StringComparison.OrdinalIgnoreCase))
+        && Any(q.Ctrs, v => FiledCenters(f).Contains(v, StringComparer.OrdinalIgnoreCase));
+
+    public static string[] FiledCenters(PostOpsFlight f) =>
+        f.Ctrs?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+
+    /// <summary>Route elements, with DCT and the '.'/'..' and space separators dropped and a
+    /// "/time" or "/speed-altitude" suffix cut off.</summary>
+    public static string[] RouteTokens(string? route) =>
+        (route ?? "").ToUpperInvariant().Split(new[] { ' ', '.' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.IndexOf('/') is > 0 and var i ? t[..i] : t)
+            .Where(t => t != "DCT" && t != "/" && t.Length > 0).ToArray();
+
+    /// <summary>True when the route holds the segment's elements consecutively ("TXO.UKW3").</summary>
+    public static bool RouteHas(string? route, string seg)
+    {
+        var r = RouteTokens(route);
+        var s = RouteTokens(seg);
+        if (s.Length == 0 || r.Length < s.Length) return false;
+        for (int i = 0; i + s.Length <= r.Length; i++)
+        {
+            int k = 0;
+            while (k < s.Length && r[i + k] == s[k]) k++;
+            if (k == s.Length) return true;
+        }
+        return false;
+    }
 
     static bool Any(string? list, Func<string, bool> match) =>
         list == null || list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Any(match);
@@ -274,7 +328,7 @@ static class PostOpsReport
         return a.Length == 4 && a[0] == 'K' ? a[1..] : a;
     }
 
-    public static readonly string[] GroupBys = { "arr", "dep", "carrier", "type", "pair", "hour", "day", "fix", "all" };
+    public static readonly string[] GroupBys = { "arr", "dep", "carrier", "type", "pair", "hour", "day", "fix", "all", "depctr", "arrctr", "route" };
 
     /// <summary>A grouping may name several fields, comma-separated (POET's Selected flight
     /// groupings, in order); the key is their values joined by ", ".</summary>
@@ -301,12 +355,16 @@ static class PostOpsReport
         "type" => f.Type ?? "(none)",
         "pair" => Lid(f.Dep) + "-" + Lid(f.Arr),
         "hour" => Bin(f.On ?? f.Off, bin),
+        "depctr" => FiledCenters(f).FirstOrDefault() ?? "(none)",
+        "arrctr" => FiledCenters(f).LastOrDefault() ?? "(none)",
+        "route" => string.Join(' ', RouteTokens(f.Filed)) is { Length: > 0 } r ? r : "(none)",
         _ => Lid(f.Arr),
     };
 
     public sealed record Group(string Key, int Flights, double? AvgOff, double? AvgOn, double? AvgAir,
         int Hold, int FixChanged, int Nrp, int Edct, int EdctOk, double? AvgPlanAir = null, double? AvgActAir = null,
-        int NOff = 0, int NOn = 0, int NAir = 0, int Deleted = 0);
+        int NOff = 0, int NOn = 0, int NAir = 0, int Deleted = 0, double? AvgDist = null, int NDist = 0,
+        double? AvgPlanDist = null, double? AvgActDist = null);
 
     // ---- Expressions for Additional Selection Criteria and Data Quality (POET v2.2 User Guide
     // pp 53-54, 60-64, Figures 53, 59, 60): an Expression, an Operator and a Value. Only the
@@ -316,8 +374,9 @@ static class PostOpsReport
     {
         "airPlan", "airAct", "airDiff", "offPlan", "offAct", "offDiff", "onPlan", "onAct", "onDiff",
         "hold", "fixChg", "nrp", "edct", "edctOk", "fixFirst", "fixLast", "type",
+        "distPlan", "distAct", "distDiff", "route", "ctrs",
     };
-    static readonly HashSet<string> TextExpr = new() { "fixFirst", "fixLast", "type" };
+    static readonly HashSet<string> TextExpr = new() { "fixFirst", "fixLast", "type", "route", "ctrs" };
     public static readonly string[] Operators = { ">", ">=", "=", "<=", "<", "<>", "between", "contains" };
 
     /// <summary>One criterion. J joins it to the ones before it ("and"/"or", Additional Selection
@@ -351,6 +410,11 @@ static class PostOpsReport
             "fixFirst" => f.FixFirst,
             "fixLast" => f.FixLast,
             "type" => f.Type,
+            "distPlan" => m.DistNm != null ? f.FiledNm : null,
+            "distAct" => m.DistNm != null ? f.FlownNm : null,
+            "distDiff" => m.DistNm,
+            "route" => f.Filed,
+            "ctrs" => f.Ctrs,
             _ => null,
         };
     }
@@ -491,7 +555,10 @@ static class PostOpsReport
                 g.Value.Count(x => x.F.Hold), g.Value.Count(x => x.M.FixChanged), g.Value.Count(x => x.F.Nrp),
                 g.Value.Count(x => x.F.Edct != null), g.Value.Count(x => x.M.EdctOk == true),
                 Avg(g.Value.Select(x => AirTimes(x.F, x.M).Plan)), Avg(g.Value.Select(x => AirTimes(x.F, x.M).Act)),
-                g.Value.Count(x => x.M.OffMin != null), g.Value.Count(x => x.M.OnMin != null), g.Value.Count(x => x.M.AirMin != null)))
+                g.Value.Count(x => x.M.OffMin != null), g.Value.Count(x => x.M.OnMin != null), g.Value.Count(x => x.M.AirMin != null),
+                0, Avg(g.Value.Select(x => x.M.DistNm)), g.Value.Count(x => x.M.DistNm != null),
+                Avg(g.Value.Where(x => x.M.DistNm != null).Select(x => (double?)x.F.FiledNm)),
+                Avg(g.Value.Where(x => x.M.DistNm != null).Select(x => (double?)x.F.FlownNm))))
             .OrderByDescending(g => g.Flights).ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
     }
 }

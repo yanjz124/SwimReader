@@ -213,4 +213,38 @@ public class PostOpsTests
         Assert.Equal("16Z", PostOpsReport.KeyOf(ok, "hour"));
         Assert.Equal("1600Z", PostOpsReport.KeyOf(ok, "hour", 15));
     }
+    [Fact]
+    public void FiledRouteSegmentsCentersAndDistance()
+    {
+        var f = new PostOpsFlight
+        {
+            Aid = "USA1406", Dep = "CLT", Arr = "BWI", Filed = "KCLT PAN5 MERIL DCT RDU..RIC.OTT6 KBWI/0059",
+            Ctrs = "ZTL ZDC", FiledNm = 300, FlownNm = 320,
+        };
+        Assert.True(PostOpsReport.RouteHas(f.Filed, "RIC.OTT6"));
+        Assert.True(PostOpsReport.RouteHas(f.Filed, "MERIL RDU"));    // DCT is not an element
+        Assert.False(PostOpsReport.RouteHas(f.Filed, "OTT6.RIC"));
+        Assert.True(PostOpsReport.Matches(f, new PostOpsReport.Query(null, null, null, null, null, Route: "JEN,OTT6")));
+        Assert.False(PostOpsReport.Matches(f, new PostOpsReport.Query(null, null, null, null, null, Route: "JEN")));
+        Assert.True(PostOpsReport.Matches(f, new PostOpsReport.Query(null, null, null, null, null, DepCtr: "ZTL", ArrCtr: "ZDC", Ctrs: "ZDC")));
+        Assert.False(PostOpsReport.Matches(f, new PostOpsReport.Query(null, null, null, null, null, DepCtr: "ZDC")));
+        Assert.Equal("ZDC", PostOpsReport.KeyOf(f, "arrctr"));
+        Assert.Equal(20, PostOpsReport.Of(f).DistNm);
+        f.FlownNm = 150;   // tracked for half the route: not a whole flight
+        Assert.Null(PostOpsReport.Of(f).DistNm);
+    }
+
+    [Fact]
+    public void ArtccBoundsNameCentersAlongAPath()
+    {
+        var b = new ArtccBounds(new[]
+        {
+            ("ZAA", new List<(double, double)> { (30, -90), (30, -85), (35, -85), (35, -90) }),
+            ("ZBB", new List<(double, double)> { (30, -85), (30, -80), (35, -80), (35, -85) }),
+        });
+        Assert.Equal("ZAA", b.CenterAt(32, -88));
+        Assert.Null(b.CenterAt(40, -88));
+        Assert.Equal(new[] { "ZAA", "ZBB" }, b.CentersAlong(new List<(double, double)> { (32, -89), (32, -81) }));
+        Assert.InRange(ArtccBounds.PathNm(new List<(double, double)> { (32, -89), (33, -89) }), 59.9, 60.1);
+    }
 }

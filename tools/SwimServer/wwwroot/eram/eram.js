@@ -2168,6 +2168,7 @@ function classifyNwsPixel(r, g, b, a) {
 function remapTile(ctx, level) {
     const imageData = ctx.getImageData(0, 0, 256, 256);
     const d = imageData.data;
+    let any = false;
     for (let i = 0; i < d.length; i += 4) {
         const cat = classifyNwsPixel(d[i], d[i + 1], d[i + 2], d[i + 3]);
         if (cat === 0) { d[i + 3] = 0; continue; }
@@ -2191,8 +2192,64 @@ function remapTile(ctx, level) {
             d[i] = 0; d[i + 1] = 204; d[i + 2] = 255;
         }
         d[i + 3] = 255;
+        any = true;
     }
-    ctx.putImageData(imageData, 0, 0);
+    if (any) ctx.putImageData(imageData, 0, 0);
+    else ctx.clearRect(0, 0, 256, 256);
+    return any;
+}
+
+// ── Recolor work off the critical path ───────────────────────────────────────────────────
+// remapTile reads back and rewrites 65,536 pixels: ~5 ms a tile. A zoom on a full-screen scope
+// asks for ~120 tiles at once, and doing them all inside createTile froze the page for 0.6-0.8 s
+// (measured live, 2026-12-21). Now (1) each recolored tile is cached, so a tile the prefetch
+// already did is one drawImage, and (2) the recolor itself runs in 8 ms slices between frames,
+// visible tiles first, prefetch after. Leaflet keeps the previous zoom's tiles up until the new
+// ones report done, so a tile finishing a frame later never shows a hole. Empty tiles (most of
+// the map) are cached as EMPTY and cost no memory.
+const WX_EMPTY = 'empty';
+const _wxRemapCache = new Map();   // `${gen}|${level}|${key}` -> canvas | WX_EMPTY
+const WX_REMAP_MAX = 600;          // entries; only tiles with weather hold a 256 KB canvas
+function wxRemapGet(key) {
+    const e = _wxRemapCache.get(key);
+    if (e !== undefined) { _wxRemapCache.delete(key); _wxRemapCache.set(key, e); }   // LRU touch
+    return e;
+}
+function wxRemapPut(key, v) {
+    _wxRemapCache.set(key, v);
+    while (_wxRemapCache.size > WX_REMAP_MAX) _wxRemapCache.delete(_wxRemapCache.keys().next().value);
+}
+// Draw `paint(ctx)` into a scratch canvas, recolor it, cache and return the result.
+function wxRemapNow(key, level, paint) {
+    const hit = wxRemapGet(key);
+    if (hit !== undefined) return hit;
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingEnabled = false;
+    paint(g);
+    const v = remapTile(g, level) ? c : WX_EMPTY;
+    wxRemapPut(key, v);
+    return v;
+}
+const _wxJobsNow = [], _wxJobsLater = [];
+let _wxSliceQueued = false;
+function wxSchedule(job, visible) {
+    (visible ? _wxJobsNow : _wxJobsLater).push(job);
+    if (!_wxSliceQueued) { _wxSliceQueued = true; setTimeout(_wxSlice, 0); }
+}
+function _wxSlice() {
+    _wxSliceQueued = false;
+    const t0 = performance.now();
+    while (_wxJobsNow.length || _wxJobsLater.length) {
+        const job = _wxJobsNow.length ? _wxJobsNow.shift() : _wxJobsLater.shift();
+        try { job(); } catch (e) { console.error('[NEXRAD]', e); }
+        if (performance.now() - t0 > 8) break;
+    }
+    if (_wxJobsNow.length || _wxJobsLater.length) { _wxSliceQueued = true; setTimeout(_wxSlice, 0); }
+}
+function wxPaintTile(ctx, v) {
+    if (v && v !== WX_EMPTY) ctx.drawImage(v, 0, 0);
 }
 
 // ── Weather tile cache + neighbor-zoom prefetch ────────────────────────────────────────────
@@ -2240,33 +2297,39 @@ const MrmsEramLayer = L.GridLayer.extend({
         // by asking for an EPSG:4326 bbox for a Mercator tile — so this adds no new distortion.
         const slot = nexradReplayTime();
         if (slot) {
-            const draw = src => {
-                if (!src) return;
+            const rkey = `${slot}|${level}|${coords.z}/${coords.x}/${coords.y}`;
+            const crop = (src, g) => {
                 const x1 = (sw.lng - CONUS_W) / (CONUS_E - CONUS_W) * src.width;
                 const x2 = (ne.lng - CONUS_W) / (CONUS_E - CONUS_W) * src.width;
                 const y1 = (CONUS_N - ne.lat) / (CONUS_N - CONUS_S) * src.height;
                 const y2 = (CONUS_N - sw.lat) / (CONUS_N - CONUS_S) * src.height;
                 // Wholly outside the CONUS composite (Alaska, Hawaii, ocean) → leave it blank.
                 if (x2 <= 0 || x1 >= src.width || y2 <= 0 || y1 >= src.height) return;
-                ctx.imageSmoothingEnabled = false;
-                ctx.drawImage(src, x1, y1, x2 - x1, y2 - y1, 0, 0, 256, 256);
-                remapTile(ctx, level);
+                g.drawImage(src, x1, y1, x2 - x1, y2 - y1, 0, 0, 256, 256);
             };
-            // Composite already decoded → draw now, so a zoom in replay is seamless too.
-            if (_conusReady.has(slot)) { draw(_conusReady.get(slot)); finish(); return tile; }
-            conusComposite(slot).then(src => { draw(src); done(null, tile); })
-                                .catch(() => done(null, tile));
+            const later = src => wxSchedule(() => {
+                if (src) wxPaintTile(ctx, wxRemapNow(rkey, level, g => crop(src, g)));
+                done(null, tile);
+            }, true);
+            const hit = wxRemapGet(rkey);
+            if (hit !== undefined) { wxPaintTile(ctx, hit); finish(); return tile; }
+            if (_conusReady.has(slot)) { later(_conusReady.get(slot)); return tile; }
+            conusComposite(slot).then(later).catch(() => done(null, tile));
             return tile;
         }
 
-        const e = wxImage(nexradTileUrl(bbox));
-        const draw = ent => {
-            if (ent.state !== 'ok') return;   // blank tile on error
-            ctx.drawImage(ent.img, 0, 0, 256, 256);
-            remapTile(ctx, level);
-        };
-        if (e.state !== 'loading') { draw(e); finish(); }
-        else e.waiters.push(ent => { draw(ent); done(null, tile); });
+        const url = nexradTileUrl(bbox);
+        const rkey = `${wxGen}|${level}|${url}`;
+        const hit = wxRemapGet(rkey);
+        if (hit !== undefined) { wxPaintTile(ctx, hit); finish(); return tile; }
+        const e = wxImage(url);
+        const later = ent => wxSchedule(() => {
+            if (ent.state === 'ok')   // blank tile on error
+                wxPaintTile(ctx, wxRemapNow(rkey, level, g => g.drawImage(ent.img, 0, 0, 256, 256)));
+            done(null, tile);
+        }, true);
+        if (e.state !== 'loading') later(e);
+        else e.waiters.push(later);
         return tile;
     }
 });
@@ -2292,7 +2355,15 @@ function _wxPump() {
         const e = wxImage(job.url);
         if (e.state !== 'loading') continue;
         _wxActive++;
-        e.waiters.push(() => { _wxActive--; _wxPump(); });
+        const gen = job.gen, url = job.url;
+        e.waiters.push(ent => {
+            _wxActive--; _wxPump();
+            const level = nexradLevel;
+            if (ent.state === 'ok' && gen === wxGen && level > 0)
+                wxSchedule(() => {
+                    if (gen === wxGen) wxRemapNow(`${gen}|${level}|${url}`, level, g => g.drawImage(ent.img, 0, 0, 256, 256));
+                }, false);
+        });
     }
 }
 function _wxQueueRing(layer, z, pad, out) {
@@ -2370,6 +2441,8 @@ function refreshNexrad() {
     if (!nexradLayer) return;
     wxGen++;   // new weather: don't serve the previous 5 minutes from cache
     for (const k of _wxImgCache.keys()) if (!k.startsWith(`${wxGen}|`)) _wxImgCache.delete(k);
+    if (!nexradReplayTime()) for (const k of _wxRemapCache.keys()) if (!k.startsWith(`${wxGen}|`)) _wxRemapCache.delete(k);
+    _wxJobsLater.length = 0;   // background recolors of the old weather
     const oldLayer = nexradLayer;
     const newLayer = createNexradLayer();
     nexradLayer = newLayer;

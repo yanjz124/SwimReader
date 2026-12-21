@@ -354,12 +354,12 @@
              #map-container on resize so they can't fall off-screen. The
              data-no-overlap-with pairing makes them push each other apart
              when dragged into the same space. -->
-        <div id="ra" data-no-overlap-with="mca">
-            <div id="ra-content"></div>
+        <div id="ra" class="eram-ra" data-no-overlap-with="mca">
+            <div id="ra-content" class="eram-ra-body"></div>
         </div>
-        <div id="mca" data-no-overlap-with="ra">
-            <div id="mca-preview"><span class="mca-cursor">_</span></div>
-            <div id="mca-feedback"></div>
+        <div id="mca" class="eram-mca" data-no-overlap-with="ra">
+            <div id="mca-preview" class="eram-mca-pa"><span class="mca-cursor">_</span></div>
+            <div id="mca-feedback" class="eram-mca-fb"></div>
             <button id="mca-kb-btn" title="Open on-screen keyboard (for touchscreen MCA input)" aria-label="Open keyboard">&#9000;&#xFE0E;</button>
             <input id="mca-mobile-input" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
         </div>

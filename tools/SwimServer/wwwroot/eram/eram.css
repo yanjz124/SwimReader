@@ -906,21 +906,8 @@ body.tmu-mode .ac-leader { display: none !important; }
 #ra.box-dragging {
     outline: 2px solid #fff; cursor: move;
 }
-#mca-preview {
-    background: #000000; border: 1px solid #888; color: #ffffff;
-    padding: 3px 6px; width: 400px; box-sizing: border-box;
-    font-size: 14px; font-weight: normal; line-height: 18px;
-    white-space: pre; overflow: hidden; text-overflow: ellipsis;
-    min-height: 28px; display: flex; align-items: center;
-}
-#mca-feedback {
-    background: #000000; border: 1px solid #888; border-top: none; color: #ffffff;
-    padding: 3px 6px; width: 400px; box-sizing: border-box;
-    font-size: 14px; font-weight: normal; line-height: 18px;
-    /* Long feedback lines wrap within the fixed-width box so MCA never
-       grows horizontally with message length. Vertical growth is OK. */
-    white-space: pre-wrap; word-break: break-word; min-height: 68px;
-}
+/* Box look (colors, size, lines) is shared with the EDST: .eram-mca-pa / .eram-mca-fb in
+   /shared/eram-style.css. */
 #mca-kb-btn {
     position: absolute; top: 0; right: -28px;
     width: 24px; height: 24px; padding: 0;
@@ -945,7 +932,7 @@ body.tmu-mode .ac-leader { display: none !important; }
     /* Pre-layout fallback only — layoutMcaRa() parks the RA directly on top
        of the MCA so it grows upward and the two can never overlap. */
     bottom: 130px; right: 30px;
-    max-width: calc(100vw - 60px);
+    max-width: min(calc(100vw - 60px), calc(50ch + 14px));
     font-family: var(--eram-font);
     user-select: none;
     cursor: var(--eram-cursor) !important;
@@ -954,23 +941,10 @@ body.tmu-mode .ac-leader { display: none !important; }
 #ra * {
     cursor: var(--eram-cursor) !important;
 }
-#ra-content {
-    background: #000000; border: 1px solid #888; color: #ffffff;
-    padding: 3px 6px;
-    /* FIXED width (not max-content). A content-sized box changed width with every
-       readout, which both left long routes un-wrapped until they hit the cap and made
-       the box bump sideways as it resized. A fixed 56-column width wraps a filed route
-       or remarks and grows only TALLER, so the box never shifts horizontally.
-       layoutMcaRa() keeps it on-screen and off the MCA. */
-    width: 56ch; max-width: 100%;
-    min-height: 100px;
-    font-size: 14px; line-height: 18px; white-space: pre-wrap; word-break: normal;
-    /* Safety net: let space-less strings (e.g. a filed route) wrap instead of
-       overflowing. showFlightInRA() also injects break points at fix separators
-       so the route breaks at fix boundaries rather than mid-fix. */
-    overflow-wrap: break-word;
-    font-weight: normal;
-}
+/* #ra-content look is .eram-ra-body in /shared/eram-style.css (shared with the EDST). Its
+   width is FIXED (.eram-ra, 50 columns), not content-sized, so a long route wraps and the box
+   only grows taller instead of bumping sideways; showFlightInRA() puts break points after fix
+   separators. layoutMcaRa() keeps it on-screen and off the MCA. */
 
 /* ── Master Toolbar System ── */
 #tb-tearoff {
@@ -1223,7 +1197,6 @@ body.tb-active #sidebar-wrapper { top: 70px; }
 .ac-sym-hold.emrg { color: #ff4444; }
 /* 4.2.5: Non-ADS-B indicator */
 .ac-rdb-nonadsb { color: #f08070; }
-#ra-content .ra-nonadsb { color: #f08070; }   /* coral A, TI 6110.100 6.2 */
 
 /* R-side list views (TI 6110.100 ch. 8, 11.2, 12, 13.3-13.5): views.js */
 .ev-view {

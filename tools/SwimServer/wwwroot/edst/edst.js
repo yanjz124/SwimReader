@@ -2677,9 +2677,9 @@
     }
     addEventListener('resize', mcaRaPlace);
     const mcaV = mcaRaView('mca', 'mcav');
-    mcaV.querySelector('.vbody').innerHTML = '<div class="mca-pa"></div><div class="mca-fb"></div>';
+    mcaV.querySelector('.vbody').innerHTML = '<div class="mca-pa eram-mca-pa"></div><div class="mca-fb eram-mca-fb"></div>';
     const raV = mcaRaView('ra', 'rav');
-    raV.querySelector('.vbody').innerHTML = '<div class="ra-body"></div>';
+    raV.querySelector('.vbody').innerHTML = '<div class="ra-body eram-ra-body"></div>';
 
     const mca = EramMca.create({ maxChars: 1500, process: (cmd) => dsideCommand(cmd), render: () => mcaRender() });
     function mcaRender() {
@@ -2688,9 +2688,12 @@
     }
     function mcaRaStyle() {
         const fpx = FONT_PX[S.mcaV.font] || 14, rpx = FONT_PX[S.raV.font] || 14;
-        Object.assign(mcaV.style, { fontSize: fpx + 'px', width: `calc(${S.mcaV.width}ch + 14px)`, filter: `brightness(${0.2 + S.mcaV.bright / 125})` });
-        mcaV.querySelector('.mca-pa').style.minHeight = (S.mcaV.paLines * 1.25) + 'em';
-        Object.assign(raV.style, { fontSize: rpx + 'px', width: `calc(${S.raV.width}ch + 14px)`, filter: `brightness(${0.2 + S.raV.bright / 125})` });
+        // BRIGHT 80 and up is full white, the same as the ERAM scope's boxes (the defaults are 80
+        // and 76); lower values dim. The real step-to-intensity curve is not published.
+        const bright = (b) => `brightness(${Math.min(1, 0.2 + b / 100)})`;
+        Object.assign(mcaV.style, { fontSize: fpx + 'px', width: `calc(${S.mcaV.width}ch + 14px)`, filter: bright(S.mcaV.bright) });
+        mcaV.querySelector('.mca-pa').style.minHeight = `calc(${S.mcaV.paLines * 1.3}em + 8px)`;
+        Object.assign(raV.style, { fontSize: rpx + 'px', width: `calc(${S.raV.width}ch + 14px)`, filter: bright(S.raV.bright) });
     }
     function showRaise(id) {
         const v = views[id], g = S.views[id];

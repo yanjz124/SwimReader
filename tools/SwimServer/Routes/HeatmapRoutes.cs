@@ -330,6 +330,10 @@ static class HeatmapRoutes
     internal static bool InWindow(int hour, int from, int to) =>
         from == to ? true : from < to ? hour >= from && hour < to : hour >= from || hour < to;
 
+    /// <summary>True when the one-minute load average is past one per core, or a build is already
+    /// running: an on-request build then waits for a later request.</summary>
+    internal static bool Busy() => BuildGate.CurrentCount == 0 || Load1() > Environment.ProcessorCount;
+
     private static double Load1()
     {
         try { return double.Parse(File.ReadAllText("/proc/loadavg").Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture); }

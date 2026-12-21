@@ -16,8 +16,9 @@ pieces, each with origin, destination, first/last record time and points. `Servi
   before it. With no recording at all, nothing is pruned.
 - **Older hours are indexed on demand.** An ERAM hour reduced before this existed has heatmap
   caches but no index; `BuildHour` rebuilds it, the overnight preload treats it as unbuilt, and a
-  tracks request builds up to two such hours (newest first) and returns `pendingHours` for the
-  rest. The page re-asks every second while hours are pending.
+  tracks request builds one such hour (newest first), none while a build is running or the
+  load average is past one per core, and returns `pendingHours` for the rest. The page re-asks
+  every 5 s while hours are pending.
 - **The hour still being recorded is never indexed**, so a leg that landed in it comes back
   `partial` (drawn from what is indexed) and is asked for again every two minutes.
 - **Matching**: same callsign, pieces overlapping 20 minutes either side of OFF..ON, and origin and
@@ -27,3 +28,15 @@ pieces, each with origin, destination, first/last record time and points. `Servi
   `CacheVersion` did not need a bump.
 - LADD callsigns are stored with no callsign by the reduction, so they have no track; the endpoint
   also refuses a LADD callsign unless revealed, like `/api/tfm/postops`.
+
+## "POET is extremely laggy" (12-21, right after the Map went live)
+
+Measured with 1,500 flights listed in one group (mock data, desktop Chromium): **a row click took
+208 ms**, of which 135 ms was rebuilding the whole results table and ~25 ms reprojecting every track
+point for the map. The table had been rebuilt on every selection change since before the Map;
+the Map made each click do more on top. Now a selection only restyles rows (`showSel`), rows share
+one delegated listener instead of two each, and each track is projected once (`xyOf`, a WeakMap
+on the point array): **39 ms with the Map, 12 ms without**. Server side, the parsed index of the
+last six hours is kept in memory (`FlownTracks.Read`), since every opened group asked for the same
+hours again and an hour is every flight in the NAS; and on-request indexing dropped from two hours
+to one, skipped while the Pi is busy, so an open POET page cannot keep a core reducing recordings.

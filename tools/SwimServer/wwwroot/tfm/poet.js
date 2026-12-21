@@ -474,20 +474,31 @@
             sortKey = sortKey && sortKey.k === k ? { k, d: -sortKey.d } : { k, d: 1 };
             drawResults();
         }));
-        body.querySelectorAll('tr[data-r]').forEach(tr => {
-            tr.addEventListener('click', e => {
-                const r = tr.dataset.r;
-                if (e.target.classList.contains('tg')) return toggleRow(r);
-                if (!(e.ctrlKey || e.metaKey)) S.sel.clear();
-                if (S.sel.has(r) && (e.ctrlKey || e.metaKey)) S.sel.delete(r); else S.sel.add(r);
-                drawResults();
-            });
-            tr.addEventListener('dblclick', () => {
-                const r = tr.dataset.r;
-                if (r.startsWith('f:')) return openFlight(r.slice(2));
-                toggleRow(r);
-            });
+        // One listener on the body for every row: a group can list 2,000 flights.
+        const tb = body.querySelector('tbody');
+        tb.addEventListener('click', e => {
+            const tr = e.target.closest('tr[data-r]');
+            if (!tr) return;
+            const r = tr.dataset.r;
+            if (e.target.classList.contains('tg')) return toggleRow(r);
+            if (!(e.ctrlKey || e.metaKey)) S.sel.clear();
+            if (S.sel.has(r) && (e.ctrlKey || e.metaKey)) S.sel.delete(r); else S.sel.add(r);
+            showSel();
         });
+        tb.addEventListener('dblclick', e => {
+            const tr = e.target.closest('tr[data-r]');
+            if (!tr) return;
+            const r = tr.dataset.r;
+            if (r.startsWith('f:')) return openFlight(r.slice(2));
+            toggleRow(r);
+        });
+    }
+    // A selection change only restyles rows and redraws the map: rebuilding the table for it took
+    // 135 ms with 1,500 flights listed, on every click.
+    function showSel() {
+        const t = wins.table;
+        if (t) t.querySelectorAll('tr[data-r]').forEach(tr => tr.classList.toggle('sel', S.sel.has(tr.dataset.r)));
+        updateMap();
     }
     async function toggleRow(r) {
         if (S.open.has(r)) { S.open.delete(r); drawResults(); drawChart(); return; }
@@ -530,7 +541,7 @@
         const f = findFlight(k);
         if (!f) return;
         const id = 'fl:' + k;
-        if (!S.sel.has('f:' + k)) { S.sel.add('f:' + k); drawResults(); }
+        if (!S.sel.has('f:' + k)) { S.sel.add('f:' + k); showSel(); }
         const body = win(id, `${mdy(f.off || f.on)} ${f.aid}`, { rect: [0.2, 0.15, 0.6, 0.55] });
         const carrier = /^[A-Z]{3}\d/.test(f.aid) ? f.aid.slice(0, 3) : '';
         const dow = t => t ? new Date(t).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) : '<null>';
@@ -709,7 +720,7 @@
     }
     // A leg whose hours are recorded but not yet indexed comes back pending (the server indexes a
     // couple of hours per request), or partial while its last hour is still being recorded; both
-    // are asked for again later, a pending one up to 40 times.
+    // are asked for again later, a pending one every 5 s up to 60 times.
     async function fetchTracks(list) {
         trkBusy = true;
         const batch = list.slice(0, 300);
@@ -725,7 +736,7 @@
             for (const t of d.tracks || []) {
                 const k = fKey(batch[t.i]), old = S.trk.get(k), tries = (old && old.tries || 0) + 1;
                 let wait = 0;
-                if (t.state === 'pending' && tries < 40) wait = d.pendingHours > 0 ? 1000 : 30000;
+                if (t.state === 'pending' && tries < 60) wait = d.pendingHours > 0 ? 5000 : 30000;
                 else if (t.state === 'partial' && tries < 40) wait = 120000;
                 S.trk.set(k, { state: t.state === 'pending' && !wait ? 'none' : t.state, p: t.p, tries, next: wait ? Date.now() + wait : 0 });
                 if (wait) soonest = Math.min(soonest, wait);
@@ -740,7 +751,7 @@
     function pickFromMap(key, additive) {
         if (!additive) S.sel.clear();
         S.sel.add('f:' + key);
-        drawResults();
+        showSel();
         const tr = wins.table && wins.table.querySelector(`tr[data-r="${CSS.escape('f:' + key)}"]`);
         if (tr) tr.scrollIntoView({ block: 'nearest' });
     }

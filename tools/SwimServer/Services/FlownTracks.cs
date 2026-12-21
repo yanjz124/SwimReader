@@ -74,7 +74,28 @@ static class FlownTracks
         catch (Exception ex) { Console.WriteLine($"[POET] flown-track write failed: {ex.Message}"); }
     }
 
+    // The last few hours read, kept parsed: a page asks again for the same hours as each group is
+    // opened, and parsing an hour (every flight in the NAS) is the expensive part on the Pi.
+    private const int ReadCacheHours = 6;
+    private static readonly LinkedList<(DateTime Hour, Dictionary<string, List<Seg>> Index)> _recent = new();
+    private static readonly object _recentLock = new();
+
     public static Dictionary<string, List<Seg>>? Read(DateTime hour)
+    {
+        lock (_recentLock)
+            for (var n = _recent.First; n != null; n = n.Next)
+                if (n.Value.Hour == hour) { _recent.Remove(n); _recent.AddFirst(n); return n.Value.Index; }
+        var d = ReadFile(hour);
+        if (d != null)
+            lock (_recentLock)
+            {
+                _recent.AddFirst((hour, d));
+                while (_recent.Count > ReadCacheHours) _recent.RemoveLast();
+            }
+        return d;
+    }
+
+    private static Dictionary<string, List<Seg>>? ReadFile(DateTime hour)
     {
         var p = PathFor(hour);
         if (!File.Exists(p)) return null;

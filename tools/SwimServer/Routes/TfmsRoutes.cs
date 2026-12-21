@@ -844,8 +844,8 @@ static class TfmsRoutes
         });
 
         // POET Map flown tracks (FlownTracks): the recorded ERAM positions of each listed leg, read
-        // from the per-hour index the heatmap's ERAM reduction writes. Up to two closed hours that
-        // are recorded but not yet indexed are built per request; the rest come back as
+        // from the per-hour index the heatmap's ERAM reduction writes. One closed hour that
+        // is recorded but not yet indexed is built per request (none while the box is busy); the rest come back as
         // pendingHours so the page asks again. LADD callsigns get no track unless revealed.
         app.MapPost("/api/tfm/postops/tracks", async (HttpContext c) =>
         {
@@ -870,11 +870,15 @@ static class TfmsRoutes
                 if (windows[i] is { } w)
                     for (var h = FlownTracks.Floor(w.from); h <= w.to; h = h.AddHours(1)) need.Add(h);
 
+            // One hour per request, and none while the box is busy: reducing an ERAM hour is a few
+            // hundred MB of JSON, and the page asks again on its own. The overnight preload does the
+            // bulk of it.
             int built = 0, pending = 0;
+            bool busy = HeatmapRoutes.Busy();
             foreach (var h in need.Reverse())
             {
                 if (have.Contains(h) || h >= current || !recorded.TryGetValue(h, out var files)) continue;
-                if (built >= 2) { pending++; continue; }
+                if (built >= 1 || busy) { pending++; continue; }
                 await HeatmapRoutes.EnsureFlownHour(h, files);
                 built++;
                 if (FlownTracks.Has(h)) have.Add(h);

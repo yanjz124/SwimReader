@@ -1326,10 +1326,10 @@ function drawHistory(t) {
     const p = geoToScreen(historyReturn.GeoLocation);
     if (p.x < -4 || p.x > view.W + 4 || p.y < -4 || p.y > view.H + 4) continue;
 
-    // Brightness decreases with array position: compress range for better visibility
-    // Position 0 = 80%, position 9 = 35% (less extreme fade)
-    const fadeFactor = 0.35 + (0.45 * (1 - i / (prefSet.HistoryNum - 1)));
-    const brightness = Math.round(prefSet.Brightness.History * fadeFactor);
+    // Each slot is drawn in its own Table B-1 color (History 1-5, 5 also for 6-10) at the HST
+    // brightness, nothing else. An extra per-slot fade (80% newest to 35% oldest) used to sit on
+    // top, darkening a palette that already steps down, so trails went nearly black.
+    const brightness = prefSet.Brightness.History;
 
     // Use ForeColor from TargetReturn object
     const c = historyReturn.ForeColor || COLORS.Return;

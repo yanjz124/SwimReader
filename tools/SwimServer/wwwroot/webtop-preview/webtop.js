@@ -277,9 +277,9 @@
         const W = desk.clientWidth, H = desk.clientHeight;
         // Scopes and the workstation open filling the screen, as the real ones do; web pages cascade.
         const big = a.kind !== 'web';
-        const w = big ? W - 40 : Math.min(1100, W - 60), h = big ? H - 30 : Math.min(760, H - 40);
+        const w = big ? W - 40 : Math.min(1100, W - 260), h = big ? H - 30 : Math.min(760, H - 40);
         const off = 24 * (cascade++ % 8);
-        Object.assign(el.style, { left: (big ? 20 : 40 + off) + 'px', top: (big ? 10 : 20 + off) + 'px', width: w + 'px', height: h + 'px' });
+        Object.assign(el.style, { left: (big ? 20 : 220 + off) + 'px', top: (big ? 10 : 20 + off) + 'px', width: w + 'px', height: h + 'px' });
         desk.appendChild(el);
         const r = { app: a, url, mode: 'desk', el, frame: f, min: false, title: a.name };
         hookFrame(r);

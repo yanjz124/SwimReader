@@ -998,3 +998,6 @@ static class TfmsRoutes
     sealed class TrackReq { public List<TrackAsk>? Flights { get; set; } }
     private static readonly System.Text.Json.JsonSerializerOptions TrackReqJson = new() { PropertyNameCaseInsensitive = true };
 }
+
+/// <summary>Body of <c>POST /api/tfm/compliance/reason</c>.</summary>
+sealed record ReasonPost(string? Key, string? Reason, string? Comments, string? Facility, string? Initials);

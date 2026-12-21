@@ -433,16 +433,22 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   A track in a set zone takes no CA or MCI alert.
 - **Ours, because it is adaptation:** every number. Type 1 is the cutoff point (1 NM out) to 2 NM
   down the runway, 0.5 NM either side, below field + 1,000 ft; type 2 the cutoff to the initiate
-  point (10 NM out), 1 NM either side, below the 3° glideslope + 1,500 ft; type 3 within 15 NM of
+  point (20 NM out), 1 NM either side to 10 NM and widening to 1.5 NM at 20 NM, below the 3°
+  glideslope + 1,500 ft; type 3 within 15 NM of
   a runway threshold below field + 6,000 ft; type 4 the rest. Lateral standards from JO 7110.65
-  5-5-4: 1 NM in type 1 (7110.65 has no radar standard on the runway), 2.5 NM in type 2, 3 NM in
-  types 3 and 4 (5-5-4's 5 NM applies beyond 40 NM of the antenna, and the antennas are not known
+  5-5-4: 1 NM in type 1 (7110.65 has no radar standard on the runway), 2.5 NM in type 2 within 10 NM (3 NM
+  in its outer part, where 5-5-4 does not allow 2.5), 3 NM in types 3 and 4 (5-5-4's 5 NM applies beyond 40 NM of the antenna, and the antennas are not known
   here). Vertical stays 1,000 ft. Zones exist only for K/P four-letter airports in the runway DB;
   type 2 zones are named by runway id, not an adapted name. Defaults: type 2 zones SET, type 1 CLR
   (as Fig. 4-10 shows BOS). The default airport for `CA Q Q` is the zone airport nearest the scope
   center. Zone state is local to this scope like G29, and the supervisor privilege is not checked.
 - **Replaced:** DGScope's auto-built 30 NM final-approach corridors, which suppressed CA on every
   final from the threshold out. A profile's own `ConflictAlertSuppressionVolumes` still apply.
+- **Changed 2026-12-21:** type 2 first ended 10 NM out and was 1 NM wide. Parallel finals join
+  12-20 NM out, so aircraft side by side there (often about 1 NM apart, converging in altitude on
+  the step-down) took the 3 NM type 3 standard and alerted on almost every parallel approach. The
+  zone now reaches 20 NM and widens past 10 NM to take aircraft still turning on. Trade-off: an
+  aircraft that overshoots toward the next final inside a set zone does not alert.
 
 ### G31 — Emergency airports / heliports and the Hospital list, TI 6191.409 §7.1, §7.2, §7.5-7.7 (2026-12-20)
 

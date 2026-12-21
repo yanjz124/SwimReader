@@ -1339,7 +1339,7 @@ function drawOverlay() {
         ctx.strokeStyle = aptCol;
         ctx.fillStyle = aptCol;
         ctx.lineWidth = 1;
-        ctx.font = `${Math.round(fontSize * 0.75)}px 'ERAM', Consolas, monospace`;
+        ctx.font = `${Math.round(fontSize * 0.75)}px ${eramFontStack()}`;
         ctx.textBaseline = 'top';
         ctx.textAlign = 'left';
         ctx.globalAlpha = nasrBrightness.airports / 100;
@@ -5089,6 +5089,24 @@ document.getElementById('btn-fullscreen').addEventListener('click', function () 
     }
 });
 
+// Font face: 'edst' (default, crisp hinted monospace) or 'pixel' (ERAMv110.ttf). Owner's choice
+// 2026-12-21, ledger docs/fidelity/eram.md.
+let fontFace = 'edst';
+function eramFontStack() {
+    return getComputedStyle(document.documentElement).getPropertyValue('--eram-font').trim() || 'monospace';
+}
+function applyFontFace() {
+    document.documentElement.classList.toggle('eram-pixel-font', fontFace === 'pixel');
+    const sel = document.getElementById('sel-fontface');
+    if (sel) sel.value = fontFace;
+    try { invalidateAllMarkers(); drawOverlay(); } catch { /* scope not built yet: first render picks the face up */ }
+}
+document.getElementById('sel-fontface').addEventListener('change', function () {
+    fontFace = this.value === 'pixel' ? 'pixel' : 'edst';
+    applyFontFace();
+    saveSettingsToLocalStorage();
+});
+
 document.getElementById('sel-fontsize').addEventListener('change', function () {
     fontSize = parseInt(this.value);
     updateFontSize();
@@ -6329,6 +6347,7 @@ function loadSettingsFromLocalStorage() {
         if (settings.line4Mode) line4Mode = settings.line4Mode;
         if (settings.showMapBg !== undefined) showMapBg = settings.showMapBg;
         if (settings.fontSize !== undefined) fontSize = settings.fontSize;
+        if (settings.fontFace === 'pixel') { fontFace = 'pixel'; applyFontFace(); }
         if (settings.altFilterLow !== undefined) altFilterLow = settings.altFilterLow;
         if (settings.altFilterHigh !== undefined) altFilterHigh = settings.altFilterHigh;
         if (settings.ldbBrightness !== undefined) ldbBrightness = settings.ldbBrightness;
@@ -6466,6 +6485,7 @@ function saveSettingsToLocalStorage() {
         line4Mode,
         showMapBg,
         fontSize,
+        fontFace,
         altFilterLow,
         altFilterHigh,
         ldbBrightness,

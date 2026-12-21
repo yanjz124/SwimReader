@@ -20,6 +20,7 @@ Sources:
 | ALL PRIM, SELECT BEACON, PERM ECHO, STROBE, WX1-3, NX strata | 100 4.15 | GRAYED | No such data |
 | Brightness LINE 4, DWELL | 100 4.16 | REAL | |
 | Font RDB | 100 4.17 | REAL | LINE 4 / LDB / TOOLBAR / OUTAGE grayed (one character grid) |
+| Character face | CRC ERAMv110.ttf (pixel font) | OURS | Owner's choice (2026-12-21): the scope draws text in the EDST's hinted monospace (DejaVu Sans Mono, else Cascadia Mono / Consolas) because ERAMv110 is a pixel font on a ~15.7 px grid and smears at the scope's 8-14 px sizes. Settings > Face "ERAM pixel" restores it. Sizes are unchanged |
 | STA / DELAY RDB | NASA FIM study figs; ERAM slide | APPROX | TBFM by callsign; DELAY FORMAT meaning undocumented |
 | HOLD, DEPT, INBND, MRP, CA, CFR views | 100 ch. 8, 11.2, 12, 13.3-13.5 | APPROX | Stand-ins listed in CLAUDE.md (no EFC, no hold fix, no coordination fix) |
 | CFR RTE/RMK prints the NAS route text as stored (`KORD./.ORD091022..SLT..FQM.FQM3.KEWR/0600`) | center scope photo | REAL | Origin and destination were added a second time before; they are added only to a fix-list fallback route |

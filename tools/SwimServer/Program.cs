@@ -655,8 +655,13 @@ app.UseStaticFiles(new StaticFileOptions
     ContentTypeProvider = contentTypes,
     OnPrepareResponse = ctx =>
     {
-        // Prevent Cloudflare from caching stale static files
-        ctx.Context.Response.Headers["Cache-Control"] = "no-cache";
+        // A URL whose ?v= is this file's own mtime (AssetVersion.StampFiles) names one exact build
+        // of the file, so browsers and Cloudflare may keep it; a change gives it a new URL. Anything
+        // else, including a hand-kept ?v=4, is revalidated every time so it can never go stale.
+        ctx.Context.Response.Headers["Cache-Control"] =
+            AssetVersion.IsStamped(ctx.Context.Request.Query["v"].ToString(), ctx.File.LastModified.UtcTicks)
+            ? "public, max-age=31536000, immutable"
+            : "no-cache";
     }
 });
 app.UseWebSockets();

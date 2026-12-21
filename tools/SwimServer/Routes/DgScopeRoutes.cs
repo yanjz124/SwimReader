@@ -27,7 +27,7 @@ static class DgScopeRoutes
         app.MapGet("/dstars", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "dstars", "directory.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "dstars/directory.html");
         });
 
         app.Map("/dstars/{**rest}", async (HttpContext c, string rest) =>

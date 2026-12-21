@@ -2234,6 +2234,15 @@ because a unit test is the only thing that can see this.
 The numbers written into the HTML are inert now — the server always overrides them — so forgetting
 to bump one can no longer serve stale code.
 
+**Every page is stamped now, and stamped assets are cached for a year (2026-12-21).** The ~30
+pages that went out through `SendFileAsync` with hand-kept numbers use
+`AssetVersion.ServePage(c, webRoot, "dir/page.html")`, which stamps each tag with **that file's
+own mtime** (`StampFiles`). The static-file handler sends `public, max-age=31536000, immutable`
+only when a request's `?v=` equals the served file's own mtime ticks (`IsStamped`), so a URL is
+cached only while it can name one exact build; a hand number, or a folder-wide version some
+other file set, stays `no-cache`. The page HTML itself is always `no-cache`. A new page should use
+`ServePage`.
+
 ### PTL "always on" is a persisted preference, not a stuck flag
 `savePrefsToLocalStorage` persists `PTLOwn` and `PTLAll`, so once either is toggled it restores on
 every load, forever. The gate itself (`ShowPTL || (Owned && PTLOwn) || (FDB && PTLAll)`) is
@@ -5975,6 +5984,9 @@ for that aircraft, in use by no one. The per-callsign union fallback (which resc
 sibling GUFI after a handoff) spans the same history, so `_cidHeldByOther()` vets it: a sibling GUFI
 of the same callsign is the same airplane and still a legitimate rescue, a different aircraft is not.
 - All frontend rendering is single-file HTML (JS + CSS inlined), no build step or framework
+- **Shared helpers live in `shared/util.js` (`SwimUtil`)**: `esc`, `lid` (drops a leading K
+  from a four-letter id only, so PANC stays PANC), `icao`, `hhmm`, `zulu`. About 40 pages still
+  carry their own copies; switch a page over when it is next touched rather than copying again.
 - **Movable windows use `shared/winmgr.js` (`WinMgr.makeMovable(el, {handle, key})`)**: drag by
   the title bar, kept on screen, raised on press, position remembered per key. Behavior only; a
   replica's look stays its own. About 18 pages still have their own drag code.

@@ -17,7 +17,7 @@ static class AsdexRoutes
         app.MapGet("/asdex", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "asdex", "directory.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "asdex/directory.html");
         });
 
         // Register /asdex/ws/{airport} BEFORE /asdex/{airport} so the literal "ws" segment wins

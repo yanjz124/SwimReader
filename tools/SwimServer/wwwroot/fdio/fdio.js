@@ -1096,6 +1096,7 @@
     $("suAdv").checked = s.adv !== false;
     $("suPDep").checked = s.pDep !== false; $("suPArr").checked = s.pArr !== false;
     $("suBc").checked = s.bc === true;
+    $("suGreen").checked = s.paper === "green";
     $("suXo").checked = s.xo !== false;
     $("suXoDel").checked = s.xoDel !== false;
     $("suAutoPost").checked = s.autoPost === true;
@@ -1118,7 +1119,7 @@
       lead: num("suLead"),
       adv: $("suAdv").checked,
       pDep: $("suPDep").checked, pArr: $("suPArr").checked,
-      bc: $("suBc").checked,
+      bc: $("suBc").checked, paper: $("suGreen").checked ? "green" : "white",
       xo: $("suXo").checked, xoDel: $("suXoDel").checked,
       autoPost: $("suAutoPost").checked, autoDel: $("suAutoDel").checked, sort: $("suSort").checked,
     };
@@ -1129,6 +1130,7 @@
 
   function signOn(s) {
     setup = s; save("fdio.setup", s);
+    document.body.classList.toggle("green", s.paper === "green");
     st = { ...fresh(), ...load(posKey(), {}) };
     last = []; selected = null; cleared = null; $("btnClear").textContent = "CLEAR ALL";
     $("setup").hidden = true;

@@ -1298,3 +1298,5 @@ body.tb-active #sidebar-wrapper { top: 70px; }
 /* Conflict alert (TI 6110.100 4.3.10): the FDB text array, leader and position symbol blink
    bright/dim while the flight is eligible for CA display; the vector blinks on the canvas. */
 body.stca-dim .ac-group.stca > * { opacity: 0.4; }
+/* BUSY cursor: hourglass outline, white on black (TI 6110.100 6.1.1) */
+.mca-busy { color: #ffffff; background: #000000; }

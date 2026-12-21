@@ -33,6 +33,12 @@ features and points there; it does not repeat it.
 | Implied entry on a slewed track: scratchpad 1 (2-4 chars, reserved words and 3 numerals refused ILL SCR), +text scratchpad 2, ddd pilot-reported altitude (ILL FNCT with Mode C; `*` in the handoff column), +ddd assigned altitude (A### on line 3), ++ddd requested altitude, n/type with * and ** fills, 000 clears | 409 §5.6.2-5.6.3, Table 5-15 | APPROX | Altitudes are local to the browser (G33); DGScope's "3 chars = scratchpad" and "4 chars + = scratchpad 2" rules removed |
 | Implied quick look: TCP [+] Enter toggles, own TCP Enter lists | 410 p.9; 409 §6.13.11-12 | REAL | Bare `Q<pos>` and bare `Y` scratchpad were DGScope forms with no source and are removed (MULTI FUNC Q / Y remain) |
 | MULTI FUNC D readout | 409 | APPROX | Partial (G22) |
+| MULTI FUNC E [E\|I]: forced FDBs for all overflights (tracks with entry and exit fixes) | 410; 409 §4.14.9 | REAL | Off at cold start, as the manual says |
+| MULTI FUNC K: default display characteristics | 410; 409 §4.1.10 | APPROX | Restores every preference except the vNAS-adapted center, range ring location and maps; FORMAT on extra input |
+| MULTI FUNC M + slew: Mode C altitude off/on for an owned associated track | 409 §5.6.14 | APPROX | `***` or the pilot-reported altitude while off; turning it on clears the pilot altitude. Display only: CA/LA run on the server and still use Mode C (G34) |
+| MULTI FUNC Z + slew, or Z ACID/beacon Enter: track data readout | 409 §6.28, Table 6-1 | APPROX | Table 6-1 layout; TK, SIM, UN, EL and PF blank (not on TAIS), HD is true, not magnetic (G34) |
+| MULTI FUNC 9 and other letters with no handler | 410 (9 is DoD, supervisor) | GRAYED | ILL FNCT |
+| Unrecognized command | 409 §2.15 | REAL | FORMAT (was silent) |
 | Emergency airports / hospital list | 409 §7.1-7.7 | APPROX | NASR stand-ins (G31) |
 | Video maps and map groups per position | vNAS adaptation | CRC | |
 | Handoffs, point outs | 409 / CRC | APPROX | Local only, nothing is sent (G18) |

@@ -172,7 +172,7 @@ public class StarsDataBlockContractTests
     {
         var src = ScopeJs();
         Assert.Contains("> 24000;", src);                                  // coast after 24 s
-        Assert.Contains("coasting ? \"CST\" : (adbShown(t) ? \"ADB\" : (pilotAlt ?? modeCAlt));", src);  // field 3: CST, then ADB, then a pilot-reported altitude (409 Table 5-15)
+        Assert.Contains("coasting ? \"CST\" : (adbShown(t) ? \"ADB\" : (pilotAlt ?? (modeCOff ? \"***\" : modeCAlt)));", src);  // field 3: CST, then ADB, then a pilot-reported altitude (409 Table 5-15), *** with Mode C turned off (5.6.14)
         Assert.Contains("const sp1 = (!altPinned && fp?.Scratchpad1)", src);  // LA/CA pin the altitude
         // field 2: "*" MSAW inhibited, "Δ" CA or MCI inhibited, "+" both
         Assert.Contains("line1 += t._msawInhibited ? (caInh ? \"+\" : \"*\") : \"Δ\";", src);

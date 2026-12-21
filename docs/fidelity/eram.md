@@ -12,7 +12,7 @@ Sources:
 | Feature | Source | Status | Ours / reason |
 |---|---|---|---|
 | FDB lines 0-4, field E priority | 100 ch. 4; CRC | REAL | |
-| FDB leader: NE ends at line 1 (between lines 1 and 2), SE and SW the same; length 0-3; LDB east or west only | 100 §4.14, Figs 4-26 to 4-28 | REAL | N, E, W and NW have no manual figure and keep CRC's anchor. Not built: the short call sign rule for W/SW (leader to the end of line 1, Fig 4-28) |
+| FDB leader: NE ends at line 1 (between lines 1 and 2), SE and SW the same; length 0-3; LDB east or west only | 100 §4.14, Figs 4-26 to 4-28 | REAL | N, E, W and NW have no manual figure and keep CRC's anchor. A call sign shorter than the altitude line in the W or SW position takes the leader to line 1, ending at the end of the call sign (§4.14 note, Fig 4-28) |
 | CODE / SPEED / VRI toggles | 100 ch. 4 | REAL | VRI rate is a client Mode C slope (SFDPS publishes no rate) |
 | Non-RVSM box, non-ADS-B "A" | 100 ch. 4 | REAL | Null (never flagged) when the plan has no codes |
 | V symbol for 1200, H for holding | 100 ch. 4 | APPROX | Holding is radar-derived (ArrivalWatch), not ERAM hold data |
@@ -29,7 +29,9 @@ Sources:
 | Mode C intruder CDBs, E-MSAW | 100 | GRAYED | No uncorrelated targets in SFDPS; no public MIA data |
 | NEXRAD colors (blue / cyan checker / cyan) | CRC | CRC | |
 | MCA commands | CRC; eATS | CRC | List in CLAUDE.md |
+| MCA feedback layout: green check + ACCEPT and its summary on one line; red X + reason, continuation lines indented, the entered command echoed last; preview cleared; BUSY hourglass while a command is processing, CLEAR unlocks | 100 §1.4.2-1.4.4, §6.1.1-6.1.2, Figs 6-3, 6-4 | REAL | Layout only; the wording is the next row |
 | MCA feedback wording (ACCEPT / REJECT text per command) | 100 §1.4, Figs 6-3, 6-4 give only the format and two examples | CRC | The per-command host message text is in NAS-MD-311/312, not available; our wording is CRC-derived or ours |
+| Implied QF: middle click Field A of an FDB, E-LDB or paired LDB with an empty MCA | 100 §4.6 | REAL | Readout goes to the CFR view when it is open, else the RA |
 | Function keys (F1 QF, F5 QZ ... per CLAUDE.md) | CRC; 100 lists RNG BRG on F1 LA, F3 LB, F5 LC, F7 LD, F9 LE | OURS | Owner kept the CRC keys (2026-12-21), as for STARS (G25) |
 | QF flight plan readout in the RA | 100 §6.2, Fig 6-5 | REAL | Time line, coral A for non-ADS-B, CID, ACID, type/equipment, beacon, filed TAS, coordination fix with E/P time, altitude, route. P vs E prefix rule is ours; the cyan pending-reroute T is not drawn (no per-flight reroute data); no owning sector, as in the manual (CRC adds one) |
 | Auto VCI, auto offset | none | OURS | Owner-requested aftermarket aids, off by default, labeled as not ERAM |

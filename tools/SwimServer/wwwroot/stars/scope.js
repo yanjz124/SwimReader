@@ -78,6 +78,7 @@ const prefSet = {
   // full data block — by user choice; `QALL` toggles it off (and back) for the session. A profile
   // that actually lists positions overrides it (profile.js); an empty list doesn't.
   QuickLookedTCPs: ["ALL"],
+  ForceOverflightFdb: false,   // MULTI FUNC E, forced FDBs for overflights (TI 6191.409 §4.14.9)
   RangeRingsDisplayed: true,                          // (WPF defaults via ShowRangeRings field)
   RangeRingLocation: { Latitude: 0, Longitude: 0 },
   RangeRingSpacing: 5,                                // PrefSet.cs line 30
@@ -142,6 +143,8 @@ const prefSet = {
     Position:  15,
   },
 };
+// Cold-start display characteristics, kept for MULTI FUNC K (TI 6191.409 §4.1.10).
+const PREFSET_DEFAULTS = JSON.parse(JSON.stringify(prefSet));
 
 // ── Colors — direct from RadarWindow.cs lines 60-110 ────────────────────────
 // MUTABLE so profile.js can overwrite each field from <BackColor>/<ReturnColor>
@@ -1589,9 +1592,12 @@ function buildDataBlock(t, fp) {
   // A pilot-reported altitude (implied "ddd" + slew, TI 6191.409 §5.6.3) shows in place of a
   // missing Mode C, with "*" in the handoff column (Fig. 2-20/2-22 field 2: "An asterisk (*) is
   // shown indicating Pilot reported altitude").
-  const pilotAlt = (modeCAlt === "RDR" && t._pilotAlt != null)
+  // MULTI FUNC M + slew (§5.6.14) toggles the Mode C altitude off: the FDB shows *** unless a
+  // pilot-reported altitude has been entered.
+  const modeCOff = !!t._modeCOff;
+  const pilotAlt = ((modeCAlt === "RDR" || modeCOff) && t._pilotAlt != null)
     ? String((t._pilotAlt / 100) | 0).padStart(3, "0") : null;
-  const altstring = coasting ? "CST" : (adbShown(t) ? "ADB" : (pilotAlt ?? modeCAlt));
+  const altstring = coasting ? "CST" : (adbShown(t) ? "ADB" : (pilotAlt ?? (modeCOff ? "***" : modeCAlt)));
   // "If a track is in a low altitude or conflict situation, the Mode-C altitude is displayed
   // instead of any controller-entered or flight plan data" (§2.12, Alternating fields): the
   // altitude stops time-sharing with the scratchpads while LA or CA is up.
@@ -1809,6 +1815,9 @@ function dataBlockMode(t, fp) {
   // position — or after you took ownership of it.
   // ForceQuickLook auto-FDB regardless of association (set by **<pos>).
   if (t._forceQuickLook) return "FDB";
+  // MULTI FUNC E (TI 6191.409 §4.14.9): every overflight (en route status: a plan with both an
+  // entry and an exit fix) shows a Full data block. Cold start default is off.
+  if (prefSet.ForceOverflightFdb && fp && String(fp.EntryFix || "").trim() && String(fp.ExitFix || "").trim()) return "FDB";
   // Owned (sticky bool) auto-promotes to FDB per Aircraft.cs:119-136 FDB
   // getter — Owned && !QuickLook → _fdb = true. The sticky bool is set in
   // drawTracks pre-pass (cs:6172-6173) when PositionInd or PendingHandoff
@@ -3507,6 +3516,19 @@ window.setWxLevels = (levels) => {
   for (let i = 0; i < 6; i++) if (!!levels[i] !== !!starsState.wxLevels[i]) handleWxToggle(i + 1);
 };
 window.afterPrefChange = () => _afterPrefChange();   // preview.js .center / .rings persist through this
+// MULTI FUNC K (TI 6191.409 §4.1.10): redraw this display with its default display characteristics.
+// The defaults are this scope's cold-start values; the screen center, range ring location and maps
+// stay as the facility's vNAS adaptation set them at load.
+window.starsResetDefaults = () => {
+  const keep = new Set(["ScreenCenterPoint", "RangeRingLocation", "DisplayedMaps"]);
+  for (const k of Object.keys(PREFSET_DEFAULTS)) {
+    if (keep.has(k)) continue;
+    prefSet[k] = JSON.parse(JSON.stringify(PREFSET_DEFAULTS[k]));
+  }
+  recomputeScale();
+  if (dcb) dcb.render();
+  _afterPrefChange();
+};
 function _afterPrefChange() {
   if (window.pushUrlState) window.pushUrlState();
   savePrefsToLocalStorage();

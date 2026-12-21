@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" data-sim>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IDS</title>
+<link rel="stylesheet" href="/ids/ids.css?v=1">
+</head>
+<body class="ids">
+<!--
+  Tower information display (IDS / ERIDS / NIDS style): one 16:9 screen with the system bar, the
+  facility title, ATIS and satellite rows, traffic management lists, notices, runways and winds,
+  and the page buttons along the bottom. Laid out after photos of fielded tower and TRACON
+  displays; every feature's source, or the reason it deviates, is in docs/fidelity/ids.md.
+-->
+<div id="stage" class="stage">
+  <header id="sys" class="sys"></header>
+  <main id="page" class="page"></main>
+  <nav id="nav" class="nav"></nav>
+</div>
+<div id="dlgs"></div>
+<script src="/shared/disclaimer.js" defer></script>
+<script src="/shared/ws-embed.js"></script>
+<script src="/shared/pwa.js" defer></script>
+<script src="/shared/datis-parse.js?v=1"></script>
+<script src="/ids/ids-model.js?v=1"></script>
+<script src="/ids/ids.js?v=1"></script>
+</body>
+</html>

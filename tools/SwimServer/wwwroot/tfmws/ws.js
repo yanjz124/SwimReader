@@ -73,6 +73,13 @@
             title: p => `TDLS ${lid(p.apt)}`,
             match: /^\/tdls\/([a-z0-9]+\/)?position/i,
         },
+        // Tower information display (docs/fidelity/ids.md), after the ERIDS / NIDS photos.
+        ids: {
+            name: 'Tower Information Display', kind: 'x', w: 1280, h: 720, ask: 'apt',
+            url: p => '/ids/' + lid(p.apt).toLowerCase(),
+            title: p => `IDS ${lid(p.apt)}`,
+            match: /^\/ids\/[a-z0-9]{3,4}\/?$/i,
+        },
         // RMT 1.50 User's Guide: the RMT and its map are separate windows (TabFrame mode).
         rmt: { name: 'Route Management Tool', kind: 'x', single: true, w: 1100, h: 720, url: () => '/tfm/rmt', title: () => `RMT 1.50 (on ${HOST})`, match: /^\/tfm\/rmt\/?(\?|$)/ },
         rmtmap: { name: 'RMT Map', kind: 'x', single: true, w: 1000, h: 700, url: () => '/tfm/rmt/map', title: () => `RMT Map (on ${HOST})`, match: /^\/tfm\/rmt\/map/ },
@@ -488,7 +495,7 @@
                 ['Arrival Board...', () => launch('tbfmboard')],
             ]],
             ['TFDM', [['Surface Manager...', () => launch('tfdm')]]],
-            ['Tower', [['TDLS Clearance Delivery...', () => launch('tdls')]]],
+            ['Tower', [['TDLS Clearance Delivery...', () => launch('tdls')], ['Information Display (IDS)...', () => launch('ids')]]],
             ['ERAM', [['D-Side (EDST)', () => launch('edst')], ['FDIO', () => launch('fdio')]]],
             ['Internet', [
                 ['Firefox Web Browser', () => launch('firefox')],
@@ -688,7 +695,7 @@
     }
     function paramsFor(appKey, u) {
         const p = {};
-        const m = u.pathname.match(/^\/(?:tbfm|tfdm|tdls)\/([a-z0-9]{3,4})(?:\/|$)/i) || u.pathname.match(/^\/tfm\/tsd\/([a-z0-9]+)/i);
+        const m = u.pathname.match(/^\/(?:tbfm|tfdm|tdls|ids)\/([a-z0-9]{3,4})(?:\/|$)/i) || u.pathname.match(/^\/tfm\/tsd\/([a-z0-9]+)/i);
         if (m && !/^(center|report|tsd)$/i.test(m[1])) p.apt = lid(m[1]);
         if (u.searchParams.get('apt')) p.apt = lid(u.searchParams.get('apt'));
         const c = u.pathname.match(/^\/tbfm\/center\/([a-z0-9]+)/i);

@@ -863,8 +863,9 @@ static class TfmsRoutes
                 foreach (var (k, n) in delBy)
                     if (!groups.Any(g => g.Key == k))
                         groups.Add(new PostOpsReport.Group(k, 0, null, null, null, 0, 0, 0, 0, 0, Deleted: n));
-                var overall = (PostOpsReport.Summarize(kept, "all").FirstOrDefault()
-                               ?? new PostOpsReport.Group("Flights", 0, null, null, null, 0, 0, 0, 0, 0)) with { Deleted = bad.Count };
+                var overall = PostOpsReport.Summarize(kept, "all").FirstOrDefault()
+                              ?? new PostOpsReport.Group("Flights", 0, null, null, null, 0, 0, 0, 0, 0);
+                overall = overall with { Deleted = bad.Count };
                 var list = legs.OrderByDescending(f => f.On ?? f.Off ?? f.Last).Take(limit).Select(f =>
                 {
                     var m = PostOpsReport.Of(f);

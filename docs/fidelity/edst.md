@@ -31,6 +31,8 @@ Source: **101** = TI 6110.101 ERAM RA-Position (D-side) User Manual (Jan 2017). 
 | ACL layout, columns, posting areas, Clean Up | 101 ch. 3 | REAL | |
 | ACL posting rule | 101 (trajectory model) | APPROX | Ours: ownership / handoff / point out / TFMS entry within 20 min |
 | DEP list | 101 ch. 4 | APPROX | Proposed SFDPS flights, 30 min before ETD; removal interval unknown |
+| DEP menu bar: Plan Options, Sort, Posting Mode, Template (four buttons, no Clean Up); headerless T column when a departure is in an ATCSCC reroute | 101 4.1.2, 4.1.3.5, Fig 4-1 | REAL | Clean Up was ours and is gone; gray entries leave by right-click on the Flight ID (implied delete). The T follows the ACL T row (route advisories, no protected segment) |
+| ACL Heading/Speed header closed: H/S, starred on the side that holds data (*H/S*, *H/S, H/S*), rows blank | 101 3.1.3.7 | APPROX | The manual's nine headings also close heading and speed separately (Hdg/S, H/Spd...); ours opens and closes both together |
 | Red / yellow alert boxes | 101 3.1.3.2 | APPROX | Our straight-line probe; ERAM's probe is not on SWIM |
 | APR | 101 | APPROX | National Preferred Routes instead of facility APRs |
 | GPD | 101 ch. 5 | APPROX | Probe's own projection |
@@ -52,7 +54,7 @@ Source: **101** = TI 6110.101 ERAM RA-Position (D-side) User Manual (Jan 2017). 
 | Interim altitude written `110T240`, `J/` for super | none | OPEN | Not verified against a live ERAM |
 | Plans Display menu and readout line (CID ACID TYPE CODE SPD FIX TIM ALT, route, remarks) | 101 ch. 6, Fig 6-1 | REAL | Send AM, Show INT, Tools, Template grayed: read only |
 | ICAO readout lines | 101 ch. 6 | APPROX | Built from SFDPS ICAO fields (wake, 10a/10b, PBN, item 18); registration and code LADD-masked |
-| Plan Options menu (ACL and DEP sets) | 101 3.10, 4.x | REAL | Trial Restrictions, Trial Departure grayed |
+| Plan Options menu (ACL, DEP and GPD sets) | 101 Fig 3-23, Fig 4-5, Fig 5-6 | REAL | GPD set has Trial Departure and Resubmit and no Keep. Trial Restrictions, Trial Departure and Resubmit grayed |
 | Delete (only without red/yellow unless probe stopped) | 101 3.10 | APPROX | Local to the browser; nothing reaches ERAM |
 | Altitude Menu (1,000 / 2,000 ft steps, non-RVSM gray at FL290+) | 101 3.11 | REAL | Amend, INT, Procedure, Delete Interim grayed (read only) |
 | Speed Menu (IAS / MACH columns, increments) | 101 3.12 | REAL | |

@@ -530,7 +530,11 @@
 
     function aclHeader() {
         const n = poCount();
-        const hsLbl = S.acl.hs ? 'Hdg/Spd' : 'H/S';
+        // 3.1.3.7: closed, the header stars the side that holds data (*H/S*, *H/S, H/S*).
+        const live = liveRows(aclRows, S.ent);
+        const anyH = live.some((r) => r.hdg || (S.ent[r.gufi] || {}).sh);
+        const anyS = live.some((r) => r.spd || (S.ent[r.gufi] || {}).ss);
+        const hsLbl = S.acl.hs ? 'Hdg/Spd' : `${anyH ? '*' : ''}H/S${anyS ? '*' : ''}`;
         acl.querySelector('.vhead').innerHTML =
             `<span class="c c-bk" title="Bookkeeping"><span style="color:var(--green)">&#9635;</span></span>` +
             `<span class="c c-al"><span style="color:var(--red)">R</span> <span style="color:var(--yellow)">Y</span> <span style="color:var(--orange)">A</span></span>` +
@@ -550,6 +554,7 @@
     const liveRows = (rows, ents) => [...rows.values()].filter((r) => !(ents[r.gufi] || {}).del);
     function aclHoldCol() { return liveRows(aclRows, S.ent).some((r) => (S.ent[r.gufi] || {}).hold); }
     function aclTfmCol() { return liveRows(aclRows, S.ent).some((r) => r.tfm); }
+    function depTfmCol() { return liveRows(depRows, S.dent).some((r) => r.tfm); }
     function holdCell(e) {
         if (!e.hold) return '';
         const h = e.hold;
@@ -594,10 +599,7 @@
     }
 
     function hsCell(r, e) {
-        if (!S.acl.hs) {
-            const hh = (r.hdg || e.sh) ? '*H' : 'H', ss = (r.spd || e.ss) ? 'S*' : 'S';
-            return `<span class="hs" data-hs="1">${esc(hh + '/' + ss)}</span>`;
-        }
+        if (!S.acl.hs) return `<span class="hs" data-hs="1">&nbsp;</span>`;     // closed: the header carries the stars
         const part = (sys, scr, fmt, before) => {
             if (scr) {
                 const star = sys ? '*' : '';
@@ -730,8 +732,7 @@
             `<span class="mb ${selected && selected.list === 'dep' ? '' : 'off'}" data-a="plan">Plan Options...</span>` +
             `<span class="mb" data-a="sort">Sort...</span>` +
             `<span class="mb" data-a="post">Posting Mode</span>` +
-            `<span class="mb" data-a="tmpl">Template...</span>` +
-            `<span class="mb gap" data-a="clean">Clean Up</span>`;
+            `<span class="mb" data-a="tmpl">Template...</span>`;     // 4.1.2: four buttons, no Clean Up
     }
     dep.querySelector('.vmenu').addEventListener('click', (e) => {
         const b = e.target.closest('[data-a]');
@@ -749,8 +750,6 @@
             S.dep.manual = !S.dep.manual;
             if (!S.dep.manual) for (const e of Object.values(S.dent)) if (e.area === 'manual') e.area = 'normal';
             save(); renderDep();
-        } else if (a === 'clean') {
-            cleanUp(depRows, S.dent); renderDep(); renderToolbar();
         } else if (a === 'tmpl') {
             openTemplate(selected && selected.list === 'dep' ? depRows.get(selected.gufi) : null);
         } else if (a === 'plan' && selected && selected.list === 'dep') {
@@ -778,6 +777,7 @@
             `<span class="c c-ty ${S.dep.type ? '' : 'closed'}" data-h="type">${S.dep.type ? 'Type' : 'T'}</span>` +
             `<span class="c c-alt">Alt.</span>` +
             `<span class="c c-cd ${S.dep.code ? '' : 'closed'}" data-h="code">${S.dep.code ? 'Code' : 'C'}</span>` +
+            (depTfmCol() ? `<span class="c c-t"></span>` : '') +     // 4.1.3.5: no header
             `<span class="c c-rm"></span><span class="c c-rt">Route</span>`;
     }
     dep.querySelector('.vhead').addEventListener('mousedown', (e) => {
@@ -803,6 +803,7 @@
             `<span class="c c-ty ${S.dep.type ? '' : 'closed'}">${S.dep.type ? esc(r.type || '') : ''}</span>` +
             `<span class="c c-alt"><span class="alt ${r.nonRvsm ? 'nonrvsm' : ''}">${esc(r.alt || '')}</span></span>` +
             `<span class="c c-cd ${S.dep.code ? '' : 'closed'}">${S.dep.code ? esc(r.code || '') : ''}</span>` +
+            (depTfmCol() ? `<span class="c c-t">${r.tfm ? `<span class="tfm" title="${esc('In the traffic of ATCSCC reroute ' + (r.tfm.name || '') + (r.tfm.tmi ? ' (' + r.tfm.tmi + ')' : ''))}">T</span>` : ''}</span>` : '') +
             `<span class="c c-rm">${r.remarks ? `<span class="rmk ${e.rmkRead ? '' : 'unread'}" data-k="rmk">*</span>` : ''}</span>` +
             `<span class="c c-rt" data-k="rt">${routeCell(r, e)}</span></div>`;
         if (e.ftOpen || ft) {
@@ -1117,12 +1118,26 @@
     function planOptions(anchor, r, list) {
         if (!r) return;
         list = list || 'acl';
-        const e = entOf(list, r.gufi);
+        const e = entOf(list === 'dep' ? 'dep' : 'acl', r.gufi);
         const p = r.probe || {};
-        const rerender = () => { save(); (list === 'acl' ? renderAcl : renderDep)(); renderToolbar(); };
+        const rerender = () => { save(); (list === 'dep' ? renderDep : renderAcl)(); renderToolbar(); if (list === 'gpd') drawGpd(); };
         const del = () => { e.del = true; if (selected && selected.gufi === r.gufi) selected = null; rerender(); };
         const keep = { label: 'Keep', on: !!e.kept, act: () => { e.kept = !e.kept; rerender(); } };
-        const items = list === 'dep' ? [
+        const items = list === 'gpd' ? [
+            // Fig 5-6: the GPD's own list (Trial Departure and Resubmit, no Keep).
+            { label: 'Altitude...', act: () => openPm('alt', r, 'acl') },
+            { label: 'Speed...', act: () => openPm('spd', r, 'acl') },
+            { label: 'Route...', act: () => openRouteMenu(r) },
+            { label: 'Previous Route...', off: !r.prevRoute, act: () => openPm('prev', r, 'acl') },
+            e.stop ? { label: 'Resume Probe...', act: () => { delete e.stop; note(r, 'Probe resumed'); rerender(); } }
+                : { label: 'Stop Probe...', off: !!p.x, act: () => openPm('stop', r, 'acl') },
+            { label: 'Trial Restrictions...', off: true },
+            { label: 'Trial Departure...', off: true },
+            { label: 'Resubmit', off: true },
+            { label: 'Plans', act: () => readout(r) },
+            { label: 'Delete', off: !!(p.r || p.y) && !e.stop, act: del },
+            { label: 'Exit' },
+        ] : list === 'dep' ? [
             { label: 'Altitude...', act: () => openPm('alt', r, list) },
             { label: 'Route...', act: () => openRouteMenu(r) },
             { label: 'Previous Route...', off: !r.prevRoute, act: () => openPm('prev', r, list) },
@@ -1731,7 +1746,7 @@
         else if (a === 'supp') S.gpd.suppress = !S.gpd.suppress;
         else if (a === 'show' && selected) { gpdShow(selected.gufi, 'show'); return; }
         else if (a === 'showall' && selected) { gpdShow(selected.gufi, 'all'); return; }
-        else if (a === 'plan' && selected) { planOptions(b, aclRows.get(selected.gufi)); return; }
+        else if (a === 'plan' && selected) { ev.stopPropagation(); planOptions(b, aclRows.get(selected.gufi), 'gpd'); return; }
         else if (a === 'hold' && selected) { openPm('hold', aclRows.get(selected.gufi), 'acl'); return; }
         else if (a === 'graphic' && selected) { openGfx(aclRows.get(selected.gufi)); return; }
         else if (a === 'exit') {

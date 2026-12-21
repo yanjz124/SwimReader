@@ -5,6 +5,8 @@
 
 /* GNOME 2 desktop launchers: a 48px icon over a white label with a dark shadow */
 .icons { position: absolute; left: 10px; top: 10px; bottom: 10px; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 4px 10px; }
+.icons.right { left: auto; right: 10px; flex-wrap: wrap-reverse; align-content: flex-start; }
+.icons .icol { flex-basis: 100%; width: 0; }
 .dicon { width: 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 2px; border: 1px solid transparent; border-radius: 3px; cursor: default; outline: none; }
 .dicon.sel { background: rgba(134,171,217,.45); border-color: rgba(255,255,255,.5); }
 .dicon .lbl { color: #fff; text-align: center; font: 12px 'DejaVu Sans', Verdana, sans-serif; text-shadow: 1px 1px 2px #000, 0 0 3px #000; line-height: 1.2; }
@@ -20,6 +22,13 @@
 .img.wsicon::after { content: ''; position: absolute; left: 8px; top: 11px; width: 26px; height: 18px; background: #000; border: 2px solid #4c8ccc; border-top-width: 4px; }
 .img.web { width: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #cfe6ff, #3a78c8 55%, #1d4f8f); }
 .img.web::after { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: rgba(255,255,255,.6); box-shadow: 0 -9px 0 rgba(255,255,255,.4), 0 9px 0 rgba(255,255,255,.4); }
+
+/* Research pages: a report sheet with a bar chart */
+.img.doc { width: 36px; background: #fff; border: 1px solid #888; border-radius: 1px; }
+.img.doc::before { content: ''; position: absolute; right: -1px; top: -1px; border: 6px solid; border-color: #6a8fbf #6a8fbf #dbe6f3 #dbe6f3; }
+.img.doc::after { content: ''; position: absolute; left: 6px; right: 7px; bottom: 6px; height: 22px;
+    background: linear-gradient(90deg, #3a78c8 0 5px, transparent 5px 8px, #d9822b 8px 13px, transparent 13px 16px, #4f9a3a 16px 21px, transparent 21px) bottom / 100% 100% no-repeat;
+    clip-path: polygon(0 40%, 5px 40%, 5px 100%, 8px 100%, 8px 10%, 13px 10%, 13px 100%, 16px 100%, 16px 60%, 21px 60%, 21px 100%, 0 100%); }
 
 /* Desktop dialogs: the GTK dialog body from ws.css inside an X frame */
 .xw.dlg .xbody { background: #edeceb; border-color: #b2aea8; }

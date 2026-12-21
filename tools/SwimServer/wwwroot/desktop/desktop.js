@@ -64,16 +64,20 @@
             W({ k: 'itws', name: 'ITWS', url: '/itws' }),
         ] },
         { name: 'Research', apps: [
-            W({ k: 'airlines', name: 'Airline Research', url: '/airlines' }),
-            W({ k: 'airports', name: 'Airport Research', url: '/airports' }),
-            W({ k: 'aircraft', name: 'Aircraft DB', url: '/aircraft' }),
+            W({ k: 'airlines', name: 'Airline Research', url: '/airlines', icon: 'doc' }),
+            W({ k: 'airports', name: 'Airport Research', url: '/airports', icon: 'doc' }),
+            W({ k: 'aircraft', name: 'Aircraft DB', url: '/aircraft', icon: 'doc' }),
             W({ k: 'scratch', name: 'Scratchpads', url: '/scratchpads' }),
-            W({ k: 'api', name: 'API Reference', url: '/api-docs/' }),
+            W({ k: 'api', name: 'API Reference', url: '/api-docs/', icon: 'doc' }),
         ] },
     ];
     const APPS = {};
     GROUPS.forEach(g => g.apps.forEach(a => { if (a !== '-') APPS[a.k] = a; }));
     const ON_DESKTOP = ['eram', 'edst', 'stars', 'asdex', 'tmu', 'fdio', 'track', 'table', 'nas', 'airport'];
+    // The research pages and the other tools down the right edge (user 12-21): research in the
+    // rightmost column, the tools in the next one ('|' starts a column).
+    const ON_DESKTOP_RIGHT = ['airlines', 'airports', 'aircraft', 'api', '|',
+        'dispatch', 'scratch', 'incidents', 'sectors', 'heatmap', 'tdls', 'itws'];
 
     // Which product a URL belongs to, and the browser tab it opens in. Picker pages
     // (/eram, /stars, /asdex) are not products: they open here.
@@ -452,24 +456,28 @@
 
     // ── Desktop launchers ──────────────────────────────────────────────────
     function renderIcons() {
-        const box = $('icons');
+        fillIcons($('icons'), ON_DESKTOP);
+        fillIcons($('icons2'), ON_DESKTOP_RIGHT);
+    }
+    function fillIcons(box, keys) {
         box.replaceChildren();
-        for (const k of ON_DESKTOP) {
+        for (const k of keys) {
+            if (k === '|') { box.appendChild(Object.assign(document.createElement('div'), { className: 'icol' })); continue; }
             const a = APPS[k];
             const d = document.createElement('div');
             d.className = 'dicon';
             d.tabIndex = 0;
-            d.innerHTML = `<div class="img ${a.kind === 'web' ? 'web' : a.icon}"></div><div class="lbl"></div>`;
+            d.innerHTML = `<div class="img ${a.icon || 'web'}"></div><div class="lbl"></div>`;
             d.querySelector('.lbl').textContent = a.name;
             d.title = (a.desc ? a.desc + '. ' : '') + 'Double-click to open.';
-            d.addEventListener('pointerdown', () => { box.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); });
+            d.addEventListener('pointerdown', () => { desk.querySelectorAll('.dicon.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); });
             d.addEventListener('dblclick', () => launch(a));
             d.addEventListener('keydown', e => { if (e.key === 'Enter') launch(a); });
             box.appendChild(d);
         }
     }
     desk.addEventListener('pointerdown', e => {
-        if (e.target === desk || e.target.id === 'icons') $('icons').querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
+        if (e.target === desk || e.target.classList.contains('icons')) desk.querySelectorAll('.dicon.sel').forEach(x => x.classList.remove('sel'));
     });
 
     // ── The host that framed pages look for (shared/ws-embed.js) ───────────

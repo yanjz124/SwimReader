@@ -1,0 +1,16 @@
+/* Heatmap in the GTK look of the home desktop: the map stays dark; the control panel, legend and
+   video map browser become GTK panes in the light or dark palette (shared/gtk-theme.css). */
+html.gtk { --panel: var(--g-bg); --line: var(--g-edge); --text: var(--g-fg); --muted: var(--g-fg2); }
+html.gtk .panel, html.gtk .legend, html.gtk .vmbox {
+    border-color: var(--g-dark); box-shadow: 2px 2px 6px rgba(0,0,0,.35); font-family: 'DejaVu Sans', Verdana, sans-serif; }
+html.gtk .ptitle { font-weight: bold; letter-spacing: 0; }
+html.gtk .panel select, html.gtk .panel input:not([type=range]):not([type=checkbox]):not([type=color]) {
+    background: var(--g-base); color: var(--g-fg); border-color: var(--g-entry-edge); }
+html.gtk .panel select { background: var(--g-btn); border-color: var(--g-dark); border-radius: 3px; }
+html.gtk .panel button { background: var(--g-btn); color: var(--g-fg); border-color: var(--g-dark); border-radius: 3px; letter-spacing: 0; }
+html.gtk .panel button:hover { background: var(--g-btn-hi); border-color: var(--g-dark); }
+html.gtk .panel input[type=range], html.gtk .panel input[type=checkbox] { accent-color: var(--g-sel-edge); }
+html.gtk .vmlist, html.gtk .vblist { background: var(--g-base); }
+html.gtk .vbrow:hover { background: var(--g-hover); }
+html.gtk .vbrow.own .nm { color: var(--g-link); font-weight: bold; }
+html.gtk .legend input.sw.pick { border-color: var(--g-dark); }

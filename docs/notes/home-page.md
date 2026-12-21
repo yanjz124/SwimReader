@@ -31,7 +31,7 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   workstation (`tfmws/ws.css`) keeps its real light look.
 - Rebuilt data pages carry `<html data-gtk-page>` and load `gtk.js`, `gtk-theme.css`,
   `gtk.css` and their own `<page>.gtk.css` (Track loads only the theme and its own file).
-  Done: Track, EDCT, Incident Archive, Route Finder, Scratchpads, Sectors, Flight Table.
+  Done: Track, EDCT, Incident Archive, Route Finder, Scratchpads, Sectors, Flight Table. Maps (`/nas`, `/heatmap`) keep their dark map and take GTK panes from their own `*.gtk.css` without `data-gtk-page`.
 - **Server Monitor** (`/sysmon`, user 12-21: a real task manager instead of the old card link):
   System > Administration on the desktop (operator only), an X window with Processes, Resources
   (CPU and memory sampled every 3 s since the window opened; feed throughput from `/api/feed`'s

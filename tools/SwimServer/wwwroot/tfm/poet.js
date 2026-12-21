@@ -7,7 +7,6 @@
     const mdi = $('mdi');
     const hm = t => t ? String(t).slice(11, 16).replace(':', '') : '';
     const mdy = t => t ? `${String(t).slice(5, 7)}/${String(t).slice(8, 10)}/${String(t).slice(0, 4)}` : '';
-    const isoDay = s => s; // yyyy-MM-dd
     const f1 = v => v == null ? '' : Number(v).toFixed(1);
     const pct = v => v == null || !isFinite(v) ? '' : Number(v).toFixed(1) + '%';
 
@@ -421,7 +420,6 @@
         if (first) { drawChart(); arrange('default'); focusWin('table'); }
         const ms = S.metrics;
         const line = cells => cells.map(c => `<div>${esc(c) || '&nbsp;'}</div>`).join('');
-        const cols = i => rowsFor => `<td class="${i ? 'n' : 'm'}">${rowsFor}</td>`;
         const metricCells = arr => {
             let h = `<td class="m">${ms.map(m => `<div>${esc(MET[m].lab)}</div>`).join('')}</td>`;
             for (let i = 0; i < 4; i++) h += `<td class="n">${line(arr.map(a => a[i]))}</td>`;

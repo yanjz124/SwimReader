@@ -117,3 +117,23 @@ holds its slot". Jet is TFMS engine class J, prop is T or P; an unknown class fi
 Carrier is matched against the TFMS airline (or the callsign prefix), not a major carrier: there
 is no regional-to-major table here, so `DAL` does not catch `SKW` flying for Delta. The draft
 advisories carry the matching FLT INCL lines (GDP 10a-d, GS 7a-c).
+
+## AFP modeler (2026-12-21)
+
+Program Type **AFP - DAS** in the same GDT window: `GET /api/tfms/afp/{fcaId}?start&end&rates&after&plus&ceiling&centers&exarr&popup&actype&carrier`.
+FSM v8.4 C.4 is the GDP algorithm with the element's entry time in place of the arrival, so the
+route feeds `GdpModel.Run` entry times (ETA = ENTRY, OrigArr = scheduled entry = original
+departure + entry offset, ETE = ENTRY - ETD). What C.4 adds is in `Services/AfpModel.cs`: exempt
+arrival airports, and **exempt by control element** for a flight already held by an airport GDP
+or another FCA's AFP (its slot is used up, as Step 7a removes it), via
+`GdpModel.Flight.ForcedExempt`. Control element comes from TFMS's FCA flight lists
+(`TfmsBridge.FcaFor`): an EDCT on no list is taken as an airport program's.
+
+**Entry times** (`TfmsBridge.FcaEntries`, `TfmsAfp.cs`): TFMS's own `entryTm` when the area has a
+TFMS flight list (`fxaFlightData`), else `AfpModel.EntryTime`, the first crossing of the TFMS
+traversal waypoints (seconds after `TraversalBase`) into the polygon or across the line,
+interpolated. Planar lon/lat scaled by cos(lat); fine for a crossing. **The altitude band is not
+applied** (the traversal has no altitudes), so a high-altitude FCA over a busy terminal counts
+the low traffic too. The response says how many entries came from each source; check on the Pi
+how often an FCA has a TFMS list. An FCA has no capacity on the feed, so with no rate the model
+runs at the demand's own hourly average and the page says so.

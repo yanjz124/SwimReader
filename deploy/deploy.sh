@@ -111,6 +111,7 @@ main() {
         case "$(artifacts_ready "$new" "$sfdps" "$stdds")" in
             ready) use_artifacts=true ;;
             wait)  echo "[Deploy] Waiting for CI to publish the build of $new"; return 0 ;;
+            stale) echo "[Deploy] Not deploying $new: a service unit runs its dll from another build directory (see above)"; return 1 ;;
             *)     echo "[Deploy] Building $new here (no usable CI build)" ;;
         esac
     fi

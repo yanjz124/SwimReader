@@ -4,7 +4,7 @@
 - **Pi**: `JY@JY5` (Debian 12 bookworm, ARM64, 4 cores, 8GB RAM)
 - **Co-tenant services**: the Pi also runs unrelated user services that compete for the 4 cores — `vncrcc.service` (uvicorn web app), `larperdetectorv3.service` (bot), and `vatsim2m.service` (VATSIM→JSON; disabled 2026-06-21 as it burned ~⅔ of a core). RAM is ample (8GB); **CPU is the scarce resource** — when diagnosing "high load", check per-process CPU (`ps -eo pid,pcpu,comm --sort=-pcpu`), not memory.
 - **SSH**: `ssh JY@JY5` (no password needed). If SSH hangs/`Permission denied`, it's almost always a **local Tailscale problem, not the Pi** — e.g. the PIA VPN kill-switch blocking tailscaled's control-plane traffic. Disable PIA + `tailscale up --reset`. The Pi stays reachable via Cloudflare (`https://swim.vncrcc.org`) regardless.
-- **.NET 8**: installed at `/home/JY/.dotnet`
+- **.NET**: installed at `/home/JY/.dotnet`. Runtimes 8.0.24 and 10.0.16 (NETCore + AspNetCore, 10 added 2026-12-21); SDK 8.0.418 only. CI builds the Pi binaries, so the Pi needs only the runtime. The local-build fallback in `deploy.sh` needs an SDK that matches the projects' target framework (SDK 10 after the .NET 10 upgrade), so on SDK 8 it fails rather than building. The service units' `ExecStart` names the build directory (`bin/Release/net10.0/...`); `deploy-artifacts.sh` refuses to deploy (`stale`) when a unit still runs a dll from another target framework's directory, so after a framework change edit both units (`sudo systemctl edit --full <unit>`, then `daemon-reload`).
 - **Repo**: `/home/JY/SwimReader`
 - **Credentials**: `/home/JY/SwimReader/.env` (same format as local `.env`)
 

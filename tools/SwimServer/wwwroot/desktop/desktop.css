@@ -1,0 +1,59 @@
+/* The home page desktop. Panels, menus, the X window frame and the Firefox chrome come from
+   /tfmws/ws.css (the TMU workstation); this file adds desktop launchers, the panel's user
+   indicator, desktop dialogs and the login screen. */
+.pwho { align-self: center; padding: 0 10px; border-right: 1px solid #c9c5bf; color: #333; }
+
+/* GNOME 2 desktop launchers: a 48px icon over a white label with a dark shadow */
+.icons { position: absolute; left: 10px; top: 10px; bottom: 10px; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 4px 10px; }
+.dicon { width: 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 2px; border: 1px solid transparent; border-radius: 3px; cursor: default; outline: none; }
+.dicon.sel { background: rgba(134,171,217,.45); border-color: rgba(255,255,255,.5); }
+.dicon .lbl { color: #fff; text-align: center; font: 12px 'DejaVu Sans', Verdana, sans-serif; text-shadow: 1px 1px 2px #000, 0 0 3px #000; line-height: 1.2; }
+.dicon .img { width: 48px; height: 40px; position: relative; border-radius: 2px; box-shadow: 1px 2px 3px rgba(0,0,0,.5); }
+.img.scope { background: #000; border: 3px solid #b9b9b4; border-bottom-width: 7px; }
+.img.scope::after { content: ''; position: absolute; left: 9px; top: 6px; width: 20px; height: 14px; border: 2px solid #5f5; border-radius: 50%; }
+.img.scope.eram::after { border-color: #cc4; }
+.img.scope.asdex::after { border-color: #9cf; border-radius: 2px; width: 22px; height: 6px; top: 10px; }
+.img.tool { background: linear-gradient(#ccc 0 6px, #fff 6px); border: 1px solid #777; }
+.img.tool::after { content: ''; position: absolute; left: 5px; right: 5px; top: 10px; bottom: 5px; background: repeating-linear-gradient(#36c 0 2px, transparent 2px 6px); }
+.img.wsicon { background: #2b4e78; border: 1px solid #ddd; }
+.img.wsicon::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: #edeceb; }
+.img.wsicon::after { content: ''; position: absolute; left: 8px; top: 11px; width: 26px; height: 18px; background: #000; border: 2px solid #4c8ccc; border-top-width: 4px; }
+.img.web { width: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #cfe6ff, #3a78c8 55%, #1d4f8f); }
+.img.web::after { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: rgba(255,255,255,.6); box-shadow: 0 -9px 0 rgba(255,255,255,.4), 0 9px 0 rgba(255,255,255,.4); }
+
+/* Desktop dialogs: the GTK dialog body from ws.css inside an X frame */
+.xw.dlg .xbody { background: #edeceb; border-color: #b2aea8; }
+.gdlg.about { gap: 8px; }
+.gdlg .abig { font-size: 20px; font-weight: bold; color: #2b4e78; }
+.gdlg .abuild { font-family: 'DejaVu Sans Mono', Consolas, monospace; color: #555; }
+.gdlg .abuild.op { color: #1a6d1a; }
+.gdlg .warn, .login .warn { color: #a01010; }
+
+/* ── Login screen (an original GDM-style greeter, no vendor marks) ─────── */
+.login { position: fixed; inset: 0; z-index: 300000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 40%, #4a73a3, #1f3a5c 70%); font: 12px 'DejaVu Sans', Verdana, sans-serif; color: #000; }
+.login[hidden] { display: none; }
+.lpanel { position: absolute; top: 0; left: 0; right: 0; height: 25px; display: flex; align-items: center; padding: 0 10px; gap: 10px;
+    background: linear-gradient(#f7f6f5, #edeceb 60%, #e2e0dd); border-bottom: 1px solid #b2aea8; font-weight: bold; }
+.lpanel .pfill { flex: 1; }
+.lbox { width: 400px; background: #edeceb; border: 1px solid #8f8a84; border-radius: 6px; box-shadow: 0 4px 18px rgba(0,0,0,.5); padding: 16px 18px 14px; }
+.lhead { font-size: 16px; font-weight: bold; margin-bottom: 12px; color: #2b2b2b; }
+.lusers { display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid #b2aea8; padding: 4px; }
+.lusers[hidden], .lform[hidden] { display: none; }
+.luser { display: flex; align-items: center; gap: 12px; text-align: left; padding: 6px 8px; border: 1px solid transparent; border-radius: 3px; background: none; font: inherit; cursor: default; }
+.luser:hover, .luser:focus { background: #86abd9; color: #fff; border-color: #6d8fbb; outline: none; }
+.luser small { opacity: .8; }
+.face { width: 40px; height: 40px; flex: none; border: 1px solid #8f8a84; border-radius: 3px; background: linear-gradient(#dfe7f1, #b9c8dc); position: relative; overflow: hidden; }
+.face::before { content: ''; position: absolute; left: 13px; top: 7px; width: 14px; height: 14px; border-radius: 50%; background: #5d7fa8; }
+.face::after { content: ''; position: absolute; left: 7px; top: 24px; width: 26px; height: 22px; border-radius: 13px 13px 0 0; background: #5d7fa8; }
+.face.other { background: linear-gradient(#eee, #ccc); }
+.face.other::before, .face.other::after { background: #777; }
+.lform { display: flex; flex-direction: column; gap: 9px; }
+.lform label { display: flex; align-items: center; gap: 8px; }
+.lform label input { flex: 1; font: inherit; padding: 3px 5px; border: 1px solid #7f9db9; user-select: text; }
+.lform .lmsg { min-height: 15px; color: #a01010; }
+.lbtns { display: flex; justify-content: flex-end; gap: 6px; }
+.lbtns button { font: inherit; min-width: 80px; padding: 3px 10px; border: 1px solid #8f8a84; border-radius: 3px; background: linear-gradient(#fdfdfc, #e1dfdb); cursor: default; }
+.lfoot { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: #e8eef6; font-size: 11px; line-height: 1.6; text-shadow: 0 1px 2px #000; }
+.lfoot .warn { color: #ffb0b0; }
+#lbuild { font-family: 'DejaVu Sans Mono', Consolas, monospace; }

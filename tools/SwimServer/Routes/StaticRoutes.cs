@@ -29,12 +29,13 @@ static class StaticRoutes
         app.MapGet("/home.html", (HttpContext c) => Results.Redirect($"/{c.Request.QueryString}", permanent: true));
         app.MapGet("/index.html", (HttpContext c) => Results.Redirect($"/flight-table{c.Request.QueryString}", permanent: true));
 
-        // Home page
-        // Stamped (AssetVersion) rather than hand-kept ?v= numbers, so a returning browser
-        // picks up a changed home.js/home.css without a hard refresh.
-        app.MapGet("/", async (HttpContext c) =>
+        // Home page: the GNOME desktop (desktop/), every tool as an application on it. Phones and
+        // narrow windows are sent to /cards (desktop/phone.js), the card page that was the home
+        // page before. Both are stamped (AssetVersion), so a returning browser picks up a change
+        // without a hard refresh.
+        async Task StampedPage(HttpContext c, string folder)
         {
-            var dir = Path.Combine(ctx.WebRootPath, "home");
+            var dir = Path.Combine(ctx.WebRootPath, folder);
             var html = await File.ReadAllTextAsync(Path.Combine(dir, "index.html"));
             long ver = 0;
             foreach (var d in new[] { dir, Path.Combine(ctx.WebRootPath, "shared") })
@@ -46,16 +47,11 @@ static class StaticRoutes
             c.Response.Headers.CacheControl = "no-cache";
             c.Response.ContentType = "text/html";
             await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
-        });
-
-        // PREVIEW (2026-12-21): the home page as the TMU workstation's GNOME desktop, with three
-        // ways to open an application to compare. Nothing links here yet; the live home page is
-        // unchanged until the owner picks one.
-        app.MapGet("/preview/webtop", async (HttpContext c) =>
-        {
-            c.Response.ContentType = "text/html";
-            await AssetVersion.ServePage(c, ctx.WebRootPath, "webtop-preview/index.html");
-        });
+        }
+        app.MapGet("/", (HttpContext c) => StampedPage(c, "desktop"));
+        app.MapGet("/cards", (HttpContext c) => StampedPage(c, "home"));
+        // The desktop's preview URL (2026-12-21, PR 223) before it became the home page.
+        app.MapGet("/preview/webtop", () => Results.Redirect("/"));
 
         // When each page was last changed, for the home cards: ?keys=eram,tfm/advisories
         app.MapGet("/api/pages/updated", (HttpContext c) =>

@@ -140,6 +140,28 @@ static class MiscRoutes
         app.MapGet("/login", LoginHandler);
         app.MapGet("/api/login", LoginHandler);
 
+        // The desktop's login screen (desktop/desktop.js) signs in with a form, not the browser's
+        // Basic dialog: { user, pass } as JSON, the same check and the same cookies as /login.
+        // A wrong password answers 401 with no WWW-Authenticate, so no browser dialog appears.
+        app.MapPost("/api/session", async (HttpContext http) =>
+        {
+            string? u = null, p = null;
+            try
+            {
+                using var doc = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body);
+                if (doc.RootElement.TryGetProperty("user", out var ju)) u = ju.GetString();
+                if (doc.RootElement.TryGetProperty("pass", out var jp)) p = jp.GetString();
+            }
+            catch { /* not JSON: treated as no credentials */ }
+            if (string.IsNullOrEmpty(LaddService.BypassKey) || !LaddService.ValidateReveal(u, p))
+            {
+                await Task.Delay(750);   // slows guessing; a real sign-in never waits
+                return Results.Json(new { ok = false }, statusCode: 401);
+            }
+            SetSignedIn(http);
+            return Results.Json(new { ok = true });
+        });
+
         app.MapPost("/api/logout", (HttpContext http) =>
         {
             http.Response.Cookies.Delete("laddKey", new CookieOptions { Path = "/" });
@@ -178,6 +200,12 @@ static class MiscRoutes
             return;
         }
 
+        SetSignedIn(http);
+        http.Response.Redirect(back);
+    }
+
+    private static void SetSignedIn(HttpContext http)
+    {
         var secure = http.Request.IsHttps;
         http.Response.Cookies.Append("laddKey", LaddService.BypassKey!, new CookieOptions
         {
@@ -190,6 +218,5 @@ static class MiscRoutes
             HttpOnly = false, Secure = secure, SameSite = SameSiteMode.Lax,
             Expires = DateTimeOffset.UtcNow.AddDays(30), Path = "/",
         });
-        http.Response.Redirect(back);
     }
 }

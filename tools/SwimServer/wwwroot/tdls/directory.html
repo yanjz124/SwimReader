@@ -9,6 +9,10 @@
 <link rel="stylesheet" href="/tdls/directory.css?v=4">
 <link rel="stylesheet" href="/shared/frame.css?v=4">
 <script src="/shared/live.js"></script>
+<!-- GNOME desktop look on desktop browsers (shared/gtk.js decides; mobile keeps the dark theme),
+     loaded last so it wins over the dark theme above -->
+<script src="/shared/gtk.js"></script>
+<link rel="stylesheet" href="/shared/gtk.css">
 </head>
 <body>
 <a class="nav-home" href="/">&larr; HOME</a>

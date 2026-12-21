@@ -1,72 +1,48 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-sim>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Post Operations Evaluation</title>
+<title>POET</title>
 <link rel="stylesheet" href="/shared/common.css">
+<link rel="stylesheet" href="/tfm/poet.css">
 <link rel="stylesheet" href="/shared/frame.css">
-<style>
-body { background: #d4d0c8; color: #000; font-family: Tahoma, Arial, sans-serif; font-size: 12px; }
-.poet { padding: 10px 14px 40px; }
-.poet h1 { font-size: 16px; margin: 0 0 6px; color: #000; }
-.poet fieldset { border: 1px solid #808080; margin: 0 0 10px; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.poet legend { font-weight: bold; }
-.poet label { display: flex; gap: 4px; align-items: center; }
-.poet input, .poet select, .poet button { font: inherit; }
-.poet input[type=text] { width: 5.5em; text-transform: uppercase; }
-.poet table { border-collapse: collapse; background: #fff; width: 100%; }
-.poet th { background: #d4d0c8; border: 1px solid #808080; padding: 2px 6px; text-align: left; white-space: nowrap; cursor: pointer; user-select: none; }
-.poet td { border: 1px solid #c0c0c0; padding: 1px 6px; white-space: nowrap; font-family: "Courier New", monospace; }
-.poet td.n { text-align: right; }
-.poet tr.sel td { background: #0a246a; color: #fff; }
-.poet tbody tr:hover td { background: #e8eef8; }
-.poet .late { color: #b00000; } .poet .early { color: #006000; }
-.poet h2 { font-size: 13px; margin: 16px 0 4px; }
-.poet .wrap { max-height: 46vh; overflow: auto; border: 1px solid #808080; }
-.poet .stat { margin: 4px 0 8px; }
-.poet .note { font-size: 11px; color: #222; margin-top: 16px; line-height: 1.5; max-width: 960px; }
-.poet .ours { color: #555; font-style: italic; }
-.poet .empty { padding: 8px; font-style: italic; color: #444; background: #fff; }
-</style>
 </head>
-<body class="has-up">
-<div class="poet">
-    <h1>Post Operations Evaluation <span class="ours">(after POET v2.2)</span></h1>
-    <fieldset>
-        <legend>Query</legend>
-        <label>Days <select id="days"><option>1</option><option>2</option><option>3</option><option>7</option><option>14</option><option>30</option><option>90</option></select></label>
-        <label>Dep <input type="text" id="dep" maxlength="4"></label>
-        <label>Arr <input type="text" id="arr" maxlength="4"></label>
-        <label>Carrier <input type="text" id="carrier" maxlength="3"></label>
-        <label>Type <input type="text" id="type" maxlength="4"></label>
-        <label>ACID <input type="text" id="aid" maxlength="8"></label>
-        <label>Group by <select id="by">
-            <option value="arr">Arrival airport</option><option value="dep">Departure airport</option>
-            <option value="pair">City pair</option><option value="carrier">Carrier</option>
-            <option value="type">Aircraft type</option><option value="hour">Hour (UTC)</option></select></label>
-        <button id="run">Run</button>
-    </fieldset>
-    <div class="stat" id="stat">Loading…</div>
-    <h2>Summary report</h2>
-    <div class="wrap" id="sum"></div>
-    <h2>Flights <span class="ours" id="fnote"></span></h2>
-    <div class="wrap" id="fl"></div>
-    <div class="note">
-        One row per departed leg, recorded from TFMS once a minute since this was deployed (kept 90 days).
-        Minutes are actual minus planned: <b>OFF</b> = runway departure minus TFMS's original departure
-        (else the first ETD seen); <b>ON</b> = runway arrival minus original arrival; <b>AIR</b> = flown air
-        time minus planned air time. Positive is late or longer. <b>Fix chg</b>: TFMS's arrival fix changed
-        while the leg was tracked (POET's Changed ETMS Arrival Fix). <b>Hold</b>: circular holding seen on
-        radar by our own detector <span class="ours">(POET uses ETMS track data)</span>. <b>NRP</b>: NRP in
-        the flight plan remarks. <b>EDCT</b>: SFDPS carried one; compliant when OFF is within -5/+5 of it.
-        POET's Distance metric (filed versus flown track length) is not computed, and POET's planned
-        times are ETMS-modeled from the filed plan, which TFMS's original times only approximate.
+<body class="poet-page">
+<!-- POET is a Windows MDI application (POET v2.2 User Guide, Figures 2, 3, 8, 20, 38, 54, 85,
+     89, 90, 93): the POET main window with File/Edit/View/Go/Report/Tools/Window/Help menus,
+     the toolbar and the status bar under it, and child windows inside: POET Home with its
+     blue function list, the Search Builder, and the Search Results Table and Charts. Every
+     feature's source or deviation is in docs/fidelity/postops.md. -->
+<div class="pt-app" id="app">
+    <div class="pt-title"><span class="pt-ico"></span><span id="appTitle">POET [POET 2.2]</span>
+        <span class="pt-wbtns"><button disabled>_</button><button disabled>&#9633;</button><button id="appClose" title="Close">&#10005;</button></span></div>
+    <div class="pt-menubar" id="menubar">
+        <span data-m="file">File</span><span data-m="edit">Edit</span><span data-m="view">View</span>
+        <span data-m="go">Go</span><span data-m="report">Report</span><span data-m="tools">Tools</span>
+        <span data-m="window">Window</span><span data-m="help">Help</span>
     </div>
+    <div class="pt-toolbar" id="toolbar">
+        <button data-t="back"><i class="ic-back"></i>Back</button>
+        <button data-t="fwd"><i class="ic-fwd"></i>Forward</button>
+        <button data-t="history" disabled><i class="ic-hist"></i>History</button>
+        <button data-t="new"><i class="ic-new"></i>New</button>
+        <button data-t="open" disabled><i class="ic-open"></i>Open</button>
+        <button data-t="save" disabled><i class="ic-save"></i>Save</button>
+        <button data-t="print"><i class="ic-print"></i>Print</button>
+        <button data-t="note" disabled><i class="ic-note"></i>Note</button>
+        <button data-t="metrics"><i class="ic-metrics"></i>Metrics</button>
+        <button data-t="mining" disabled><i class="ic-mining"></i>Data Mining</button>
+        <button data-t="combine" disabled><i class="ic-combine"></i>Combine</button>
+        <button data-t="routes" disabled><i class="ic-routes"></i>Routes</button>
+    </div>
+    <div class="pt-status" id="statusbar"><span class="pt-led" id="led"></span><span id="status">Ready</span></div>
+    <div class="pt-mdi" id="mdi"></div>
 </div>
+<div class="pt-menu" id="menu" hidden></div>
 <script src="/tfm/poet.js"></script>
 <script src="/idle-timer.js?v=3"></script>
-<script src="/shared/frame.js?v=4"></script>
+<script src="/shared/frame.js"></script>
 <script src="/shared/disclaimer.js?v=2"></script>
 </body>
 </html>

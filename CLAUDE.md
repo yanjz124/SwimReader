@@ -4519,7 +4519,7 @@ reference folder, not in the repo).
 ### Post-ops history (`/tfm/poet`), POET style
 
 `PostOpsRecorder` and `PostOpsReport` (`Services/PostOps.cs`, pinned by `PostOpsTests`) and
-`GET /api/tfm/postops?days=&by=arr|dep|pair|carrier|type|hour&dep=&arr=&carrier=&type=&aid=`,
+`GET /api/tfm/postops?days=|from=&to=&by=&dep=&arr=&carrier=&type=&aid=&group=&limit=`,
 after the FAA's Post Operations Evaluation Tool (POET v2.2 User Guide, "Available FAA Performance
 Metrics"; not in the repo). Once a minute every TFMS flight that departed or is ACTIVE is folded
 into one record per (callsign, departure, arrival); a leg is written to `postops/YYYY-MM-DD.jsonl`
@@ -4535,6 +4535,16 @@ only if it departed. Kept 90 days; open legs in `flight-cache/postops-pending.js
   (`HoldingKeys`, LID with only a leading K dropped, so the keys match). EDCT compliance is whole
   minutes inside -5/+5.
 - POET's Distance metric is not computed. History starts at deploy; nothing is backfilled.
+- **Query**: each of dep/arr/carrier/type/aid takes a comma list (OR within a field, AND across
+  fields). `by` is one to three of arr, dep, pair, carrier, type, hour, day, fix, all, comma
+  separated (keys joined with ", "). `from`/`to` (yyyy-MM-dd) pick a date range instead of `days`;
+  `group` narrows to one group (drill-down); `limit` caps the flight list (500, max 2000). The
+  response adds `overall` (every leg as one group), `available` (first and last day held), and per
+  flight `key`, `planAir`, `actAir`.
+- **The page is POET v2.2's main window** (`tfm/poet.*`, `data-sim`): menu bar, toolbar, child
+  windows (Home, Flight-Based search, Results Table, Charts, Flight, Performance Metrics), after the
+  guide's figures. The search lives in the URL so it can be linked. What is grayed and why is in
+  `docs/fidelity/postops.md`.
 
 ### EDCT compliance (`/tfm/compliance`), RT-FSA 9.0 style
 

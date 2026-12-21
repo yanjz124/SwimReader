@@ -286,3 +286,9 @@ label.dis { color: var(--ink-dim, #888); }
 /* TCF legend swatches (RM 5-130): fill pattern for coverage, color for confidence. */
 .tcf-sw { display: inline-block; width: 46px; height: 14px; border: 1px solid; background-color: #000; }
 .tcf-legend td.l { padding-right: 10px; }
+
+/* Runway Layout Display and Runway Legend (RM 5-38..5-40). */
+.rwy-cv { display: block; border: 1px solid #000; }
+.rwy-legend td { padding: 3px 8px; font-size: 14px; }
+.rwy-legend span { display: inline-block; width: 64px; height: 16px; }
+.win-foot.center { justify-content: center; }

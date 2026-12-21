@@ -1262,7 +1262,7 @@ const TSD_MENUS = () => [
         ['Range Rings...', openRings],
         ['Overlays...', openOverlays],
         '-',
-        ['Runway Layout...', null, { dis: true }], ['DME...', null, { dis: true }], ['Projection...', null, { dis: true }],
+        ['Runway Layout...', openRunwayLayout], ['DME...', null, { dis: true }], ['Projection...', null, { dis: true }],
     ]],
     ['Flights', [
         ['Show Flights', () => { S.flights = !S.flights; save(); dirty = true; }, { check: () => S.flights, key: 'F' }],
@@ -2283,6 +2283,55 @@ function openExamineFca() {
         };
         w.render = render; render();
         foot(w, [['Refresh', render], ['Close', () => w.close()]]);
+    });
+}
+
+// Maps > Runway Layout (RM 5-38..5-40): the Runway Layout prompt takes an airport, then the
+// Runway Layout Display window draws its runways on green, labeled and colored by surface
+// (window.TsdRunways, runway-layout.js), with Legend and Close.
+const Rwy = window.TsdRunways;
+function openRunwayLayout() {
+    win('rwyPrompt', 'Runway Layout', w => {
+        w.body.innerHTML = `<div class="row"><span class="lbl">Airport:</span><input class="id" type="text" id="rlApt" maxlength="4" autocomplete="off"></div><div class="note" id="rlErr"></div>`;
+        const inp = w.body.querySelector('#rlApt');
+        const go = async () => {
+            const id = inp.value.trim().toUpperCase(); if (!id) return false;
+            const r = await fetch('/api/nasr/runways/' + encodeURIComponent(id)).catch(() => null);
+            if (!r?.ok) { w.body.querySelector('#rlErr').textContent = r?.status === 503 ? 'NASR data is still loading.' : `${id}: airport not found.`; return false; }
+            w.body.querySelector('#rlErr').textContent = '';
+            showRunwayLayout(await r.json());
+            return true;
+        };
+        inp.onkeydown = e => { if (e.key === 'Enter') go().then(ok => { if (ok) w.close(); }); };
+        foot(w, [['OK', () => go().then(ok => { if (ok) w.close(); })], ['Apply', go], ['Cancel', () => w.close()]]);
+        setTimeout(() => inp.focus(), 0);
+    });
+}
+function showRunwayLayout(apt) {
+    const W0 = Math.min(720, innerWidth - 40), H0 = Math.min(760, innerHeight - 140);
+    const w = win('rwyLayout', 'Runway Layout Display', x => {
+        x.body.innerHTML = `<canvas class="rwy-cv" width="${W0}" height="${H0}"></canvas>`;
+        foot(x, [['Legend', openRunwayLegend], ['Close', () => x.close()]]);
+    }, { refresh: false });
+    const cv2 = w.body.querySelector('canvas'), c = cv2.getContext('2d');
+    c.fillStyle = Rwy.BACKGROUND; c.fillRect(0, 0, cv2.width, cv2.height);
+    c.font = 'bold 11px "Courier New", monospace'; c.fillStyle = '#000'; c.textBaseline = 'top'; c.textAlign = 'left';
+    c.fillText(Rwy.header(apt), 6, 6);
+    const segs = Rwy.layout(apt, cv2.width, cv2.height);
+    c.lineCap = 'butt';
+    for (const s2 of segs) {
+        c.beginPath(); c.moveTo(s2.x1, s2.y1); c.lineTo(s2.x2, s2.y2);
+        c.strokeStyle = s2.color; c.lineWidth = s2.px; c.stroke();
+    }
+    c.font = 'bold 11px "Courier New", monospace'; c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    // Labeled as painted: two digits, so 9 is 09 and 4L is 04L.
+    const lbl = id => /^\d[LCR]?$/.test(id) ? '0' + id : id;
+    for (const s2 of segs) for (const e of s2.ends) c.fillText(lbl(e.id), e.x + e.dx * 14, e.y + e.dy * 14);
+}
+function openRunwayLegend() {
+    win('rwyLegend', 'Runway Legend', w => {
+        w.body.innerHTML = `<table class="rwy-legend">${Rwy.LEGEND.map(([n, col]) => `<tr><td>${n}</td><td><span style="background:${col}"></span></td></tr>`).join('')}</table>`;
+        foot(w, [['Close', () => w.close()]], 'center');
     });
 }
 

@@ -57,7 +57,10 @@ Dialog contents are not yet checked line by line (rows marked OPEN).
 | Range Rings (Select Range Ring dialog) | RM 5-29..5-33 | REAL | Rows of Show, Label, Color, Location, Number (1-200, default 5), Distance (1-3000 NM, default 20); row selection with Shift and Ctrl; File (Save, Recall, Delete) and Functions (Add, Copy, Delete, Delete All, Undo Delete, Defaults) menus; OK / Apply / Cancel; Error dialog for an unknown location. Saved sets live in the browser |
 | Range ring locations | RM 5-30 | APPROX | Airport, fix, navaid, lat/lon (3545/14059, north and west) and fix-radial-distance (DCA360010). The radial is taken as true: no magnetic variation is held for fixes |
 | Overlays | RM ch. 5 Map Overlays | APPROX | Have: boundaries, ARTCCs, jet/victor, airports by class, VORs, sectors by stratum (vNAS FAVs), FCA/FEA. Missing: pacing airports, NAVAID classes, fix classes, lat/lon grid, oceanic sectors, TRACONs, SUAs. OPEN |
-| Runway Layout, DME, Projection | RM | GRAYED | Not built |
+| Runway Layout prompt (Airport field) | RM 5-38 and its figure | REAL | Takes an FAA LID or ICAO id; an unknown id gets a message in the prompt. Help button not built |
+| Runway Layout Display | RM 5-39 and its BOS figure | APPROX | Runways from NASR (`/api/nasr/runways/{id}`) on green, labeled at each end as painted, with the header line (id, name, site type, city, state, reference point in degrees and minutes). Fixed scale of 50 ft per pixel, shrunk to fit a larger field: the RM gives no scale, and this matches its BOS figure. Stroke width from runway width is ours |
+| Runway Legend and surface colors | RM 5-39 Runway Legend figure | APPROX | The twelve materials in the figure's order; colors read from the figure as their nearest X11 names. NASR surface codes are mapped by their first part (ASPH, CONC, TURF, GRVL, WATER, MATS, PSP, TRTD...); others (roof, wood, steel) are Unknown |
+| DME, Projection | RM | GRAYED | Not built |
 
 ## Flights menu (RM p. 66; RM ch. 7 Flights tables)
 

@@ -289,3 +289,28 @@ canvas.pt-adv { display: block; width: 100%; height: 100%; }
 .pt-mh td { border: 1px solid #c0c0c0; padding: 0 4px; white-space: nowrap; }
 .pt-mh td.n { text-align: right; }
 .pt-ri-msg { padding: 4px; color: #404040; }
+
+/* Map animation controls (Figure 143) and Animation Options (Figures 136-142) */
+.pm-anim { flex: none; display: flex; gap: 2px; padding: 2px; }
+.pm-anim[hidden] { display: none; }
+.pm-ab { display: flex; align-items: center; gap: 3px; padding: 2px 4px; border: 1px solid; border-color: #808080 #fff #fff #808080; }
+.pm-ab .pm-scr { width: 150px; }
+.pm-btns { flex: 1; }
+.pm-btns button { width: 30px; height: 24px; font-size: 10px; background: #cccecc; border: 1px solid; border-color: #fff #808080 #808080 #fff; color: #404080; padding: 0; }
+.pm-btns button:active { border-color: #808080 #fff #fff #808080; }
+.pm-btns .pm-spd { flex: 1; max-width: 190px; }
+.pm-sl { font: 10px monospace; }
+.pm-ao-tabs { display: flex; flex-wrap: wrap; }
+.pm-ao-tabs span { flex: 1 1 30%; text-align: center; padding: 2px 6px; border: 1px solid; border-color: #fff #808080 #808080 #fff; background: #cccecc; cursor: default; white-space: nowrap; }
+.pm-ao-tabs span.cur { font-weight: bold; background: #d8d8d8; }
+.pm-ao { flex: 1; min-height: 0; overflow: auto; padding: 4px; }
+.pm-ao-row { display: flex; align-items: center; gap: 14px; padding: 4px; }
+.pm-ao-row.off, .pm-ao .off { color: #808080; }
+.pm-ao-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding: 2px 4px; }
+.pm-ao-chk { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; padding: 4px; border: 1px solid #a0a0a0; }
+.pm-ao-note { color: #606060; padding: 4px; }
+.pm-wi { flex: 1; min-height: 0; overflow: auto; background: #fff; border: 1px solid #808080; }
+.pm-wi table { border-collapse: collapse; width: 100%; }
+.pm-wi th { background: #cccecc; font-weight: normal; border: 1px solid; border-color: #fff #808080 #808080 #fff; position: sticky; top: 0; }
+.pm-wi td { border: 1px solid #e0e0e0; padding: 0 3px; cursor: default; }
+.pm-wi tr.sel td { background: #c8c8f0; }

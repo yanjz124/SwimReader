@@ -63,9 +63,14 @@ public class FlownTracksTests : IDisposable
         var otherLeg = new FlownTracks.Seg { O = "KATL", D = "KJFK", F = Ms(t0.AddMinutes(20)), L = Ms(t0.AddMinutes(50)), P = new() { 9, 9, 0 } };
         var otherDay = new FlownTracks.Seg { O = "KJFK", D = "KATL", F = Ms(t0.AddDays(-1)), L = Ms(t0.AddDays(-1).AddHours(2)), P = new() { 8, 8, 0 } };
         var w = FlownTracks.Window(t0.AddMinutes(10), t0.AddMinutes(90))!.Value;
-        var p = FlownTracks.Stitch(new[] { later, otherLeg, first, otherDay }, "JFK", "ATL", w.from, w.to);
+        var times = new List<long>();
+        var p = FlownTracks.Stitch(new[] { later, otherLeg, first, otherDay }, "JFK", "ATL", w.from, w.to, times);
         // In time order, the shared point at the join kept once, the reverse leg and yesterday left out.
         Assert.Equal(new[] { 1, 1, 0, 2, 2, 0, 3, 3, 0, 4, 4, 0 }, p);
+        // One time per point kept (v1 pieces spread their points evenly from F to L).
+        Assert.Equal(4, times.Count);
+        Assert.Equal(Ms(t0.AddMinutes(10)) / 1000, times[0]);
+        Assert.Equal(Ms(t0.AddMinutes(90)) / 1000, times[3]);
     }
 
     [Fact]

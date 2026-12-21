@@ -188,7 +188,8 @@ static class FlownTracks
 
     /// <summary>A flight's pieces from its hours, matched by origin and destination where both
     /// sides have them, and by time, then joined in time order.</summary>
-    internal static List<int> Stitch(IEnumerable<Seg> pieces, string? dep, string? arr, DateTime from, DateTime to)
+    internal static List<int> Stitch(IEnumerable<Seg> pieces, string? dep, string? arr, DateTime from, DateTime to,
+        List<long>? times = null)
     {
         long a = new DateTimeOffset(from).ToUnixTimeMilliseconds(), b = new DateTimeOffset(to).ToUnixTimeMilliseconds();
         string? d0 = HeatmapRoutes.Lid(dep), a0 = HeatmapRoutes.Lid(arr);
@@ -203,6 +204,7 @@ static class FlownTracks
             {
                 if (outp.Count >= 3 && outp[^3] == s.P[i] && outp[^2] == s.P[i + 1]) continue;
                 outp.Add(s.P[i]); outp.Add(s.P[i + 1]); outp.Add(s.P[i + 2]);
+                times?.Add(s.TimeAt(i / 3) / 1000);
             }
         return outp;
     }

@@ -1044,6 +1044,7 @@ static class TfmsRoutes
                 var a = asks[i];
                 string state;
                 List<int>? pts = null;
+                var ts = new List<long>();
                 if (windows[i] is not { } w || string.IsNullOrWhiteSpace(a.Aid)) state = "notime";
                 else if (!reveal && LaddService.IsBlocked(a.Aid, null)) state = "ladd";
                 else if (first == null || w.to < first) state = "before";
@@ -1057,11 +1058,13 @@ static class TfmsRoutes
                         if (!hours.TryGetValue(h, out var idx)) hours[h] = idx = FlownTracks.Read(h);
                         if (idx != null && idx.TryGetValue(a.Aid.Trim(), out var segs)) pieces.AddRange(segs);
                     }
-                    pts = FlownTracks.Stitch(pieces, a.Dep, a.Arr, w.from, w.to);
+                    pts = FlownTracks.Stitch(pieces, a.Dep, a.Arr, w.from, w.to, ts);
                     state = pts.Count >= 6 ? (waiting ? "partial" : "ok") : waiting ? "pending" : "none";
                     if (pts.Count < 6) pts = null;
                 }
-                tracks.Add(new { i, state, p = pts });
+                // t0 and t: when each point was seen (epoch seconds, then seconds after t0), for animation.
+                long t0 = pts != null && ts.Count > 0 ? ts[0] : 0;
+                tracks.Add(new { i, state, p = pts, t0 = pts != null ? t0 : (long?)null, t = pts != null ? ts.Select(x => (int)(x - t0)).ToList() : null });
             }
             return Results.Json(new
             {

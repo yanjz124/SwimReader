@@ -49,3 +49,18 @@ test('tracksBox spans every point, and the overlay list follows Figure 147', () 
     assert.deepEqual(P.OVERLAYS.filter(o => o.on).map(o => o.t), ['Centers', 'Country Map', 'Latitude Longitude Grid', 'Routes']);
     assert.ok(Math.abs(P.segDist(5, 5, 0, 0, 10, 0) - 5) < 1e-9);
 });
+
+test('animation position, span and clock', () => {
+    const t = { key: 'a', t0: 1000, t: [0, 60, 120], p: [4000000, -8000000, 300, 4000000, -7900000, 310, 4010000, -7900000, 320] };
+    const q = P.posAt(t, 1030);
+    assert.ok(Math.abs(q.lon + 79.5) < 1e-9 && Math.abs(q.lat - 40) < 1e-9);
+    assert.equal(q.alt, 305);
+    assert.ok(q.gs > 2700 && q.gs < 2800);   // a degree of longitude at 40N (46 NM) in a minute
+    assert.ok(Math.abs(q.hdg - 90) < 1);
+    assert.equal(P.posAt(t, 999), null);
+    assert.equal(P.posAt(t, 1121), null);
+    assert.ok(P.posAt(t, 1400, 5));    // a five-minute "What If" offset
+    assert.equal(P.posAt(t, 1200, 5), null);
+    assert.deepEqual(P.animSpan([t, { key: 'b' }], { a: -1 }), [940, 1060]);
+    assert.equal(P.clockText(Date.UTC(2004, 3, 15, 21, 17, 0) / 1000), 'Thu Apr 15 2004 21:17:00Z');
+});

@@ -801,6 +801,8 @@
         // webtop
         apps: () => Object.fromEntries(['tsd', 'fsm'].map(k => [k, { name: APPS[k].name, running: running(k).map(w => ({ id: w.id, min: w.min })) }])),
         launch(k) { return k === 'tsd' ? !!launchTsd({}) : !!launch(k, S.apt ? { apt: S.apt } : {}); },
+        // The home page desktop (desktop/desktop.js) starts any application here by key.
+        open(k) { return APPS[k] ? (k === 'tsd' ? !!launchTsd({}) : !!launch(k, S.apt ? { apt: S.apt } : {})) : false; },
         suspend(k) { running(k).forEach(w => { if (!w.min) minimize(w); }); notifyWebtop(); },
         resume(k) { running(k).forEach(w => { if (w.min) restore(w); }); notifyWebtop(); },
         end(k) { running(k).slice().forEach(close); notifyWebtop(); },

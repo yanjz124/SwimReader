@@ -168,6 +168,10 @@
 </style>
 <link rel="stylesheet" href="/shared/common.css">
 <link rel="stylesheet" href="/shared/frame.css?v=4">
+<!-- GNOME desktop look on desktop browsers (shared/gtk.js decides; mobile keeps the dark theme),
+     loaded last so it wins over the dark theme above -->
+<script src="/shared/gtk.js"></script>
+<link rel="stylesheet" href="/shared/gtk.css">
 </head>
 <body>
 <a class="nav-home" href="/">&larr; HOME</a>
@@ -395,14 +399,14 @@ $("btn-launch").onclick = () => {
   writeLaunchSettings(selectedFacility, selectedSectors);
   // center=1 tells the scope to zoom to the freshly-picked ARTCC (a fresh LAUNCH),
   // overriding the last-session map view. RESUME omits it to keep your saved view.
-  location.href = "/eram/scope?center=1";
+  SwimLaunch.open("/eram/scope?center=1");
 };
 
 $("btn-resume").onclick = () => {
   // No write needed — existing localStorage drives the scope. If there's no
   // saved session at all, fall through to the scope with defaults (button is
   // disabled in that case below, but defense in depth).
-  location.href = "/eram/scope";
+  SwimLaunch.open("/eram/scope");
 };
 
 $("btn-all").onclick = () => {
@@ -718,6 +722,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $hoModal.classList.contains('open')) $hoModal.classList.remove('open');
 });
 </script>
+<script src="/shared/launch.js"></script>
 <script src="/shared/frame.js?v=4"></script>
 <script src="/shared/disclaimer.js?v=2"></script>
 </body>

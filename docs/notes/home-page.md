@@ -1,5 +1,31 @@
 # The home page (`/`) lists entry points, not every page
 
+## Since 2026-12-21: `/` is a GNOME-style desktop (`wwwroot/desktop/`)
+
+The user moved the site off the old dark card theme to the look of the TMU workstation's GNOME
+desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
+
+- **Login screen first.** It is the real operator sign-in (the "backdoor", `LaddService`): Other...
+  posts `{user, pass}` to `POST /api/session`, the same check as `/login`, which sets the same
+  `laddKey`/`sv` cookies. Guest enters the public desktop. Build line and the AI/not-for-operational
+  footnote sit under it and in System > About. No FAA, Oracle or Red Hat logos. No feed/status
+  indicator on the panel (user: useless; Server Status is under System > Administration, operator only).
+- **Products open in a new browser tab** (`window.open(path, name)`, no features string), one tab
+  per product: ERAM `eram-rside`, EDST `eram-dside` (the eram-link pair), `stars-{fac}`,
+  `asdex-{apt}`, `fdio`, `tdls-{apt}`, `dsp-{apt}`, and the TMU workstation `tfmws` (its tools open
+  inside that tab through `TfmWs.open(k)`). Everything else opens as a virtual Firefox window on
+  the desktop. Facility pickers (`/eram`, `/stars`, `/asdex`, `/tdls`) open as plain X windows in
+  the GTK look; their launch links go through `shared/launch.js` so the product still gets a tab.
+- **Mobile keeps the old style.** `desktop/phone.js` sends a mobile browser or a narrow/short
+  viewport (≤760 px wide or ≤480 px high) to `/cards`, the old card page, unchanged
+  (`?desktop` overrides). `shared/gtk.js` adds `html.gtk` only off mobile, and `shared/gtk.css`
+  restyles only under that class, so the old theme CSS stays and must not be deleted.
+- `/preview/webtop` (the prototype) redirects to `/`. Pages are being moved to the GTK look group
+  by group (Flights, maps, airport boards, research, TFM web pages, setup/API docs). Replicas keep
+  their real-world looks.
+
+## The card page (`/cards`)
+
 Cleaned up 2026-12-20 at the user's request ("so much stuff and duplicate things"). Groups:
 SCOPES (ERAM, EDST, STARS, ASDE-X, TMU WORKSTATION), FLIGHTS, AIRPORTS & WEATHER, RESEARCH, and the
 operator-only SYSTEM group. **The TMU workstation is the one card for every TFM tool**: TSD,

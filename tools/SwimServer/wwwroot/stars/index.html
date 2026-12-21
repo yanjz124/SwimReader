@@ -111,6 +111,10 @@
 </style>
 <link rel="stylesheet" href="/shared/common.css">
 <link rel="stylesheet" href="/shared/frame.css?v=4">
+<!-- GNOME desktop look on desktop browsers (shared/gtk.js decides; mobile keeps the dark theme),
+     loaded last so it wins over the dark theme above -->
+<script src="/shared/gtk.js"></script>
+<link rel="stylesheet" href="/shared/gtk.css">
 </head>
 <body>
 <a class="nav-home" href="/">&larr; HOME</a>
@@ -297,8 +301,8 @@ async function selectArtcc(id) {
           // Find the facility ID from the profile name prefix: "{FACILITY}_..."
           const pname = el.dataset.profile;
           const facId = (data.facilities.find(f => pname.startsWith(f.id + "_")) || data.facilities[0]).id;
-          location.href = `/stars/${encodeURIComponent(id)}/${encodeURIComponent(facId)}?profile=${encodeURIComponent(pname)}`
-            + (replayMode ? "&replay=1" : "");   // a profile is a display config — it applies to replay too
+          SwimLaunch.open(`/stars/${encodeURIComponent(id)}/${encodeURIComponent(facId)}?profile=${encodeURIComponent(pname)}`
+            + (replayMode ? "&replay=1" : ""));   // a profile is a display config — it applies to replay too
         };
       }
     }
@@ -307,8 +311,8 @@ async function selectArtcc(id) {
       if (areaId) q.push(`area=${encodeURIComponent(areaId)}`);
       if (tcp) q.push(`tcp=${encodeURIComponent(tcp)}`);
       if (replayMode) q.push("replay=1");
-      location.href = `/stars/${encodeURIComponent(id)}/${encodeURIComponent(facId)}`
-        + (q.length ? `?${q.join("&")}` : "");
+      SwimLaunch.open(`/stars/${encodeURIComponent(id)}/${encodeURIComponent(facId)}`
+        + (q.length ? `?${q.join("&")}` : ""));
     };
     // Position chip → open signed on to that TCP, which also binds its DCB map group.
     for (const el of document.querySelectorAll("#facilities .tcp-chip")) {
@@ -349,6 +353,7 @@ async function selectArtcc(id) {
 
 loadTaisRanges().then(loadArtccs);
 </script>
+<script src="/shared/launch.js"></script>
 <script src="/shared/frame.js?v=4"></script>
 <script src="/shared/disclaimer.js?v=2"></script>
 </body>

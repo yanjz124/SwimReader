@@ -1,0 +1,99 @@
+/* GTK 2 (Clearlooks) look for the facility pickers and directories that open as windows on the
+   home page desktop (desktop/), so they read as applications on the same Red Hat GNOME desktop as
+   the TMU workstation (tfmws/ws.css uses the same colors). Loaded last, and every rule is under
+   html.gtk, so it wins over the page's own dark theme without touching that theme's rules.
+   Pages: eram/index.html, stars/index.html, asdex/directory.html, tdls/directory.html.
+   shared/gtk.js adds html.gtk only on desktop browsers: mobile keeps the old dark style. */
+html.gtk {
+    --g-bg: #edeceb; --g-edge: #b2aea8; --g-dark: #8f8a84; --g-sel: #86abd9; --g-sel-edge: #6d8fbb;
+    --g-ui: 12px 'DejaVu Sans', 'Bitstream Vera Sans', 'Liberation Sans', Verdana, sans-serif;
+    color-scheme: light;
+}
+html.gtk body { background: var(--g-bg) !important; color: #000 !important; font: var(--g-ui) !important; }
+html.gtk ::selection { background: var(--g-sel); color: #fff; }
+
+/* The site frame's heading becomes a GTK header label; inside a desktop window the title bar
+   already names the window, so ws-embed's html.ws-embed hides it. */
+html.gtk header { background: linear-gradient(#f7f6f5, #e4e2de) !important; border-bottom: 1px solid var(--g-edge) !important; padding: 6px 12px !important; }
+html.gtk header h1 { color: #000 !important; font: bold 14px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk header .sub, html.gtk #status { color: #555 !important; font: var(--g-ui) !important; }
+html.gtk #status.ok { color: #1a6d1a !important; }
+html.gtk .nav-home { background: linear-gradient(#fdfdfc, #e1dfdb) !important; color: #000 !important; border: 1px solid var(--g-dark) !important;
+    border-radius: 3px !important; font: var(--g-ui) !important; letter-spacing: 0 !important; }
+html.gtk.ws-embed header { display: none !important; }
+
+/* Notes and instructions */
+html.gtk .subhead { border-bottom: 1px solid var(--g-edge) !important; padding: 8px 12px !important; }
+html.gtk .subhead .sub, html.gtk .hint, html.gtk #count-bar, html.gtk .placeholder, html.gtk .empty, html.gtk .nostars { color: #333 !important; font: var(--g-ui) !important; font-style: normal !important; }
+html.gtk .notice { background: #fff8d0 !important; color: #000 !important; border: 1px solid #c9a400 !important; font: var(--g-ui) !important; }
+
+/* Two-pane pickers (ERAM, STARS): each column is a GTK tree view in a frame */
+html.gtk .layout { gap: 8px !important; padding: 8px !important; background: var(--g-bg) !important; }
+html.gtk .col { background: #fff !important; border: 1px solid var(--g-dark) !important; box-shadow: inset 1px 1px 0 #ddd; }
+html.gtk .col h2 { background: linear-gradient(#fbfbfa, #e3e1dd) !important; color: #000 !important; border-bottom: 1px solid var(--g-edge) !important;
+    font: var(--g-ui) !important; letter-spacing: 0 !important; padding: 3px 8px !important; text-transform: none; }
+html.gtk .row { border-bottom: 0 !important; padding: 3px 8px !important; color: #000 !important; }
+html.gtk .row:nth-child(even) { background: #f2f2f0; }
+html.gtk .row:hover, html.gtk .row.area:hover { background: #dde6f2 !important; }
+html.gtk .row.active, html.gtk .row.active:hover { background: var(--g-sel) !important; color: #fff !important; }
+html.gtk .row .id, html.gtk .row.area .id { color: inherit !important; font: bold 12px 'DejaVu Sans', Verdana, sans-serif !important; }
+html.gtk .row .meta, html.gtk .row .subtext, html.gtk .row .caret, html.gtk .row.area .meta, html.gtk .row .meta .live { color: #555 !important; font: 11px 'DejaVu Sans', Verdana, sans-serif !important; }
+html.gtk .row.active .meta, html.gtk .row.active .subtext, html.gtk .row.active .caret, html.gtk .row.active .meta .live { color: #fff !important; }
+html.gtk .row .rec { color: #8a5a00 !important; }
+html.gtk .row.area { background: #fafafa !important; }
+html.gtk .areas, html.gtk .fac-tcps { border-bottom: 0 !important; }
+html.gtk .fac-tcps .tcp-chip { background: linear-gradient(#fdfdfc, #e1dfdb) !important; color: #000 !important; border: 1px solid var(--g-dark) !important;
+    border-radius: 3px !important; font: 11px 'DejaVu Sans', Verdana, sans-serif !important; }
+html.gtk .fac-tcps .tcp-chip b { color: #2b4e78 !important; }
+html.gtk .fac-tcps .tcp-chip:hover { background: #fff !important; border-color: var(--g-sel-edge) !important; }
+html.gtk .spinner { border-color: #ccc !important; border-top-color: #2b4e78 !important; }
+
+/* ERAM sectors: GTK toggle buttons */
+html.gtk .sectors-pane { background: #fff !important; }
+html.gtk .sec-row { background: linear-gradient(#fdfdfc, #e8e6e2) !important; color: #000 !important; border: 1px solid var(--g-dark) !important; border-radius: 3px !important; font: var(--g-ui) !important; }
+html.gtk .sec-row:hover { background: #fff !important; border-color: var(--g-sel-edge) !important; }
+html.gtk .sec-row.on { background: linear-gradient(#b9cde8, var(--g-sel)) !important; color: #000 !important; border-color: var(--g-sel-edge) !important;
+    box-shadow: inset 1px 1px 2px rgba(0,0,0,.25); }
+html.gtk .sec-row .scnt, html.gtk .sec-row.on .scnt, html.gtk .sec-row .active-indicator { color: #444 !important; }
+
+/* Buttons: GTK push buttons; a dialog's button row along the bottom */
+html.gtk button, html.gtk .btn, html.gtk .modes button, html.gtk .mode-toggle button {
+    background: linear-gradient(#fdfdfc, #e1dfdb) !important; color: #000 !important; border: 1px solid var(--g-dark) !important;
+    border-radius: 3px !important; font: var(--g-ui) !important; letter-spacing: 0 !important; padding: 3px 12px !important; opacity: 1;
+}
+html.gtk button:hover:not(:disabled), html.gtk .btn:hover { background: linear-gradient(#fff, #ecebe8) !important; color: #000 !important; }
+html.gtk button:disabled, html.gtk .btn:disabled { color: #a09c96 !important; opacity: 1 !important; }
+html.gtk .btn.primary { border-color: #5a6e8a !important; font-weight: bold !important; }
+html.gtk .modes, html.gtk .mode-toggle { border: 0 !important; gap: 0; background: none !important; }
+html.gtk .modes button.on, html.gtk .mode-toggle button.on, html.gtk .mode-toggle button.active {
+    background: linear-gradient(#cfcdc9, #e3e1dd) !important; box-shadow: inset 1px 1px 2px rgba(0,0,0,.25); color: #000 !important; }
+html.gtk .launch-bar { background: var(--g-bg) !important; border-top: 1px solid var(--g-edge) !important; }
+html.gtk .launch-bar .summary { color: #000 !important; font: var(--g-ui) !important; }
+
+/* ERAM's modal dialogs (handoff codes, command reference) */
+html.gtk .modal-back { background: var(--g-bg) !important; }
+html.gtk .modal-head { background: linear-gradient(#f7f6f5, #e4e2de) !important; border-bottom: 1px solid var(--g-edge) !important; }
+html.gtk .modal-head h2 { color: #000 !important; font: bold 14px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .modal-head .source, html.gtk .modal-head .legend { color: #444 !important; }
+html.gtk .modal-body { background: #fff !important; color: #000 !important; }
+html.gtk .modal-body th { background: linear-gradient(#fbfbfa, #e3e1dd) !important; color: #000 !important; }
+html.gtk .modal-body td, html.gtk .modal-body td.desc, html.gtk .modal-body td.cmd, html.gtk .modal-body td.note, html.gtk .modal-body h3 { color: #000 !important; border-color: #ddd !important; }
+html.gtk input[type=text], html.gtk input:not([type]), html.gtk input[type=search], html.gtk select {
+    background: #fff !important; color: #000 !important; border: 1px solid #7f9db9 !important; font: var(--g-ui) !important; border-radius: 0 !important; }
+
+/* Directory grids (ASDE-X, TDLS): a GTK icon view, one framed tile per airport */
+html.gtk #grid { background: #fff !important; border: 1px solid var(--g-dark); margin: 0 12px 12px; padding: 10px !important;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important; gap: 6px !important; }
+html.gtk .card { background: none !important; border: 1px solid transparent !important; border-radius: 3px !important; color: #000 !important; padding: 6px 8px !important; }
+html.gtk .card:hover { background: #dde6f2 !important; border-color: #b9cde8 !important; }
+html.gtk .card:focus, html.gtk .card:active { background: var(--g-sel) !important; color: #fff !important; }
+html.gtk .card-icao { color: #000 !important; font: bold 16px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .card-name, html.gtk .card-count, html.gtk .card-counts { color: #555 !important; font: 11px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .card-count span, html.gtk .card-counts .num { color: #2b4e78 !important; font: bold 14px 'DejaVu Sans', Verdana, sans-serif !important; }
+html.gtk #count-bar { padding: 8px 12px 6px !important; }
+html.gtk .hist-search { background: var(--g-bg) !important; }
+html.gtk #csResults, html.gtk #csResults a { color: #000 !important; }
+html.gtk .muted { color: #666 !important; }
+
+/* The site's sign-in chip and the disclaimer stay readable on the light background */
+html.gtk #buildFooter { color: #666 !important; }

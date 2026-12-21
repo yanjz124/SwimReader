@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SwimReader</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%232b4e78'/><rect x='10' y='22' width='80' height='56' fill='black' stroke='white' stroke-width='4'/></svg>">
+<link rel="manifest" href="/manifest.webmanifest">
+<!-- Phones and narrow windows get the card page; this runs before anything is drawn. -->
+<script src="/desktop/phone.js"></script>
+<link rel="stylesheet" href="/tfmws/ws.css">
+<link rel="stylesheet" href="/desktop/desktop.css">
+</head>
+<body>
+<!--
+  The home page: the Red Hat GNOME desktop the TMU workstation (/tfm/ws) uses. Applications /
+  Places / System on the top panel, launchers on the desktop, a window list on the bottom panel.
+  Products that are their own system (ERAM, EDST, STARS, ASDE-X, FDIO, TDLS clearance delivery,
+  DSP, the TMU workstation and its tools) open in a browser tab of their own, as a separate
+  console would; everything else opens in a Firefox window on this desktop. The login screen signs
+  in to the operator view (LaddService.OperatorView); Guest goes straight in. No vendor logos.
+-->
+<div id="toppanel" class="panel top" role="menubar">
+  <button class="pmenu" data-menu="apps">Applications</button>
+  <button class="pmenu" data-menu="places">Places</button>
+  <button class="pmenu" data-menu="system">System</button>
+  <span class="pfill"></span>
+  <span id="who" class="pwho"></span>
+  <span id="clock" class="pclock">--</span>
+</div>
+<div id="desk" class="desk"><div id="icons" class="icons"></div></div>
+<div id="bottompanel" class="panel bottom">
+  <button id="showDesk" class="pshow" title="Show Desktop"></button>
+  <div id="tasks" class="tasks"></div>
+</div>
+<div id="login" class="login" hidden>
+  <div class="lpanel"><span id="lhost"></span><span class="pfill"></span><span id="lclock"></span></div>
+  <div class="lbox">
+    <div class="lhead">Welcome</div>
+    <div id="lusers" class="lusers">
+      <button class="luser" id="lguest"><span class="face guest"></span><span><b>Guest</b><br><small>Live traffic and every tool</small></span></button>
+      <button class="luser" id="lother"><span class="face other"></span><span><b>Other...</b><br><small>Operator sign-in</small></span></button>
+    </div>
+    <form id="lform" class="lform" hidden autocomplete="on">
+      <label>Username: <input id="luser" name="username" autocomplete="username" spellcheck="false"></label>
+      <label>Password: <input id="lpass" name="password" type="password" autocomplete="current-password"></label>
+      <div id="lmsg" class="lmsg"></div>
+      <div class="lbtns"><button type="button" id="lcancel">Cancel</button><button type="submit" id="lgo">Log In</button></div>
+    </form>
+  </div>
+  <div class="lfoot">
+    <div id="lbuild">build --</div>
+    <div>Parts of this program were built with AI-assisted development. Functionality may be incorrect.</div>
+    <div class="warn">NOT FOR OPERATIONAL USE. For situational awareness and reference only.</div>
+  </div>
+</div>
+<div id="shield" class="shield" hidden></div>
+<div id="pmenu" class="gmenu" hidden></div>
+<script src="/shared/disclaimer.js" defer></script>
+<script src="/desktop/desktop.js"></script>
+</body>
+</html>

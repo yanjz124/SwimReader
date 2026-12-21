@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-gtk-page>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -194,6 +194,12 @@
     .netside { width: 450px; }
     table.mini td.city { max-width: 100px; overflow: hidden; text-overflow: ellipsis; }
 </style>
+<!-- GTK look on the home desktop; phones keep the dark look (shared/gtk.js) -->
+<script src="/shared/gtk.js"></script>
+<link rel="stylesheet" href="/shared/gtk-theme.css">
+<link rel="stylesheet" href="/shared/gtk.css">
+<link rel="stylesheet" href="/flight-table/flight-table.gtk.css">
+<link rel="stylesheet" href="/shared/research.gtk.css">
 </head>
 <body>
 <a class="nav-home" href="/">&larr; HOME</a>

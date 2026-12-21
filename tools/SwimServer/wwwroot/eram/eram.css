@@ -15,26 +15,10 @@ body { background: #000000; color: #cccc44; font-family: var(--eram-font); overf
 
 /* ── Layout ── */
 #app { position: relative; height: 100vh; }
-#sidebar-wrapper { display: flex; position: absolute; top: 0; left: 0; bottom: 0; z-index: 500; }
-#sidebar { width: 290px; min-width: 290px; background: #111; border-right: 1px solid #333; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; transition: margin-left 0.2s ease; scrollbar-width: thin; scrollbar-color: #333 #1a1a1a; cursor: default; }
-#sidebar::-webkit-scrollbar { width: 6px; }
-#sidebar::-webkit-scrollbar-track { background: #1a1a1a; }
-#sidebar::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
-#sidebar::-webkit-scrollbar-thumb:hover { background: #444; }
-#sidebar.collapsed { margin-left: -290px; }
-#sidebar-toggle {
-    width: 20px; background: #1a1a1a; border: none; border-right: 1px solid #333;
-    color: #666; cursor: pointer; display: flex; align-items: center; justify-content: center;
-    font-size: 14px; padding: 0; flex-shrink: 0; z-index: 10;
-    transition: color 0.15s, height 0.2s, border-radius 0.2s, margin-top 0.2s;
-}
-#sidebar-toggle:hover { color: #cccc44; background: #222; }
-#sidebar.collapsed ~ #sidebar-toggle {
-    height: 36px; align-self: flex-start; margin-top: 8px;
-    border-radius: 0 4px 4px 0; border: 1px solid #333; border-left: none;
-    opacity: 0.5;
-}
-#sidebar.collapsed ~ #sidebar-toggle:hover { opacity: 1; }
+/* The settings sidebar is gone (owner 2026-12-21: the toolbar covers most of it, the rest is on
+   the /eram config page). Its form controls stay in the DOM, hidden, because the toolbar and the
+   saved settings still read and write them as state. Ledger docs/fidelity/eram.md. */
+#sidebar-wrapper { display: none !important; }
 #map-container { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
 #map { width: 100%; height: 100%; }
 
@@ -989,8 +973,9 @@ body.tmu-mode .ac-leader { display: none !important; }
     cursor: var(--eram-cursor) !important;
 }
 #master-toolbar-container.tb-visible { display: block; }
-/* When toolbar is visible, push sidebar below it */
-body.tb-active #sidebar-wrapper { top: 70px; }
+/* Toolbar moved to the bottom by its Up/Down arrow (100 2.2.5); the arrow then points up. */
+body.tb-bottom #master-toolbar-container { top: auto; bottom: 0; }
+body.tb-bottom .tb-side-bar .tb-arrow-btn svg { transform: rotate(180deg); }
 
 /* Toolbar panel (master + sub-menus) */
 .tb-panel {

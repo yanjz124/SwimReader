@@ -116,6 +116,13 @@
     overflow: hidden;
   }
   .modal-back.open { display: flex; }
+  .opt-grid { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 8px 18px; align-items: center; max-width: 900px; }
+  .opt-grid h3 { grid-column: 1 / -1; margin: 14px 0 2px; font-size: 11px; letter-spacing: 1px; color: #b8b884; border-bottom: 1px solid #3a3a14; padding-bottom: 3px; }
+  .opt-grid label { color: #cccc44; cursor: pointer; }
+  .opt-grid .why { color: #888835; font-size: 11px; }
+  .opt-grid select, .opt-grid input[type="range"] { background: #111; color: #cccc44; border: 1px solid #3a3a14; font-family: inherit; }
+  .opt-cmds { margin-top: 18px; color: #b8b884; font-size: 12px; line-height: 1.7; max-width: 900px; }
+  .opt-cmds code { color: #cccc44; }
   .modal-head {
     display: flex; align-items: center; gap: 16px;
     padding-bottom: 10px; border-bottom: 1px solid #3a3a14;
@@ -205,11 +212,37 @@
 
 <div class="launch-bar">
   <span class="summary" id="summary">No selection</span>
+  <button class="btn" id="btn-opts" title="Scope options that are not on the ERAM toolbar (they used to be the scope's settings sidebar). Changes apply to an open scope at once.">SCOPE OPTIONS</button>
   <button class="btn" id="btn-cmdref" title="MCA command reference + implementation status vs CRC ERAM docs">COMMAND REF</button>
   <button class="btn" id="btn-hocodes" title="Edit the shared facility handoff display codes (e.g. PCT → E from a ZDC scope)">HO CODES</button>
   <a class="btn" href="/eram/edst" title="D-side lists: Aircraft List and Departure List for one sector, from SFDPS and TFMS" style="text-decoration:none">EDST LISTS</a>
   <button class="btn" id="btn-resume" title="Open ERAM with whatever facility + sectors you had selected last time">RESUME LAST SESSION</button>
   <button class="btn primary" id="btn-launch" disabled>LAUNCH ▸</button>
+</div>
+
+
+<!-- ── Scope options overlay (the scope's old settings sidebar, minus what the toolbar has) ── -->
+<div class="modal-back" id="opt-modal">
+  <div class="modal-head">
+    <h2>SCOPE OPTIONS</h2>
+    <span class="source">saved in this browser; an open scope picks changes up at once</span>
+    <div class="filter"><button class="modal-close" id="opt-close">CLOSE</button></div>
+  </div>
+  <div class="modal-body" id="opt-body">
+    <div class="opt-grid" id="opt-grid"></div>
+    <div class="opt-cmds">
+      On the toolbar instead: VECTOR, RANGE, ALT LIM, BRIGHT (LDB, NEXRAD, map items), MAP (boundaries,
+      airways, VORs, airports), FONT, DB FIELDS (line 4), RADAR FILTER (history), WX (NX LVL), and the
+      toolbar's Up/Down arrow. Station actions are MCA commands (ours, not ERAM):
+      <code>XX EDST</code> opens the D-side for this sector,
+      <code>XX REPLAY</code> opens the replay bar,
+      <code>XX RESTORE</code> reverts every data block to its live state,
+      <code>XX TMU ON|OFF</code> hides LDBs for a flow view,
+      <code>XX SHARE</code> copies a link to the current view,
+      <code>XX FULL</code> toggles full screen (F11 works too),
+      <code>XX FAC</code> / <code>XX SEC</code> change facility and sectors.
+    </div>
+  </div>
 </div>
 
 <!-- ── Handoff Codes editor overlay ─────────────────────────────────────── -->
@@ -442,6 +475,84 @@ if (saved && saved.facility) {
   $("btn-resume").disabled = true;
   $("btn-resume").title = "No saved session yet — launch with a selection first.";
 }
+
+
+// ── Scope options (what the scope's settings sidebar held that the toolbar doesn't) ──────────
+// Written into the same 'eram-settings' the scope saves; the scope listens for the storage
+// event and applies them live (eram.js applyScopeOptions). Defaults match eram.js.
+const OPT_DEFS = [
+  ['h', 'TRAFFIC'],
+  ['facilityOnly', 'check', false, 'Facility only', 'Hide aircraft outside the selected ARTCC'],
+  ['h', 'AUTOMATION (ours, not real ERAM)'],
+  ['autoVci', 'check', false, 'Auto VCI', 'Checks a track on frequency about 2.5 min after your sector takes it, and clears it about 1 min after it leaves'],
+  ['autoOffset', 'check', false, 'Auto offset', 'Moves full data blocks so they stop overlapping; blocks placed by hand stay put'],
+  ['h', 'INPUT'],
+  ['scrollZoom', 'check', true, 'Mouse wheel zooms', 'Off avoids accidental zoom; RANGE on the toolbar still works'],
+  ['mcaKb', 'check', false, 'On-screen keyboard button on the MCA', 'For touch screens'],
+  ['numinv', 'check', false, 'Phone-style keypad (123 on top)', 'Leader-direction keys; off is the standard numpad with 789 on top'],
+  ['h', 'VIEWS'],
+  ['mcaVisible', 'check', true, 'MCA shown', ''],
+  ['raVisible', 'check', true, 'RA shown', ''],
+  ['timeVisible', 'check', true, 'Time view shown', ''],
+  ['h', 'LOOK'],
+  ['fontFace2', 'select', 'eram', 'Font face', 'ERAM and EDST are the vEDST faces; Mono is DejaVu; ERAM pixel is the old ERAMv110', [['eram','ERAM'],['edst','EDST'],['mono','Mono'],['pixel','ERAM pixel']]],
+  ['boundaryStyle', 'select', 'dashed', 'Sector boundary line', '', [['dashed','Dashed'],['solid','Solid']]],
+  ['showMapBg', 'check', false, 'Street map background', 'Not real ERAM; off by default'],
+  ['nasr.centerlines', 'range', 0, 'ILS centerlines', 'Brightness; 0 = off'],
+  ['nasr.proc', 'range', 0, 'Procedures (.SID / .STAR)', 'Brightness of procedures drawn by those MCA commands'],
+  ['h', 'SECTOR BOUNDARIES'],
+  ['ls:eram.bndSource', 'select', 'fav', 'Boundary source', 'FAV = vNAS airspace volumes; KML = the old flat rings', [['fav','FAV (vNAS)'],['kml','KML (legacy)']]],
+  ['ls:eram.bndAltFollow', 'check', false, 'Follow the altitude filter (FAV only)', 'Draw only the volumes inside ALT LIM'],
+];
+function optGet(s, key, def) {
+  if (key.startsWith('ls:')) {
+    const v = localStorage.getItem(key.slice(3));
+    if (v == null) return def;
+    return typeof def === 'boolean' ? v === '1' : v;
+  }
+  if (key.startsWith('nasr.')) { const v = (s.nasrBrightness || {})[key.slice(5)]; return v === undefined ? def : v; }
+  return s[key] === undefined ? def : s[key];
+}
+function optSet(key, val) {
+  if (key.startsWith('ls:')) {
+    localStorage.setItem(key.slice(3), typeof val === 'boolean' ? (val ? '1' : '0') : val);
+    return;
+  }
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch {}
+  if (!s.settingsVersion || s.settingsVersion < SETTINGS_VERSION) s = { settingsVersion: SETTINGS_VERSION };
+  if (key.startsWith('nasr.')) { s.nasrBrightness = s.nasrBrightness || {}; s.nasrBrightness[key.slice(5)] = val; }
+  else s[key] = val;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+}
+function renderOptions() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch {}
+  const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const g = $("opt-grid");
+  g.innerHTML = OPT_DEFS.map((d, i) => {
+    if (d[0] === 'h') return `<h3>${esc(d[1])}</h3>`;
+    const [key, kind, def, label, why, extra] = d;
+    let v = optGet(s, key, def);
+    let ctl;
+    if (kind === 'check') ctl = `<label><input type="checkbox" data-i="${i}" ${v ? 'checked' : ''}> ${esc(label)}</label>`;
+    else if (kind === 'select') ctl = `<label>${esc(label)} <select data-i="${i}">${extra.map(([ov, ot]) => `<option value="${esc(ov)}" ${String(v) === ov ? 'selected' : ''}>${esc(ot)}</option>`).join('')}</select></label>`;
+    else ctl = `<label>${esc(label)} <input type="range" min="0" max="100" step="5" value="${Number(v) || 0}" data-i="${i}"> <span data-v="${i}">${Number(v) || 0}</span></label>`;
+    return `${ctl}<span class="why">${esc(why || '')}</span>`;
+  }).join('');
+  for (const el of g.querySelectorAll('[data-i]')) {
+    const d = OPT_DEFS[+el.dataset.i];
+    const ev = d[1] === 'range' ? 'input' : 'change';
+    el.addEventListener(ev, () => {
+      const val = d[1] === 'check' ? el.checked : d[1] === 'range' ? parseInt(el.value) : el.value;
+      if (d[1] === 'range') g.querySelector(`[data-v="${el.dataset.i}"]`).textContent = val;
+      optSet(d[0], val);
+    });
+  }
+}
+$("btn-opts").onclick = () => { renderOptions(); $("opt-modal").classList.add("open"); };
+$("opt-close").onclick = () => $("opt-modal").classList.remove("open");
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $("opt-modal").classList.remove("open"); });
 
 loadFacilities();
 setInterval(loadFacilities, 5000);

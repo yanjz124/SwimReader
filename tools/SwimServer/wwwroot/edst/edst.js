@@ -554,6 +554,11 @@
     const liveRows = (rows, ents) => [...rows.values()].filter((r) => !(ents[r.gufi] || {}).del);
     function aclHoldCol() { return liveRows(aclRows, S.ent).some((r) => (S.ent[r.gufi] || {}).hold); }
     function aclTfmCol() { return liveRows(aclRows, S.ent).some((r) => r.tfm); }
+    // The feed ends field 10 with the destination's time en route (KMSY/1821); the manual's list
+    // figures (Figs 3-1, 4-1) and readouts end at the destination, so it is dropped.
+    const fieldRoute = (r) => (r.route || '').replace(/\/\d{4}$/, '');
+    // A proposed plan has no assigned altitude yet: the Departure List shows the filed one (4.1.3.4).
+    const depAlt = (r) => r.alt || (r.reqAlt != null ? String(r.reqAlt).padStart(3, '0') : '');
     function depTfmCol() { return liveRows(depRows, S.dent).some((r) => r.tfm); }
     function holdCell(e) {
         if (!e.hold) return '';
@@ -615,7 +620,7 @@
         if (e.rtHold && e.hold) return `<span class="rt brown">${esc(holdText(e.hold))}</span>`;
         // Remarks (3.1.3): the clear-sky symbol, then the TMI id, then the interfacility remarks.
         if (e.rmk && r.remarks) return `<span class="rt">&#9675;${r.tmi ? esc(r.tmi) + ' ' : ''}${esc(r.remarks)}</span>`;
-        let route = r.route || '';
+        let route = fieldRoute(r);
         // Leading origin and trailing destination stay: the ACL shows the whole field-10 route.
         if (!route && r.dest) route = r.dest;
         if (!(r.apr && r.apr.notify)) return `<span class="rt">${esc(route)}</span>`;
@@ -801,7 +806,7 @@
             `<span class="c c-ed ${depShowEdct() ? '' : 'none'}">${esc(r.edct || '')}</span>` +
             `<span class="c c-hb"><span class="hb" data-k="hb">${ft ? '*' : ''}</span></span>` +
             `<span class="c c-ty ${S.dep.type ? '' : 'closed'}">${S.dep.type ? esc(r.type || '') : ''}</span>` +
-            `<span class="c c-alt"><span class="alt ${r.nonRvsm ? 'nonrvsm' : ''}">${esc(r.alt || '')}</span></span>` +
+            `<span class="c c-alt"><span class="alt ${r.nonRvsm ? 'nonrvsm' : ''}">${esc(depAlt(r))}</span></span>` +
             `<span class="c c-cd ${S.dep.code ? '' : 'closed'}">${S.dep.code ? esc(r.code || '') : ''}</span>` +
             (depTfmCol() ? `<span class="c c-t">${r.tfm ? `<span class="tfm" title="${esc('In the traffic of ATCSCC reroute ' + (r.tfm.name || '') + (r.tfm.tmi ? ' (' + r.tfm.tmi + ')' : ''))}">T</span>` : ''}</span>` : '') +
             `<span class="c c-rm">${r.remarks ? `<span class="rmk ${e.rmkRead ? '' : 'unread'}" data-k="rmk">*</span>` : ''}</span>` +
@@ -1039,7 +1044,7 @@
         const spd = r.reqSpd != null ? String(r.reqSpd) : r.gs != null ? String(r.gs) : '';
         const fix = r.coordFix || r.orig || '';
         const tim = r.pTime ? 'P' + hhmm(r.pTime) : r.coordTime ? 'E' + r.coordTime : '';
-        let route = r.route || '';
+        let route = fieldRoute(r);
         if (r.dest && !route.toUpperCase().includes(String(r.dest).toUpperCase())) route += (route ? '.' : '') + r.dest;
         const lines = [
             [`${pad3(r.cid)} ${r.acid || ''}${sec ? '(' + sec + ')' : ''}`, r.type || '', r.code || '', spd, fix, tim, r.alt || ''].filter(Boolean).join(' '),
@@ -1240,7 +1245,7 @@
             `<span class="pb off" title="${esc(RO)}">Include PAR</span><span class="pb off" title="${esc(RO)}">Append *</span><span class="pb off" title="${esc(RO)}">Append &#8853;</span></div>` +
             `<input class="rmin" maxlength="60" spellcheck="false" placeholder="direct-to fix, then Enter"${dep ? ' disabled' : ''}>` +
             `<div class="rmh">ATC Intended Route</div>` +
-            `<div class="rmbox">${esc(r.route || '')}</div>` +
+            `<div class="rmbox">${esc(fieldRoute(r))}</div>` +
             `<div class="rmh">Direct-to-Fix</div>${dct}` +
             `<div class="rmh">Apply ATC Preferred Route</div>` +
             `<div class="rmtabs"><span data-tab="elig" class="${routeTab === 'elig' ? 'on' : ''}">Eligible</span>` +
@@ -3470,7 +3475,7 @@
     function raReadout(r) {
         const spd = r.reqSpd != null ? String(r.reqSpd).padStart(3, '0') : '';
         const tim = r.pTime ? 'P' + hhmm(r.pTime) : r.coordTime ? 'E' + r.coordTime : '';
-        let route = r.route || '';
+        let route = fieldRoute(r);
         if (r.dest && !route.toUpperCase().includes(String(r.dest).toUpperCase())) route += (route ? '.' : '') + r.dest;
         const head = [];
         if (r.nonAdsb) { const a = document.createElement('span'); a.className = 'ra-nonadsb'; a.textContent = 'A'; head.push(a, ' '); }

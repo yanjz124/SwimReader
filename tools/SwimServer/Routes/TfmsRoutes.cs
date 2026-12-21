@@ -800,7 +800,16 @@ static class TfmsRoutes
                     ? t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
             string? from = Day(qs["from"]), to = Day(qs["to"]);
             bool reveal = LaddService.Reveal(c);
-            var key = $"{days}|{from}|{to}|{by}|{q}|{group}|{limit}|{reveal}";
+            // POET's Additional Selection Criteria (xc) and Data Quality rules (dq), JSON lists of
+            // {j,e,o,v,v2}; the time-of-day windows on actual OFF/ON (offt/ont, hhmm-hhmm); and the
+            // time bin for "hour" groupings (POET Properties, default 60).
+            var xc = PostOpsReport.ParseRules(qs["xc"]);
+            var dq = PostOpsReport.ParseRules(qs["dq"]);
+            var offt = PostOpsReport.ParseWindow(qs["offt"]);
+            var ont = PostOpsReport.ParseWindow(qs["ont"]);
+            int bin = int.TryParse(qs["bin"], out var bn) ? Math.Clamp(bn, 5, 1440) : 60;
+            string Rules(List<PostOpsReport.Rule> r) => string.Join(";", r.Select(x => $"{x.J}/{x.E}/{x.O}/{x.V}/{x.V2}"));
+            var key = $"{days}|{from}|{to}|{by}|{q}|{group}|{limit}|{reveal}|{Rules(xc)}|{Rules(dq)}|{offt}|{ont}|{bin}";
             var now = DateTime.UtcNow;
             if (!_postOpsCache.TryGetValue(key, out var hit) || now - hit.At > TimeSpan.FromMinutes(5))
             {
@@ -812,20 +821,34 @@ static class TfmsRoutes
                     : ctx.PostOps.Days(days);
                 var legs = ctx.PostOps.Read(d)
                     .Where(f => PostOpsReport.Matches(f, q) && (reveal || !LaddService.IsBlocked(f.Aid, null)))
-                    .Where(f => group == null || PostOpsReport.KeyOf(f, by) == group)
+                    .Where(f => PostOpsReport.InWindow(f.Off, offt) && PostOpsReport.InWindow(f.On, ont) && PostOpsReport.Select(f, xc))
+                    .Where(f => group == null || PostOpsReport.KeyOf(f, by, bin) == group)
                     .ToList();
+                // Flights that fail data quality stay in the results, deleted (guide p 46): they
+                // are listed grayed and left out of every statistic.
+                var bad = new HashSet<PostOpsFlight>(legs.Where(f => !PostOpsReport.Quality(f, dq)));
+                var kept = legs.Where(f => !bad.Contains(f)).ToList();
+                var delBy = bad.GroupBy(f => PostOpsReport.KeyOf(f, by, bin)).ToDictionary(g => g.Key, g => g.Count());
+                var groups = PostOpsReport.Summarize(kept, by, bin)
+                    .Select(g => g with { Deleted = delBy.GetValueOrDefault(g.Key) }).ToList();
+                foreach (var (k, n) in delBy)
+                    if (!groups.Any(g => g.Key == k))
+                        groups.Add(new PostOpsReport.Group(k, 0, null, null, null, 0, 0, 0, 0, 0, Deleted: n));
+                var overall = (PostOpsReport.Summarize(kept, "all").FirstOrDefault()
+                               ?? new PostOpsReport.Group("Flights", 0, null, null, null, 0, 0, 0, 0, 0)) with { Deleted = bad.Count };
                 var list = legs.OrderByDescending(f => f.On ?? f.Off ?? f.Last).Take(limit).Select(f =>
                 {
                     var m = PostOpsReport.Of(f);
                     var air = PostOpsReport.AirTimes(f, m);
                     return new
                     {
-                        key = PostOpsReport.KeyOf(f, by),
+                        key = PostOpsReport.KeyOf(f, by, bin),
                         aid = f.Aid, dep = f.Dep, arr = f.Arr, type = f.Type, off = f.Off, on = f.On,
                         planOff = f.PlanOff, planOn = f.PlanOn, offMin = m.OffMin, onMin = m.OnMin, airMin = m.AirMin,
                         planAir = air.Plan, actAir = air.Act,
                         fixFirst = f.FixFirst, fixLast = f.FixLast, fixChanged = m.FixChanged,
                         hold = f.Hold, nrp = f.Nrp, edct = f.Edct, edctOk = m.EdctOk,
+                        dq = bad.Contains(f) ? true : (bool?)null,
                     };
                 }).ToList();
                 if (_postOpsCache.Count > 100) _postOpsCache.Clear();
@@ -835,8 +858,7 @@ static class TfmsRoutes
                     open = ctx.PostOps.OpenCount, total = legs.Count, group,
                     available = ctx.PostOps.Days(PostOpsRecorder.KeepDays) is { Count: > 0 } all
                         ? new { first = all[^1], last = all[0] } : null,
-                    overall = PostOpsReport.Summarize(legs, "all").FirstOrDefault(),
-                    groups = PostOpsReport.Summarize(legs, by), flights = list,
+                    overall, groups, flights = list,
                 });
                 _postOpsCache[key] = hit;
             }

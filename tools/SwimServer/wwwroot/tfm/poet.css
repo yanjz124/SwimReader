@@ -208,3 +208,39 @@ body.poet-page { background: #d4d0c8; color: #000; font: 11px Tahoma, "MS Sans S
 /* Inside the TMU workstation the window manager's frame is POET's main window frame (title
    "POET [POET 2.2]", min/max/close), so the page's own copy of it would be a second title bar. */
 html.ws-embed .pt-title { display: none; }
+
+/* Dialogs added for saving, data quality, data mining and chart settings (Figures 53, 57-61,
+   73, 77, 84, 98, 106, 114, 122, 125). */
+.pt-fs { border: 1px solid #808080; margin: 0; padding: 4px 8px; display: flex; flex-direction: column; gap: 4px; }
+.pt-fs label.off { color: #808080; }
+.pt-desc { white-space: pre-wrap; background: #d4d0c8; min-height: 40px; overflow: auto; }
+.pt-row { display: flex; gap: 6px; align-items: center; }
+.pt-rules { border-collapse: collapse; }
+.pt-rules th { text-align: left; font-weight: bold; padding: 2px 4px; }
+.pt-rules td { padding: 2px 4px; }
+.pt-rules select { width: 230px; font: 11px Tahoma, sans-serif; }
+.pt-rules td:nth-last-child(3) select { width: 90px; }
+.pt-rules input { width: 90px; font: 11px Tahoma, sans-serif; }
+.pt-dlg .hint, .pt-crit .hint { color: #404040; }
+.pt-dlg .box { border: 1px solid; border-color: #808080 #fff #fff #808080; padding: 2px 4px; background: #fff; }
+.pt-dq { display: flex; flex-direction: column; gap: 10px; max-width: 640px; margin: 0 auto; }
+.pt-dq label { display: flex; flex-direction: column; gap: 2px; }
+.pt-dq .box { min-height: 150px; white-space: pre-wrap; border: 1px solid; border-color: #808080 #fff #fff #808080; padding: 4px; background: #d4d0c8; }
+.pt-dq .btns { display: flex; gap: 8px; justify-content: flex-end; }
+.pt-props { display: flex; flex-direction: column; gap: 8px; }
+.pt-props label { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.pt-props label.off { color: #808080; }
+.pt-props input:not([type]), .pt-props select { width: 120px; }
+.pt-props hr { width: 100%; border: 0; border-top: 1px solid #808080; border-bottom: 1px solid #fff; }
+.pt-alert { display: flex; gap: 12px; align-items: center; flex: 1; }
+.pt-info { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2px solid #2040c0; color: #2040c0;
+    font: bold italic 16px/26px Georgia, serif; text-align: center; }
+.pt-note .pt-cw-title, .pt-note.active .pt-cw-title { background: #ffffc0; color: #000; }
+.pt-notetext { width: 100%; height: 100%; box-sizing: border-box; border: 0; resize: none; background: #ffffc0; font: bold 12px Arial, sans-serif; padding: 4px; outline: none; }
+.pt-list div.ii { padding-left: 40px; }
+.pt-list div.h.i { padding-left: 14px; }
+.pt-ch .top { flex: none; display: flex; align-items: center; padding: 2px 4px; gap: 6px; }
+.pt-ch .top .pt-tabs { padding: 0; }
+.pt-ch canvas { outline: none; }
+.pt-chs { display: flex; flex-direction: column; gap: 8px; }
+.pt-chs select { font: 11px Tahoma, sans-serif; }

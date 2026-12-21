@@ -1220,11 +1220,17 @@ function drawOverlay() {
     if (size.x === 0 || size.y === 0) return;
     const bounds = map.getBounds();
     const topLeft = map.containerPointToLayerPoint([0, 0]);
-    overlayCanvas.width = size.x;
-    overlayCanvas.height = size.y;
+    // Backing store at device pixels (Windows display scaling, high-DPI) so canvas text and
+    // symbols are as sharp as the DOM data blocks; drawing stays in CSS pixels.
+    const dpr = window.devicePixelRatio || 1;
+    overlayCanvas.width = Math.round(size.x * dpr);
+    overlayCanvas.height = Math.round(size.y * dpr);
+    overlayCanvas.style.width = size.x + 'px';
+    overlayCanvas.style.height = size.y + 'px';
     L.DomUtil.setPosition(overlayCanvas, topLeft);
 
     const ctx = overlayCanvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // ── History symbols (dimmer target symbols — drawn as geometry, not font) ──
     if (showHistory && !tmuMode) {

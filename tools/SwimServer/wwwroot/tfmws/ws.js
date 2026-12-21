@@ -7,8 +7,18 @@
 //
 // Framed pages load /shared/ws-embed.js, which finds window.TfmWs here, hides the site's own
 // navigation, reports focus, and hands links back so a click never turns a window into a web page.
+//
+// The same script also runs inside the home page desktop (desktop/desktop.js, user 12-21: "integrate
+// TMU workstation better into our now GNOME GUI"). There the desktop owns the panels, the clock and
+// the login, and this file only adds the workstation's windows to the same desk and window list:
+// one GNOME desktop, as on the real position, instead of a second desktop in its own tab. The two
+// window managers share one stacking order and one focus (SwimDesktop.z / blur), and the bridge
+// below answers for the desktop's own windows too. /tfm/ws on its own works as before.
 (function () {
     'use strict';
+    // The home page desktop, when this runs inside it.
+    const D = window.SwimDesktop && window.SwimDesktop.hostsWs ? window.SwimDesktop : null;
+    const deskBridge = D ? window.TfmWs : null;   // the desktop's bridge for its own windows
     const HOST = 'lxstn02';                     // the node name the manual's TSD title carries
     const KEY = 'tfmws.v1';
     const $ = id => document.getElementById(id);
@@ -172,6 +182,8 @@
     // ── Windows ────────────────────────────────────────────────────────────
     const wins = [];
     let zTop = 10, nextId = 1, focused = null;
+    // One stacking order with the desktop's windows when embedded.
+    const nextZ = () => { zTop = D ? D.z(zTop) : zTop + 1; return zTop; };
     const ICON = {
         menu: '<svg viewBox="0 0 11 11"><rect x="1.5" y="3.5" width="8" height="4" fill="#fff" stroke="#000"/></svg>',
         min: '<svg viewBox="0 0 11 11"><rect x="1" y="8" width="8" height="2" fill="#000"/></svg>',
@@ -201,11 +213,12 @@
             id, app: appKey, p: { ...p }, url: geo?.url || app.url(p), docTitle: '',
             x: geo?.x ?? Math.max(0, Math.round((a.w - ww) / 2) - 60 + n * 24),
             y: geo?.y ?? Math.max(0, Math.round((a.h - hh) / 2) - 50 + n * 24),
-            w: geo?.w ?? ww, h: geo?.h ?? hh, max: !!geo?.max, min: !!geo?.min, z: geo?.z ?? ++zTop,
+            w: geo?.w ?? ww, h: geo?.h ?? hh, max: !!geo?.max, min: !!geo?.min, z: geo?.z ?? nextZ(),
             transient: !!geo?.transient,
         };
         if (geo?.title) w.docTitle = geo.title;
         zTop = Math.max(zTop, w.z);
+        if (D) zTop = D.z(zTop - 1);
         const el = document.createElement('div');
         el.className = 'xw' + (app.kind === 'web' && !geo?.html ? ' browser' : '');
         el.innerHTML =
@@ -309,9 +322,10 @@
         if (focused !== w) {
             const prev = focused;
             focused = w;
-            if (w.z !== zTop) { w.z = ++zTop; w.el.style.zIndex = w.z; }
+            if (D) D.blur();
+            if (D || w.z !== zTop) { w.z = nextZ(); w.el.style.zIndex = w.z; }
             // a transient stays above the window it belongs to
-            for (const k of kids(w)) { k.z = ++zTop; k.el.style.zIndex = k.z; }
+            for (const k of kids(w)) { k.z = nextZ(); k.el.style.zIndex = k.z; }
             if (prev) paint(prev);
             paint(w);
             save();
@@ -476,7 +490,7 @@
             ['Close', () => close(w), { acc: 'Alt+F4' }],
         ], r.left, r.bottom);
     }
-    document.querySelectorAll('.pmenu').forEach(b => {
+    if (!D) document.querySelectorAll('.pmenu').forEach(b => {
         b.addEventListener('click', e => { e.stopPropagation(); openPanelMenu(b); });
         b.addEventListener('pointerenter', () => { if (menuOwner && menuOwner.classList.contains('pmenu') && menuOwner !== b) openPanelMenu(b); });
     });
@@ -588,6 +602,7 @@
             transient: true, title, html, w, h, x: Math.round((a.w - w) / 2), y: Math.round((a.h - h) / 3),
         });
         d.el.classList.remove('browser');
+        d.el.classList.add('dlg');
         d.el.querySelector('.bmax').remove();
         d.task.hidden = true;
         return d;
@@ -620,6 +635,14 @@
         message('About This Workstation', 'A TMU position built from SwimReader\'s live SWIM data. Applications start from the webtop (TFMS) or the Applications menu (TBFM, TFDM, ERAM, web). Log Out from the webtop or the System menu returns to SwimReader.');
     }
     function logout() {
+        if (D) {
+            const d = dialog('Log Out of the Workstation', `<div class="gdlg"><div><b>Close every TMU workstation window?</b></div>
+                <div class="note">The tools keep their own settings. The rest of the desktop stays as it is.</div>
+                <div class="gbtns"><button type="button" class="c">Cancel</button><button type="button" class="o">Log Out</button></div></div>`, 380, 150);
+            d.el.querySelector('.c').onclick = () => close(d);
+            d.el.querySelector('.o').onclick = () => { wins.slice().forEach(close); };
+            return;
+        }
         const d = dialog('Log Out', `<div class="gdlg"><div><b>Log out of this system now?</b></div>
             <div class="note">Your open windows are kept and reopen at your next login.</div>
             <div class="gbtns"><button type="button" class="c">Cancel</button><button type="button" class="o">Log Out</button></div></div>`, 360, 140);
@@ -722,6 +745,13 @@
         let u;
         try { u = new URL(href, location.href); } catch { return false; }
         if (u.origin !== location.origin) { window.open(u.href, '_blank', 'noopener'); return true; }
+        if (D) {
+            // On the home desktop a product opens in its own tab and a plain page in the
+            // desktop's Firefox, as from any other window there.
+            if (D.isProduct(u.pathname)) { D.openProduct(u.href); return true; }
+            if (u.pathname === '/' || u.pathname === '/index.html') return true;
+            if (!appFor(u.pathname)) { D.openWeb(u.pathname + u.search + u.hash); return true; }
+        }
         if (u.pathname === '/' || u.pathname === '/index.html') { logout(); return true; }
         const key = appFor(u.pathname) || 'firefox';
         const app = APPS[key];
@@ -788,14 +818,23 @@
             try { w.frame.contentWindow.WebtopRefresh?.(); } catch { /* not loaded yet */ }
         }
     }
+    // On the home desktop a call about a window that is not one of ours goes to the desktop's own
+    // bridge, so its Firefox and picker windows behave as before.
+    const mine = cw => !deskBridge || !!winOf(cw);
     window.TfmWs = {
         isWs: true,
-        focus(cw) { hideMenu(); const w = winOf(cw); if (w) focus(w); },
-        title(cw, t) { const w = winOf(cw); if (w) { w.docTitle = t || ''; paint(w); } },
-        link(href, cw) { return openUrl(href, winOf(cw)); },
-        close(cw) { const w = winOf(cw); if (w) close(w); },
-        minimize(cw) { const w = winOf(cw); if (w) minimize(w); },
-        isMinimized(cw) { const w = winOf(cw); return !!(w && w.min); },
+        focus(cw) { if (!mine(cw)) return deskBridge.focus(cw); hideMenu(); const w = winOf(cw); if (w) focus(w); },
+        title(cw, t) { if (!mine(cw)) return deskBridge.title(cw, t); const w = winOf(cw); if (w) { w.docTitle = t || ''; paint(w); } },
+        link(href, cw) {
+            if (mine(cw)) return openUrl(href, winOf(cw));
+            if (deskBridge.link(href, cw)) return true;
+            // a desktop window's link into a workstation tool opens the tool
+            let u; try { u = new URL(href, location.href); } catch { return false; }
+            return u.origin === location.origin && !!appFor(u.pathname) && openUrl(href, null);
+        },
+        close(cw) { if (!mine(cw)) return deskBridge.close(cw); const w = winOf(cw); if (w) close(w); },
+        minimize(cw) { if (!mine(cw)) return deskBridge.minimize(cw); const w = winOf(cw); if (w) minimize(w); },
+        isMinimized(cw) { if (!mine(cw)) return deskBridge.isMinimized(cw); const w = winOf(cw); return !!(w && w.min); },
         child,
         dialogsSeparate,
         // webtop
@@ -808,6 +847,17 @@
         end(k) { running(k).slice().forEach(close); notifyWebtop(); },
         logout,
         user: () => 'TSD-C',
+        // ── for the home page desktop ──
+        blur() { const prev = focused; focused = null; if (prev) paint(prev); },
+        visible: () => wins.some(w => !w.min && !w.transient),
+        minimizeAll() { wins.forEach(w => { if (!w.min && !w.parent) minimize(w); }); },
+        restoreAll() { wins.forEach(w => { if (w.min) restore(w); }); },
+        // System > TMU Workstation on the desktop: the workstation's own System menu items.
+        menu: () => [
+            ...PANEL_MENUS.system().filter(it => Array.isArray(it) && /^(Preferences|Shared Setups)$/.test(it[0])),
+            '-',
+            ['Log Out of the Workstation...', logout, { dis: !wins.length }],
+        ],
     };
 
     // keyboard: the window manager's own bindings (Alt+F9 minimize, Alt+F10 maximize)
@@ -818,13 +868,14 @@
         else if (e.key === 'Escape') hideMenu();
     });
     window.TfmWs.key = (cw, e) => {
+        if (!mine(cw)) return deskBridge.key(cw, e);
         const w = winOf(cw); if (!w) return false;
         if (e.altKey && e.key === 'F9') { minimize(w); return true; }
         if (e.altKey && e.key === 'F10') { toggleMax(w); return true; }
         return false;
     };
 
-    $('showDesk').onclick = () => {
+    if (!D) $('showDesk').onclick = () => {
         const vis = wins.filter(w => !w.min);
         if (vis.length) vis.forEach(minimize); else wins.forEach(restore);
     };
@@ -836,17 +887,19 @@
         $('clock').textContent = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' +
             d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '   ' + z;
     }
-    tick(); setInterval(tick, 10000);
+    if (!D) { tick(); setInterval(tick, 10000); }
 
     // ── Start: restore the session, or the first-login layout ───────────────
     const saved = (S.wins || []).slice().sort((a, b) => (a.z || 0) - (b.z || 0));
     let any = false;
     for (const g of saved) {
         if (!APPS[g.app]) continue;
-        create(g.app, g.p || {}, g);
+        // On the home desktop the session comes back in the window list, not over the desktop.
+        create(g.app, g.p || {}, D && !qs.has('shared') ? { ...g, min: true } : g);
         any = true;
     }
     if (qs.has('shared')) history.replaceState(null, '', location.pathname);
+    if (D) { if (qs.has('shared')) focus(topmost()); return; }
     if (qs.get('open') && APPS[qs.get('open')]) {
         launch(qs.get('open'), S.apt ? { apt: S.apt } : {});
         history.replaceState(null, '', location.pathname);

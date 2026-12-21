@@ -18,8 +18,9 @@
   The home page: the Red Hat GNOME desktop the TMU workstation (/tfm/ws) uses. Applications /
   Places / System on the top panel, launchers on the desktop, a window list on the bottom panel.
   Products that are their own system (ERAM, EDST, STARS, ASDE-X, FDIO, TDLS clearance delivery,
-  DSP, the TMU workstation and its tools) open in a browser tab of their own, as a separate
-  console would; everything else opens in a Firefox window on this desktop. The login screen signs
+  DSP) open in a browser tab of their own, as a separate console would. The TMU workstation's
+  tools (TSD, FSM, TBFM, TFDM...) open as windows on this desktop through tfmws/ws.js; everything
+  else opens in a Firefox window here. The login screen signs
   in to the operator view (LaddService.OperatorView); Guest goes straight in. No vendor logos.
 -->
 <div id="toppanel" class="panel top" role="menubar">
@@ -61,5 +62,7 @@
 <div id="pmenu" class="gmenu" hidden></div>
 <script src="/shared/disclaimer.js" defer></script>
 <script src="/desktop/desktop.js"></script>
+<!-- The TMU workstation's window manager, hosted by this desktop (its windows join this one). -->
+<script src="/tfmws/ws.js"></script>
 </body>
 </html>

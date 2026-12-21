@@ -1,11 +1,13 @@
 // The home page (/): the Red Hat GNOME desktop of the TMU workstation (/tfm/ws), holding every
 // tool on the site. Two kinds of application:
-//   product  a system of its own (ERAM, EDST, STARS, ASDE-X, FDIO, TDLS clearance delivery, DSP,
-//            the TMU workstation and its tools). It opens in a browser tab of its own, as a
-//            separate console would. ERAM and EDST use the window names shared/eram-link.js
+//   product  a system of its own (ERAM, EDST, STARS, ASDE-X, FDIO, TDLS clearance delivery, DSP).
+//            It opens in a browser tab of its own, as a separate console would. ERAM and EDST use the window names shared/eram-link.js
 //            gives them, so the two-screen sector station still pairs up.
 //            A product with a picker in front of it (ERAM, STARS, ASDE-X) opens the picker as a
 //            window here, and the picker's choice opens the product (shared/launch.js).
+//   tmu      a TMU workstation tool (TSD, FSM, TGUI...). The workstation's window manager
+//            (tfmws/ws.js) runs on this page too, so these open as windows on this desktop with
+//            their replica looks (user 12-21: integrate the TMU workstation into the desktop).
 //   web      everything else: a Firefox window on this desktop.
 // A link or window.open inside any window that points at a product opens the product instead.
 // The login screen signs in to the operator view (POST /api/session, the same check as /login);
@@ -19,11 +21,11 @@
 
     // ── Applications ───────────────────────────────────────────────────────
     // product: { win(url) → window name }   picker: the picker page opened here first.
-    // ws: a TMU workstation application key (tfmws/ws.js APPS), opened in the workstation window.
+    // ws: a TMU workstation application key (tfmws/ws.js APPS), opened as a window on this desktop.
     // ask: 'apt' asks for an airport first.
     const P = (o) => ({ kind: 'product', ...o });
     const W = (o) => ({ kind: 'web', ...o });
-    const TMU = (k, name) => P({ k: 'ws-' + k, name, ws: k, icon: 'wsicon' });
+    const TMU = (k, name, o) => ({ kind: 'tmu', k: 'ws-' + k, name, ws: k, icon: 'wsicon', ...o });
     const GROUPS = [
         { name: 'Scopes', apps: [
             P({ k: 'eram', name: 'ERAM', icon: 'scope eram', picker: '/eram', desc: 'En route center radar for any ARTCC sector' }),
@@ -32,7 +34,8 @@
             P({ k: 'asdex', name: 'ASDE-X', icon: 'scope asdex', picker: '/asdex', desc: 'Airport surface radar' }),
         ] },
         { name: 'Traffic Management', apps: [
-            P({ k: 'tmu', name: 'TMU Workstation', icon: 'wsicon', url: '/tfm/ws', desc: 'TSD, FSM, TBFM, TFDM and the TFM reports on one desktop' }),
+            TMU('webtop', 'TMU Workstation', { k: 'tmu', desc: 'The thin client webtop: start the TSD and FSM. TBFM, TFDM and the reports are in this menu' }),
+            P({ k: 'tmutab', name: 'TMU Workstation in Its Own Tab', icon: 'wsicon', url: '/tfm/ws', desc: 'The workstation as a full desktop of its own' }),
             '-',
             TMU('tsd', 'Traffic Situation Display'), TMU('fsm', 'Flight Schedule Monitor'), TMU('monitor', 'NAS Monitor'),
             TMU('rmt', 'Route Management Tool'),
@@ -106,22 +109,25 @@
         try { w.focus(); } catch { /* ignore */ }
         return w;
     }
-    // A TMU workstation tool: in the workstation's window, started there if it is already open.
+    // A TMU workstation tool: a window of the workstation's window manager, on this desktop.
     function openTmu(k) {
-        let w = null;
-        try { w = window.open('', 'tfmws'); } catch { w = null; }
-        if (!w) { blocked(); return; }
-        let live = false;
-        try { live = !!(w.TfmWs && w.TfmWs.open && w.location.pathname === '/tfm/ws'); } catch { live = false; }
-        if (live) w.TfmWs.open(k);
-        else w.location.href = '/tfm/ws?open=' + encodeURIComponent(k);
-        try { w.focus(); } catch { /* ignore */ }
+        if (window.TfmWs && window.TfmWs.open && window.TfmWs.open(k)) return;
+        openProduct('/tfm/ws?open=' + encodeURIComponent(k), 'tfmws');   // ws.js failed to load
     }
     function blocked() {
-        message('Pop-up Blocked', 'The browser blocked a new tab. Allow pop-ups for this site; the scopes and the TMU workstation each open in a tab of their own.');
+        message('Pop-up Blocked', 'The browser blocked a new tab. Allow pop-ups for this site; the scopes each open in a tab of their own.');
     }
     // shared/launch.js in a picker calls this, inside the user's click, so the pop-up is allowed.
-    window.SwimDesktop = { openProduct: (url) => !!openProduct(url) };
+    // hostsWs and below: for the TMU workstation's window manager running on this page (tfmws/ws.js).
+    window.SwimDesktop = {
+        openProduct: (url) => !!openProduct(url),
+        hostsWs: true,
+        isProduct: path => !!productFor(path),
+        openWeb: url => openWeb(url, { app: { name: 'Firefox' } }),
+        // one stacking order for both window managers: the next z above `min`
+        z: min => { zTop = Math.max(zTop, min || 0) + 1; return zTop; },
+        blur() { focused = null; wins.forEach(x => x.el.classList.remove('focus')); paintTasks(); },
+    };
 
     function launch(a, p) {
         if (a.ask && !(p && p[a.ask])) { askAirport(a.name.replace(/\.\.\.$/, ''), v => launch(a, { ...(p || {}), apt: v })); return; }
@@ -263,6 +269,7 @@
         if (!w) return;
         hideMenu();
         focused = w;
+        if (window.TfmWs && window.TfmWs.blur) window.TfmWs.blur();
         w.el.style.zIndex = ++zTop;
         wins.forEach(x => x.el.classList.toggle('focus', x === w));
         paintTasks();
@@ -311,8 +318,10 @@
         addEventListener('pointerup', up);
     }
     $('showDesk').onclick = () => {
+        const ws = window.TfmWs && window.TfmWs.minimizeAll ? window.TfmWs : null;
         const vis = wins.filter(w => !w.min);
-        if (vis.length) vis.forEach(minimize); else wins.forEach(restore);
+        if (vis.length || (ws && ws.visible())) { vis.forEach(minimize); if (ws) ws.minimizeAll(); }
+        else { wins.forEach(restore); if (ws) ws.restoreAll(); }
     };
 
     // GTK dialogs drawn by the desktop itself (no iframe).
@@ -435,6 +444,7 @@
         ],
         system: () => [
             ...(signedIn() ? [['Administration', [['Server Monitor', () => openWeb('/sysmon', { x: true, app: { name: 'Server Monitor' } })]]], '-'] : []),
+            ...(window.TfmWs && window.TfmWs.menu ? [['TMU Workstation', window.TfmWs.menu()], '-'] : []),
             ['Card Home Page', () => { location.href = '/cards'; }],
             ['Dark Theme', () => window.SwimGtk.setDark(!window.SwimGtk.dark()), { check: window.SwimGtk.dark() }],
             '-',

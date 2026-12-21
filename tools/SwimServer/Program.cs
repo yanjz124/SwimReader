@@ -491,6 +491,11 @@ builder.Services.AddApiDocs();
 var app = builder.Build();
 app.UseResponseCompression();
 
+// ── Keep the site out of search engines (Services/NoIndex.cs) ────────────────
+// First, so the HTTPS redirect and the gate's 401 carry X-Robots-Tag too, and robots.txt
+// is readable without signing in.
+NoIndex.Use(app);
+
 // ── Force HTTPS for external traffic ─────────────────────────────────────────
 // Cloudflare terminates TLS and forwards over the tunnel as plain HTTP, tagging the
 // user's original scheme in X-Forwarded-Proto. If someone reached us over http://

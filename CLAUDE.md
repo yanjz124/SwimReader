@@ -4369,7 +4369,14 @@ mode, range and which side is ETA live in the URL (`?mode=pt&win=90&tl=27L,28`).
   type in green: THD / MFX / arc type). Fixed-width font. ETA/STA and the 15/60 min counts sit in a
   thin header row. Exact shades are ours; the roles are documented.
 - Not modeled because the feed does not say: priority (`PR`), not broadcast (`!`), EDCT (`e`),
-  plum/red/white internal-departure tags, timeline offsets and load graphs.
+  plum/red/white internal-departure tags.
+- **Load graphs** (F2 Graphs, Shift+F2 Graph Setup, TI 6480.10G 2.3.24-2.3.26.1, 2.3.38-39):
+  `tbfm/tgui-graph.js` (IIFE, `window.TguiGraph`, reads the page through `window.TguiHost`).
+  `TguiModel.loadSeries` follows Tables 2-8/2-9: a line graph counts a centered window each
+  minute, a bar graph counts blocks fixed to the hour or sliding from now. Up to 4 graphs of
+  4 plots, settings in `localStorage['tgui.graph.v1']`. The past side undercounts, since TBFM
+  drops a flight once it lands. **Timeline offset** (`off=`, 0-30 min) moves the reference line
+  up so recent past stays on screen.
 - **Type parsing**: TBFM's `typ` is `A321/L`, sometimes wake-prefixed `H/B763/L`; taking the
   first `/` segment shows "H". `acType()` takes the first segment longer than one character.
 

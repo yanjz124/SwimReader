@@ -28,7 +28,6 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
 const ms = iso => iso ? Date.parse(iso) : NaN;
 const hhmm = t => new Date(t).toISOString().slice(11, 16);
 const hhmmss = t => new Date(t).toISOString().slice(11, 19);
-const PAST_MIN = 0;           // the base of the ladder is "now"
 const TAG_H = 15;             // one tag line, px
 const SVGNS = 'http://www.w3.org/2000/svg';
 const M = window.TguiModel;
@@ -40,6 +39,7 @@ const params = new URLSearchParams(location.search);
 const state = {
     mode: params.get('mode') || 'rwy',
     win: +params.get('win') || 60,
+    off: Math.max(0, Math.min(30, +params.get('off') || 0)),   // minutes shown below the reference line
     left: params.get('left') === 'sta' ? 'sta' : 'eta',
     sel: { rwy: null, mfx: null, pt: null },   // null = not chosen yet, pick defaults
     found: null,              // Find Aircraft's matches, shown in reverse video for a while
@@ -343,7 +343,7 @@ function drawColumn(t, idx, W, H, t0, t1) {
 
 function render() {
     if (!board) return;
-    const t0 = now() - PAST_MIN * 60000, t1 = now() + state.win * 60000;
+    const t0 = now() - state.off * 60000, t1 = now() + state.win * 60000;
     const all = timelines();
     renderChips(all, t0, t1);
     const sel = state.sel[state.mode];
@@ -404,6 +404,7 @@ let zTop = 20;
 const DEFAULT_POS = {
     'w-ss': [40, 70], 'w-setup': [90, 110], 'w-ctl': [140, 150], 'w-find': [120, 90],
     'tg-pop': [null, 80], 'w-help': [60, 60],
+    'w-graph': [30, 40], 'w-gsetup': [120, 60], 'w-plot': [200, 80],
 };
 
 function saveWinPos() { try { localStorage.setItem(WIN_KEY, JSON.stringify(winPos)); } catch (e) {} }
@@ -487,9 +488,10 @@ const MENUS = {
         ['Print/View Delay Report'], ['System Settings Recording'], ['Print/View System Settings'],
     ],
     display: [
-        ['Graphs', 'F2'], ['Internal Departures'], ['Traffic Count', 'F5'],
+        ['Graphs', 'F2', () => window.TguiGraph.open()], ['Internal Departures'], ['Traffic Count', 'F5'],
         ['Aircraft Data', 'Ctrl+A', () => openPop()], ['Browse Aircraft'], ['Local Display'],
-        ['Remote Display'], ['Timeline Setup', 'F9', () => openWin('w-setup')], ['Graph Setup'],
+        ['Remote Display'], ['Timeline Setup', 'F9', () => openWin('w-setup')],
+        ['Graph Setup', 'Shift+F2', () => window.TguiGraph.setup()],
     ],
 };
 
@@ -683,8 +685,13 @@ $('tg-wrap').addEventListener('mouseover', e => {
 });
 $('tg-ssbtn').onclick = () => { $('w-ss').hidden ? (openWin('w-ss'), renderSS()) : closeWin('w-ss'); };
 
-// ── keys (TI 6480.10: F1 Status and Schedule, F9 Timeline Setup, @ Find, Ctrl+A Aircraft
-//    Data, F12 Help, Alt+F4 close) ─────────────────────────────────────────────
+// What the load graphs (tgui-graph.js) read from this page.
+window.TguiHost = {
+    board: () => board, now, openWin, closeWin, terminalLink, isTracked, esc, ms,
+};
+
+// ── keys (TI 6480.10: F1 Status and Schedule, F2 Graphs, Shift+F2 Graph Setup, F9 Timeline
+//    Setup, @ Find, Ctrl+A Aircraft Data, F12 Help, Alt+F4 close) ─────────────────────────
 
 document.addEventListener('keydown', e => {
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
@@ -695,6 +702,8 @@ document.addEventListener('keydown', e => {
         return;
     }
     if (e.key === 'F1') { e.preventDefault(); openWin('w-ss'); renderSS(); }
+    else if (e.key === 'F2' && e.shiftKey) { e.preventDefault(); window.TguiGraph.setup(); }
+    else if (e.key === 'F2') { e.preventDefault(); window.TguiGraph.open(); }
     else if (e.key === 'F9') { e.preventDefault(); openWin('w-setup'); }
     else if (e.key === 'F12') { e.preventDefault(); openHelp(); }
     else if (e.ctrlKey && !e.altKey && (e.key === 'a' || e.key === 'A') && !typing) { e.preventDefault(); openPop(); }
@@ -707,6 +716,7 @@ function saveUrl() {
     const p = new URLSearchParams();
     if (state.mode !== 'rwy') p.set('mode', state.mode);
     if (state.win !== 60) p.set('win', state.win);
+    if (state.off) p.set('off', state.off);
     if (state.left !== 'eta') p.set('left', state.left);
     const sel = state.sel[state.mode];
     if (sel && sel.size) p.set('tl', [...sel].join(','));
@@ -716,9 +726,11 @@ function saveUrl() {
 
 $('tg-mode').value = state.mode;
 $('tg-win').value = String(state.win);
+$('tg-off').value = String(state.off);
 $('tg-left').value = state.left;
 $('tg-mode').onchange = e => { state.mode = e.target.value; saveUrl(); render(); };
 $('tg-win').onchange = e => { state.win = +e.target.value; saveUrl(); render(); };
+$('tg-off').onchange = e => { state.off = +e.target.value; saveUrl(); render(); };
 $('tg-left').onchange = e => { state.left = e.target.value; saveUrl(); render(); };
 window.addEventListener('resize', () => render());
 
@@ -740,7 +752,8 @@ $('tg-note').innerHTML =
     `<b>estimated</b> from which STAs are frozen: the real setting is site adaptation and is not in ` +
     `the feed, and so are the exact colors, priority (PR) and broadcast (!) state.</p>` +
     `<p>The green button at top left (F1) opens Status and Schedule, whose Control and Display menus ` +
-    `hold Find Aircraft (@), Aircraft Data (Ctrl+A) and Timeline Setup (F9). Click a timeline's number ` +
+    `hold Find Aircraft (@), Aircraft Data (Ctrl+A), Timeline Setup (F9), Graphs (F2) and Graph Setup ` +
+    `(Shift+F2). Click a timeline's number ` +
     `for its Timeline Controls, click a tag for Aircraft Data, right-click a tag for the Scheduling ` +
     `menu. Esc or Alt+F4 closes the window in front. This display is read only: scheduling actions ` +
     `are grayed. A yellow X on the message line means the data is delayed, a red X that it failed.</p>` +
@@ -767,6 +780,7 @@ async function load() {
         setX(null);
         render();
         renderPop();
+        window.TguiGraph?.render();
     } catch (e) {
         if (lastOk) setX(Date.now() - lastOk > 60000 ? 'red' : 'yellow',
             `No update for ${Math.round((Date.now() - lastOk) / 1000)} s`);

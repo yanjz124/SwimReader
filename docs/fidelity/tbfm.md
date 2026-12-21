@@ -21,7 +21,18 @@ horizons, PGUI); **NY** = real TGUI screenshot (TMA New York). None in the repo.
 | Freeze horizons | CBI | APPROX | Estimated from frozen/unfrozen STAs (setting is adaptation) |
 | Status and Schedule, Timeline Setup, Timeline Controls, Find Aircraft, Aircraft Data, Scheduling menu | 6480.10 ch. 2-4 | REAL | Schedule-changing items grayed (read only) |
 | Yellow / red X on the message line | 6480.10 Figs 3-1, 3-2 | REAL | |
-| Timeline offsets, load graphs | 6480.10 | OPEN | Not built |
+| Graphs window (F2), Graph Setup (Shift+F2) | 6480.10 2.3.24-2.3.26, Figs A-4/A-5 | REAL | Line or bar graph, reference point, X axis minus/plus, Y range, Traffic Count Window 1-20 min, Window Start Fixed/Sliding (Table 2-7) |
+| Load graph values | 6480.10 2.3.26.1, Tables 2-8/2-9 | REAL | Line graphs: centered sliding window per minute; bar graphs: blocks of the window, fixed to the hour or sliding (`TguiModel.loadSeries`) |
+| Number of graphs | 6480.10 2.3.26 | APPROX | Up to 4 (the manual allows 9); more do not fit a browser window |
+| Graph Controls dialog | 6480.10 2.3.24 | APPROX | The graph number button opens Graph Setup directly |
+| Plot Controls (Information, Category, Engine, Traffic, Numbers, Color, Legend) | 6480.10 2.3.38-2.3.39, Fig A-5 | REAL | Four plots per graph; Estimated default Green per Fig A-5 |
+| Scheduled plot color yellow, AAR line red | TGUI brochure p.2 | REAL | Brochure: yellow scheduled, red AAR |
+| Load limit line | 6480.10 2.3.26 | APPROX | Off / AAR (restricted TBFM AAR scaled to the window) / User Defined; the AAR choice is ours since adaptation is not on the feed |
+| Reference points | 6480.10 2.3.25 | APPROX | This airport's runways (THD), meter fixes and arcs from the schedules; no adapted reference point list on the feed |
+| Super category | 6480.10 2.3.39 | APPROX | Derived from the aircraft type; TBFM MIS carries no wake class |
+| Past side of a graph | none | APPROX | Undercounts: TBFM stops scheduling a flight once it lands, and the window footer says so |
+| Reader lines | 6480.10 2.3.26 | OPEN | Not built |
+| Timeline offset | 6480.10 2.3.37, 2.3.60 | APPROX | Timeline Setup "Offset (min below now)", 0-30 min, URL `off=`; the real offset is adapted per timeline, the choices are ours |
 
 ## PGUI
 

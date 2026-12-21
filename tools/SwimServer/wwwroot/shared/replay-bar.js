@@ -194,7 +194,6 @@
   function fmtClock(d) {
     return d.toISOString().replace("T", " ").slice(0, 19) + "Z";
   }
-  function fmtZuluInput(d) { return d.toISOString().replace("T", " ").slice(0, 19); }
 
   // Format a UTC Date as "YYYY-MM-DD" — used to populate the date <input>.
   function fmtZuluDate(d) {

@@ -188,11 +188,7 @@ function renderRoute(f, fitBounds = false) {
         const blockTop = -13;
         const blockWidth = 40;  // approximate width of data block
         const blockHeight = 18; // approximate height of data block
-        const blockRight = blockLeft + blockWidth;
-        const blockBottom = blockTop + blockHeight;
 
-        const lineLen = Math.sqrt((blockRight - 15) ** 2 + (blockBottom - 15) ** 2);
-        const lineAngle = Math.atan2(blockBottom - 15, blockRight - 15) * 180 / Math.PI;
 
         // Scale block dimensions based on zoom level to maintain visual proportions
         const zoomScale = Math.pow(2, map.getZoom() - 15) * 0.5;

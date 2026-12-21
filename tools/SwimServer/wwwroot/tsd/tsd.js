@@ -1648,7 +1648,6 @@ function openRings() {
     let anchor = null;
     win('rings', 'Select Range Ring', w => {
         const doc = () => w.el.ownerDocument;
-        const msg = t => { const n = w.body.querySelector('#rrMsg'); if (n) n.textContent = t || ''; };
         const commit = () => { S.rings = rows.map(r => ({ ...r })); save(); dirty = true; };
         const render = () => {
             w.body.innerHTML = `<div class="mon-menubar"><button type="button" class="rf"><u>F</u>ile</button><button type="button" class="rn">F<u>u</u>nctions</button></div>
@@ -2366,11 +2365,6 @@ function centerOnPts(pts) {
     for (const q of pts) { s = Math.min(s, q[0]); n = Math.max(n, q[0]); w = Math.min(w, q[1]); e = Math.max(e, q[1]); }
     const nm = Math.max(120, Math.hypot(n - s, (e - w) * Math.cos((n + s) / 2 * D2R)) * 60 * 0.6);
     centerOn((n + s) / 2, (w + e) / 2, nm);
-}
-function addDrawn(label2, pts, color) {
-    if (!pts || pts.length < 2) return false;
-    drawnRoutes.push({ label: label2, pts, color: color || RR_PALETTE[drawnRoutes.length % RR_PALETTE.length] });
-    dirty = true; return true;
 }
 const t16 = s => s ? s.slice(5, 16).replace('T', ' ') + 'Z' : '';
 

@@ -2,7 +2,6 @@ const HALO_RADIUS = 14; // px — match the halo circle radius for click + hover
 
 // ── Crosshair cursor + proximity halo ───────────────────────────────────────
 const ch = document.getElementById('crosshair');
-const statusBar = document.getElementById('statusbar');
 let haloTid = null; // trackId of currently highlighted halo
 
 // Pointer work runs once per animation frame, not once per mousemove event. The halo search needs
@@ -389,7 +388,6 @@ document.body.style.background = asdexColors.bg;
 document.getElementById('dn-toggle').textContent = isNightMode ? 'NIGHT' : 'DAY';
 
 // ── Load airport surface GeoJSON ────────────────────────────────────────────
-let surfaceLoaded = false;
 fetch(`/asdex/maps/${AIRPORT}.geojson`)
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(geojson => {
@@ -418,7 +416,6 @@ fetch(`/asdex/maps/${AIRPORT}.geojson`)
         }).addTo(map);
         if (SHARED_VIEW?.view) map.setView([SHARED_VIEW.view.lat, SHARED_VIEW.view.lng], SHARED_VIEW.view.zoom, { animate: false });
         else map.fitBounds(surfaceLayer.getBounds(), { padding: [20, 20] });
-        surfaceLoaded = true;
         centeredOnce = true;
     })
     .catch(() => {
@@ -1127,7 +1124,6 @@ function renderFlightList() {
 
     document.getElementById('fl-count').textContent = tracks.length + ' aircraft';
 
-    const COLS = `<colgroup><col style="width:7em"><col style="width:3.5em"><col style="width:3.5em"><col></colgroup>`;
     const THEAD = `<tr><th>CALLSIGN</th><th>DEP</th><th>ARR</th><th>ROUTE</th></tr>`;
 
     function sectionHtml(label, color, list) {
@@ -1202,7 +1198,6 @@ let holdbarLayerGroup = null;
 let holdbarGeoReady = false; // true once GeoJSON loaded and layers created
 let lastHoldbarData = null;  // latest WS holdbar data (kept for re-apply)
 let holdbarBitMap = null;    // learned mapping: { "176": 3, "177": 7, ... } (bit→lineIdx)
-let holdbarMapPolled = 0;    // how many times we've polled for mapping updates
 
 // Custom pane so hold bars render above surface polygons but below markers
 map.createPane('holdbar');

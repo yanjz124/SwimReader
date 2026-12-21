@@ -25,7 +25,6 @@ const esc = (s) => (s ?? '').toString()
 
 // ── Column presets ──────────────────────────────────────────────────────────
 // Mirror what an ATC flight strip shows (terminal + en route).
-const altDisp = (f) => fmtAlt(f.altitude ?? f.assignedAlt ?? f.requestedAlt);
 const filedSpd = (f) => f.filedTas ? 'T' + f.filedTas : (f.filedMach ? 'M' + f.filedMach : '');
 
 const COLS = {

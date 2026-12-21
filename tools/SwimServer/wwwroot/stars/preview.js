@@ -447,20 +447,6 @@ function loadHospitalList() {
     .then(() => window.refreshSsa?.()).catch(() => {});
 }
 
-// FLID resolution: callsign first, then assigned beacon code.
-// Mirrors RadarWindow.cs:1483-1500 (lastline lookup).
-function findAircraft(token) {
-  if (!token) return null;
-  const up = token.toUpperCase();
-  for (const t of tracks.values()) {
-    const fp = trackToFp.get(t.Guid);
-    if (fp?.Callsign && fp.Callsign.trim().toUpperCase() === up) return t;
-  }
-  for (const t of tracks.values()) {
-    if (t.Squawk && t.Squawk.trim() === token && t.Squawk !== "1200") return t;
-  }
-  return null;
-}
 
 // Map keypad digit 1-9 to LeaderDirection, honoring InvertKeyboard.
 // Source: RadarWindow.cs:1505-1593.
@@ -862,7 +848,6 @@ function processSplat(k, parts, clicked, clickedplane, enter) {
   //     • tempLine == null → start new RBL from ScreenToGeoPoint(clicked).
   if (sub === "T") {
     const rbls = window.starsState.rangeBearingLines ||= [];
-    const tokenAfterStar = k.slice(1).join("");           // "T" + optional suffix
     if (clickedplane) {
       // Second slew: an open line exists, so bind its far end to this track and
       // finish it. Without this branch a plain "*T" + slew could start a line

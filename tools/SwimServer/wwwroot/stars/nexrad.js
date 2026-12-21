@@ -160,18 +160,6 @@
     _lastLiveFetch = ok ? Date.now() : Date.now() - FETCH_INTERVAL_MS + 30000;
   }
 
-  // GeoPoint.FromPoint equivalent — bearing in degrees true, distance NM.
-  // Mirrors GeoPoint.FromPoint(distance, bearing) used by NexradDisplay
-  // (cs:173-176). Simple equirectangular over short ranges.
-  function offsetGeo(lat, lon, distanceNm, bearingDeg) {
-    const θ      = bearingDeg * Math.PI / 180;
-    const dN     = distanceNm * Math.cos(θ);
-    const dE     = distanceNm * Math.sin(θ);
-    const latOut = lat + dN / 60;
-    const cosLat = Math.cos(lat * Math.PI / 180);
-    const lonOut = lon + dE / (60 * cosLat);
-    return { Latitude: latOut, Longitude: lonOut };
-  }
 
   // 8×8 stipple patterns approximating WXColorTable.cs:83-120 (LIGHT ≈ 2
   // dots / cell, DENSE ≈ 6 dots / cell). Built once per ctx.

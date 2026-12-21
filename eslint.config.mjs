@@ -115,13 +115,12 @@ export default [
       // catches a real double-declaration inside one file, which is what it is for.
       "no-redeclare": ["error", { builtinGlobals: false }],
 
-      // A WARNING, not an error, and CI pins the count with --max-warnings. There are 34 of
-      // these today: dead locals, unused constants and a handful of superseded helpers. Each
-      // needs a look — a `const x = f()` whose f() has side effects cannot just be deleted —
-      // and doing 57 such edits in one sweep across 15 files of a live display is a worse
-      // trade than leaving them visible. So the count is a ratchet: new dead code fails the
-      // build, existing dead code is a listed debt that can only shrink. Lower the number in
-      // package.json as they go; never raise it.
+      // A WARNING, not an error, and CI runs lint with --max-warnings 0. The old backlog (57
+      // dead locals, unused constants and superseded helpers) was worked down to zero by hand,
+      // each one checked across every page that loads the file, since a top-level name in a
+      // classic script can be read by another script on the same page. So new dead code fails
+      // the build. A name that is used, but only from another file, gets an /* exported */
+      // directive saying who reads it.
       //
       // Only locals are reported: an unused parameter is usually a deliberate signature (an
       // event handler ignoring its event). A leading underscore marks "unused on purpose", and

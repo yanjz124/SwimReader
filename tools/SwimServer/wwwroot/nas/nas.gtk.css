@@ -32,3 +32,5 @@ html.gtk:not(.gtk-dark) .c-untagged { color: #5a45c8; }
 html.gtk:not(.gtk-dark) .c-vehicle { color: #1a8078; }
 html.gtk .leaflet-control-zoom a { background: var(--g-btn); color: var(--g-fg); border-color: var(--g-dark); }
 html.gtk .leaflet-control-zoom a:hover { background: var(--g-btn-hi); }
+/* In a desktop window HOME is hidden (shared/ws-embed.js), so the top bar starts at the edge */
+html.ws-embed .topstack { left: calc(var(--gap) + var(--sa-l)) !important; }

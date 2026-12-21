@@ -64,6 +64,32 @@ function wild(want, anchored) {
     return new RegExp(anchored ? '^(?:' + body + ')$' : body, 'i');
 }
 
+// The guide's logical operators and system aliases ("And", "Or" and "Not" Logical Operators,
+// Appendix "RMT Aliases"): | or, & and, ! not, left to right; words split by spaces are "and".
+// Same rules as RmtQuery.Eval on the server, for the Playbook Tool, which filters here.
+const ALIASES = { DCMETRO: 'IAD | DCA | BWI', NYMETRO: 'LGA | JFK | EWR | PHL', WAS: 'IAD | DCA | BWI', CHI: 'ORD | MDW' };
+function rmtTerms(want) {
+    const out = []; let op = '&', cur = '';
+    const flush = next => {
+        const words = cur.split(/\s+/).filter(Boolean);
+        words.forEach((w, i) => out.push([i ? '&' : op, w]));
+        cur = ''; op = !words.length && op === '!' ? op : next;
+    };
+    for (const c of want) { if ('|&!'.includes(c)) flush(c); else cur += c; }
+    flush('&');
+    return out;
+}
+function rmtMatch(want, value, anchored, depth = 0) {
+    if (!want || !want.trim()) return true;
+    let r = null;
+    for (const [op, t] of rmtTerms(want)) {
+        const al = depth < 4 && ALIASES[t.toUpperCase()];
+        const m = al ? rmtMatch(al, value, anchored, depth + 1) : wild(t, anchored).test(value || '');
+        r = r === null ? (op === '!' ? !m : m) : op === '|' ? r || m : op === '!' ? r && !m : r && m;
+    }
+    return r ?? true;
+}
+
 // ── Menus ────────────────────────────────────────────────────────────────────────────────────
 // File / Settings / Modifications / Reports / Window / Help, the main window's menu bar in the
 // guide's figures. Modifications and Reports edit or report on the route databases as an
@@ -224,14 +250,15 @@ async function query() {
     try {
         if (k === 'pb') {
             if (!plays) { const r = await fetch(d.url, { signal: abort.signal }).then(r => r.json()); plays = r.plays || []; st.updated = r.updated; }
-            const n = st.q.name ? wild(st.q.name, true) : null, c = st.q.cat ? wild(st.q.cat, false) : null;
-            st.rows = plays.filter(p => (!n || n.test(p.name)) && (!c || c.test(p.cat)))
+            st.rows = plays.filter(p => rmtMatch(st.q.name, p.name, true) && rmtMatch(st.q.cat, p.cat, false))
                 .map(p => ({ ...p, ...(playCache.get(p.key) ? { impacted: playCache.get(p.key).impacted, facilities: playCache.get(p.key).facilities } : {}) }));
             st.matched = null;
         } else {
             const q = new URLSearchParams({ limit: 2000 });
             for (const [, p] of d.fields) if (p && st.q[p]) q.set(p, st.q[p]);
-            const r = await fetch(d.url + '?' + q, { signal: abort.signal }).then(r => r.json());
+            const res = await fetch(d.url + '?' + q, { signal: abort.signal });
+            const r = await res.json();
+            if (!res.ok) { msg(r.error || 'Search failed.'); return; }   // the guide's Fig 40 warning
             st.rows = r.rows || []; st.matched = r.matched ?? null; st.updated = r.updated;
         }
         st.sel.clear(); st.sortKey = null;

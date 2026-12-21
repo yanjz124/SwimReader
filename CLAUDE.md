@@ -4824,7 +4824,7 @@ neither the TSD manual nor vTSD; owner's choice).
 **Playbook, CDRs and preferred routes live in the Route Management Tool** (`/tfm/rmt`,
 `wwwroot/rmt/`, workstation TFMS > Route Management Tool), laid out after the RMT 1.50 User's
 Guide: CDR / NFDC / PLAYBOOK tabs (ROG and AD HOC grayed), the guide's query fields with `*` and `?`
-wildcards (`RmtQuery`, `RmtQueryTests`; `/api/tfm/cdr` and `/api/tfm/prefroutes` take one query
+wildcards, its `|` / `&` / `!` operators and system aliases (`RmtQuery`, `RmtQueryTests`; `/api/tfm/cdr` and `/api/tfm/prefroutes` take one query
 parameter per field), a results table, Save to File, and Send to Map. The **RMT Map**
 (`/tfm/rmt/map`) is the TSD page with no flights (`RMT_MAP` in `tsd.js`, settings under `rmtmap.`);
 the RMT writes the routes to `localStorage['rmt.map.v1']` and the map redraws on the storage

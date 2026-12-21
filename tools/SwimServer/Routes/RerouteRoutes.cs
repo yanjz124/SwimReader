@@ -23,11 +23,20 @@ static class RerouteRoutes
             return play == null ? Results.NotFound() : Results.Json(play, ctx.JsonOpts);
         });
 
+        // RMT warns instead of searching when "and" is typed in a one-value field (User's Guide, Fig 40).
         app.MapGet("/api/tfm/cdr", (HttpContext c) =>
-            Results.Json(svc.SearchCdrs(k => c.Request.Query[k].ToString(), Limit(c, 2000)), ctx.JsonOpts));
+        {
+            Func<string, string?> q = k => c.Request.Query[k].ToString();
+            return RmtQuery.Validate(q) is string err ? Results.BadRequest(new { error = err })
+                : Results.Json(svc.SearchCdrs(q, Limit(c, 2000)), ctx.JsonOpts);
+        });
 
         app.MapGet("/api/tfm/prefroutes", (HttpContext c) =>
-            Results.Json(svc.SearchPrefRoutes(k => c.Request.Query[k].ToString(), Limit(c, 2000)), ctx.JsonOpts));
+        {
+            Func<string, string?> q = k => c.Request.Query[k].ToString();
+            return RmtQuery.Validate(q) is string err ? Results.BadRequest(new { error = err })
+                : Results.Json(svc.SearchPrefRoutes(q, Limit(c, 2000)), ctx.JsonOpts);
+        });
 
         app.MapGet("/api/tfm/route-resolve", (HttpContext c) =>
         {

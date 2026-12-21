@@ -4,3 +4,6 @@ html.gtk:not(.gtk-dark) body { background: var(--g-bg); }
 html.gtk .swagger-ui, html.gtk .swagger-ui .info .title, html.gtk .swagger-ui .opblock-tag { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }
 html.gtk:not(.gtk-dark) .swagger-ui .topbar { background: var(--g-hdr); border-bottom: 1px solid var(--g-edge); }
 html.gtk:not(.gtk-dark) .swagger-ui .wrapper { background: var(--g-base); border: 1px solid var(--g-dark); }
+/* Swagger's top bar is drawn for a dark background: its label and wordmark are white. */
+html.gtk:not(.gtk-dark) .swagger-ui .topbar .download-url-wrapper .select-label { color: var(--g-fg); }
+html.gtk:not(.gtk-dark) .swagger-ui .topbar .link svg .logo_small_svg__cls-2 { fill: var(--g-fg); }

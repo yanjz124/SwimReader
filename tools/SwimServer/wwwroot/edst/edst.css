@@ -368,3 +368,15 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .eqpt .etxt { margin-top: 6px; }
 .eqpt .etxt input { width: 60%; background: #000; color: #fff; border: 1px solid #888; font: inherit; }
 .eqpt input[type="checkbox"], .eqpt input[type="radio"] { accent-color: #ddd; }
+
+/* GI Messages View (Figs 9-1, 9-3): same small-view frame as SIGMETS. */
+.giv .vtitle .tt { min-width: 260px; }
+.giv .sprint { background: var(--cyan); color: #000; padding: 0 8px; cursor: pointer; border-left: 1px solid #333; }
+.giv .sprint.on { background: #fff; }
+.giv .sprint:hover { outline: 1px solid var(--cyanText); }
+.giv .vbody { direction: rtl; }
+.giv .vbody > * { direction: ltr; text-align: left; }
+.giv .se { margin-bottom: 4px; }
+.giv .gt { cursor: pointer; }
+.giv .sempty { color: var(--yellow); min-height: 1em; }
+.delpop.off { color: #aaa; background: #555; cursor: default; }

@@ -91,6 +91,7 @@
             wx: { x: 1200, y: 8, w: 0, h: 0, hidden: true },
             as: { x: 1200, y: 260, w: 0, h: 0, hidden: true },
             sig: { x: 120, y: 60, w: 0, h: 0, hidden: true },
+            gi: { x: 160, y: 100, w: 0, h: 0, hidden: true },
             wind: { x: 300, y: 60, w: 760, h: 600, hidden: true },
             mca: { x: 8, y: 800, w: 0, h: 0, hidden: false },
             tmpl: { x: 300, y: 110, w: 0, h: 0, hidden: true },
@@ -106,6 +107,8 @@
         wx: { ids: [], lines: 10, font: 2, bright: 80 },
         as: { slots: [], lines: 5, col: 2, font: 1, bright: 76 },
         sig: { lines: 21, font: 2, bright: 80, viewSupp: true, ack: {}, supp: {}, open: {} },
+        // GI Messages View (ch. 9): LINES 3-21, FONT 1-3, BRIGHT 0-100 (Fig 9-3 nominal 10/2/80).
+        gi: { lines: 10, font: 2, bright: 80, ack: {}, del: {} },
         wind: { alt: 290, range: 400, lat: null, lon: null, temp: false, altMenu: false },
         // MCA and RA View Menus (TI 6110.101 Figs 1-16, 1-18).
         mcaV: { paLines: 2, width: 50, font: 2, bright: 80 },
@@ -116,11 +119,11 @@
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
     S = Object.assign(structuredClone(DEF), S || {});
-    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'gi', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
     for (const k of ['feat', 'ac']) S.gpd[k] = Object.assign(structuredClone(DEF.gpd[k]), S.gpd[k] || {});
     // SIG and WIND data (TI 6110.101 ch. 10 and 7), declared here because the toolbar reads it.
-    const WXS = { sig: [], sigOk: null, sigStale: false, wind: null, windOk: null, windAt: 0 };
+    const WXS = { sig: [], sigOk: null, sigStale: false, wind: null, windOk: null, windAt: 0, gi: [], giOk: null };
     let saveT = 0;
     function save() {
         clearTimeout(saveT);
@@ -147,7 +150,7 @@
     const tb = $('toolbar');
     const NA = {
         not: 'NOTAMs are not on our SWIM feeds',
-        gi: 'General Information messages are not on our SWIM feeds', ua: 'The Update Area lists ERAM update messages, which are not on our SWIM feeds',
+        ua: 'The Update Area lists ERAM update messages, which are not on our SWIM feeds',
         status: 'Channel status is ERAM-internal', outage: 'Service outages are ERAM-internal',
         fel: 'Flight events are not on our SWIM feeds',
     };
@@ -166,7 +169,7 @@
             btn('gpd', 'GPD', shown('gpd'), 'Graphic Plan Display') +
             btn('plans', 'PLANS', shown('plans') + (readouts.length || trials.length ? '' : ' empty'), 'Plans Display') +
             btn('wx', 'WX<br>REPORT', 'two ' + shown('wx'), 'Weather Station Report (METARs)') +
-            sigButton() + na('not', 'NOT') + na('gi', 'GI') + na('ua', 'UA') +
+            sigButton() + na('not', 'NOT') + giButton() + na('ua', 'UA') +
             btn('keepall', 'KEEP<br>ALL', 'two ' + (S.keepAll ? 'on' : '')) +
             `<div class="tbgap"></div>` +
             na('status', 'STATUS') + na('outage', 'OUTAGE') +
@@ -207,6 +210,7 @@
             if (id === 'wind') openWind();
         }
         else if (id === 'sig') { showOrSuppress('sig'); pollSig(); }
+        else if (id === 'gi') { showOrSuppress('gi'); pollGi(); }
         else if (id === 'wx' || id === 'as') { showOrSuppress(id); }
         else if (id === 'mca' || id === 'ra') { mcaRaToggle(id); }
         else if (id === 'nonadsb') { S.nonAdsb = !S.nonAdsb; renderAcl(); renderDep(); }
@@ -2780,6 +2784,163 @@
     renderSig();
     pollSig();
     SwimLive.every(pollSig, 120000);
+
+    // ── GI Messages View (TI 6110.101 ch. 9, Figs 9-1, 9-3) ─────────────────
+    // General Information messages reach ERAM over NADIN; ATCSCC advisories are among them (they
+    // print on FDIO as "GI" messages). Here the view lists the ATCSCC advisories of the last 12
+    // hours (/api/tfms/advisories) that name this center: its facility, element or a word in the
+    // text. Entry: HHMM GI text, word-wrapped at 80 characters, the time underlined while new.
+    // Entry pick: FORWARD (grayed: no other positions), DELETE (default), PRINT (no printer here:
+    // it acknowledges). Header DELETE deletes several: left picks, middle picks the last.
+    const giV = makeView('gi', 'GENERAL INFORMATION MESSAGES', 'small giv');
+    giV.querySelector('.vtitle .min').insertAdjacentHTML('beforebegin',
+        '<span class="sprint" data-h="delete" title="Delete several: left-click entries, middle-click the last">DELETE</span>' +
+        '<span class="sprint" data-h="print" title="No printer here: acknowledges every entry">PRINT</span>');
+    let giMulti = null;     // Set of keys while header DELETE is active
+    const giWords = (t) => new Set(String(t || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean));
+    function giList() {
+        return WXS.gi.filter((a) => !S.gi.del[a.key] && (a.center === FAC || SwimUtil.lid(a.element || '') === FAC || giWords(a.text).has(FAC)))
+            .sort((a, b) => Date.parse(b.issued) - Date.parse(a.issued));
+    }
+    function giButton() {
+        let items = [];
+        try { items = giList(); } catch (e) { /* the GI section has not run yet */ }
+        const unack = items.filter((i) => !S.gi.ack[i.key]).length;
+        const cls = [S.views.gi && !S.views.gi.hidden ? 'shown' : '', unack ? 'alert' : '', WXS.giOk === false ? 'old' : ''].join(' ');
+        const label = unack ? `GI<span class="n">${unack}</span>` : items.length ? 'GI <span class="ck">&#10003;</span>' : 'GI';
+        return `<div class="tb ${cls}" data-tb="gi" title="General Information messages (ATCSCC advisories naming this center)">${label}</div>`;
+    }
+    function giWrap(text, first) {
+        const out = [];
+        let line = first;
+        for (const w of String(text || '').toUpperCase().replace(/\s+/g, ' ').trim().split(' ')) {
+            if (line.length + 1 + w.length > 80 && line.trim()) { out.push(line); line = w; }
+            else line = line ? line + ' ' + w : w;
+        }
+        if (line) out.push(line);
+        return out;
+    }
+    function renderGi() {
+        const b = styleSmall(giV, S.gi);
+        const items = giList();
+        if (WXS.giOk) {
+            const keys = new Set(WXS.gi.map((a) => a.key));
+            for (const k of ['ack', 'del']) for (const id of Object.keys(S.gi[k])) if (!keys.has(id)) delete S.gi[k][id];
+        }
+        let rows = 0;
+        b.innerHTML = items.map((a) => {
+            const t = hhmm(a.issued);
+            const lines = giWrap(a.text || a.title || '', t + ' GI');
+            rows += lines.length;
+            const head = S.gi.ack[a.key] ? esc(t) : `<u class="gt">${esc(t)}</u>`;
+            const html = head + esc(lines[0].slice(t.length)) + lines.slice(1).map((l) => '<br>' + esc(l)).join('');
+            const sel = giMulti && giMulti.has(a.key);
+            return `<div class="se${sel ? ' sel' : ''}" data-id="${esc(a.key)}">${html}</div>`;
+        }).join('') || `<div class="sempty">${WXS.giOk === false ? 'NO GI DATA' : ''}</div>`;
+        const lineH = FONT_PX[S.gi.font] * 1.25;
+        b.style.maxHeight = Math.max(1, Math.min(rows || 1, S.gi.lines)) * lineH + 8 + 'px';
+        b.style.width = 'calc(82ch + 26px)';
+        giV.querySelector('[data-h="delete"]').classList.toggle('on', !!giMulti);
+    }
+    async function pollGi() {
+        try {
+            const r = await fetch('/api/tfms/advisories?hours=12', { cache: 'no-store' });
+            const j = await r.json();
+            if (r.ok) { WXS.gi = (j.advisories || []).filter((a) => (a.text || a.title || '').trim()); WXS.giOk = true; }
+            else WXS.giOk = false;
+        } catch (e) { WXS.giOk = false; }
+        renderGi(); renderToolbar(); save();
+    }
+    function giAck(keys) { for (const k of keys) S.gi.ack[k] = true; save(); renderGi(); renderToolbar(); }
+    function giDelete(keys) { for (const k of keys) S.gi.del[k] = true; save(); renderGi(); renderToolbar(); }
+    giV.querySelector('.vtitle').addEventListener('mousedown', (e) => {
+        const h = e.target.closest('[data-h]');
+        if (!h || e.button !== 0) return;
+        e.stopPropagation();
+        if (h.dataset.h === 'print') giAck(giList().map((i) => i.key));
+        else { giMulti = giMulti ? null : new Set(); renderGi(); }
+    });
+    function giMenu() {
+        giV.querySelector('.smenu')?.remove();
+        const m = document.createElement('div');
+        m.className = 'smenu';
+        const draw = () => {
+            m.innerHTML = '<div class="smt"><span>GI</span><span class="x" title="Close">X</span></div>' +
+                [['lines', 'LINES', 3, 21], ['font', 'FONT', 1, 3], ['bright', 'BRIGHT', 0, 100]].map(([k, l, lo, hi]) =>
+                    `<div class="si" data-k="${k}" data-lo="${lo}" data-hi="${hi}"
+                        title="Left click: decrease. Middle click (or Shift+click): increase.">${l} ${S.gi[k] >= 21 && k === 'lines' ? '21+' : S.gi[k]}</div>`).join('') +
+                '<div class="si" data-t="printall" title="No printer here: acknowledges every entry">PRINT ALL</div>';
+        };
+        draw();
+        m.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            if (e.target.closest('.x')) { m.remove(); return; }
+            const el = e.target.closest('.si');
+            if (!el || e.button > 1) return;
+            e.preventDefault();
+            if (el.dataset.k) {
+                const k = el.dataset.k, lo = +el.dataset.lo, hi = +el.dataset.hi, d = k === 'bright' ? 2 : 1;
+                const nv = S.gi[k] + (e.button === 1 || e.shiftKey ? d : -d);
+                if (nv >= lo && nv <= hi) S.gi[k] = nv;
+            } else if (e.button === 0 && el.dataset.t === 'printall') giAck(giList().map((i) => i.key));
+            save(); draw(); renderGi();
+        });
+        m.tabIndex = 0;
+        m.addEventListener('keydown', (e) => { if (e.key === 'Escape') m.remove(); });
+        giV.appendChild(m);
+        m.focus();
+    }
+    giV.querySelector('.mm').addEventListener('mousedown', (e) => {
+        if (e.button > 1) return;
+        e.stopPropagation(); giMenu();
+    });
+    giV.querySelector('.vbody').addEventListener('mousedown', (e) => {
+        if (e.button > 1) return;
+        const se = e.target.closest('.se');
+        giV.querySelector('.sigpop')?.remove();
+        if (!se) return;
+        e.preventDefault();
+        const id = se.dataset.id;
+        if (giMulti) {
+            // Header DELETE (9.3.4): left picks entries, middle picks the last and deletes them all.
+            giMulti.add(id);
+            if (e.button === 1) { const keys = [...giMulti]; giMulti = null; giAck(keys); giDelete(keys); }
+            else renderGi();
+            return;
+        }
+        // The time field removes the new entry coding (9.3.7).
+        if (e.target.closest('.gt')) { giAck([id]); return; }
+        const was = se.classList.contains('sel');
+        giV.querySelectorAll('.se.sel').forEach((x) => x.classList.remove('sel'));
+        if (was) { giAck([id]); return; }      // picking it again deselects and acknowledges
+        se.classList.add('sel');
+        const pop = document.createElement('div');
+        pop.className = 'sigpop';
+        pop.innerHTML = '<div class="delpop off" title="No other positions to forward to">FORWARD</div>' +
+            '<div class="delpop" data-a="del">DELETE</div>' +
+            '<div class="delpop" data-a="print" title="No printer here: acknowledges the entry">PRINT</div>';
+        const r = se.getBoundingClientRect(), vr = giV.getBoundingClientRect();
+        pop.style.top = (r.top - vr.top) + 'px';
+        pop.style.left = (Math.min(r.right, vr.right) - vr.left + 2) + 'px';
+        pop.addEventListener('mousedown', (ev) => {
+            ev.stopPropagation();
+            const a = ev.target.closest('[data-a]');
+            if (!a || ev.button > 1) return;
+            giAck([id]);
+            if (a.dataset.a === 'del') giDelete([id]);
+            pop.remove();
+        });
+        giV.appendChild(pop);
+    });
+    giV.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('mousedown', (e) => {
+        if (giV.contains(e.target)) return;
+        giV.querySelector('.sigpop')?.remove();
+        giV.querySelectorAll('.se.sel').forEach((x) => x.classList.remove('sel'));
+    });
+    renderGi();
+    pollGi();
+    SwimLive.every(pollGi, 120000);
 
     // ── Wind Grid Display (TI 6110.101 ch. 7) ─────────────────────────────
     // ERAM draws a regular grid from its weather model. Here the points are the stations of the

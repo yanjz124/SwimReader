@@ -237,26 +237,45 @@ internal static class FdioStrips
     /// <summary>How far back a PDC may be to give a departure strip its code.</summary>
     public const int PdcMaxAgeMin = 6 * 60;
 
+    /// <summary>How far a PDC may be from the flight's proposed time and still be this leg's.
+    /// ERAM clears ~30 min before P-time; a flight delayed at the gate is kept to P+3h
+    /// (<see cref="FlightRetention.ProposedKeepHours"/>), so a re-clearance can come that late.</summary>
+    public const int PdcBeforePMin = 3 * 60, PdcAfterPMin = 3 * 60;
+
     private static readonly Regex PdcHead = new(@"^\s*\d{3}\s+(\S+)\s+([0-7]{4})\b", RegexOptions.Compiled);
+    private static readonly Regex PdcDest = new(@"^\s*\d{3}\s+\S+\s+[0-7]{4}\s+([A-Z0-9]{3,4})\b", RegexOptions.Compiled);
 
     /// <summary>
     /// The beacon code a departure was given in its TDLS clearance (PDC/DCL), for a flight SFDPS
     /// has no code for yet. Measured 2026-12-20 over 11,367 departures: ERAM assigns the code
     /// about 30 min before the proposed time (the PDC carries it, same code 98.5% of the time)
-    /// but SFDPS publishes it only once the flight departs. Takes the newest clearance within
-    /// <see cref="PdcMaxAgeMin"/> whose destination does not contradict the flight's and that no
-    /// later takeoff used up (that was an earlier leg under the same callsign). The code is the
-    /// message's beaconCode, else the third token of the clearance body (<c>001 ASA1158 3607</c>).
+    /// but SFDPS publishes it only once the flight departs.
+    /// The clearance must be this leg's (owner, 2026-12-21: never an inbound or another leg under
+    /// the same callsign): the messages are this callsign's at the flight's own departure airport;
+    /// the clearance's destination (its element, else the fourth token of the body) must be known
+    /// and equal the flight's; it must be issued within <see cref="PdcBeforePMin"/> before to
+    /// <see cref="PdcAfterPMin"/> after the flight's proposed time (same day and leg), or within
+    /// <see cref="PdcMaxAgeMin"/> of now when no proposed time is known; and no later takeoff may
+    /// have used it up. The code is the message's beaconCode, else the third token of the body.
     /// </summary>
-    public static string? PdcBeacon(IEnumerable<TdlsMsg> msgs, string callsign, string? dest, DateTime now)
+    public static string? PdcBeacon(IEnumerable<TdlsMsg> msgs, string callsign, string? dest, DateTime now,
+        DateTime? pTime = null)
     {
+        if (string.IsNullOrEmpty(dest)) return null;
         var list = msgs.ToList();
         var takeoffs = list.Where(m => m.Type == "DEPART")
             .Select(m => m.Takeoff).OfType<DateTime>().ToList();
         foreach (var m in list.Where(m => m.Type == "CPDLC").OrderByDescending(m => m.Time))
         {
-            if (m.Time > now.AddMinutes(10) || m.Time < now.AddMinutes(-PdcMaxAgeMin)) continue;
-            if (!string.IsNullOrEmpty(m.Dest) && !string.IsNullOrEmpty(dest) && !SameAirport(m.Dest, dest)) continue;
+            if (m.Time > now.AddMinutes(10)) continue;
+            if (pTime is DateTime p)
+            {
+                if (m.Time < p.AddMinutes(-PdcBeforePMin) || m.Time > p.AddMinutes(PdcAfterPMin)) continue;
+            }
+            else if (m.Time < now.AddMinutes(-PdcMaxAgeMin)) continue;
+            var mDest = !string.IsNullOrWhiteSpace(m.Dest) ? m.Dest
+                : m.Body is null ? null : PdcDest.Match(m.Body) is { Success: true } d ? d.Groups[1].Value : null;
+            if (string.IsNullOrEmpty(mDest) || !SameAirport(mDest, dest)) continue;
             if (takeoffs.Any(t => t > m.Time && t <= now)) continue;
             var code = m.Beacon?.Trim();
             if (code is null || !Regex.IsMatch(code, "^[0-7]{4}$"))
@@ -273,20 +292,33 @@ internal static class FdioStrips
     /// <summary>How old an ASDE-X report may be to give a strip its code.</summary>
     public const int SurfaceMaxAgeSec = 60;
 
+    /// <summary>One ASDE-X track as <see cref="SurfaceBeacon"/> reads it: the code, when it was
+    /// seen, and what ADS-B says the track is (SFDPS GUFI, departure and destination airports).</summary>
+    public sealed record SurfaceTrack(string? Squawk, DateTime Seen, string? SfdpsGufi = null,
+        string? Dep = null, string? Dest = null);
+
     /// <summary>
     /// The code a departure's transponder is reporting on the airport surface (ASDE-X), for a
     /// flight with no code from SFDPS or a PDC. Measured 2026-12-20 at ATL, ORD, DFW, CLT and DEN:
     /// every tagged departure still taxiing reported a squawk while SFDPS had none, and it matched
-    /// the PDC 27 of 29 times. Only once the aircraft is moving with the transponder on, so roughly
-    /// the taxi-out before takeoff, and only at ASDE-X airports. Non-discrete codes (1200, the
-    /// block codes ending 00, emergency codes) are not taken: those are not an assignment.
+    /// the PDC 27 of 29 times. Non-discrete codes (1200, the block codes ending 00, emergency
+    /// codes) are not taken: those are not an assignment.
+    /// The track must be this leg (owner, 2026-12-21): its SFDPS GUFI is one of the flight's, or
+    /// its ADS-B departure and destination airports are the flight's. A track that says neither
+    /// is not used, so an arrival taxiing in under the same callsign can never give its code.
     /// </summary>
-    public static string? SurfaceBeacon(IEnumerable<(string? Squawk, DateTime Seen)> tracks, DateTime now)
+    public static string? SurfaceBeacon(IEnumerable<SurfaceTrack> tracks, DateTime now, string? origin, string? dest,
+        params string?[] gufis)
     {
-        foreach (var (sq, seen) in tracks.OrderByDescending(t => t.Seen))
+        foreach (var t in tracks.OrderByDescending(t => t.Seen))
         {
-            if ((now - seen).TotalSeconds > SurfaceMaxAgeSec) continue;
-            var code = sq?.Trim();
+            if ((now - t.Seen).TotalSeconds > SurfaceMaxAgeSec) continue;
+            var byGufi = !string.IsNullOrEmpty(t.SfdpsGufi)
+                && gufis.Any(g => string.Equals(g, t.SfdpsGufi, StringComparison.OrdinalIgnoreCase));
+            var byLeg = !string.IsNullOrEmpty(t.Dep) && !string.IsNullOrEmpty(t.Dest)
+                && SameAirport(t.Dep, origin) && SameAirport(t.Dest, dest);
+            if (!byGufi && !byLeg) continue;
+            var code = t.Squawk?.Trim();
             if (code is null || !Regex.IsMatch(code, "^[0-7]{4}$")) continue;
             if (code.EndsWith("00") || code is "1200" or "7500" or "7600" or "7700" or "7777" or "1255" or "1277") continue;
             return code;

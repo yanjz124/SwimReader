@@ -201,12 +201,16 @@ static class FdioRoutes
         var tas = fl.RequestedSpeed is double rs ? (int)Math.Round(rs) : tf?.FiledTrueAirSpeed;
         // SFDPS publishes a departure's code only once it is airborne; before that the PDC has it,
         // and at an ASDE-X airport the taxiing aircraft's transponder does. TFMS was measured to
-        // carry no beacon code on our subscription (2026-12-20), so it is not asked.
+        // carry no beacon code on our subscription (2026-12-20), so it is not asked. Both fallbacks
+        // must match this leg (origin, destination, proposed time), never an inbound under the callsign.
         var now = DateTime.UtcNow;
         var beacon = fl.AssignedSquawk
-            ?? FdioStrips.PdcBeacon(ctx.Tdls.MessagesFor(fl.Origin, fl.Callsign), fl.Callsign!, fl.Destination, now)
+            ?? FdioStrips.PdcBeacon(ctx.Tdls.MessagesFor(fl.Origin, fl.Callsign), fl.Callsign!, fl.Destination, now,
+                ProposedTime(ctx, fl))
             ?? (kind is "dep" or "edep" && !string.IsNullOrEmpty(fl.Origin)
-                ? FdioStrips.SurfaceBeacon(ctx.Asdex.RawTracks(fl.Origin, fl.Callsign!).Select(t => (t.Squawk, t.LastSeen)), now)
+                ? FdioStrips.SurfaceBeacon(ctx.Asdex.RawTracks(fl.Origin, fl.Callsign!)
+                    .Select(t => new FdioStrips.SurfaceTrack(t.Squawk, t.LastSeen, t.SfdpsGufi, t.FpOrigin ?? t.AdDeparture, t.FpDestination ?? t.AdDestination)),
+                    now, fl.Origin, fl.Destination, fl.FdpsGufi, fl.Gufi)
                 : null);
         var req = FdioStrips.Hundreds(fl.RequestedAltitude ?? tf?.RequestedAltitude);
         var vfr = fl.AssignedVfr || string.Equals(fl.FlightRules, "VFR", StringComparison.OrdinalIgnoreCase);

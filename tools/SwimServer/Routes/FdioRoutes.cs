@@ -56,7 +56,7 @@ static class FdioRoutes
                     if (off is null || (now - off.Value).TotalHours < 3)
                     {
                         var k = FdioStrips.KeyOf("dep", fl.Callsign, fl.Origin, fl.Destination);
-                        if (!departed.TryGetValue(k, out var had) || had is null || (off is not null && off < had)) departed[k] = off;
+                        if (!departed.TryGetValue(k, out var prevOff) || prevOff is null || (off is not null && off < prevOff)) departed[k] = off;
                     }
                 }
                 if (Closed(fl)) continue;

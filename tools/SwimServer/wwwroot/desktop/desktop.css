@@ -149,3 +149,11 @@ html.gtk-dark .fmcrumb { background: linear-gradient(#55534f, #44423f); border-c
 html.gtk-dark .fmview { background: #262626; border-color: #151514; }
 html.gtk-dark .fmview .dicon .lbl { color: #eeeeec; }
 html.gtk-dark .fmstat { color: #a8a8a2; }
+
+/* Every window on this desktop holds a GTK page (the scopes open in tabs), so while a page
+   loads its window shows the GTK window color with a busy note, never ws.css's black scope
+   background (user 12-21: the pickers and Server Monitor looked like a black screen). */
+.xw .xbody { background: var(--g-bg); }
+.xw .xbody iframe { background: var(--g-bg); }
+.xw .xbody.loading { background: var(--g-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='20'%3E%3Ctext x='80' y='14' font-family='DejaVu Sans,Verdana,sans-serif' font-size='12' fill='%23777' text-anchor='middle'%3ELoading...%3C/text%3E%3C/svg%3E") center / 160px 20px no-repeat; }
+.xw .xbody.loading iframe { background: transparent; }

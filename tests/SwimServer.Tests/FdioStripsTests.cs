@@ -187,4 +187,11 @@ public class FdioStripsTests
         Assert.Null(FdioStrips.PdcBeacon(used, "SKW5196", "KMKE", T0));
         Assert.Equal("5315", FdioStrips.PdcBeacon(new[] { Pdc(T0.AddMinutes(-20), "5315", dest: "MKE") }, "SKW5196", "KMKE", T0));
     }
+
+    [Theory]
+    [InlineData("|ADSB", "ADSB")]
+    [InlineData("TCAS|ADSB ", "TCAS ADSB")]
+    [InlineData("|", null)]
+    public void RemarksPrintWithoutPipes(string raw, string? want) =>
+        Assert.Equal(want, FdioStrips.CleanRemarks(raw));
 }

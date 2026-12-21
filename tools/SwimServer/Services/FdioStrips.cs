@@ -212,6 +212,15 @@ internal static class FdioStrips
     }
 
     /// <summary>The fields whose change makes a new revision.</summary>
+    /// <summary>Remarks as printed: SFDPS separates remark items with "|" (seen as "|ADSB"); the strip
+    /// prints them as words, so each "|" becomes a space and runs of spaces collapse.</summary>
+    public static string? CleanRemarks(string? r)
+    {
+        if (string.IsNullOrWhiteSpace(r)) return r;
+        var t = string.Join(' ', r.Replace('|', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return t.Length == 0 ? null : t;
+    }
+
     public static string Signature(string type, string? beacon, int? tas, string reqAlt, string alt, string route, string? remarks) =>
         string.Join('|', type, beacon ?? "", tas?.ToString(CultureInfo.InvariantCulture) ?? "", reqAlt, alt, route, remarks ?? "");
 

@@ -213,7 +213,7 @@ static class FdioRoutes
         var alt = EdstLists.AltField(fl.AssignedAltitude, fl.AssignedVfr, fl.BlockFloor, fl.BlockCeiling, fl.InterimAltitude);
         var type = EdstLists.TypeField(fl.AircraftType, fl.WakeCategory, fl.EquipmentQualifier);
         var route = FdioStrips.PrintRoute(fl.Route ?? tf?.RouteOfFlight, fl.Origin, keepOrigin);
-        var remarks = mask ? null : fl.Remarks;
+        var remarks = mask ? null : FdioStrips.CleanRemarks(fl.Remarks);
         var key = FdioStrips.KeyOf(kind, fl.Callsign, fl.Origin, fl.Destination);
         var rev = FdioStrips.Revision(key, FdioStrips.Signature(type, beacon, tas, req, alt, route, remarks), now);
         return new FdioStrips.Strip

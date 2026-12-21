@@ -2634,7 +2634,8 @@
         const v = makeView(id, '', 'mcara ' + cls);
         v.querySelector('.vtitle').remove();
         v.querySelector('.vmenu').remove(); v.querySelector('.vaf').remove(); v.querySelector('.vhead').remove();
-        v.style.resize = 'none';
+        // makeView sized it from S.views (0 x 0 for these views); they size to their content.
+        v.style.width = ''; v.style.height = ''; v.style.resize = 'none';
         let carry = null;
         v.addEventListener('mousedown', (e) => {
             if (e.button === 1) { e.preventDefault(); return; }
@@ -2650,8 +2651,31 @@
             v.style.top = Math.max(0, Math.min(desk.clientHeight - 20, e.clientY - carry.dy)) + 'px';
         });
         v.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); mcaRaMenu(id, e); } });
+        document.addEventListener('keydown', (e) => { if (carry && e.key === 'Escape') { carry = null; v.classList.remove('carry'); } }, true);
         return v;
     }
+    // Keep both views on the desk: a position saved on a taller screen, or the first-run default,
+    // would otherwise leave them below the bottom edge. With no saved position the MCA sits at the
+    // bottom left and the RA above it.
+    function mcaRaPlace() {
+        const dh = desk.clientHeight, dw = desk.clientWidth;
+        if (!dh || !dw) return;
+        for (const [id, v] of [['mca', mcaV], ['ra', raV]]) {
+            if (v.hidden) continue;
+            const g = S.views[id];
+            let x = v.offsetLeft, y = v.offsetTop;
+            if (!g.placed) {
+                x = 8;
+                y = id === 'mca' ? dh - mcaV.offsetHeight - 8 : dh - mcaV.offsetHeight - raV.offsetHeight - 16;
+                g.placed = true;
+            }
+            x = Math.max(0, Math.min(dw - Math.min(v.offsetWidth, dw), x));
+            y = Math.max(0, Math.min(dh - Math.min(v.offsetHeight, dh), y));
+            v.style.left = x + 'px'; v.style.top = y + 'px';
+        }
+        save();
+    }
+    addEventListener('resize', mcaRaPlace);
     const mcaV = mcaRaView('mca', 'mcav');
     mcaV.querySelector('.vbody').innerHTML = '<div class="mca-pa"></div><div class="mca-fb"></div>';
     const raV = mcaRaView('ra', 'rav');
@@ -2675,7 +2699,7 @@
     function mcaRaToggle(id) {
         const v = views[id], g = S.views[id];
         g.hidden = !g.hidden; v.hidden = g.hidden;
-        if (!g.hidden) v.style.zIndex = ++zTop;
+        if (!g.hidden) { v.style.zIndex = ++zTop; mcaRaPlace(); }
     }
     // View menus: MCA has PA LINES, WIDTH (30 or 50), FONT, BRIGHT (Fig 1-16); RA has WIDTH
     // (25 or 50), FONT, BRIGHT and CLEAR (Fig 1-18).
@@ -2703,7 +2727,7 @@
             if (Array.isArray(l)) d.append(...l); else d.textContent = l;
             b.append(d);
         }
-        if (lines.length) showRaise('ra');
+        if (lines.length) { showRaise('ra'); mcaRaPlace(); }
     }
     // Flight plan readout in the layout of TI 6110.100 Fig 6-5, which TI 6110.101 Fig 1-17 shows in
     // the D-side RA: time; [coral A, non-ADS-B] CID ACID type beacon speed fix time altitude; route;
@@ -2742,6 +2766,19 @@
         const parts = cmd.toUpperCase().split(/\s+/).filter(Boolean);
         const verb = parts[0];
         if (verb === 'UU') return uuCommand(parts.slice(1));
+        // //<FLID>: on-frequency (VCI) toggle, shared with the R-side like the middle click on
+        // the bookkeeping column (3.1.3.1). The typed form is the scope's (CRC).
+        if (verb.startsWith('//')) {
+            const flid = (verb.slice(2) + parts.slice(1).join('')).trim();
+            if (!flid) return err('FORMAT');
+            const h = findRows(flid).find((x) => x.list === 'acl');
+            if (!h) return err('FLID NOT FOUND');
+            const e = S.ent[h.r.gufi] || (S.ent[h.r.gufi] = {});
+            e.freq = !e.freq; if (e.bk === 'N') e.bk = '';
+            if (window.EramLink) EramLink.send('vci', { gufi: h.r.gufi, callsign: h.r.acid, on: e.freq });
+            save(); renderAcl();
+            return ok('TOGGLE ON-FREQUENCY ' + [h.r.acid, pad3(h.r.cid).trim()].filter(Boolean).join('/'));
+        }
         // QF / FR <FLID>: flight plan readout to the RA. More than one plan for the FLID gives
         // the FLID Duplication list (3.3.18), the system-preferred plan marked with an arrow.
         if (verb === 'QF' || verb === 'FR') {
@@ -2812,7 +2849,8 @@
                 v.style.left = d.x + 'px'; v.style.top = d.y + 'px';
                 if (d.w) { v.style.width = d.w + 'px'; v.style.height = d.h + 'px'; }
             }
-            save();
+            S.views.ra.placed = false; S.views.mca.placed = false;
+            mcaRaPlace();
             return ok();
         }
         if (a.length === 1 && x === 'C') { cleanUp(aclRows, S.ent); renderAcl(); renderToolbar(); return ok(); }   // 16.13
@@ -2860,6 +2898,7 @@
         if (r && (r.cid || r.acid)) mca.appendWord(r.cid ? pad3(r.cid) : r.acid);
     }, true);
     mcaRaStyle(); mcaRender();
+    requestAnimationFrame(mcaRaPlace);
 
     // Facility letters are shared with the ERAM scope (shared/eram-codes.js); without them the
     // facility ids are shown.

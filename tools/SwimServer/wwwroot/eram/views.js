@@ -368,35 +368,74 @@
                 const green = now - e.at < 10000 ? ' ev-green' : '';
                 const cid = on('CID') && typeof getCid === 'function' && getCid(f) ? String(getCid(f)).padStart(3, '0') + ' ' : '';
                 const nonAdsb = typeof nonAdsbShow !== 'undefined' && nonAdsbShow && f.adsb === false ? '<span class="ev-nonadsb">A</span>' : '';
-                let rte = [f.origin, f.route, f.destination].filter(Boolean).join(' ');
-                const long = rte.length > this.prefs.rte;
+                // SFDPS's nasRouteText already carries origin and destination ("KORD./.ORD..FQM3.KEWR/0600"),
+                // which is how the center photo's CFR prints it; only a fix-list fallback gets them added.
+                const r = f.route || '';
+                let rte = r && (!f.origin || r.startsWith(f.origin)) ? r : [f.origin, r, f.destination].filter(Boolean).join(' ');
+                const long = !e.xr && rte.length > this.prefs.rte;
                 if (long) rte = rte.slice(0, this.prefs.rte);
                 const departed = !!(f.actualDepartureTime || f.latitude != null);
-                out += `<div class="ev-row ev-cfr" data-gufi="${esc(f.gufi)}"><span class="c-flid">${nonAdsb}<span class="${green}">${esc(cid)}${esc(f.callsign || e.cs)}</span></span>` +
+                out += `<div class="ev-row ev-cfr" data-gufi="${esc(f.gufi)}"><span class="c-flid">${nonAdsb}<span class="ev-cfr-id${green}">${esc(cid)}${esc(f.callsign || e.cs)}</span></span>` +
                     (on('TYP') ? `<span class="c-typ">${esc((f.aircraftType || '') + (f.equipmentQualifier ? '/' + f.equipmentQualifier : ''))}</span>` : '') +
                     (on('BCN') ? `<span class="c-bcn">${esc(f.assignedSquawk || f.squawk || '')}</span>` : '') +
                     (on('SPD') ? `<span class="c-spd">${f.groundSpeed != null ? Math.round(f.groundSpeed) : ''}</span>` : '') +
                     (on('FIX') ? `<span class="c-fix">${departed ? '' : esc(lid(f.origin))}</span>` : '') +
                     (on('TIM') ? '<span class="c-tim"></span>' : '') +
                     (on('ALT') ? `<span class="c-alt">${esc(altOf(f))}</span>` : '') +
-                    (on('RTE') ? `<span class="c-rte">${esc(rte)}${long ? ' <span class="ev-box">*</span>' : ''}${f.remarks ? ' <span class="ev-box" title="' + esc(f.remarks) + '">R</span>' : ''}</span>` : '') +
+                    (on('RTE') ? `<span class="c-rte">${esc(rte)}${long ? ' <span class="ev-box ev-cfr-more">*</span>' : ''}${f.remarks ? ' <span class="ev-box ev-cfr-rmk">R</span>' : ''}</span>` : '') +
                     '</div>';
+                // Boxed * and boxed R expand the route and show the remarks (8.1, p. 8-3).
+                if (on('RTE') && e.rm && f.remarks) out += `<div class="ev-row ev-cfr ev-cfr-rmkline"><span class="c-flid"></span><span class="c-rte">${esc(f.remarks)}</span></div>`;
             }
             return out;
         },
         after() {
-            // Middle-click an entry to delete it (Figure 8-4).
-            for (const r of this.el.querySelectorAll('.ev-cfr[data-gufi]')) r.addEventListener('mousedown', e => {
-                if (e.button !== 1) return;
-                e.preventDefault(); e.stopPropagation();
-                this.prefs.list = this.prefs.list.filter(x => x.gufi !== r.dataset.gufi); persist(); render(this);
-            });
+            this.el.querySelector('.ev-cfr-del')?.remove();
+            const entry = g => this.prefs.list.find(x => x.gufi === g);
+            const lb = e => e.button === 0 || e.button === 1;
+            for (const r of this.el.querySelectorAll('.ev-cfr[data-gufi]')) {
+                // Middle-click the CID or ACID: a DELETE pop-up over it; clicking that deletes (Figure 8-4).
+                r.querySelector('.ev-cfr-id')?.addEventListener('mousedown', e => {
+                    if (e.button !== 1) return;
+                    e.preventDefault(); e.stopPropagation();
+                    this.el.querySelector('.ev-cfr-del')?.remove();
+                    const d = document.createElement('div');
+                    d.className = 'ev-cfr-del';
+                    d.textContent = 'DELETE ' + (entry(r.dataset.gufi)?.cs || '');
+                    d.style.left = (e.clientX - this.el.getBoundingClientRect().left) + 'px';
+                    d.style.top = (r.getBoundingClientRect().top - this.el.getBoundingClientRect().top) + 'px';
+                    d.addEventListener('mousedown', ev => {
+                        ev.stopPropagation();
+                        if (!lb(ev)) return;
+                        this.prefs.list = this.prefs.list.filter(x => x.gufi !== r.dataset.gufi); persist(); render(this);
+                    });
+                    this.el.appendChild(d);
+                    setTimeout(() => document.addEventListener('mousedown', () => d.remove(), { once: true }), 0);
+                });
+                r.querySelector('.ev-cfr-more')?.addEventListener('mousedown', e => {
+                    if (!lb(e)) return; e.stopPropagation();
+                    const x = entry(r.dataset.gufi); if (x) { x.xr = true; persist(); render(this); }
+                });
+                r.querySelector('.ev-cfr-rmk')?.addEventListener('mousedown', e => {
+                    if (!lb(e)) return; e.stopPropagation();
+                    const x = entry(r.dataset.gufi); if (x) { x.rm = !x.rm; persist(); render(this); }
+                });
+            }
+            // Title bar: DEL ALL, and SHOW FIELDS, grayed when nothing is suppressed or the view is empty (p. 8-3).
             const x = this.el.querySelector('.ev-extra');
             if (!x.dataset.wired) {
                 x.dataset.wired = '1';
-                x.innerHTML = '<span class="ev-hbtn">DEL ALL</span>';
-                x.firstChild.addEventListener('mousedown', e => { e.stopPropagation(); this.prefs.list = []; persist(); render(this); });
+                x.innerHTML = '<span class="ev-hbtn">DEL ALL</span><span class="ev-hbtn ev-cfr-show">SHOW FIELDS</span>';
+                x.firstChild.addEventListener('mousedown', e => { e.stopPropagation(); if (lb(e)) { this.prefs.list = []; persist(); render(this); } });
+                x.lastChild.addEventListener('mousedown', e => {
+                    e.stopPropagation();
+                    if (!lb(e) || x.lastChild.classList.contains('ev-hbtn-off')) return;
+                    for (const k of CFR_FIELDS) this.prefs.show[k] = true;
+                    persist(); render(this); reopenMenu(this);
+                });
             }
+            const allShown = CFR_FIELDS.every(k => this.prefs.show[k] !== false);
+            x.lastChild.classList.toggle('ev-hbtn-off', allShown || !this.prefs.list.length);
         },
         menu(m) {
             const p = this.prefs;

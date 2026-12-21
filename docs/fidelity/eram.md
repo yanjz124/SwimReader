@@ -28,6 +28,8 @@ Sources:
 | Mode C intruder CDBs, E-MSAW | 100 | GRAYED | No uncorrelated targets in SFDPS; no public MIA data |
 | NEXRAD colors (blue / cyan checker / cyan) | CRC | CRC | |
 | MCA commands | CRC; eATS | CRC | List in CLAUDE.md |
+| MCA feedback wording (ACCEPT / REJECT text per command) | 100 §1.4, Figs 6-3, 6-4 give only the format and two examples | CRC | The per-command host message text is in NAS-MD-311/312, not available; our wording is CRC-derived or ours |
+| QF flight plan readout in the RA | 100 §6.2, Fig 6-5 | REAL | Time line, coral A for non-ADS-B, CID, ACID, type/equipment, beacon, filed TAS, coordination fix with E/P time, altitude, route. P vs E prefix rule is ours; the cyan pending-reroute T is not drawn (no per-flight reroute data); no owning sector, as in the manual (CRC adds one) |
 | Auto VCI, auto offset | none | OURS | Owner-requested aftermarket aids, off by default, labeled as not ERAM |
 | Sector boundaries | vNAS FAVs (CRC's own airspace data) | CRC | FAV is the default (`eram.js`, `boundarySource`): one volume per sector, altitude slabs with numeric floor/ceiling |
 | KML boundary source (`?bnd=kml`, BND SRC) | none | OURS | Kept as an option only because it covers Approach Control, which the FAVs do not |

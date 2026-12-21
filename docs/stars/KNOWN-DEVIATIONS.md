@@ -493,4 +493,8 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
 - **`.autotrack` (CRC Table 39)** answers `ILL FNCT`: it takes track control of departures, and
   track ownership here is the live facility's, from TAIS.
 
-(Phase implementations will append G33+ as discovered.)
+- **G33: implied assigned, pilot-reported and requested altitudes are local** (409 Table 5-15).
+  The scope's update channel to the server carries only scratchpads, type, owner and handoff, so
+  +ddd, ddd and ++ddd are kept on the track in this browser and are not seen by other positions.
+
+(Phase implementations will append G34+ as discovered.)

@@ -1238,6 +1238,7 @@ body.tb-active #sidebar-wrapper { top: 70px; }
 .ac-sym-hold.emrg { color: #ff4444; }
 /* 4.2.5: Non-ADS-B indicator */
 .ac-rdb-nonadsb { color: #f08070; }
+#ra-content .ra-nonadsb { color: #f08070; }   /* coral A, TI 6110.100 6.2 */
 
 /* R-side list views (TI 6110.100 ch. 8, 11.2, 12, 13.3-13.5): views.js */
 .ev-view {

@@ -1196,6 +1196,11 @@ function handleTrackUpdate(u) {
     t.GroundTrack = u.GroundTrack;
     t._lastTrackUpdateTime = t.lastUpdate;
   }
+  // Timed fixes let the sweep fill the history dots it missed while the tab was hidden.
+  if (u.Location && window.StarsHistory) {
+    StarsHistory.recordFix(t._fixes || (t._fixes = []), { t: t.lastUpdate,
+      lat: u.Location.Latitude, lon: u.Location.Longitude, gs: t.GroundSpeed ?? null, trk: t.GroundTrack ?? null });
+  }
   if (u.VerticalRate != null) t.VerticalRate = u.VerticalRate;
   if (u.Squawk != null)       t.Squawk = u.Squawk;
   if (u.Callsign != null)     t.Callsign = u.Callsign;
@@ -2611,21 +2616,19 @@ function radarSweep() {
         }
       }
 
-      // Shift history array down (C# lines 5291-5302)
-      const lastHistory = prefSet.HistoryNum - 1;
-      if (t.History[lastHistory] != null) {
-        t.History[lastHistory] = null; // Dispose equivalent
-      }
-      for (let i = lastHistory; i > 0; i--) {
-        t.History[i] = t.History[i - 1];
-        if (t.History[i] == null) continue;
-        // Update color based on new position in array
-        if (i >= COLORS.HistoryColors?.length || !COLORS.HistoryColors) {
-          t.History[i].ForeColor = COLORS.HistoryColors?.[COLORS.HistoryColors.length - 1] || COLORS.Return;
-        } else {
-          t.History[i].ForeColor = COLORS.HistoryColors[i];
+      // A hidden tab throttles this timer, so sweeps can be missed (stars/history.js): add the
+      // dots they would have dropped, from the fixes that arrived meanwhile, before this one's.
+      if (window.StarsHistory && t._fixes?.length) {
+        for (const T of StarsHistory.missedSweeps(t._lastHistoryTime, now, prefSet.HistoryRate * 1000, prefSet.HistoryNum)) {
+          const geo = StarsHistory.posAt(t._fixes, T);
+          if (!geo) continue;
+          shiftHistory(t);
+          t.History[0] = { GeoLocation: geo, ForeColor: COLORS.HistoryColors?.[0] || COLORS.Return,
+            Fading: HistoryFade, FadeTime: FadeTime, Intensity: 1, _createdAt: T };
         }
       }
+
+      shiftHistory(t);
 
       // Move current TargetReturn to History[0] (C# line 5310)
       // Set Fading based on HistoryFade (controls whether history dots fade)
@@ -2662,6 +2665,24 @@ function radarSweep() {
 
       // Update LastHistoryTimes (C# line 5322)
       t._lastHistoryTime = now;
+    }
+  }
+}
+
+// Shift history array down one slot (C# lines 5291-5302).
+function shiftHistory(t) {
+  const lastHistory = prefSet.HistoryNum - 1;
+  if (t.History[lastHistory] != null) {
+    t.History[lastHistory] = null; // Dispose equivalent
+  }
+  for (let i = lastHistory; i > 0; i--) {
+    t.History[i] = t.History[i - 1];
+    if (t.History[i] == null) continue;
+    // Update color based on new position in array
+    if (i >= COLORS.HistoryColors?.length || !COLORS.HistoryColors) {
+      t.History[i].ForeColor = COLORS.HistoryColors?.[COLORS.HistoryColors.length - 1] || COLORS.Return;
+    } else {
+      t.History[i].ForeColor = COLORS.HistoryColors[i];
     }
   }
 }

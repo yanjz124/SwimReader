@@ -559,6 +559,9 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+// The tower IDS is shelved (code kept, page off); see IdsRoutes.Shelved.
+if (IdsRoutes.Shelved) IdsRoutes.Shelve(app);
+
 app.UseDefaultFiles();
 var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
 contentTypes.Mappings[".geojson"] = "application/geo+json";
@@ -752,8 +755,8 @@ MiscRoutes.Register(app, serverCtx);
 
 // Airport Operations board (/airport) — NASR runways + METAR, see AirportOpsRoutes
 AirportOpsRoutes.Register(app, serverCtx);
-// Tower information display (/ids/{apt}), see IdsRoutes
-IdsRoutes.Register(app, serverCtx);
+// Tower information display (/ids/{apt}), see IdsRoutes. Shelved 2026-12-21: not registered.
+if (!IdsRoutes.Shelved) IdsRoutes.Register(app, serverCtx);
 // APDS runway visual range + ISMC STDDS link status
 StddsRoutes.Register(app, serverCtx);
 

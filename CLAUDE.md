@@ -52,7 +52,7 @@ date hold the same material.)
 | The home page rate was a lifetime average | [`home-page-rate.md`](docs/notes/home-page-rate.md) |
 | Handing a flight to SimBrief / VATSIM | [`simbrief-vatsim.md`](docs/notes/simbrief-vatsim.md) |
 | TDLS clearance delivery position (`/tdls/{airport}/position`) | [`tdls-position.md`](docs/notes/tdls-position.md) |
-| Tower information display (`/ids/{airport}`) | [`ids.md`](docs/notes/ids.md) |
+| Tower information display (`/ids/{airport}`), shelved (page off, code kept) | [`ids.md`](docs/notes/ids.md) |
 | TDLS History Search (all days, by callsign) | [`tdls-history-search.md`](docs/notes/tdls-history-search.md) |
 | FDIO Display (SwimServer) — no longer served; `/fdio` is now the strip printer | [`fdio-old-viewer.md`](docs/notes/fdio-old-viewer.md) |
 | Track a Flight (SwimServer) | [`track-a-flight.md`](docs/notes/track-a-flight.md) |

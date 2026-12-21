@@ -160,4 +160,4 @@ statusEl.addEventListener('change', applyFilters);
 sortEl.addEventListener('change', applyFilters);
 
 refresh();
-setInterval(refresh, 15000);
+SwimLive.every(refresh, 15000);

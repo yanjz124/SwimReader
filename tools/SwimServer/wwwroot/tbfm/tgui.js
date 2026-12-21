@@ -795,7 +795,7 @@ try { ssPref = localStorage.getItem('tgui.ss'); } catch (e) {}
 if (ssPref !== '0') openWin('w-ss');
 
 load();
-setInterval(load, 10000);
+SwimLive.every(load, 10000);
 // The axis moves with the clock between refreshes, so "now" never sits still on screen.
 setInterval(() => { if (board) render(); }, 2000);
 // The TGUI's clock, top left: HHMM:SS UTC.

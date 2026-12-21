@@ -924,4 +924,4 @@ window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() =
 gdpScopeUi();
 gdpTypeUi();
 load();
-setInterval(load, 60000);
+SwimLive.every(load, 60000);

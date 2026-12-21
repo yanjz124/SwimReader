@@ -137,4 +137,4 @@ wxEl.addEventListener('change', applyFilters);
 facEl.addEventListener('change', applyFilters);
 
 refresh();
-setInterval(refresh, 30000);
+SwimLive.every(refresh, 30000);

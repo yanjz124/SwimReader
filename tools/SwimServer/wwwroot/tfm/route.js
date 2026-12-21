@@ -524,7 +524,7 @@ function formatElapsed(secs, etdIso) {
 }
 
 // ── Auto-refresh current flight (skip fit bounds) ────────────
-setInterval(() => {
+SwimLive.every(() => {
     if (currentFlight && currentFlight.flightRef) {
         loadFlight(currentFlight.flightRef, true);
     }

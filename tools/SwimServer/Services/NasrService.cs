@@ -15,6 +15,16 @@ static class NasrService
 {
     static readonly Regex AirwayPattern = new(@"^[JVQTLMNP]\d+$", RegexOptions.Compiled);
 
+    // Any ATS route designator: one or two letters and a number (J60, Q42, AR22 Atlantic Route,
+    // UL9, A555). A private airport can carry the same id (AR22 is also an Arkansas airfield's
+    // LID), so a token of this shape inside a route is never placed as an airport.
+    static readonly Regex RouteIdPattern = new(@"^[A-Z]{1,2}\d{1,4}$", RegexOptions.Compiled);
+
+    /// <summary>True when a route token names an airway, not a point: shaped like a route
+    /// designator and not a NAVAID or fix by that name.</summary>
+    internal static bool IsRouteDesignator(string token, NasrData nasr) =>
+        RouteIdPattern.IsMatch(token) && !nasr.Navaids.ContainsKey(token) && !nasr.Fixes.ContainsKey(token);
+
     // ── Loader ──────────────────────────────────────────────────────────────
 
     /// <summary>
@@ -859,6 +869,10 @@ static class NasrService
                 // Skip tokens that are just the origin/destination (already added)
                 if (token == origin?.ToUpperInvariant() || token == destination?.ToUpperInvariant()) continue;
 
+                // An airway we have no definition for (an Atlantic Route, an oceanic or foreign
+                // route): skip it rather than place a same-named airport.
+                if (IsRouteDesignator(token, nasr)) continue;
+
                 // Fix/navaid/airport
                 var pt = LookupPoint(token, lastPt, nasr);
 
@@ -1197,7 +1211,7 @@ static class NasrService
             if (slash > 0) token = token[..slash];
             if (token == origin?.ToUpperInvariant() || token == destination?.ToUpperInvariant()) continue;
 
-            if (AirwayPattern.IsMatch(token) && nasr.Airways.ContainsKey(token))
+            if ((AirwayPattern.IsMatch(token) || IsRouteDesignator(token, nasr)) && nasr.Airways.ContainsKey(token))
             {
                 string? exit = i + 1 < tokens.Length ? tokens[i + 1] : null;
                 if (exit is not null && exit.IndexOf('/') is var es and > 0) exit = exit[..es];
@@ -1207,6 +1221,10 @@ static class NasrService
                 if (exit is not null && awy[^1].Ident.Equals(exit, StringComparison.OrdinalIgnoreCase)) i++;
                 continue;
             }
+
+            // An airway NASR doesn't carry (AR22, an oceanic route) is reported, not placed at a
+            // same-named airport.
+            if (IsRouteDesignator(token, nasr)) { bad.Add(token); continue; }
 
             var pt = LookupPoint(token, last, nasr);
             if (pt is not null) { Add(pt); continue; }

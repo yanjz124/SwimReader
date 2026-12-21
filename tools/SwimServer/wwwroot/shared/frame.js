@@ -79,8 +79,9 @@
 
 
 // ── Operator view toggle (private, unlabeled) ───────────────────────────────
-// When signed in, the build/updated footer turns green and a small "exit" chip
-// shows. To sign in: 5 clicks/taps within 4s in the very BOTTOM-RIGHT CORNER of
+// When signed in, the build/updated footer turns green, and on a phone or narrow screen (the old
+// style) a small "exit" chip shows. On a desktop browser the GNOME home desktop's System > Log Out
+// signs out, so pages carry no chip there (user, 12-21). To sign in: 5 clicks/taps within 4s in the very BOTTOM-RIGHT CORNER of
 // the window (coordinate-based, so it works on every page and over any content),
 // or 5 on the page footer → the browser's native sign-in. Nothing is labeled.
 (function () {
@@ -89,6 +90,10 @@
     }
     var signedIn = hasCookie('sv');
     var sim = document.documentElement.hasAttribute('data-sim');
+    // Same test as shared/gtk.js and desktop/phone.js: only the old (mobile) style keeps the chip.
+    var mobile = window.SwimGtk ? window.SwimGtk.mobile
+        : (/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+           !!(window.matchMedia && window.matchMedia('(max-width: 760px), (max-height: 480px)').matches));
 
     var css = document.createElement('style');
     css.textContent =
@@ -102,7 +107,7 @@
     if (signedIn) {
         document.documentElement.classList.add('op-signed');
         var mkBadge = function () {
-            if (sim || !document.body || document.getElementById('op-badge')) return;
+            if (sim || !mobile || !document.body || document.getElementById('op-badge')) return;
             var badge = document.createElement('div');
             badge.id = 'op-badge';
             badge.textContent = '\u25CF exit';

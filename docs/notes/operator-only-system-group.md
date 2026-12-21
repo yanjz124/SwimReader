@@ -53,3 +53,10 @@ single number. The `SRV:` chip is hidden with the group rather than left reading
 **Adding a card to the SYSTEM group needs nothing.** Adding an endpoint that reports deployment
 state *does*: gate it with `LaddService.OperatorView` and return `LaddService.OperatorOnly()`,
 which carries a one-line body so a hand `curl` reads as a gate rather than as a bug.
+
+**The exit chip is phone-only (12-21).** On a desktop browser the GNOME home desktop's System >
+Log Out signs the operator out, so `frame.js` no longer adds the "exit" chip there (user: "we can
+get rid of the exit button for operator now for each page"). Phones and narrow screens, which get
+the old card style and no desktop, keep it: `frame.js` uses `SwimGtk.mobile`, or the same UA and
+width test as `shared/gtk.js` when gtk.js is not on the page. The green footer still shows the
+signed-in state everywhere.

@@ -360,7 +360,7 @@
     let changed = false;
     for (const d of copiesOf(p.key)) {
       if (d === p || d.xo || d.xoOff || !(d.rev < p.rev)) continue;
-      d.xo = "rev"; changed = true;
+      d.xo = "rev"; d.xoAt = Date.now(); changed = true;
     }
     if (changed) renderBays();
     return changed;
@@ -387,13 +387,31 @@
     for (const l of Object.values(st.bays)) all.push(...l);
     for (const d of all) {
       if (!d.key || ["blank", "test", "diag", "advzy"].includes(d.kind)) continue;
-      if (d.kind === "dep") { if (d.xo === "auto") { delete d.xo; changed = true; } continue; }
-      if (keys.has(d.key)) { if (d.xo === "auto") { delete d.xo; changed = true; } continue; }
+      if (d.kind === "dep") { if (d.xo === "auto") { delete d.xo; delete d.xoAt; changed = true; } continue; }
+      if (keys.has(d.key)) { if (d.xo === "auto") { delete d.xo; delete d.xoAt; changed = true; } continue; }
       const seen = st.seen[d.key];
-      if (setup.xo !== false && !d.xo && !d.xoOff && seen && now - seen >= XO_MIN * 60000) { d.xo = "auto"; changed = true; }
+      if (setup.xo !== false && !d.xo && !d.xoOff && seen && now - seen >= XO_MIN * 60000) { d.xo = "auto"; d.xoAt = now; changed = true; }
     }
     for (const k of Object.keys(st.seen)) if (now - st.seen[k] > 24 * 3600000) delete st.seen[k];
     return changed;
+  }
+
+  // DELETE CROSSED-OUT STRIPS (ours): a strip that has carried its X for XO_DEL_MIN is removed
+  // from the tray and the bays, so done strips do not pile up. 7110.65 2-3-1 has the controller
+  // remove strips no longer needed; the delay leaves time to see the X and take it off.
+  const XO_DEL_MIN = 5;
+  function deleteCrossed(now) {
+    let n = 0;
+    const drop = (l) => l.filter((d) => {
+      if (!d.xo) return true;
+      d.xoAt ||= now;                     // crossed out before xoAt existed: start its clock now
+      if (now - d.xoAt < XO_DEL_MIN * 60000) return true;
+      delete st.notes[d.id]; n++; return false;
+    });
+    st.tray = drop(st.tray); st.queue = drop(st.queue);
+    for (const b of Object.keys(st.bays)) st.bays[b] = drop(st.bays[b]);
+    if (n && selected && !where(selected)) selected = null;
+    return n > 0;
   }
 
   // A cancelled flight's strips leave the tray and the bays (DELETE CANCELLED STRIPS, ours).
@@ -429,6 +447,7 @@
     for (const k of Object.keys(st.printed)) if (!keys.has(k) && !k.startsWith("adv:") && Object.keys(st.printed).length > 3000) delete st.printed[k];
     if (st.routes) for (const k of Object.keys(st.routes)) if (!keys.has(k) && Object.keys(st.routes).length > 1500) delete st.routes[k];
     if (crossOut(keys, Date.now())) redraw = true;
+    if (setup.xoDel !== false && deleteCrossed(Date.now())) redraw = true;
     if (redraw) { renderTray(); renderBays(); }
     persist();
     renderStatus();
@@ -588,7 +607,7 @@
   }
 
   // ── Strip handling (ours, owner's choices 2026-12-21; ledger D24-D26) ────────────────────────
-  // Mouse: click a tray strip to post it; click a bay strip to highlight it; Alt+click pulls a
+  // Mouse: click a tray strip to post it; click a bay strip to highlight it; Alt+click deletes a
   // strip; right-click opens the strip menu; drag moves a strip (onto a bay, a bay tab or the
   // trash); double-click writes a pen note. Touch: tap as a click; press and hold, then drag to
   // move; press and hold and let go for the strip menu. One pointer path serves both, since
@@ -661,7 +680,7 @@
     }
     items.push([w.d.xo ? "REMOVE X" : "CROSS OUT", () => {
       // A hand-removed X stays off: the automatic cross-outs skip that strip from then on.
-      if (w.d.xo) { delete w.d.xo; w.d.xoOff = true; } else { w.d.xo = "hand"; delete w.d.xoOff; }
+      if (w.d.xo) { delete w.d.xo; delete w.d.xoAt; w.d.xoOff = true; } else { w.d.xo = "hand"; w.d.xoAt = Date.now(); delete w.d.xoOff; }
       persist(); w.tray ? renderTray() : renderBays();
     }]);
     items.push(["DELETE", () => pull(id), "del"]);
@@ -1077,7 +1096,9 @@
     $("suAdv").checked = s.adv !== false;
     $("suPDep").checked = s.pDep !== false; $("suPArr").checked = s.pArr !== false;
     $("suBc").checked = s.bc === true;
+    $("suGreen").checked = s.paper === "green";
     $("suXo").checked = s.xo !== false;
+    $("suXoDel").checked = s.xoDel !== false;
     $("suAutoPost").checked = s.autoPost === true;
     $("suAutoDel").checked = s.autoDel !== false;
     $("suSort").checked = s.sort !== false;
@@ -1098,8 +1119,8 @@
       lead: num("suLead"),
       adv: $("suAdv").checked,
       pDep: $("suPDep").checked, pArr: $("suPArr").checked,
-      bc: $("suBc").checked,
-      xo: $("suXo").checked,
+      bc: $("suBc").checked, paper: $("suGreen").checked ? "green" : "white",
+      xo: $("suXo").checked, xoDel: $("suXoDel").checked,
       autoPost: $("suAutoPost").checked, autoDel: $("suAutoDel").checked, sort: $("suSort").checked,
     };
     if (mode === "terminal" && !s.apts.length) return;
@@ -1109,6 +1130,7 @@
 
   function signOn(s) {
     setup = s; save("fdio.setup", s);
+    document.body.classList.toggle("green", s.paper === "green");
     st = { ...fresh(), ...load(posKey(), {}) };
     last = []; selected = null; cleared = null; $("btnClear").textContent = "CLEAR ALL";
     $("setup").hidden = true;

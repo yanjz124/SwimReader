@@ -68,6 +68,9 @@ button:hover { background: #5a5d60; }
 .strip.term .sm { font-size: 0.71em; margin-top: 0.15em; }
 .strip.term .bc { position: absolute; top: 69%; height: 23%; }
 .strip.term .n, .strip.blank.term .n { font: 300 1em "Shantell Sans", "Ink Free", "Segoe Print", "Bradley Hand", cursive; color: #333; }
+/* GREEN STRIP PAPER (POSITION): the pale green stock of the FDIO test strip (S4) and of some
+   strips in S13, for terminal, advisory and blank terminal strips. En route thermal paper stays white. */
+body.green .strip.term, body.green .strip.adv, body.green .strip.blank.plain { background: #dfeedd; }
 .tray .strip.term, .tray .strip.adv { box-shadow: 0 0 0 3px #b9bdcf; }
 
 .strip.blank.term .ln, .strip.blank.plain .ln { display: none; }

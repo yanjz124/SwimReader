@@ -62,3 +62,7 @@
 .ffn button.ft { width: auto; padding: 0 8px; white-space: nowrap; color: #000; font: 12px 'DejaVu Sans', Verdana, sans-serif;
     border-color: #8f8a84; background: linear-gradient(#fdfdfc, #e1dfdb); }
 .ffn button.ft:hover { background: linear-gradient(#fff, #ecebe8); }
+
+/* The standing disclaimer, centered on the top panel of the desktop and the login screen (user, 12-21) */
+.pnfo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #c00000; font: bold 12px 'DejaVu Sans', Verdana, sans-serif;
+    letter-spacing: 1px; white-space: nowrap; pointer-events: none; }

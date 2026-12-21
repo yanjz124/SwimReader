@@ -7,7 +7,7 @@ this project, check those terms yourself, or remove these files.
 
 | Path | What it is |
 |---|---|
-| `ERAMv110.ttf`, `tools/SwimServer/wwwroot/ERAMv110.ttf` | ERAM display font |
+| `tools/SwimServer/wwwroot/ERAMv110.ttf` | ERAM display font |
 | `tools/SwimServer/wwwroot/stars/FixedDemiBold.otf`, `dstars-port/assets/FixedDemiBold.otf` | STARS display font |
 | `docs/img/eram/`, `docs/img/asdex/`, `docs/img/stars/` | Screenshots captured from the vNAS/CRC documentation |
 | `docs/crc-*-reference*.md` | Notes and excerpts taken from the vNAS/CRC documentation |

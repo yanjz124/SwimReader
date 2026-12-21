@@ -110,3 +110,7 @@ faa-routes/
 
 ## FDIO strip font (vFSP Printer.ttf, no license statement; copied to the server by hand)
 tools/SwimServer/wwwroot/fdio/fonts/*.ttf
+
+## Scratch captures that once got committed at the repo root
+*_check.json
+*ref_pct_sample*.txt

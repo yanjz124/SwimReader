@@ -326,3 +326,12 @@ starts an epoch right after rebuilding `activeCallsignSet`; `invalidateAllMarker
 any display change. Between redraws every caller (overlay, STCA, commands) sees the answer the
 markers were drawn from. A new visibility input must either be read after the epoch starts or
 call `invalidateAllMarkers()` when it changes.
+
+## Pan performance (2026-12-21)
+A drag pan used to force the full marker pass (`doRender`, 55-95 ms at a busy facility) on every
+Leaflet `move` event, so every drag frame stalled. Leaflet already translates the marker pane and
+the overlay canvas during a pan, so now: `move` redraws only the overlay canvas, at most every
+150 ms (to fill the uncovered edge); the 2 s repaint is held between `movestart` and `moveend`
+(with a 1 s guard in case a `moveend` is lost); `moveend` forces one repaint. Zoom, viewreset and
+resize still force an immediate repaint.
+

@@ -1468,10 +1468,27 @@ function drawOverlay() {
 // just reprojects and redraws — the canvas is never cleared mid-zoom, so the overlay elements
 // (history dots, velocity vectors/PTL, range rings) track the targets without popping in/out.
 let _overlayRafPending = false;
-map.on('move zoom viewreset resize', () => {
+// A drag pan moves the marker pane and the overlay canvas with it, so nothing needs redrawing
+// while the hand is on the map. Forcing the full marker pass (doRender, 55-95 ms with a busy
+// facility) on every 'move' event is what made dragging lag; now the overlay is redrawn at most
+// every 150 ms during a pan (to fill the uncovered edge), and markers once the pan ends.
+let _panOverlayLast = 0;
+// movestart..moveend covers the drag, its inertia glide and programmatic pans alike.
+let _mapMoving = false, _mapMovedAt = 0;
+// The time guard keeps a lost moveend from holding the repaint for good.
+function mapPanning() { return _mapMoving && performance.now() - _mapMovedAt < 1000; }
+map.on('movestart move', () => { _mapMoving = true; _mapMovedAt = performance.now(); });
+map.on('moveend', () => { _mapMoving = false; lastRenderTime = 0; });
+map.on('move zoom viewreset resize', (ev) => {
     closePointoutMenu();
     closeFieldMenu();
-    lastRenderTime = 0;  // Force immediate marker update so data blocks appear with history symbols
+    if (ev.type === 'move') {
+        const t = performance.now();
+        if (t - _panOverlayLast < 150) return;
+        _panOverlayLast = t;
+    } else {
+        lastRenderTime = 0;  // Force immediate marker update so data blocks appear with history symbols
+    }
     if (!_overlayRafPending) {
         _overlayRafPending = true;
         requestAnimationFrame(() => {
@@ -4408,6 +4425,9 @@ function render() {
 
     const now = performance.now();
     if (now - lastRenderTime < RENDER_INTERVAL) return;
+    // Hold the 2 s repaint while the map is being dragged (it would stall the drag); it runs as
+    // soon as the pan ends (moveend resets lastRenderTime).
+    if (mapPanning()) return;
     lastRenderTime = now;
 
     try {

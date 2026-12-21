@@ -78,17 +78,23 @@
             pm: { x: 380, y: 90, w: 520, h: 440, hidden: true },
             wx: { x: 1200, y: 8, w: 0, h: 0, hidden: true },
             as: { x: 1200, y: 260, w: 0, h: 0, hidden: true },
+            sig: { x: 120, y: 60, w: 0, h: 0, hidden: true },
+            wind: { x: 300, y: 60, w: 760, h: 600, hidden: true },
         },
         gpd: { range: 100, lat: null, lon: null, suppress: false },
         keepAll: false, nonAdsb: true, tbBottom: false, tbMore: false,
         wx: { ids: [], lines: 10, font: 2, bright: 80 },
         as: { slots: [], lines: 5, col: 2, font: 1, bright: 76 },
+        sig: { lines: 21, font: 2, bright: 80, viewSupp: true, ack: {}, supp: {}, open: {} },
+        wind: { alt: 290, range: 400, lat: null, lon: null, temp: false, altMenu: false },
     };
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
     S = Object.assign(structuredClone(DEF), S || {});
-    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'wind']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
+    // SIG and WIND data (TI 6110.101 ch. 10 and 7), declared here because the toolbar reads it.
+    const WXS = { sig: [], sigOk: null, sigStale: false, wind: null, windOk: null, windAt: 0 };
     let saveT = 0;
     function save() {
         clearTimeout(saveT);
@@ -114,10 +120,10 @@
     // ERAM's (a real position signs on at the console), and sit at the end of the MORE row.
     const tb = $('toolbar');
     const NA = {
-        sig: 'SIGMETs are not on our SWIM feeds', not: 'NOTAMs are not on our SWIM feeds',
+        not: 'NOTAMs are not on our SWIM feeds',
         gi: 'General Information messages are not on our SWIM feeds', ua: 'No Update Area: this page has no MCA',
         status: 'Channel status is ERAM-internal', outage: 'Service outages are ERAM-internal',
-        wind: 'No winds-aloft grid on our feeds', mca: 'No MCA on this page (use the ERAM scope)',
+        mca: 'No MCA on this page (use the ERAM scope)',
         ra: 'No Response Area on this page', fel: 'Flight events are not on our SWIM feeds',
     };
     function renderToolbar() {
@@ -135,7 +141,7 @@
             btn('gpd', 'GPD', shown('gpd'), 'Graphic Plan Display') +
             btn('plans', 'PLANS', shown('plans') + (readouts.length || trials.length ? '' : ' empty'), 'Plans Display') +
             btn('wx', 'WX<br>REPORT', 'two ' + shown('wx'), 'Weather Station Report (METARs)') +
-            na('sig', 'SIG') + na('not', 'NOT') + na('gi', 'GI') + na('ua', 'UA') +
+            sigButton() + na('not', 'NOT') + na('gi', 'GI') + na('ua', 'UA') +
             btn('keepall', 'KEEP<br>ALL', 'two ' + (S.keepAll ? 'on' : '')) +
             `<div class="tbgap"></div>` +
             na('status', 'STATUS') + na('outage', 'OUTAGE') +
@@ -143,7 +149,7 @@
             btn('nonadsb', 'NON-<br>ADSB', 'two ' + (S.nonAdsb ? 'on' : ''), 'Show the coral A for flights whose plan has no ADS-B out') +
             `<div class="tb static two msg">MSG<br>WAIT</div>`;
         const row2 = !S.tbMore ? '' :
-            na('wind', 'WIND') +
+            btn('wind', 'WIND', shown('wind') + (windOld() ? ' old' : ''), 'Wind Grid Display (winds aloft)') +
             btn('as', 'ALTIM<br>SET', 'two ' + shown('as'), 'Altimeter Settings') +
             na('mca', 'MCA') + na('ra', 'RA') + na('fel', 'FEL') +
             `<div class="tbgap"></div>` +
@@ -168,7 +174,12 @@
         const id = b.dataset.tb;
         if (id === 'arrow') { S.tbBottom = !S.tbBottom; applyTbPos(); }
         else if (id === 'more') { S.tbMore = !S.tbMore; applyTbPos(); }
-        else if (id === 'acl' || id === 'dep' || id === 'plans' || id === 'gpd') { raiseOrToggle(id); if (id === 'gpd') drawGpd(); }
+        else if (id === 'acl' || id === 'dep' || id === 'plans' || id === 'gpd' || id === 'wind') {
+            raiseOrToggle(id);
+            if (id === 'gpd') drawGpd();
+            if (id === 'wind') openWind();
+        }
+        else if (id === 'sig') { showOrSuppress('sig'); pollSig(); }
         else if (id === 'wx' || id === 'as') { showOrSuppress(id); }
         else if (id === 'nonadsb') { S.nonAdsb = !S.nonAdsb; renderAcl(); renderDep(); }
         else if (id === 'keepall') { S.keepAll = !S.keepAll; renderAcl(); renderDep(); }
@@ -1505,6 +1516,9 @@
             if (r.ok) gpd.bnd = await r.json();
         } catch (e) { /* the GPD still works without the map */ }
         drawGpd();
+        // The SIG list keeps the SIGMETs that touch this center, and the Wind Grid Display
+        // centers on it, so both wait for the boundary.
+        renderSig(); drawWind(); renderToolbar();
     }
     async function loadSectors() {
         if (gpd.sectors || !aclMeta || !aclMeta.sectors) return;
@@ -1517,7 +1531,7 @@
                 for (const f of j.features || []) if (!(f.properties || {}).exclude) gpd.sectors.push(f);
             } catch (e) { /* no FAV data held for this center */ }
         }
-        drawGpd();
+        drawGpd(); drawWind();
     }
 
     // Straight-line projection along the track velocity, altitude toward the cleared altitude at
@@ -2084,6 +2098,449 @@
     });
     renderWx(); renderAs();
     if (!S.views.wx.hidden || !S.views.as.hidden) pollWx();
+
+    // ── SIGMETS view (TI 6110.101 ch. 10) ──────────────────────────────────
+    // ERAM receives SIGMETs, CWAs and MISs over its weather links; here they come from the
+    // Aviation Weather Center (/api/wx/sigmets). A SIGMET is listed when its outline touches this
+    // center's boundary, a CWA when this center's CWSU issued it; MISs are not on that API. Entries
+    // are DDHHMM receipt time, product header and text, cut at 80 characters with a boxed * that
+    // shows the rest. New entries underline the time until acknowledged; with no printer here,
+    // PRINT only acknowledges.
+    const sigV = makeView('sig', `SIGMETS SECTOR ${SEC.padStart(2, '0')}`, 'small sigv');
+    sigV.querySelector('.vtitle .min').insertAdjacentHTML('beforebegin',
+        '<span class="sprint" title="Acknowledge every entry (no printer here)">PRINT</span>');
+    const ddhhmm = (iso) => {
+        const d = new Date(iso);
+        if (isNaN(d)) return '      ';
+        const p = (n) => String(n).padStart(2, '0');
+        return p(d.getUTCDate()) + p(d.getUTCHours()) + p(d.getUTCMinutes());
+    };
+    function centerRings() {
+        const f = gpd.bnd && (gpd.bnd.features || []).find((x) =>
+            String((x.properties || {}).id || '').toUpperCase().replace(/^K/, '') === FAC);
+        const geom = f && f.geometry;
+        if (!geom) return null;
+        // [lon, lat] -> [lat, lon]
+        const rs = geom.type === 'Polygon' ? geom.coordinates : geom.type === 'MultiPolygon' ? geom.coordinates.flat() : [];
+        return rs.map((r) => r.map((p) => [p[1], p[0]]));
+    }
+    function inPoly(pt, ring) {
+        let c = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const a = ring[i], b = ring[j];
+            if ((a[0] > pt[0]) !== (b[0] > pt[0]) && pt[1] < (b[1] - a[1]) * (pt[0] - a[0]) / (b[0] - a[0]) + a[1]) c = !c;
+        }
+        return c;
+    }
+    function segX(p1, p2, p3, p4) {
+        const d = (a, b, c) => (c[1] - a[1]) * (b[0] - a[0]) - (b[1] - a[1]) * (c[0] - a[0]);
+        const d1 = d(p3, p4, p1), d2 = d(p3, p4, p2), d3 = d(p1, p2, p3), d4 = d(p1, p2, p4);
+        return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+    }
+    // Do two outlines ([lat, lon] lists) overlap? Edge crossings, or one inside the other.
+    function touches(poly, rings) {
+        if (!poly || poly.length < 2 || !rings) return false;
+        const closed = poly.length > 2 ? poly.concat([poly[0]]) : poly;
+        for (const ring of rings) {
+            if (poly.length > 2 && ring.some((p) => inPoly(p, poly))) return true;
+            if (poly.some((p) => inPoly(p, ring))) return true;
+            for (let i = 1; i < closed.length; i++)
+                for (let k = 1; k < ring.length; k++)
+                    if (segX(closed[i - 1], closed[i], ring[k - 1], ring[k])) return true;
+        }
+        return false;
+    }
+    let sigRingCache = null;
+    function sigList() {
+        if (!sigRingCache && gpd && gpd.bnd) sigRingCache = centerRings();
+        return WXS.sig.filter((it) => it.kind === 'CWA' ? it.cwsu === FAC : touches(it.coords, sigRingCache))
+            .sort((a, b) => String(b.receipt).localeCompare(String(a.receipt)));
+    }
+    function sigButton() {
+        let items = [];
+        try { items = sigList(); } catch (e) { /* boundary not loaded yet */ }
+        const unack = items.filter((i) => !S.sig.ack[i.id]).length;
+        const cls = [S.views.sig && !S.views.sig.hidden ? 'shown' : '', unack ? 'alert' : '',
+            WXS.sigOk === false || WXS.sigStale ? 'old' : ''].join(' ');
+        const label = unack ? `SIG<span class="n">${unack}</span>` : items.length ? 'SIG <span class="ck">&#10003;</span>' : 'SIG';
+        return `<div class="tb ${cls}" data-tb="sig" title="SIGMETs and CWAs (Aviation Weather Center)">${label}</div>`;
+    }
+    function renderSig() {
+        const b = styleSmall(sigV, S.sig);
+        const items = sigList();
+        if (WXS.sigOk) {
+            // Forget acknowledgements of entries that have expired.
+            const ids = new Set(WXS.sig.map((i) => i.id));
+            for (const k of ['ack', 'supp', 'open']) for (const id of Object.keys(S.sig[k])) if (!ids.has(id)) delete S.sig[k][id];
+        }
+        const sup = items.filter((i) => S.sig.supp[i.id]), un = items.filter((i) => !S.sig.supp[i.id]);
+        let rows = 0;
+        const entry = (it, gray) => {
+            const t = ddhhmm(it.receipt);
+            const rest = ` ${it.header} ${it.text}`;
+            const full = t + rest;
+            const open = !!S.sig.open[it.id];
+            const tHtml = S.sig.ack[it.id] ? esc(t) : `<u>${esc(t)}</u>`;
+            let html;
+            if (full.length <= 80) { html = tHtml + esc(rest); rows++; }
+            else if (!open) { html = tHtml + esc(rest.slice(0, 80 - t.length)) + '<span class="more" title="Show the whole entry">*</span>'; rows++; }
+            else {
+                const lines = [];
+                for (let i = 80 - t.length; i < rest.length; i += 80) lines.push(rest.slice(i, i + 80));
+                html = tHtml + esc(rest.slice(0, 80 - t.length)) + '<span class="more on" title="Show one line">*</span>' +
+                    lines.map((l) => '<br>' + esc(l)).join('');
+                rows += 1 + lines.length;
+            }
+            return `<div class="se${gray ? ' supp' : ''}" data-id="${esc(it.id)}">${html}</div>`;
+        };
+        let html = '';
+        if (S.sig.viewSupp && sup.length) { html += sup.map((i) => entry(i, true)).join('') + '<div class="ssep"></div>'; }
+        html += un.map((i) => entry(i, false)).join('');
+        if (!items.length) html = `<div class="sempty">${WXS.sigOk === false ? 'NO SIGMET DATA' : ''}</div>`;
+        b.innerHTML = html;
+        const lineH = FONT_PX[S.sig.font] * 1.25;
+        b.style.maxHeight = Math.max(1, Math.min(rows || 1, S.sig.lines)) * lineH + 8 + 'px';
+        b.style.width = 'calc(82ch + 26px)';
+    }
+    async function pollSig() {
+        try {
+            const r = await fetch('/api/wx/sigmets', { cache: 'no-store' });
+            const j = await r.json();
+            if (j.ok) { WXS.sig = j.items || []; WXS.sigOk = true; WXS.sigStale = !!j.stale; }
+            else WXS.sigOk = false;
+        } catch (e) { WXS.sigOk = false; }
+        renderSig(); renderToolbar(); save();
+    }
+    function sigAck(ids) { for (const id of ids) S.sig.ack[id] = true; save(); renderSig(); renderToolbar(); }
+    sigV.querySelector('.sprint').addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        if (e.button !== 0) return;
+        sigAck(sigList().map((i) => i.id));
+    });
+    function sigMenu() {
+        sigV.querySelector('.smenu')?.remove();
+        const m = document.createElement('div');
+        m.className = 'smenu';
+        const draw = () => {
+            m.innerHTML = '<div class="smt"><span>SIG</span><span class="x" title="Close">X</span></div>' +
+                [['lines', 'LINES', 3, 50], ['font', 'FONT', 1, 3], ['bright', 'BRIGHT', 0, 100]].map(([k, l, lo, hi]) =>
+                    `<div class="si" data-k="${k}" data-lo="${lo}" data-hi="${hi}"
+                        title="Left click: decrease. Middle click (or Shift+click): increase.">${l} ${S.sig[k]}</div>`).join('') +
+                `<div class="si ${S.sig.viewSupp ? 'on' : ''}" data-t="view">VIEW SUPPRESS</div>` +
+                `<div class="si ${S.sig.viewSupp ? '' : 'on'}" data-t="hide">HIDE SUPPRESS</div>` +
+                '<div class="si" data-t="printall" title="No printer here: acknowledges every entry">PRINT ALL</div>';
+        };
+        draw();
+        m.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            if (e.target.closest('.x')) { m.remove(); return; }
+            const el = e.target.closest('.si');
+            if (!el || e.button > 1) return;
+            e.preventDefault();
+            if (el.dataset.k) {
+                const k = el.dataset.k, lo = +el.dataset.lo, hi = +el.dataset.hi, d = k === 'bright' ? 2 : 1;
+                const nv = S.sig[k] + (e.button === 1 || e.shiftKey ? d : -d);
+                if (nv >= lo && nv <= hi) S.sig[k] = nv;
+            } else if (e.button === 0) {
+                if (el.dataset.t === 'view') S.sig.viewSupp = true;
+                else if (el.dataset.t === 'hide') S.sig.viewSupp = false;
+                else if (el.dataset.t === 'printall') sigAck(sigList().map((i) => i.id));
+            }
+            save(); draw(); renderSig();
+        });
+        m.tabIndex = 0;
+        m.addEventListener('keydown', (e) => { if (e.key === 'Escape') m.remove(); });
+        sigV.appendChild(m);
+        m.focus();
+    }
+    sigV.querySelector('.mm').addEventListener('mousedown', (e) => {
+        if (e.button > 1) return;
+        e.stopPropagation(); sigMenu();
+    });
+    sigV.querySelector('.vbody').addEventListener('mousedown', (e) => {
+        if (e.button > 1) return;
+        sigV.querySelectorAll('.se.sel').forEach((x) => x.classList.remove('sel'));
+        sigV.querySelector('.sigpop')?.remove();
+        const se = e.target.closest('.se');
+        if (!se) return;
+        e.preventDefault();
+        const id = se.dataset.id;
+        if (e.target.closest('.more')) {
+            if (S.sig.open[id]) delete S.sig.open[id]; else S.sig.open[id] = true;
+            save(); renderSig();
+            return;
+        }
+        se.classList.add('sel');
+        const supp = !!S.sig.supp[id];
+        const pop = document.createElement('div');
+        pop.className = 'sigpop';
+        pop.innerHTML = `<div class="delpop" data-a="supp">${supp ? 'RESTORE' : 'SUPPRESS'}</div>` +
+            '<div class="delpop" data-a="print" title="No printer here: acknowledges the entry">PRINT</div>';
+        const r = se.getBoundingClientRect(), vr = sigV.getBoundingClientRect();
+        pop.style.top = (r.top - vr.top) + 'px';
+        pop.style.left = (Math.min(r.right, vr.right) - vr.left + 2) + 'px';
+        pop.addEventListener('mousedown', (ev) => {
+            ev.stopPropagation();
+            const a = ev.target.closest('[data-a]');
+            if (!a || ev.button > 1) return;
+            if (a.dataset.a === 'supp') { if (supp) delete S.sig.supp[id]; else S.sig.supp[id] = true; save(); renderSig(); renderToolbar(); }
+            else sigAck([id]);
+            pop.remove();
+        });
+        sigV.appendChild(pop);
+    });
+    sigV.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('mousedown', (e) => {
+        if (sigV.contains(e.target)) return;
+        sigV.querySelector('.sigpop')?.remove();
+        sigV.querySelectorAll('.se.sel').forEach((x) => x.classList.remove('sel'));
+    });
+    renderSig();
+    pollSig();
+    setInterval(pollSig, 120000);
+
+    // ── Wind Grid Display (TI 6110.101 ch. 7) ─────────────────────────────
+    // ERAM draws a regular grid from its weather model. Here the points are the stations of the
+    // FD winds and temperatures aloft forecast (/api/wx/winds), interpolated between the FD levels
+    // to the selected altitude, so they sit at the FD stations rather than on a regular grid.
+    // Each point is a dot with a short arrow pointing downwind and the speed in knots under it;
+    // Show Temp shows whole degrees Celsius instead.
+    const windV = makeView('wind', 'Wind Grid Display', 'gpd windv');
+    windV.querySelector('.vaf').remove();
+    const windHead = windV.querySelector('.vhead');
+    windHead.classList.add('windind');
+    const windBody = windV.querySelector('.vbody');
+    windBody.classList.add('gpdbody');
+    const wcv = document.createElement('canvas');
+    windBody.appendChild(wcv);
+    const wind = { recenter: false, P: null, inv: null };
+    function windOld() {
+        const w = WXS.wind;
+        if (WXS.windOk === false) return true;
+        return !!w && (w.stale || (w.useTo && Date.now() > Date.parse(w.useTo)));
+    }
+    function windMenu() {
+        windV.querySelector('.vmenu').innerHTML =
+            `<span class="mb ${wind.recenter ? 'on' : ''}" data-a="recenter" title="Then click the new center; right click cancels">Recenter</span>` +
+            `<span class="mb" data-a="range" title="Left click: closer. Middle click: farther.">Range ${S.wind.range}</span>` +
+            `<span class="mb ${S.wind.altMenu ? 'on' : ''}" data-a="alt">Altitude...</span>` +
+            `<span class="mb" data-a="temp">${S.wind.temp ? 'Remove Temp' : 'Show Temp'}</span>` +
+            '<span class="mb" data-a="exit">Exit</span>';
+    }
+    function windInd() {
+        const w = WXS.wind;
+        const p = (n) => String(n).padStart(2, '0');
+        let date = '--/--/----', time = '--:--';
+        if (w && w.valid) {
+            const d = new Date(w.valid);
+            date = `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())}/${d.getUTCFullYear()}`;
+            time = `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+        }
+        windHead.innerHTML = `<span>Alt: ${(S.wind.alt * 100).toLocaleString('en-US')} Ft.   Date: ${date}   ` +
+            `Time: <span class="${windOld() ? 'old' : ''}" title="FD forecast valid time${w && w.useTo ? ', for use until ' + esc(String(w.useTo).slice(11, 16)) + 'Z' : ''}">${time}</span></span>`;
+    }
+    windV.querySelector('.vmenu').addEventListener('mousedown', (ev) => {
+        const b = ev.target.closest('[data-a]');
+        if (!b) return;
+        const a = b.dataset.a;
+        if (a === 'range') {
+            ev.preventDefault();
+            if (ev.button > 1) return;
+            const i = Math.max(0, RANGES.indexOf(S.wind.range));
+            S.wind.range = RANGES[ev.button === 1 ? Math.min(RANGES.length - 1, i + 1) : Math.max(0, i - 1)];
+        } else if (ev.button !== 0) return;
+        else if (a === 'recenter') wind.recenter = !wind.recenter;
+        else if (a === 'alt') { S.wind.altMenu = !S.wind.altMenu; altMenu(); }
+        else if (a === 'temp') S.wind.temp = !S.wind.temp;
+        else if (a === 'exit') { S.views.wind.hidden = true; windV.hidden = true; altMenu(); save(); renderToolbar(); return; }
+        save(); windMenu(); windInd(); drawWind();
+    });
+    windV.querySelector('.min').addEventListener('click', () => altMenu());
+    wcv.addEventListener('contextmenu', (e) => e.preventDefault());
+    wcv.addEventListener('mousedown', (e) => {
+        if (!wind.recenter) return;
+        e.preventDefault();
+        if (e.button === 2) { wind.recenter = false; }
+        else if (e.button === 0 && wind.inv) {
+            const r = wcv.getBoundingClientRect();
+            const [lat, lon] = wind.inv(e.clientX - r.left, e.clientY - r.top);
+            S.wind.lat = lat; S.wind.lon = lon; wind.recenter = false; save();
+        }
+        windMenu(); drawWind();
+    });
+
+    // Altitude Menu (7.3): a typed altitude (hundreds of feet, rounded to the nearest button) or
+    // one of the buttons 000-410 by 10 and 430-590 by 20; the current one in reverse video.
+    const ALT_BTNS = [];
+    for (let a = 0; a <= 410; a += 10) ALT_BTNS.push(a);
+    for (let a = 430; a <= 590; a += 20) ALT_BTNS.push(a);
+    const altEl = document.createElement('div');
+    altEl.className = 'altmenu';
+    altEl.hidden = true;
+    desk.appendChild(altEl);
+    function altMenu() {
+        const show = S.wind.altMenu && !S.views.wind.hidden;
+        altEl.hidden = !show;
+        if (!show) return;
+        altEl.innerHTML = '<div class="smt"><span>Altitude Menu</span></div>' +
+            '<div class="sin"><input maxlength="3" inputmode="numeric" spellcheck="false" placeholder="nnn"></div>' +
+            '<div class="altgrid">' + ALT_BTNS.map((a) =>
+                `<span class="ab ${a === S.wind.alt ? 'cur' : ''}" data-alt="${a}">${String(a).padStart(3, '0')}</span>`).join('') + '</div>' +
+            '<div class="altexit"><span class="mb" data-x="1">Exit</span></div>';
+        altEl.style.left = Math.min(desk.clientWidth - 230, windV.offsetLeft + windV.offsetWidth + 4) + 'px';
+        altEl.style.top = windV.offsetTop + 'px';
+        altEl.style.zIndex = +windV.style.zIndex + 1;
+        const inp = altEl.querySelector('input');
+        inp.addEventListener('keydown', (e) => {
+            e.stopPropagation();
+            if (e.key !== 'Enter') return;
+            const v = inp.value.trim();
+            if (v === '') return;
+            if (!/^\d{1,3}$/.test(v)) { inp.value = ''; return; }
+            const n = Math.min(590, +v);
+            setAlt(ALT_BTNS.reduce((best, a) => Math.abs(a - n) < Math.abs(best - n) ? a : best, 0));
+        });
+    }
+    function setAlt(a) { S.wind.alt = a; save(); altMenu(); windInd(); drawWind(); }
+    altEl.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        const b = e.target.closest('[data-alt]');
+        if (b) { e.preventDefault(); setAlt(+b.dataset.alt); return; }
+        if (e.target.closest('[data-x]')) { S.wind.altMenu = false; save(); altMenu(); windMenu(); }
+    });
+
+    // Interpolates one FD station's levels ([ft, dir, spd, temp, lv]) to an altitude: wind as
+    // east/north components, linearly between the levels either side. Null outside its levels.
+    function windAt(levels, ft) {
+        let lo = null, hi = null;
+        for (const l of levels) { if (l[0] <= ft) lo = l; if (l[0] >= ft && !hi) hi = l; }
+        if (!lo || !hi) return null;
+        const rad = Math.PI / 180;
+        const uv = (l) => l[4] ? [0, 0] : [-l[2] * Math.sin(l[1] * rad), -l[2] * Math.cos(l[1] * rad)];
+        const f = hi[0] === lo[0] ? 0 : (ft - lo[0]) / (hi[0] - lo[0]);
+        const [u0, v0] = uv(lo), [u1, v1] = uv(hi);
+        const u = u0 + (u1 - u0) * f, v = v0 + (v1 - v0) * f;
+        let temp = null;
+        if (lo[3] != null && hi[3] != null) temp = lo[3] + (hi[3] - lo[3]) * f;
+        else if (f === 0 && lo[3] != null) temp = lo[3];
+        return { spd: Math.round(Math.hypot(u, v)), to: Math.atan2(u, v) / rad, temp };
+    }
+
+    function drawWind() {
+        if (windV.hidden) return;
+        const w = windBody.clientWidth, h = windBody.clientHeight;
+        if (w < 10 || h < 10) return;
+        const dpr = window.devicePixelRatio || 1;
+        if (wcv.width !== Math.round(w * dpr) || wcv.height !== Math.round(h * dpr)) {
+            wcv.width = Math.round(w * dpr); wcv.height = Math.round(h * dpr);
+            wcv.style.width = w + 'px'; wcv.style.height = h + 'px';
+        }
+        wcv.style.cursor = wind.recenter ? 'crosshair' : 'default';
+        const g = wcv.getContext('2d');
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+        let lat0 = S.wind.lat, lon0 = S.wind.lon;
+        if (lat0 == null) {
+            const rings = centerRings();
+            const ring = rings && rings[0];
+            if (ring && ring.length) { lat0 = ring.reduce((a, p) => a + p[0], 0) / ring.length; lon0 = ring.reduce((a, p) => a + p[1], 0) / ring.length; }
+            else { lat0 = 39; lon0 = -77; }
+        }
+        const scale = Math.min(w, h) / 2 / S.wind.range;
+        const cosL = Math.cos(lat0 * Math.PI / 180);
+        const P = (lat, lon) => [w / 2 + (lon - lon0) * 60 * cosL * scale, h / 2 - (lat - lat0) * 60 * scale];
+        wind.inv = (x, y) => [lat0 - (y - h / 2) / 60 / scale, lon0 + (x - w / 2) / 60 / cosL / scale];
+        const fam = getComputedStyle(document.body).fontFamily;
+
+        // Map: center boundaries (ours bold) and this position's sectors, as on the GPD.
+        const ringPath = (ring) => {
+            g.beginPath();
+            ring.forEach((p, i) => { const [x, y] = P(p[1], p[0]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+            g.stroke();
+        };
+        const rings = (geom) => !geom ? [] : geom.type === 'Polygon' ? geom.coordinates
+            : geom.type === 'MultiPolygon' ? geom.coordinates.flat() : [];
+        if (gpd.bnd) for (const f of gpd.bnd.features || []) {
+            const mine = String((f.properties || {}).id || '').toUpperCase().replace(/^K/, '') === FAC;
+            g.strokeStyle = mine ? '#bbb' : '#555'; g.lineWidth = mine ? 2 : 1;
+            for (const r of rings(f.geometry)) ringPath(r);
+        }
+        if (gpd.sectors) {
+            g.strokeStyle = '#8a8a8a'; g.lineWidth = 1;
+            for (const f of gpd.sectors) for (const r of rings(f.geometry)) ringPath(r);
+        }
+
+        const data = WXS.wind;
+        let drawn = 0;
+        if (data && data.stations) {
+            const ft = S.wind.alt * 100;
+            g.font = '12px ' + fam; g.textAlign = 'center';
+            for (const st of data.stations) {
+                const [x, y] = P(st.lat, st.lon);
+                if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+                const v = windAt(st.w, ft);
+                if (!v) continue;
+                if (S.wind.temp && v.temp == null) continue;
+                drawn++;
+                g.fillStyle = '#e6e6e6'; g.strokeStyle = '#e6e6e6'; g.lineWidth = 1.2;
+                g.beginPath(); g.arc(x, y, 1.8, 0, 2 * Math.PI); g.fill();
+                if (S.wind.temp) { g.fillText(String(Math.round(v.temp)), x, y + 14); continue; }
+                if (v.spd >= 1) {
+                    const a = v.to * Math.PI / 180, ux = Math.sin(a), uy = -Math.cos(a), L = 14;
+                    const ex = x + ux * L, ey = y + uy * L;
+                    g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey);
+                    g.moveTo(ex, ey); g.lineTo(ex - ux * 4 - uy * 3, ey - uy * 4 + ux * 3);
+                    g.moveTo(ex, ey); g.lineTo(ex - ux * 4 + uy * 3, ey - uy * 4 - ux * 3);
+                    g.stroke();
+                }
+                g.fillText(String(v.spd), x, y + 14);
+            }
+            g.textAlign = 'left';
+        }
+        if (!drawn) {
+            g.fillStyle = '#e8e838'; g.font = 'bold 28px ' + fam; g.textAlign = 'center';
+            g.fillText(WXS.windOk === null ? 'LOADING' : 'NO WEATHER DATA', w / 2, h / 2);
+            g.textAlign = 'left';
+        }
+        // Scale (7.1): a bar with its ends labeled 0 and its length in NM.
+        const nm = Math.max(5, Math.round(S.wind.range / 8 / 5) * 5), px = nm * scale;
+        g.strokeStyle = '#aaa'; g.fillStyle = '#aaa'; g.lineWidth = 1; g.font = '11px ' + fam;
+        g.beginPath(); g.moveTo(12, h - 14); g.lineTo(12 + px, h - 14);
+        g.moveTo(12, h - 19); g.lineTo(12, h - 9); g.moveTo(12 + px, h - 19); g.lineTo(12 + px, h - 9);
+        g.stroke();
+        g.fillText('0', 9, h - 22); g.fillText(String(nm), 6 + px, h - 22);
+    }
+    new ResizeObserver(() => drawWind()).observe(windBody);
+
+    let windBusy = false;
+    async function pollWind(force) {
+        if (windBusy) return;
+        const have = WXS.wind;
+        if (!force && have && Date.now() - (WXS.windAt || 0) < 10 * 60000 && !windOld()) { windInd(); drawWind(); return; }
+        windBusy = true;
+        try {
+            // The FD product for now: the 6-hour forecast until its use period ends, then the 12, then the 24.
+            let got = null;
+            for (const f of ['06', '12', '24']) {
+                const r = await fetch('/api/wx/winds?fcst=' + f, { cache: 'no-store' });
+                const j = await r.json();
+                if (!j.ok) break;
+                got = j;
+                if (!j.useTo || Date.now() <= Date.parse(j.useTo)) break;
+            }
+            if (got) { WXS.wind = got; WXS.windOk = true; WXS.windAt = Date.now(); }
+            else WXS.windOk = false;
+        } catch (e) { WXS.windOk = false; }
+        finally { windBusy = false; }
+        windInd(); drawWind(); renderToolbar();
+    }
+    function openWind() {
+        windMenu(); windInd(); altMenu(); drawWind();
+        pollWind(false);
+    }
+    windMenu(); windInd();
+    if (!S.views.wind.hidden) openWind();
+    setInterval(() => { if (!S.views.wind.hidden) pollWind(false); }, 5 * 60000);
 
     fetch('/api/handoff-codes').then((r) => r.json()).then((j) => {
         letters = Object.assign({}, j.default || {}, j[FAC] || {});

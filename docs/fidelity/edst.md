@@ -9,7 +9,9 @@ Source: **101** = TI 6110.101 ERAM RA-Position (D-side) User Manual (Jan 2017). 
 | Feature | Source | Status | Ours / reason |
 |---|---|---|---|
 | Toolbar, two rows, order | 101 2.1, Figs 2-1/2-2 | REAL | |
-| SIG, NOT, GI, UA, STATUS, OUTAGE, WIND, MCA, RA, FEL | 101 2.1 | GRAYED | No feed carries their data; no MCA on this page |
+| NOT, GI, UA, STATUS, OUTAGE, MCA, RA, FEL | 101 2.1 | GRAYED | No feed carries their data; no MCA on this page |
+| SIG button coding: yellow with the unacknowledged count, white with a check mark when the view holds entries, gray when shown, yellow background when the data is old | 101 2.1 (p. 41-44) | REAL | The toolbar table on p. 43 says MET; the figures and ch. 10 say SIG, which we use |
+| WIND button raises or lowers its view; yellow background when the forecast is past its use period | 101 2.1, 7.1 | REAL | |
 | Position id and SIGN OFF at the end of MORE | none | OURS | Dashed border marks them as ours; needed to pick the sector |
 | ACL layout, columns, posting areas, Clean Up | 101 ch. 3 | REAL | |
 | ACL posting rule | 101 (trajectory model) | APPROX | Ours: ownership / handoff / point out / TFMS entry within 20 min |
@@ -35,4 +37,13 @@ Source: **101** = TI 6110.101 ERAM RA-Position (D-side) User Manual (Jan 2017). 
 | Remarks with TMI id after the clear symbol | 101 3.x | APPROX | TMI id is the advisory reroute name |
 | Tools > Options: IAFDOF Manual, Non-RVSM Indicator | 101 3.17 | REAL | IAFDOF cycles white / yellow / mustard on right-click of the altitude; Display Coordination Column, Track Delete Option, Airspace Status, stream filters, restrictions grayed |
 | Coordination column (C/F/T/A/B/R/*) | 101 3.x | GRAYED | No coordination data on SWIM |
-| SIG, WIND views | 101 ch. 9-10 | GRAYED | SIGMET/wind data not fetched yet |
+| SIGMETS view: M menu, title with the sector, PRINT, scroll bar on the left, 80-character entries with a boxed * for the rest, DDHHMM receipt time underlined until acknowledged, suppressed entries gray above a gray line | 101 ch. 10 (p. 239-247) | REAL | |
+| SIGMETS view menu: LINES, FONT, BRIGHT, VIEW SUPPRESS / HIDE SUPPRESS, PRINT ALL; SUPPRESS / RESTORE and PRINT pop-ups beside an entry | 101 10.1-10.3 | REAL | Fig 10-1's ROUTING pop-up is not explained in the manual and is not drawn |
+| SIGMET and CWA data | none (ERAM weather links) | APPROX | Aviation Weather Center API (airsigmet, cwa). A SIGMET is listed when its outline touches this center's boundary, a CWA when this center's CWSU issued it. MIS is not on that API. WST SIGMET is our header for a convective SIGMET |
+| PRINT (entry, view and PRINT ALL) | 101 10.2 | APPROX | No printer: it only acknowledges, which printing also does in ERAM |
+| Wind Grid Display: menu bar Recenter / Range / Altitude... / Show Temp-Remove Temp / Exit, the Alt / Date / Time line, scale bar, NO WEATHER DATA | 101 ch. 7 (p. 209-215) | REAL | |
+| Wind symbols: dot, short arrow pointing downwind, speed below; Show Temp shows whole degrees C instead | 101 7.1-7.2 | REAL | |
+| Wind points and data | none (ERAM weather model grid) | APPROX | Aviation Weather Center FD winds and temperatures aloft, drawn at the FD stations (NASR position), interpolated linearly between FD levels; not a regular grid. Time is the FD valid time, yellow once past its use period |
+| Altitude Menu: typed 0-999 rounded to the nearest button (above 590 is 590), buttons 000-410 by 10 and 430-590 by 20, current in reverse video, Exit; closed and reopened with the view | 101 7.3 | REAL | |
+| Fixes on the Wind Grid Display | 101 7.1 | APPROX | Center and sector boundaries only; ERAM's adapted fix list is not published |
+| UU W keyboard entry | 101 7.3 | GRAYED | No MCA on this page |

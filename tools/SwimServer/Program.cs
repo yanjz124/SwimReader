@@ -810,6 +810,7 @@ EramRoutes.Register(app, serverCtx);
 EdstRoutes.Register(app, serverCtx, faaRoutes);   // /eram/edst: D-side Aircraft List and Departure List
 FdioRoutes.Register(app, serverCtx);   // /fdio: FDIO strip printer and terminal
 AirspaceRoutes.Register(app, serverCtx);
+WxRoutes.Register(app, serverCtx);   // /api/wx: SIGMETs, CWAs and winds aloft from AWC for the EDST SIG and WIND views
 
 // /api/track/{callsign} — aggregate one callsign across all sources (mobile track page)
 TrackRoutes.Register(app, serverCtx);

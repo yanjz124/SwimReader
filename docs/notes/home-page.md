@@ -10,6 +10,8 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   `laddKey`/`sv` cookies. Guest enters the public desktop. Build line and the AI/not-for-operational
   footnote sit under it and in System > About. No FAA, Oracle or Red Hat logos. No feed/status
   indicator on the panel (user: useless; Server Status is under System > Administration, operator only).
+- "NOT FOR OPERATIONAL USE" in red caps sits centered on the top panel of the desktop and of the login screen (user, 12-21).
+- Each virtual Firefox window has an **Open in New Tab** button after the location bar (user, 12-21): the page moves to a real tab and the window closes.
 - **Products open in a new browser tab** (`window.open(path, name)`, no features string), one tab
   per product: ERAM `eram-rside`, EDST `eram-dside` (the eram-link pair), `stars-{fac}`,
   `asdex-{apt}`, `fdio`, `tdls-{apt}`, `dsp-{apt}`, and the TMU workstation `tfmws` (its tools open

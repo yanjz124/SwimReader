@@ -63,13 +63,14 @@ Not built: the coordination column, Trial Restrictions/Departure, SIG and WIND v
 **Toolbar and the WX / ALTIM SET views (TI 6110.101 2.1, ch. 11-12).** The toolbar is the
 manual's two rows in its order: arrow, MORE, ACL, DEP, GPD, PLANS (gray text when empty), WX
 REPORT, SIG, NOT, GI, UA, KEEP ALL, then STATUS, OUTAGE, the clock, NON-ADSB and MSG WAIT; MORE
-adds WIND, ALTIM SET, MCA, RA and FEL. NOT, GI, UA, STATUS, OUTAGE, MCA, RA and FEL are
-grayed: no feed carries their data, and this page has no MCA. The position id and SIGN OFF are
+adds WIND, ALTIM SET, MCA, RA and FEL. NOT, GI, UA, STATUS, OUTAGE and FEL are
+grayed: no feed carries their data. MCA and RA open the D-position's own Message Composition and
+Response Areas (see below). The position id and SIGN OFF are
 ours (dashed border) at the end of the MORE row. WX REPORT and ALTIM SET are fed from
 `/api/metars` every 2 min: WX shows the station, the time underlined and the METAR body wrapped
 at 25 characters (ERAM's own report format is not on any feed), ALTIM SET the station, time and
 the last three altimeter digits (Q groups converted), `-M-` when there is no report. Stations are
-typed into the view menu (the WR/AR commands need an MCA); WX adds to the top and compacts on
+typed into the view menu or entered as WR / QD in the MCA; WX adds to the top and compacts on
 delete, ALTIM SET fills the first blank slot (lines, then columns) and leaves a hole. LINES, COL,
 FONT, BRIGHT per the manual's ranges; left click decreases, middle (or Shift) increases.
 
@@ -96,3 +97,15 @@ belong to one position. Following each other's sector is ours (real positions si
 open the partner window. Off in replay. Shared with the scope as well: `shared/metar.js`
 (`SwimMetar`: METAR time, body, altimeter), `shared/eram-fmt.js` (`EramFmt.altLine`: FDB line 2,
 used by the GPD) and `shared/eram-style.css` (ERAM font face and colors). The EDST keeps DejaVu.
+
+## D-side MCA and RA (2026-12-21)
+
+TI 6110.101 1.2.6 gives the D-position its own MCA and RA, separate from the R-side's (one channel
+per position, commands routed between them). The MCA model lives in `shared/eram-mca.js`
+(`EramMca.create`): editing, overstrike/insert, BUSY lock, RECALL and the accept/reject layout,
+used by both the ERAM scope and EDST, each with its own instance. EDST's command processor is
+`dsideCommand()` in `edst/edst.js`: the ch. 16 UU shortcuts, QF/FR readouts to the RA (Fig 6-5
+layout, FLID Duplication list when a FLID matches more than one plan), WR/QD station toggles.
+Anything that would amend ERAM is rejected `FUNCTION UNAVAILABLE`. Keystrokes go to the MCA unless
+an input, textarea or focusable element has the keyboard; a list row picked while typing adds its
+CID. The ledger rows are in `docs/fidelity/edst.md`.

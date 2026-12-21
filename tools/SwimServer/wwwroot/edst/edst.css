@@ -304,3 +304,13 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .altmenu .ab:hover { outline: 1px solid var(--cyanText); }
 .altmenu .ab.cur { background: #fff; color: #000; }
 .altmenu .altexit { padding: 4px 6px 6px; text-align: right; }
+
+/* MCA and RA views (TI 6110.101 Figs 1-15, 1-17): no title bar, picked up and put down by left clicks. */
+.view.mcara { min-width: 0; min-height: 0; height: auto; overflow: visible; cursor: default; }
+.view.mcara.carry { outline: 1px dashed var(--cyanText); cursor: move; }
+.view.mcara .vbody { flex: none; padding: 3px 6px; line-height: 1.25; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mcav .mca-pa { border-bottom: 1px solid #555; padding-bottom: 2px; max-height: 7.5em; overflow-y: auto; }
+.mcav .mca-fb { min-height: 5em; max-height: 37.5em; overflow-y: auto; padding-top: 2px; }
+.mcav .mca-cursor { color: var(--cyanText); }
+.rav .ra-body { min-height: 5em; max-height: 12.5em; overflow-y: auto; }
+.rav .ra-nonadsb { color: #f08070; }

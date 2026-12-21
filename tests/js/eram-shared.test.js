@@ -66,3 +66,24 @@ test('EramCodes.handoff: center override, then default, else null', () => {
     assert.equal(C.handoff('ZDC', 'ZNY'), 'N');
     assert.equal(C.handoff('ZDC', 'ZOB'), null);
 });
+
+const Mca = require('./load')('shared/eram-mca.js', 'EramMca');
+
+test('EramMca: typing, targets, execute with echo on reject, recall, busy lock', async () => {
+    let got = null;
+    const m = Mca.create({ process: (c) => { got = c; return c.startsWith('X') ? { feedback: [{ type: 'err', text: 'REJECT - BAD' }] } : { feedback: [{ type: 'ok', text: 'ACCEPT' }] }; } });
+    m.insertText('QF '); m.insertTarget('123'); m.execute();
+    assert.equal(got, 'QF 123');
+    assert.deepEqual(Mca.feedbackLines(m.feedback), [{ mark: 'ok', text: 'ACCEPT' }]);
+    m.insertText('X1'); m.execute();
+    assert.deepEqual(Mca.feedbackLines(m.feedback).map((l) => l.text), ['BAD', 'X1']);
+    m.recall(); assert.equal(m.text, 'X1');
+    m.clear(); m.insertText('AB'); m.move(0); m.insertChar('Z'); assert.equal(m.text, 'ZB');   // overstrike
+    m.toggleMode(); m.insertChar('Y'); assert.equal(m.text, 'ZYB');                             // insert
+    let done;
+    const slow = Mca.create({ process: () => new Promise((r) => { done = r; }) });
+    slow.insertText('QU'); slow.execute(); assert.equal(slow.busy, true);
+    slow.insertChar('A'); assert.equal(slow.text, '');                                          // locked
+    done({ feedback: [{ type: 'ok', text: 'ACCEPT' }] }); await new Promise((r) => setTimeout(r));
+    assert.equal(slow.busy, false);
+});

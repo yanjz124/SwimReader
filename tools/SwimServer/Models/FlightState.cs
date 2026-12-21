@@ -68,6 +68,25 @@ class FlightState
     public double? TrackVelocityX { get; set; }
     public double? TrackVelocityY { get; set; }
 
+    // Ground distance flown while SFDPS tracked it (sum of position-to-position legs) and the first
+    // tracked position. POET's Distance metric compares this with the filed route's length; read
+    // when the post-ops leg closes. Not sent to clients.
+    [System.Text.Json.Serialization.JsonIgnore] public double FlownNm { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public double? FirstLat { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public double? FirstLon { get; set; }
+
+    /// <summary>Adds the leg from the held position to a new one. A jump past 60 NM between two
+    /// updates is a bad fix or a re-acquired track, not flying, and is left out.</summary>
+    public void AccumulateFlown(double lat, double lon)
+    {
+        if (Latitude is { } a && Longitude is { } b)
+        {
+            var nm = NasrService.HaversineNm(a, b, lat, lon);
+            if (nm < 60) FlownNm += nm;
+        }
+        else if (FirstLat == null) { FirstLat = lat; FirstLon = lon; }
+    }
+
     // ERAM position enrichment (from position sub-elements)
     public bool CoastIndicator { get; set; }           // from @coastIndicator on <position>
     public double? TargetLatitude { get; set; }        // ERAM-predicted next position

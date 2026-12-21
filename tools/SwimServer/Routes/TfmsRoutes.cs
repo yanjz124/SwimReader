@@ -791,9 +791,17 @@ static class TfmsRoutes
                 return parts.Length is > 0 and <= 20 && parts.All(p => p.Length <= 10 && p.All(char.IsLetterOrDigit))
                     ? string.Join(',', parts) : null;
             }
-            var q = new PostOpsReport.Query(Id(qs["dep"]), Id(qs["arr"]), Id(qs["carrier"]), Id(qs["type"]), Id(qs["aid"]));
+            // Filed route segments keep their dots ("TXO.UKW3"); several are comma-separated.
+            static string? Rte(string? v)
+            {
+                var parts = (v ?? "").ToUpperInvariant().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                return parts.Length is > 0 and <= 20 && parts.All(p => p.Length <= 40 && p.All(ch => char.IsLetterOrDigit(ch) || ch is '.' or ' ' or '/'))
+                    ? string.Join(',', parts) : null;
+            }
+            var q = new PostOpsReport.Query(Id(qs["dep"]), Id(qs["arr"]), Id(qs["carrier"]), Id(qs["type"]), Id(qs["aid"]),
+                Rte(qs["route"]), Id(qs["dctr"]), Id(qs["actr"]), Id(qs["ctrs"]));
             // group= narrows the legs to one group of the grouping (drilling into it); limit= caps them.
-            string? group = qs["group"].ToString() is { Length: > 0 and <= 80 } g0 ? g0 : null;
+            string? group = qs["group"].ToString() is { Length: > 0 and <= 600 } g0 ? g0 : null;
             int limit = int.TryParse(qs["limit"], out var lim) ? Math.Clamp(lim, 1, 2000) : 500;
             static string? Day(string? v) =>
                 DateTime.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
@@ -888,6 +896,8 @@ static class TfmsRoutes
                         planAir = air.Plan, actAir = air.Act,
                         fixFirst = f.FixFirst, fixLast = f.FixLast, fixChanged = m.FixChanged,
                         hold = f.Hold, nrp = f.Nrp, edct = f.Edct, edctOk = m.EdctOk,
+                        filed = f.Filed, route = f.Route, ctrs = f.Ctrs,
+                        filedNm = m.DistNm != null ? f.FiledNm : null, flownNm = m.DistNm != null ? f.FlownNm : null, dist = m.DistNm,
                         dq = bad.Contains(f) ? true : (bool?)null,
                     };
                 }).ToList();
@@ -1058,6 +1068,73 @@ static class TfmsRoutes
                 history = first == null ? null : new { first, last },
                 stepSec = FlownTracks.StepSec, pendingHours = pending, tracks,
             }, ctx.JsonOpts);
+        });
+
+        // POET Routing Information and filed routes on the Map (guide pp 85-86, 120-121, Figures 91,
+        // 128-129). Each leg's filed route and latest amendment (sent with the search results, or
+        // looked up in flight history for legs recorded before routes were kept), resolved through
+        // NASR to points, fix list, airway list and the centers it passes through. msgs=true adds
+        // the SFDPS messages flight history kept for the first leg (Message History tab).
+        app.MapPost("/api/tfm/postops/routes", async (HttpContext c) =>
+        {
+            TrackReq? req;
+            try { req = await JsonSerializer.DeserializeAsync<TrackReq>(c.Request.Body, TrackReqJson); }
+            catch { return Results.BadRequest(new { error = "bad request" }); }
+            var asks = req?.Flights;
+            if (asks == null || asks.Count == 0 || asks.Count > 300) return Results.BadRequest(new { error = "1 to 300 flights" });
+            bool reveal = LaddService.Reveal(c);
+            var nasr = ctx.GetNasr();
+            object? One(string? text, string? dep, string? arr)
+            {
+                if (string.IsNullOrWhiteSpace(text)) return null;
+                if (nasr == null) return new { text };
+                var (pts, bad) = NasrService.ResolveNamed(text, dep, arr, nasr);
+                if (!string.IsNullOrEmpty(arr) && NasrService.LookupAirport(arr, nasr) is { } ap
+                    && (pts.Count == 0 || pts[^1].Ident != arr)) pts.Add(ap with { Ident = arr });
+                var ll = pts.Select(p => (lat: p.Lat, lon: p.Lon)).ToList();
+                var p5 = new List<int>(pts.Count * 2);
+                foreach (var p in pts) { p5.Add((int)Math.Round(p.Lat * 1e5)); p5.Add((int)Math.Round(p.Lon * 1e5)); }
+                var toks = PostOpsReport.RouteTokens(text);
+                return new
+                {
+                    text,
+                    fixes = pts.Select(p => p.Ident).Where(i => i != dep && i != arr).ToList(),
+                    airways = toks.Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, @"^[JVQTLMNPABGRHW]\d+$")).Distinct().ToList(),
+                    centers = ctx.ArtccBounds?.CentersAlong(ll),
+                    nm = ll.Count >= 2 ? (int?)Math.Round(ArtccBounds.PathNm(ll)) : null,
+                    unresolved = bad, p = p5,
+                };
+            }
+            var outp = new List<object>();
+            object? msgs = null;
+            for (int i = 0; i < asks.Count; i++)
+            {
+                var a = asks[i];
+                if (!reveal && LaddService.IsBlocked(a.Aid, null)) { outp.Add(new { i, state = "ladd" }); continue; }
+                string? filed = a.Filed, route = a.Route, hist = null;
+                JsonElement? rec = null;
+                if (string.IsNullOrWhiteSpace(filed) || (req!.Msgs && i == 0))
+                    rec = HistoryRecord(ctx, a);
+                if (string.IsNullOrWhiteSpace(filed) && rec is { } r)
+                {
+                    var orig = HStr(r, "originalRoute"); var cur = HStr(r, "route");
+                    filed = orig ?? cur;
+                    route = cur != null && cur != filed ? cur : null;
+                    hist = HStr(r, "lastSeen");
+                }
+                if (req!.Msgs && i == 0 && rec is { } r2 && r2.TryGetProperty("events", out var ev) && ev.ValueKind == JsonValueKind.Array)
+                    msgs = new
+                    {
+                        cid = HStr(r2, "computerId"), dep = HStr(r2, "origin"), arr = HStr(r2, "destination"),
+                        events = ev.EnumerateArray().Select(e => new { time = HStr(e, "time"), source = HStr(e, "source"), center = HStr(e, "center"), summary = HStr(e, "summary") }).ToList(),
+                    };
+                outp.Add(new
+                {
+                    i, state = filed == null ? "none" : "ok", fromHistory = hist != null,
+                    filed = One(filed, a.Dep, a.Arr), amended = One(route, a.Dep, a.Arr),
+                });
+            }
+            return Results.Json(new { nasr = nasr != null, routes = outp, msgs }, ctx.JsonOpts);
         });
 
         // Diversion recovery list (Diversions): SFDPS flights filed with DVRSN in the remarks, plus
@@ -1243,8 +1320,47 @@ static class TfmsRoutes
         public string? Arr { get; set; }
         public DateTime? Off { get; set; }
         public DateTime? On { get; set; }
+        public string? Filed { get; set; }
+        public string? Route { get; set; }
     }
-    sealed class TrackReq { public List<TrackAsk>? Flights { get; set; } }
+    sealed class TrackReq
+    {
+        public List<TrackAsk>? Flights { get; set; }
+        public bool Msgs { get; set; }
+    }
+
+    /// <summary>A post-ops leg's flight-history record (flight-history/, saved when SFDPS purges
+    /// the flight): the day it landed and the next one, same callsign and airports, nearest after ON.</summary>
+    static JsonElement? HistoryRecord(ServerContext ctx, TrackAsk a)
+    {
+        var t = a.On ?? a.Off;
+        if (t is not { } at || string.IsNullOrWhiteSpace(a.Aid)) return null;
+        var aid = a.Aid.Trim().ToUpperInvariant();
+        JsonElement? best = null;
+        double bestGap = double.MaxValue;
+        foreach (var day in new[] { at.Date, at.Date.AddDays(1) })
+        {
+            var date = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (!File.Exists(Path.Combine(ctx.HistoryDir, date + ".jsonl"))) continue;
+            var cand = FlightHistoryIndex.GetOrBuild(ctx.HistoryDir, date)
+                .Where(e => string.Equals(e.Callsign, aid, StringComparison.OrdinalIgnoreCase)
+                            && (a.Dep == null || HeatmapRoutes.Lid(e.Origin) == HeatmapRoutes.Lid(a.Dep))
+                            && (a.Arr == null || HeatmapRoutes.Lid(e.Destination) == HeatmapRoutes.Lid(a.Arr)))
+                .Take(20).ToList();
+            foreach (var el in FlightHistoryIndex.ReadMatching(ctx.HistoryDir, date, cand, 20))
+            {
+                if (!el.TryGetProperty("lastSeen", out var ls) || !DateTime.TryParse(ls.GetString(), CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal, out var seen)) continue;
+                var gap = (seen - at).TotalHours;
+                if (gap < -2 || gap > 30) continue;
+                if (Math.Abs(gap) < bestGap) { bestGap = Math.Abs(gap); best = el.Clone(); }
+            }
+        }
+        return best;
+    }
+
+    static string? HStr(JsonElement el, string name) =>
+        el.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String && p.GetString() is { Length: > 0 } s ? s : null;
 
     /// <summary>The flown-track hours from..to for an airspace search or volume chart. A closed hour
     /// that is recorded but not indexed (or, when owners are needed, indexed before owners were

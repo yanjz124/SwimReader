@@ -335,6 +335,8 @@ var ctlRecorder = new CtlOutcomeRecorder(Path.Combine(Directory.GetCurrentDirect
 var arrivalWatch = new ArrivalWatch();
 
 // POET FCA/FEA history (FcaHistory): every flow area TFMS publishes, kept after it ends.
+// ARTCC high boundaries for POET's filed departure/arrival center and filed centers.
+var artccBounds = new ArtccBounds(Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "ARTCC_BOUND.geojson"));
 var fcaHistory = new FcaHistory(Path.Combine(Directory.GetCurrentDirectory(), "fca-history"));
 // POET-style post-ops history: every departed TFMS leg with planned vs actual OFF/ON, air time,
 // arrival fix change, radar holding, NRP and EDCT, one line per leg in postops/. See PostOpsRecorder.
@@ -348,9 +350,39 @@ var postOps = new PostOpsRecorder(Path.Combine(Directory.GetCurrentDirectory(), 
         bool nrp = sf.Remarks is { Length: > 0 } rmk
                    && System.Text.RegularExpressions.Regex.IsMatch(rmk, @"(^|[^A-Z0-9])NRP([^A-Z0-9]|$)",
                        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var (filed, route, filedNm, flownNm, ctrs) = PostOpsRoutes(sf);
         return new PostOpsJoin(FlowOutcomeRecorder.ParseIso(sf.EdctTime), nrp,
-            FlowOutcomeRecorder.ParseIso(sf.ActualDepartureTime));
+            FlowOutcomeRecorder.ParseIso(sf.ActualDepartureTime), filed, route, filedNm, flownNm, ctrs);
     });
+
+// POET's filed route, Distance metric and filed centers for one SFDPS leg as it closes. The filed
+// route is the first one SFDPS sent; flown distance is the tracked path, joined to the airports at
+// each end when the track starts or ends near them. A track that began before a restart (no first
+// position) has no flown distance.
+(string? filed, string? route, int? filedNm, int? flownNm, string? ctrs) PostOpsRoutes(FlightState sf)
+{
+    var filed = string.IsNullOrWhiteSpace(sf.OriginalRoute) ? sf.Route : sf.OriginalRoute;
+    if (string.IsNullOrWhiteSpace(filed)) return (null, null, null, null, null);
+    var route = !string.IsNullOrWhiteSpace(sf.Route) && sf.Route != filed ? sf.Route : null;
+    var nasr = nasrData;
+    if (nasr is null) return (filed, route, null, null, null);
+    var pts = NasrService.ResolveRoute(filed, sf.Origin, sf.Destination, nasr)
+        .Select(p => (lat: p[0], lon: p[1])).ToList();
+    var dep = string.IsNullOrEmpty(sf.Origin) ? null : NasrService.LookupAirport(sf.Origin, nasr);
+    var arr = string.IsNullOrEmpty(sf.Destination) ? null : NasrService.LookupAirport(sf.Destination, nasr);
+    int? filedNm = pts.Count >= 2 ? (int)Math.Round(ArtccBounds.PathNm(pts)) : null;
+    int? flownNm = null;
+    if (sf.FirstLat is { } fl && sf.FirstLon is { } fo && sf.FlownNm > 0)
+    {
+        double nm = sf.FlownNm;
+        if (dep != null && NasrService.HaversineNm(dep.Lat, dep.Lon, fl, fo) is var d0 && d0 < 100) nm += d0;
+        if (arr != null && sf.Latitude is { } la && sf.Longitude is { } lo
+            && NasrService.HaversineNm(arr.Lat, arr.Lon, la, lo) is var d1 && d1 < 60) nm += d1;
+        flownNm = (int)Math.Round(nm);
+    }
+    var list = pts.Count >= 2 ? artccBounds.CentersAlong(pts) : new List<string>();
+    return (filed, route, filedNm, flownNm, list.Count > 0 ? string.Join(' ', list) : null);
+}
 
 // STARS bridge — vNAS profile cache (no Solace; HTTP fetch from data-api.vnas.vatsim.net)
 var starsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
@@ -664,6 +696,7 @@ var serverCtx = new ServerContext
     Arrivals = arrivalWatch,
     PostOps = postOps,
     FcaHistory = fcaHistory,
+    ArtccBounds = artccBounds,
     FindAirport = airportDir.Find,
     Rvr = apdsRvr,
     Datis = datis,
@@ -2182,6 +2215,7 @@ void ProcessFlight(XElement flight, string rawXml)
                         if (dlat > 0.0001 || dlon > 0.0001)
                             state.AddPosition(state.Latitude.Value, state.Longitude.Value, GetHistSym(state));
                     }
+                    state.AccumulateFlown(lat, lon);
                     state.Latitude = lat;
                     state.Longitude = lon;
                     state.LastPositionTime = DateTime.UtcNow;

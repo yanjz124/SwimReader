@@ -62,6 +62,7 @@ class ServerContext
     public ArrivalWatch? Arrivals { get; init; }
     public PostOpsRecorder? PostOps { get; init; }
     public FcaHistory? FcaHistory { get; init; }
+    public ArtccBounds? ArtccBounds { get; init; }
     /// <summary>OurAirports/NASR airport lookup (for an airport's time zone). Null in tests.</summary>
     public Func<string?, AirportDirectory.Airport?>? FindAirport { get; init; }
 

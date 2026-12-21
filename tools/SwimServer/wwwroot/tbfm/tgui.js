@@ -36,17 +36,35 @@ let board = null;
 let clockOffset = 0;          // server clock minus ours, so "now" is the feed's now
 let lastOk = 0;
 const params = new URLSearchParams(location.search);
+// The view (timeline type, range, offset, sides and which timelines) is kept per airport, so the
+// TGUI reopens as it was left, in the TMU workstation (which opens the bare URL) and standalone.
+// A link that carries its own view in the query wins.
+const VIEW_KEY = 'tgui.view.v1';
+const VIEW_PARAMS = ['mode', 'win', 'off', 'left', 'tl'];
+let savedView = null;
+if (!VIEW_PARAMS.some(k => params.has(k))) {
+    try { savedView = (JSON.parse(localStorage.getItem(VIEW_KEY) || '{}') || {})[APT] || null; } catch (e) { savedView = null; }
+    if (savedView) {
+        for (const k of ['mode', 'win', 'off', 'left']) if (savedView[k] != null) params.set(k, savedView[k]);
+    }
+}
 const state = {
-    mode: params.get('mode') || 'rwy',
+    mode: ['rwy', 'mfx', 'pt'].includes(params.get('mode')) ? params.get('mode') : 'rwy',
     win: +params.get('win') || 60,
     off: Math.max(0, Math.min(30, +params.get('off') || 0)),   // minutes shown below the reference line
     left: params.get('left') === 'sta' ? 'sta' : 'eta',
     sel: { rwy: null, mfx: null, pt: null },   // null = not chosen yet, pick defaults
+    chosen: new Set(),        // modes whose timelines the user picked (only these are saved)
     found: null,              // Find Aircraft's matches, shown in reverse video for a while
     hover: null,
     pick: null,
 };
-if (params.get('tl')) state.sel[state.mode] = new Set(params.get('tl').split(',').filter(Boolean));
+if (params.get('tl')) { state.sel[state.mode] = new Set(params.get('tl').split(',').filter(Boolean)); state.chosen.add(state.mode); }
+else if (savedView && savedView.sel) {
+    for (const m of ['rwy', 'mfx', 'pt']) {
+        if (Array.isArray(savedView.sel[m])) { state.sel[m] = new Set(savedView.sel[m]); state.chosen.add(m); }
+    }
+}
 
 const now = () => Date.now() + clockOffset;
 
@@ -152,6 +170,7 @@ $('tg-chips').addEventListener('click', e => {
     const k = b.dataset.k;
     sel.has(k) ? sel.delete(k) : sel.add(k);
     state.sel[state.mode] = sel;
+    state.chosen.add(state.mode);
     saveUrl();
     render();
 });
@@ -619,11 +638,13 @@ $('ctl-apply').onclick = () => {
     const sel = state.sel[state.mode] || new Set();
     if (v && v !== ctlKey) { if (ctlKey) sel.delete(ctlKey); sel.add(v); }
     state.sel[state.mode] = sel;
+    state.chosen.add(state.mode);
     saveUrl(); render(); openCtl(v);
 };
 $('ctl-remove').onclick = () => {
     const sel = state.sel[state.mode];
     if (sel && ctlKey) sel.delete(ctlKey);
+    state.chosen.add(state.mode);
     saveUrl(); closeWin('w-ctl'); render();
 };
 
@@ -730,6 +751,15 @@ function saveUrl() {
     if (sel && sel.size) p.set('tl', [...sel].join(','));
     const qs = p.toString();
     history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+    try {
+        const all = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}') || {};
+        const selOut = {};
+        // Only timelines the user picked: a default chosen while traffic was light would
+        // otherwise be kept as if it were a choice.
+        for (const m of state.chosen) if (state.sel[m]) selOut[m] = [...state.sel[m]];
+        all[APT] = { mode: state.mode, win: state.win, off: state.off, left: state.left, sel: selOut };
+        localStorage.setItem(VIEW_KEY, JSON.stringify(all));
+    } catch (e) { /* private window */ }
 }
 
 $('tg-mode').value = state.mode;

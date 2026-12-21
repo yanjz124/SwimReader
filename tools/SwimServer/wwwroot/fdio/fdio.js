@@ -22,6 +22,9 @@
   }
   function setScale(d) { stripScale = Math.min(200, Math.max(50, stripScale + d)); save("fdio.scale", stripScale); applyScale(); }
   applyScale();
+  // One panel at a time, full screen (iPad), or all of them. Touch screens start with one.
+  let view = load("fdio.view", null);   // "printer", a bay name, or "crt"
+  let oneMode = load("fdio.one", matchMedia("(pointer: coarse)").matches);
   const posKey = () => setup.mode === "enroute" ? `fdio.v1.${setup.fac}.${setup.sec}` : `fdio.v1.${setup.apts.join(",")}.${setup.pos}`;
   function persist() { if (setup) save(posKey(), st); }
   function fresh() { return { printed: {}, tray: [], bays: {}, notes: {}, amend: {}, local: {}, seq: 0, online: true, queue: [] }; }
@@ -286,7 +289,7 @@
     if (!p.key || setup?.xo === false || ["blank", "test", "diag", "advzy"].includes(p.kind) || !(p.rev > 0)) return false;
     let changed = false;
     for (const d of copiesOf(p.key)) {
-      if (d === p || d.xo || !(d.rev < p.rev)) continue;
+      if (d === p || d.xo || d.xoOff || !(d.rev < p.rev)) continue;
       d.xo = "rev"; changed = true;
     }
     if (changed) renderBays();
@@ -317,7 +320,7 @@
       if (d.kind === "dep") { if (d.xo === "auto") { delete d.xo; changed = true; } continue; }
       if (keys.has(d.key)) { if (d.xo === "auto") { delete d.xo; changed = true; } continue; }
       const seen = st.seen[d.key];
-      if (setup.xo !== false && !d.xo && seen && now - seen >= XO_MIN * 60000) { d.xo = "auto"; changed = true; }
+      if (setup.xo !== false && !d.xo && !d.xoOff && seen && now - seen >= XO_MIN * 60000) { d.xo = "auto"; changed = true; }
     }
     for (const k of Object.keys(st.seen)) if (now - st.seen[k] > 24 * 3600000) delete st.seen[k];
     return changed;
@@ -447,10 +450,11 @@
     t.replaceChildren(...st.tray.map((d) => {
       const s = drawStrip(d);
       if (d.id === freshId) s.classList.add("fresh");
-      s.title = ["blank", "test", "diag", "advzy"].includes(d.kind) ? "Click to post, right-click to discard" : `Printed ${d.at}Z. Click to post in the bay.`;
+      s.title = ["blank", "test", "diag", "advzy"].includes(d.kind) ? "Click to post. Alt+click to discard, right-click for the strip menu" : `Printed ${d.at}Z. Click to post in the bay, or drag it to a bay or the trash.`;
       return s;
     }));
     t.scrollTop = top;
+    renderTabs();
   }
 
   function bayNames() {
@@ -476,17 +480,20 @@
       if (!items.length) list.append(el("div", "empty", "EMPTY"));
       for (const d of items) {
         const h = el("div", "holder" + (d.id === selected ? " sel" : ""));
-        h.draggable = true; h.dataset.id = d.id; h.dataset.bay = name;
+        h.dataset.id = d.id; h.dataset.bay = name;
         h.append(drawStrip(d));
         list.append(h);
       }
       list.dataset.bay = name;
+      bay.dataset.bay = name;
+      if (oneMode && view === name) bay.classList.add("on");
       bay.append(list);
       return bay;
     }));
     row.scrollLeft = left;
     row.querySelectorAll(".bl").forEach((l) => { if (keep[l.dataset.bay]) l.scrollTop = keep[l.dataset.bay]; });
     if (window.scrollY !== winY) window.scrollTo(window.scrollX, winY);
+    renderTabs();
   }
 
   function findBay(id) {
@@ -497,63 +504,50 @@
     return null;
   }
 
-  // ── Mouse: tray → bay, reorder, pull, pen notes ────────────────────────────────────────────
-  $("tray").addEventListener("click", (e) => {
-    const s = e.target.closest(".strip"); if (!s) return;
-    const i = st.tray.findIndex((d) => d.id === s.dataset.id); if (i < 0) return;
-    const [d] = st.tray.splice(i, 1);
-    const b = bayFor(d);
-    (st.bays[b] ||= []).push(d);
-    persist(); renderTray(); renderBays();
-  });
-  $("tray").addEventListener("contextmenu", (e) => {
-    const s = e.target.closest(".strip"); if (!s) return;
-    e.preventDefault();
-    st.tray = st.tray.filter((d) => d.id !== s.dataset.id);
-    persist(); renderTray();
-  });
-
-  let dragId = null;
+  // ── Strip handling (ours, owner's choices 2026-12-21; ledger D24-D26) ────────────────────────
+  // Mouse: click a tray strip to post it; click a bay strip to highlight it; Alt+click pulls a
+  // strip; right-click opens the strip menu; drag moves a strip (onto a bay, a bay tab or the
+  // trash); double-click writes a pen note. Touch: tap as a click; press and hold, then drag to
+  // move; press and hold and let go for the strip menu. One pointer path serves both, since
+  // HTML5 drag and drop does not work by touch.
   const bays = $("bays");
-  bays.addEventListener("dragstart", (e) => { const h = e.target.closest(".holder"); if (!h) return; dragId = h.dataset.id; e.dataTransfer.effectAllowed = "move"; });
-  bays.addEventListener("dragover", (e) => {
-    if (!dragId) return; e.preventDefault();
-    for (const o of bays.querySelectorAll(".over")) o.classList.remove("over");
-    const h = e.target.closest(".holder"); if (h) h.classList.add("over");
-  });
-  bays.addEventListener("drop", (e) => {
-    if (!dragId) return; e.preventDefault();
-    const from = findBay(dragId); if (!from) return;
-    const [d] = from.list.splice(from.i, 1);
-    const h = e.target.closest(".holder");
-    const listEl = e.target.closest(".bl");
-    const to = h ? h.dataset.bay : listEl ? listEl.dataset.bay : from.name;
+  const trayEl = $("tray");
+  const where = (id) => {
+    const t = st.tray.findIndex((d) => d.id === id);
+    if (t >= 0) return { tray: true, list: st.tray, i: t, d: st.tray[t] };
+    const b = findBay(id); return b ? { name: b.name, list: b.list, i: b.i, d: b.list[b.i] } : null;
+  };
+  function pull(id) {
+    const w = where(id); if (!w) return;
+    w.list.splice(w.i, 1); delete st.notes[id];
+    if (selected === id) selected = null;
+    persist(); w.tray ? renderTray() : renderBays();
+  }
+  function post(id) {
+    const i = st.tray.findIndex((d) => d.id === id); if (i < 0) return;
+    const [d] = st.tray.splice(i, 1);
+    (st.bays[bayFor(d)] ||= []).push(d);
+    persist(); renderTray(); renderBays();
+  }
+  // Put a strip in bay `to`, before strip `beforeId` (or at the end).
+  function moveTo(id, to, beforeId) {
+    const w = where(id); if (!w || !to) return;
+    if (beforeId === id) return;
+    const [d] = w.list.splice(w.i, 1);
     const arr = (st.bays[to] ||= []);
-    const at = h ? arr.findIndex((x) => x.id === h.dataset.id) : -1;
+    const at = beforeId ? arr.findIndex((x) => x.id === beforeId) : -1;
     if (at >= 0) arr.splice(at, 0, d); else arr.push(d);
-    dragId = null; persist(); renderBays();
-  });
-  bays.addEventListener("dragend", () => { dragId = null; for (const o of bays.querySelectorAll(".over")) o.classList.remove("over"); });
-  bays.addEventListener("click", (e) => {
-    const h = e.target.closest(".holder"); if (!h) return;
-    selected = selected === h.dataset.id ? null : h.dataset.id;
-    for (const x of bays.querySelectorAll(".holder")) x.classList.toggle("sel", x.dataset.id === selected);
-  });
-  bays.addEventListener("contextmenu", (e) => {
-    const h = e.target.closest(".holder"); if (!h) return;
-    e.preventDefault();
-    const f = findBay(h.dataset.id); if (!f) return;
-    f.list.splice(f.i, 1); delete st.notes[h.dataset.id];
-    persist(); renderBays();
-  });
-  bays.addEventListener("dblclick", (e) => {
-    const s = e.target.closest(".strip"); if (!s) return;
+    persist(); if (w.tray) renderTray(); renderBays();
+  }
+
+  function openNote(s, cx, cy) {
     const r = s.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 100;
+    const x = (cx - r.left) / r.width * 100, y = (cy - r.top) / r.height * 100;
     const best = noteBlockAt(!s.classList.contains("enr"), x, y, r.width, r.height);
     if (!best) return;
     const box = $("note"), inp = $("noteIn");
-    box.hidden = false; box.style.left = e.clientX + "px"; box.style.top = e.clientY + "px";
+    box.hidden = false;
+    box.style.left = Math.min(cx, innerWidth - 170) + "px"; box.style.top = Math.min(cy, innerHeight - 40) + "px";
     inp.value = st.notes[s.dataset.id]?.[best] || "";
     inp.focus();
     const done = (keep) => {
@@ -566,7 +560,189 @@
     };
     inp.onkeydown = (k) => { if (k.key === "Enter") done(true); else if (k.key === "Escape") done(false); };
     inp.onblur = () => done(true);
+  }
+
+  // The strip menu (right-click, or press and hold by touch).
+  const menu = $("smenu");
+  function closeMenu() { menu.hidden = true; menu.replaceChildren(); }
+  function openMenu(s, cx, cy) {
+    const id = s.dataset.id, w = where(id); if (!w) return;
+    const items = [];
+    if (w.tray) {
+      for (const b of bayNames()) items.push([`POST TO ${b}`, () => moveTo(id, b)]);
+    } else {
+      for (const b of bayNames()) if (b !== w.name) items.push([`MOVE TO ${b}`, () => moveTo(id, b)]);
+      items.push(["MOVE TO TOP", () => moveTo(id, w.name, w.list[0]?.id)]);
+      items.push(["WRITE IN THIS BOX", () => openNote(s, cx, cy)]);
+      if (st.notes[id] && Object.keys(st.notes[id]).length) items.push(["ERASE NOTES", () => { delete st.notes[id]; persist(); renderBays(); }]);
+    }
+    items.push([w.d.xo ? "REMOVE X" : "CROSS OUT", () => {
+      // A hand-removed X stays off: the automatic cross-outs skip that strip from then on.
+      if (w.d.xo) { delete w.d.xo; w.d.xoOff = true; } else { w.d.xo = "hand"; delete w.d.xoOff; }
+      persist(); w.tray ? renderTray() : renderBays();
+    }]);
+    items.push(["DELETE", () => pull(id), "del"]);
+    menu.replaceChildren(el("div", "mh", w.d.acid || w.d.aid || up(w.d.kind)), ...items.map(([t, fn, c]) => {
+      const b = el("button", c || "", t); b.type = "button";
+      b.addEventListener("click", () => { closeMenu(); fn(); });
+      return b;
+    }));
+    menu.hidden = false;
+    const r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(cx, innerWidth - r.width - 4)) + "px";
+    menu.style.top = Math.max(4, Math.min(cy, innerHeight - r.height - 4)) + "px";
+  }
+  document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) closeMenu(); });
+  addEventListener("resize", closeMenu);
+  // Not on "scroll": every re-render restores the lists' scroll positions, which fires it.
+  addEventListener("wheel", closeMenu, { passive: true });
+
+  // Where a dragged strip would land, from the point under the finger or cursor.
+  function dropAt(cx, cy) {
+    const t = document.elementFromPoint(cx, cy); if (!t) return null;
+    if (t.closest("#trash")) return { trash: true, el: $("trash") };
+    const tab = t.closest(".vtab[data-bay]"); if (tab) return { bay: tab.dataset.bay, el: tab };
+    const h = t.closest(".holder"); if (h) return { bay: h.dataset.bay, before: h.dataset.id, el: h };
+    const l = t.closest(".bl"); if (l) return { bay: l.dataset.bay, el: l };
+    return null;
+  }
+
+  let drag = null;     // { id, s, sx, sy, mode: "wait"|"drag", timer, ghost, over, pointerId, touch }
+  const HOLD_MS = 450, SLOP = 8;
+  function startDrag(cx, cy) {
+    drag.mode = "drag";
+    const g = drag.s.cloneNode(true);
+    g.classList.add("ghost"); g.classList.remove("fresh");
+    const r = drag.s.getBoundingClientRect();
+    drag.dx = cx - r.left; drag.dy = cy - r.top;
+    document.body.append(g); drag.ghost = g;
+    drag.s.classList.add("lifted");
+    document.body.classList.add("dragging");
+    moveGhost(cx, cy);
+  }
+  function moveGhost(cx, cy) {
+    drag.ghost.style.left = (cx - drag.dx) + "px"; drag.ghost.style.top = (cy - drag.dy) + "px";
+    const at = dropAt(cx, cy);
+    if (drag.over && drag.over !== at?.el) drag.over.classList.remove("over");
+    drag.over = at?.el || null; if (drag.over) drag.over.classList.add("over");
+    // Hovering a bay tab opens that bay, so the strip can be placed among its strips.
+    if (at && !at.trash && at.el.classList.contains("vtab") && !drag.tabTimer) {
+      const b = at.bay; drag.tabTimer = setTimeout(() => { if (drag) { drag.tabTimer = null; showView(b); } }, 500);
+    } else if ((!at || !at.el.classList.contains("vtab")) && drag.tabTimer) { clearTimeout(drag.tabTimer); drag.tabTimer = null; }
+  }
+  function endDrag(cx, cy, cancel) {
+    const d = drag; drag = null;
+    clearTimeout(d.timer); clearTimeout(d.tabTimer);
+    if (d.mode !== "drag") return false;
+    d.ghost.remove(); d.s.classList.remove("lifted");
+    document.body.classList.remove("dragging");
+    if (d.over) d.over.classList.remove("over");
+    if (cancel) return true;
+    const at = dropAt(cx, cy);
+    if (at?.trash) pull(d.id);
+    else if (at?.bay) moveTo(d.id, at.bay, at.before);
+    return true;
+  }
+  let swallowClick = false;
+  function onDown(e) {
+    if (drag || e.button !== 0 || e.altKey) return;
+    const s = e.target.closest(".strip"); if (!s || !s.dataset.id) return;
+    const touch = e.pointerType !== "mouse";
+    drag = { id: s.dataset.id, s, sx: e.clientX, sy: e.clientY, mode: "wait", touch, pointerId: e.pointerId };
+    if (touch) drag.timer = setTimeout(() => {
+      if (!drag || drag.mode !== "wait") return;
+      drag.mode = "held"; s.classList.add("held");
+      if (navigator.vibrate) navigator.vibrate(15);
+    }, HOLD_MS);
+  }
+  function onMove(e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const far = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > SLOP;
+    if (drag.mode === "wait") {
+      if (!far) return;
+      if (drag.touch) { clearTimeout(drag.timer); drag = null; return; }  // a scroll, not a drag
+      startDrag(e.clientX, e.clientY);
+    } else if (drag.mode === "held") {
+      if (!far) return;
+      drag.s.classList.remove("held"); startDrag(e.clientX, e.clientY);
+    }
+    if (drag.mode === "drag") { e.preventDefault(); moveGhost(e.clientX, e.clientY); }
+  }
+  function onUp(e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const d = drag;
+    if (d.mode === "held") {
+      drag = null; d.s.classList.remove("held");
+      swallowClick = true; setTimeout(() => { swallowClick = false; }, 400);
+      openMenu(d.s, e.clientX, e.clientY);
+      return;
+    }
+    if (endDrag(e.clientX, e.clientY, e.type === "pointercancel")) { swallowClick = true; setTimeout(() => { swallowClick = false; }, 0); }
+  }
+  for (const root of [trayEl, bays]) {
+    root.addEventListener("pointerdown", onDown);
+    root.addEventListener("dragstart", (e) => e.preventDefault());
+  }
+  addEventListener("pointermove", onMove, { passive: false });
+  addEventListener("pointerup", onUp);
+  addEventListener("pointercancel", onUp);
+  // iOS starts a scroll on its own unless the touchmove is cancelled once a strip is held.
+  addEventListener("touchmove", (e) => { if (drag && drag.mode !== "wait") e.preventDefault(); }, { passive: false });
+
+  function onClick(e, inTray) {
+    if (swallowClick) { e.preventDefault(); return; }
+    const s = e.target.closest(".strip"); if (!s || !s.dataset.id) return;
+    if (e.altKey) { e.preventDefault(); pull(s.dataset.id); return; }
+    if (inTray) { post(s.dataset.id); return; }
+    selected = selected === s.dataset.id ? null : s.dataset.id;
+    for (const x of bays.querySelectorAll(".holder")) x.classList.toggle("sel", x.dataset.id === selected);
+  }
+  trayEl.addEventListener("click", (e) => onClick(e, true));
+  bays.addEventListener("click", (e) => onClick(e, false));
+  for (const root of [trayEl, bays]) root.addEventListener("contextmenu", (e) => {
+    const s = e.target.closest(".strip"); if (!s || !s.dataset.id) return;
+    e.preventDefault();
+    if (drag && drag.touch) return;  // press and hold opens the menu on release
+    openMenu(s, e.clientX, e.clientY);
   });
+  bays.addEventListener("dblclick", (e) => {
+    const s = e.target.closest(".strip"); if (!s) return;
+    openNote(s, e.clientX, e.clientY);
+  });
+  $("trash").addEventListener("click", () => {
+    const t = $("trash"); t.classList.add("hint"); setTimeout(() => t.classList.remove("hint"), 1200);
+  });
+
+  // ── View: every panel at once, or one at a time full screen (iPad) ─────────────────────────
+  function showView(v) {
+    view = v; save("fdio.view", v);
+    const desk = document.querySelector(".desk");
+    desk.dataset.view = v === "printer" || v === "crt" ? v : "bay";
+    for (const b of bays.querySelectorAll(".bay")) b.classList.toggle("on", b.dataset.bay === v);
+    for (const t of document.querySelectorAll(".vtab")) t.classList.toggle("on", t.dataset.v === v);
+    closeMenu();
+  }
+  function setOne(on) {
+    oneMode = on; save("fdio.one", on);
+    document.body.classList.toggle("one", on);
+    $("btnView").textContent = on ? "ALL PANELS" : "ONE BAY";
+    renderTabs();
+    if (on) showView(view && (view === "printer" || view === "crt" || bayNames().includes(view)) ? view : bayNames()[0]);
+  }
+  function renderTabs() {
+    const tabs = $("vtabs"); if (!setup || !st) return;
+    const n = (name) => (st.bays[name] || []).length;
+    const mk = (v, label, count, bay) => {
+      const t = el("button", "vtab" + (v === view ? " on" : ""));
+      t.type = "button"; t.dataset.v = v; if (bay) t.dataset.bay = v;
+      t.append(label); if (count != null) t.append(el("span", "cnt", String(count)));
+      t.addEventListener("click", () => showView(v));
+      return t;
+    };
+    tabs.replaceChildren(mk("printer", "PRINTER", st.tray.length), ...bayNames().map((b) => mk(b, b, n(b), true)), mk("crt", "TERMINAL"));
+  }
+  $("btnView").addEventListener("click", () => setOne(!oneMode));
 
   // ── Printer buttons ────────────────────────────────────────────────────────────────────────
   $("btnOnline").addEventListener("click", () => {
@@ -769,7 +945,7 @@
     $("crtOut").replaceChildren();
     out("FDIO READY " + utc() + "Z");
     out("SR <FLID> STRIP REQUEST · FP AID TYP [BCN] SPD FIX TIM RAL RTE [RMK ...] · AM <FLID> <FIELD> <DATA> · DM <FLID> [TIME] · TD TEST", "rj");
-    renderTray(); renderBays(); renderStatus();
+    renderTray(); renderBays(); renderStatus(); setOne(oneMode);
     poll(); pollAdvisories();
   }
 

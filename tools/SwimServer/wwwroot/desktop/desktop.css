@@ -5,6 +5,8 @@
 
 /* GNOME 2 desktop launchers: a 48px icon over a white label with a dark shadow */
 .icons { position: absolute; left: 10px; top: 10px; bottom: 10px; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 4px 10px; }
+.icons.right { left: auto; right: 10px; flex-wrap: wrap-reverse; align-content: flex-start; }
+.icons .icol { flex-basis: 100%; width: 0; }
 .dicon { width: 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 2px; border: 1px solid transparent; border-radius: 3px; cursor: default; outline: none; }
 .dicon.sel { background: rgba(134,171,217,.45); border-color: rgba(255,255,255,.5); }
 .dicon .lbl { color: #fff; text-align: center; font: 12px 'DejaVu Sans', Verdana, sans-serif; text-shadow: 1px 1px 2px #000, 0 0 3px #000; line-height: 1.2; }
@@ -20,6 +22,25 @@
 .img.wsicon::after { content: ''; position: absolute; left: 8px; top: 11px; width: 26px; height: 18px; background: #000; border: 2px solid #4c8ccc; border-top-width: 4px; }
 .img.web { width: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #cfe6ff, #3a78c8 55%, #1d4f8f); }
 .img.web::after { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: rgba(255,255,255,.6); box-shadow: 0 -9px 0 rgba(255,255,255,.4), 0 9px 0 rgba(255,255,255,.4); }
+
+/* Research pages: a report sheet with a bar chart */
+.img.doc { width: 36px; background: #fff; border: 1px solid #888; border-radius: 1px; }
+.img.doc::before { content: ''; position: absolute; right: -1px; top: -1px; border: 6px solid; border-color: #6a8fbf #6a8fbf #dbe6f3 #dbe6f3; }
+.img.doc::after { content: ''; position: absolute; left: 6px; right: 7px; bottom: 6px; height: 22px;
+    background: linear-gradient(90deg, #3a78c8 0 5px, transparent 5px 8px, #d9822b 8px 13px, transparent 13px 16px, #4f9a3a 16px 21px, transparent 21px) bottom / 100% 100% no-repeat;
+    clip-path: polygon(0 40%, 5px 40%, 5px 100%, 8px 100%, 8px 10%, 13px 10%, 13px 100%, 16px 100%, 16px 60%, 21px 60%, 21px 100%, 0 100%); }
+
+/* A folder (GNOME 2 manila folder) and its file-manager window */
+.img.folder { width: 46px; height: 34px; margin-top: 6px; border-radius: 2px 3px 3px 3px; background: linear-gradient(#f3d58f, #d9a940); border: 1px solid #9a7426; }
+.img.folder::before { content: ''; position: absolute; left: -1px; top: -6px; width: 18px; height: 6px; background: #e8c272; border: 1px solid #9a7426; border-bottom: 0; border-radius: 3px 3px 0 0; }
+.xw.fm .xbody { display: flex; flex-direction: column; background: #edeceb; }
+.fmloc { padding: 4px 6px; border-bottom: 1px solid #b2aea8; font: 12px 'DejaVu Sans', Verdana, sans-serif; }
+.fmcrumb { display: inline-block; padding: 2px 10px; border: 1px solid #8f8a84; border-radius: 3px; background: linear-gradient(#fff, #e4e2df); font-weight: bold; }
+.fmview { flex: 1; overflow: auto; background: #fff; border: 1px solid #b2aea8; margin: 4px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 8px; }
+.fmview .dicon .lbl { color: #000; text-shadow: none; }
+.fmview .dicon.sel { background: #86abd9; border-color: #5a85bd; }
+.fmview .dicon.sel .lbl { color: #fff; }
+.fmstat { padding: 2px 8px 4px; color: #555; font: 11px 'DejaVu Sans', Verdana, sans-serif; }
 
 /* Desktop dialogs: the GTK dialog body from ws.css inside an X frame */
 .xw.dlg .xbody { background: #edeceb; border-color: #b2aea8; }
@@ -122,3 +143,9 @@ html.gtk-dark .luser { color: #eeeeec; }
 .gmenu .gi .gck { display: inline-block; width: 12px; margin-left: -2px; }
 .pwho.link { cursor: pointer; }
 .pwho.link:hover { text-decoration: underline; }
+html.gtk-dark .xw.fm .xbody { background: var(--gnome); }
+html.gtk-dark .fmloc { border-bottom-color: #151514; color: #eeeeec; }
+html.gtk-dark .fmcrumb { background: linear-gradient(#55534f, #44423f); border-color: #1e1e1d; color: #eeeeec; }
+html.gtk-dark .fmview { background: #262626; border-color: #151514; }
+html.gtk-dark .fmview .dicon .lbl { color: #eeeeec; }
+html.gtk-dark .fmstat { color: #a8a8a2; }

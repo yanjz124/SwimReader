@@ -1,0 +1,34 @@
+/* NAS Map in the GTK look of the home desktop: the map stays dark (it is a traffic picture);
+   the bar, control panel, detail pane and tooltip become GTK panes in the light or dark palette
+   (shared/gtk-theme.css). Map labels (flow chips, FCA labels) keep their own colors. */
+html.gtk .bar, html.gtk .panel, html.gtk .detail, html.gtk .ctl.open, html.gtk .tip {
+    background: var(--g-bg); border: 1px solid var(--g-dark); border-radius: 0; color: var(--g-fg);
+    box-shadow: 2px 2px 6px rgba(0,0,0,.35); font-family: 'DejaVu Sans', Verdana, sans-serif; }
+html.gtk .bar .brand, html.gtk .grp-h, html.gtk .ctl-toggle, html.gtk .d-head, html.gtk .d-sec, html.gtk .scale-label, html.gtk .tip .t1 { color: var(--g-fg); }
+html.gtk .grp-h, html.gtk .d-sec { font-weight: bold; letter-spacing: 0; }
+html.gtk .d-head { background: var(--g-hdr); border-bottom-color: var(--g-edge); }
+html.gtk #status { color: var(--g-fg2); }
+html.gtk #status.ok { color: var(--g-ok); }
+html.gtk #status.bad { color: var(--g-bad); }
+html.gtk #counts, html.gtk .note em, html.gtk .d-route, html.gtk .tip .t2 { color: var(--g-fg2); }
+html.gtk #counts b, html.gtk .d-row .v { color: var(--g-fg); }
+html.gtk .warn { color: var(--g-warn); }
+html.gtk .search input { background: var(--g-base); color: var(--g-fg); border: 1px solid var(--g-entry-edge); }
+html.gtk .search input::placeholder { color: var(--g-fg3); }
+html.gtk .search button, html.gtk .d-head button { background: var(--g-btn); color: var(--g-fg); border: 1px solid var(--g-dark); }
+html.gtk .search button:hover, html.gtk .d-head button:hover { background: var(--g-btn-hi); color: var(--g-fg); }
+html.gtk .grp { border-bottom-color: var(--g-line); }
+html.gtk .ctl label { color: var(--g-fg); }
+html.gtk .ctl label .n, html.gtk .scale-ticks, html.gtk .note, html.gtk .d-row .k, html.gtk .d-empty, html.gtk .tip .t3,
+html.gtk .lbfields label, html.gtk body.by-value .ctl .sym { color: var(--g-fg2); }
+html.gtk .ctl select { background: var(--g-btn); color: var(--g-fg); border: 1px solid var(--g-dark); border-radius: 3px; }
+html.gtk .ctl input[type=checkbox] { accent-color: var(--g-sel-edge); }
+html.gtk .scale-bar { border-color: var(--g-dark); }
+/* Class colors on a light pane */
+html.gtk:not(.gtk-dark) .c-enroute { color: #0a6fa8; }
+html.gtk:not(.gtk-dark) .c-terminal { color: #1e7a2e; }
+html.gtk:not(.gtk-dark) .c-surface { color: #9a6a00; }
+html.gtk:not(.gtk-dark) .c-untagged { color: #5a45c8; }
+html.gtk:not(.gtk-dark) .c-vehicle { color: #1a8078; }
+html.gtk .leaflet-control-zoom a { background: var(--g-btn); color: var(--g-fg); border-color: var(--g-dark); }
+html.gtk .leaflet-control-zoom a:hover { background: var(--g-btn-hi); }

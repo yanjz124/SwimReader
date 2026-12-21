@@ -15,7 +15,7 @@ static class ItwsRoutes
         app.MapGet("/itws", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "itws", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "itws/index.html");
         });
 
         // Register literal /itws/ws BEFORE /itws/ws/{airport}
@@ -102,7 +102,7 @@ static class ItwsRoutes
         app.MapGet("/itws/{airport:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string airport) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "itws", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "itws/index.html");
         });
 
         // REST API — all endpoints return JSON unless otherwise noted.

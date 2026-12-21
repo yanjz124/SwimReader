@@ -42,4 +42,78 @@ internal static class AssetVersion
     /// </summary>
     public static string Stamp(string html, long ver) =>
         Tag.Replace(html, m => $"{m.Groups[1].Value}=\"{m.Groups[2].Value}?v={ver}\"");
+
+    /// <summary>
+    /// The version a page's tags get: the newest .js/.css mtime (as ticks) in the page's own
+    /// folder, <c>shared/</c>, and every folder a rooted tag on the page points into
+    /// (<c>/tbfm/map.js</c> from a TFM page). The fallback for a tag <see cref="StampFiles"/>
+    /// cannot resolve to a file.
+    /// </summary>
+    public static long VersionFor(string html, string webRoot, string pageDir)
+    {
+        var dirs = new HashSet<string>(StringComparer.Ordinal) { pageDir, Path.Combine(webRoot, "shared") };
+        foreach (Match m in Tag.Matches(html))
+        {
+            var path = m.Groups[2].Value;
+            if (!path.StartsWith('/')) continue;
+            var dir = Path.GetDirectoryName(Path.Combine(webRoot, path.TrimStart('/')));
+            if (dir != null) dirs.Add(dir);
+        }
+        long ver = 0;
+        foreach (var d in dirs)
+        {
+            if (!Directory.Exists(d)) continue;
+            foreach (var f in Directory.EnumerateFiles(d))
+                if (f.EndsWith(".js", StringComparison.Ordinal) || f.EndsWith(".css", StringComparison.Ordinal))
+                    ver = Math.Max(ver, File.GetLastWriteTimeUtc(f).Ticks);
+        }
+        return ver;
+    }
+
+    /// <summary>
+    /// Stamp each tag with <b>its own file's</b> mtime (ticks), resolving rooted paths against
+    /// <paramref name="webRoot"/> and relative ones against <paramref name="pageDir"/>. A tag whose
+    /// file cannot be found (a page with a &lt;base href&gt;, a generated asset) gets the folder
+    /// version from <see cref="VersionFor"/>. Per-file stamps are what make a year-long cache
+    /// safe: the URL changes exactly when that file does.
+    /// </summary>
+    public static string StampFiles(string html, string webRoot, string pageDir)
+    {
+        long? fallback = null;
+        return Tag.Replace(html, m =>
+        {
+            var path = m.Groups[2].Value;
+            var full = path.StartsWith('/')
+                ? Path.Combine(webRoot, path.TrimStart('/'))
+                : Path.Combine(pageDir, path);
+            long ver = File.Exists(full)
+                ? File.GetLastWriteTimeUtc(full).Ticks
+                : fallback ??= VersionFor(html, webRoot, pageDir);
+            return $"{m.Groups[1].Value}=\"{path}?v={ver}\"";
+        });
+    }
+
+    /// <summary>
+    /// Serve a wwwroot page (<paramref name="relPath"/> like <c>"tdls/airport.html"</c>) with its
+    /// tags stamped per file. The page itself is never cached (<c>no-cache</c>), so the stamps it
+    /// carries are always current.
+    /// </summary>
+    public static async Task ServePage(HttpContext c, string webRoot, string relPath)
+    {
+        var full = Path.Combine(webRoot, relPath);
+        var html = await File.ReadAllTextAsync(full);
+        c.Response.Headers.CacheControl = "no-cache";
+        c.Response.ContentType = "text/html; charset=utf-8";
+        await c.Response.WriteAsync(StampFiles(html, webRoot, Path.GetDirectoryName(full)!));
+    }
+
+    /// <summary>
+    /// True when a static-file request's <c>?v=</c> is that file's own mtime in ticks, i.e. the
+    /// URL names one exact build of the file and may be cached for a year. Anything else (a
+    /// hand-kept <c>?v=4</c>, or a folder-wide version that some other file set) stays
+    /// <c>no-cache</c>: the file could change while that URL stays the same.
+    /// </summary>
+    public static bool IsStamped(string? v, long fileTicks) =>
+        long.TryParse(v, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var t)
+        && t == fileTicks;
 }

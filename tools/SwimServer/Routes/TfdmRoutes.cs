@@ -14,7 +14,7 @@ static class TfdmRoutes
         app.MapGet("/tfdm", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tfdm", "directory.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "tfdm/directory.html");
         });
 
         app.Map("/tfdm/ws/{airport:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string airport) =>

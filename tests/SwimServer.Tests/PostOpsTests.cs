@@ -174,8 +174,11 @@ public class PostOpsTests
     [Fact]
     public void CriteriaAndDataQualityRules()
     {
-        var ok = new PostOpsFlight { Aid = "DAL1", Dep = "BOS", Arr = "ATL", Off = T0, On = T0.AddMinutes(130),
-            PlanOff = T0, PlanOn = T0.AddMinutes(120), FixFirst = "CHPPR", FixLast = "HOBTT", Hold = true };
+        var ok = new PostOpsFlight
+        {
+            Aid = "DAL1", Dep = "BOS", Arr = "ATL", Off = T0, On = T0.AddMinutes(130),
+            PlanOff = T0, PlanOn = T0.AddMinutes(120), FixFirst = "CHPPR", FixLast = "HOBTT", Hold = true
+        };
         var noArr = new PostOpsFlight { Aid = "DAL2", Dep = "BOS", Arr = "ATL", Off = T0, PlanOff = T0 };
 
         // Standard data quality (Figure 59): planned and actual times exist, air times not zero.

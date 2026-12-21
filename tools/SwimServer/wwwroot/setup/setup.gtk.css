@@ -1,0 +1,20 @@
+/* GTK look for the first-run setup page (/setup): a GTK dialog with expanders per feed. */
+html.gtk:root { --y: var(--g-fg); --bg: var(--g-bg); --panel: var(--g-base); --line: var(--g-edge); --dim: var(--g-fg2); }
+html.gtk body { color: var(--g-fg) !important; font: var(--g-ui) !important; line-height: 1.5 !important; }
+html.gtk h1 { font: bold 18px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk h2 { font: bold 13px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .card { border: 1px solid var(--g-dark) !important; border-radius: 3px !important; }
+html.gtk .intro { color: var(--g-fg) !important; font-size: 12px !important; }
+html.gtk .intro a { color: var(--g-link) !important; }
+html.gtk code { background: var(--g-alt) !important; border-color: var(--g-line) !important; color: var(--g-fg) !important; }
+html.gtk .feed-title { color: var(--g-fg) !important; }
+html.gtk .feed-tag { background: var(--g-alt); color: var(--g-fg2) !important; }
+html.gtk .feed .row, html.gtk .feed .row:nth-child(even), html.gtk .feed .row:hover { background: none !important; padding: 0 !important; }
+html.gtk .feed-tag.req { color: var(--g-ok) !important; border-color: var(--g-ok-edge) !important; background: var(--g-ok-bg); }
+html.gtk input { background: var(--g-base) !important; color: var(--g-fg) !important; border: 1px solid var(--g-entry-edge) !important; border-radius: 0 !important; font: 12px 'DejaVu Sans Mono', Consolas, monospace !important; }
+html.gtk input:focus { outline: 1px solid var(--g-sel-edge) !important; }
+html.gtk button { font-size: 12px !important; padding: 5px 18px !important; }
+html.gtk button:not(.ghost) { font-weight: bold !important; border-color: var(--g-sel-edge) !important; }
+html.gtk button.ghost { margin-left: 8px !important; }
+html.gtk .msg.ok { background: var(--g-ok-bg) !important; border-color: var(--g-ok-edge) !important; color: var(--g-ok) !important; }
+html.gtk .msg.err { background: var(--g-bad-bg) !important; border-color: var(--g-bad-edge) !important; color: var(--g-bad) !important; }

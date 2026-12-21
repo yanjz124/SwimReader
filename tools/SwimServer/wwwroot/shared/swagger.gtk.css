@@ -1,0 +1,6 @@
+/* GTK light look for the API reference (Swagger UI, /api-docs). Under the dark theme the page
+   is inverted instead (shared/swagger-dark.css). */
+html.gtk:not(.gtk-dark) body { background: var(--g-bg); }
+html.gtk .swagger-ui, html.gtk .swagger-ui .info .title, html.gtk .swagger-ui .opblock-tag { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }
+html.gtk:not(.gtk-dark) .swagger-ui .topbar { background: var(--g-hdr); border-bottom: 1px solid var(--g-edge); }
+html.gtk:not(.gtk-dark) .swagger-ui .wrapper { background: var(--g-base); border: 1px solid var(--g-dark); }

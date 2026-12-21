@@ -31,6 +31,17 @@ function applyTheme(t) {
     try { localStorage.setItem(THEME_KEY, t); } catch { }
 }
 function initTheme() {
+    // On the GNOME desktop look (shared/gtk.js) the board follows System > Dark Theme instead:
+    // day under the light theme, night under the dark one, and the button goes away.
+    const g = window.SwimGtk, root = document.documentElement;
+    if (g && root.classList.contains('gtk')) {
+        const sync = () => root.setAttribute('data-theme', g.dark() ? 'night' : 'day');
+        sync();
+        new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['class'] });
+        const b = $('themeBtn');
+        if (b) b.hidden = true;
+        return;
+    }
     let t = null;
     try { t = localStorage.getItem(THEME_KEY); } catch { }
     if (t !== 'day' && t !== 'night') {

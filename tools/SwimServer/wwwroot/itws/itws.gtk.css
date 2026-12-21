@@ -1,0 +1,36 @@
+/* GTK look for the ITWS dashboard. The page's own variables take the GTK palette; the maps
+   stay dark (their tiles are inverted for a night map). */
+html.gtk:root {
+    --bg: var(--g-bg); --panel: var(--g-base); --border: var(--g-edge); --text: var(--g-fg);
+    --dim: var(--g-fg2); --accent: var(--g-link); --good: var(--g-ok); --warn: var(--g-warn);
+    --emerg: var(--g-bad); --cyan: var(--g-teal); --fg: var(--g-fg);
+}
+html.gtk body { font: var(--g-ui); }
+html.gtk header .conn { border-radius: 3px; }
+html.gtk header .conn.ok { border-color: var(--g-ok-edge) !important; background: var(--g-ok-bg); }
+html.gtk header .conn.bad { border-color: var(--g-bad-edge) !important; background: var(--g-bad-bg); }
+html.gtk header .api { color: var(--g-link) !important; }
+
+/* Airport list: a GTK tree view in a frame */
+html.gtk #airports { background: var(--g-base); border-right: 1px solid var(--g-dark) !important; }
+html.gtk #airports h2 { background: var(--g-hdr) !important; color: var(--g-fg) !important; border-bottom: 1px solid var(--g-edge) !important;
+    font: bold 12px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .ap-row { border-bottom: 0 !important; padding: 3px 10px !important; }
+html.gtk .ap-row:nth-child(even) { background: var(--g-alt); }
+html.gtk .ap-row:hover { background: var(--g-hover) !important; }
+html.gtk .ap-row.active { background: var(--g-sel) !important; color: var(--g-sel-fg) !important; }
+html.gtk .ap-row.active .c { color: var(--g-sel-fg) !important; }
+html.gtk .ov-btn { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-dark) !important; font: var(--g-ui) !important; letter-spacing: 0 !important; }
+html.gtk .ov-btn:hover { background: var(--g-btn-hi) !important; }
+
+/* Dashboard cards: GTK frames */
+html.gtk .card { border: 1px solid var(--g-dark) !important; }
+html.gtk .card h3, html.gtk table.rwy-winds th, html.gtk table.alerts th, html.gtk table.radars th {
+    color: var(--g-fg) !important; font: bold 11px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .card .ago { font-weight: normal !important; color: var(--g-fg2) !important; }
+html.gtk .status-list li { border-bottom-color: var(--g-line) !important; }
+html.gtk .text-block { background: var(--g-alt) !important; border: 1px solid var(--g-line); font-family: 'DejaVu Sans Mono', Consolas, monospace; }
+html.gtk .wind .compass { background: var(--g-alt) !important; }
+html.gtk #ovWrap .ov-head .t { color: var(--g-fg) !important; font: bold 16px 'DejaVu Sans', Verdana, sans-serif !important; }
+html.gtk #ovMap { border-color: var(--g-dark) !important; }
+html.gtk #ovMap .leaflet-tooltip { background: var(--g-base) !important; color: var(--g-fg) !important; border-color: var(--g-dark) !important; }

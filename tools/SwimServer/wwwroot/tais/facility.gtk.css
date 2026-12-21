@@ -1,0 +1,34 @@
+/* GTK look for one TAIS facility's track list: a tree view with expandable rows. */
+html.gtk .topbar { background: var(--g-hdr) !important; border-bottom: 1px solid var(--g-edge) !important; }
+html.gtk .topbar h1 { color: var(--g-fg) !important; font: bold 14px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .topbar .back { color: var(--g-link) !important; }
+html.gtk .status, html.gtk .stats, html.gtk .result-count, html.gtk .filter-label { color: var(--g-fg2) !important; font: var(--g-ui) !important; letter-spacing: 0 !important; }
+html.gtk .status.ok { color: var(--g-ok) !important; }
+html.gtk .filterbar { background: var(--g-bg) !important; border-bottom: 1px solid var(--g-edge) !important; }
+html.gtk .search-box, html.gtk .filter-select { background: var(--g-base) !important; color: var(--g-fg) !important; border: 1px solid var(--g-entry-edge) !important; font: var(--g-ui) !important; }
+html.gtk .filter-select { background: var(--g-btn) !important; border-color: var(--g-dark) !important; border-radius: 3px !important; }
+html.gtk .filter-sep { background: var(--g-edge) !important; }
+html.gtk .track-list { background: var(--g-base); border: 1px solid var(--g-dark); margin: 6px 12px; }
+html.gtk .col-header { background: var(--g-hdr) !important; color: var(--g-fg) !important; border-bottom: 1px solid var(--g-edge) !important;
+    font: bold 11px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .col-header span:hover { color: var(--g-link) !important; }
+html.gtk .col-header .sorted { color: var(--g-link) !important; }
+html.gtk .track-row { border-bottom: 1px solid var(--g-line) !important; color: var(--g-fg); }
+html.gtk .track-row:nth-child(4n+3) { background: var(--g-alt); }
+html.gtk .track-row:hover { background: var(--g-hover) !important; }
+html.gtk .track-row.expanded { background: var(--g-sel) !important; border-left-color: var(--g-sel-edge) !important; }
+html.gtk .track-row.expanded, html.gtk .track-row.expanded span { color: var(--g-sel-fg) !important; }
+html.gtk .track-row .cs { color: var(--g-fg) !important; font-weight: bold; }
+html.gtk .track-row .cs.noplan, html.gtk .track-row .dep, html.gtk .track-row .arr, html.gtk .track-row .sqk, html.gtk .track-row .sp { color: var(--g-fg2) !important; }
+html.gtk .track-row .alt { color: var(--g-teal) !important; }
+html.gtk .track-row .gs, html.gtk .track-row .rwy { color: var(--g-fg) !important; }
+html.gtk .track-row .own { color: var(--g-link) !important; }
+html.gtk .track-row .frozen { color: var(--g-bad) !important; }
+html.gtk .track-row .pseudo { color: var(--g-warn) !important; }
+html.gtk .track-detail { background: var(--g-alt) !important; border-bottom: 1px solid var(--g-edge) !important; border-left-color: var(--g-sel-edge) !important; }
+html.gtk .detail-section h4 { color: var(--g-fg) !important; border-bottom-color: var(--g-line) !important; font: bold 11px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .detail-grid .lbl { color: var(--g-fg2) !important; }
+html.gtk .detail-grid .val { color: var(--g-fg) !important; }
+html.gtk .detail-grid .val.hl { color: var(--g-teal) !important; }
+html.gtk .detail-grid .val.warn { color: var(--g-warn) !important; }
+html.gtk .detail-grid .val.accent { color: var(--g-link) !important; }

@@ -1,0 +1,38 @@
+/* GTK look for one airport's TDLS clearances: an aircraft list beside a message pane. */
+html.gtk .ac-search { background: var(--g-base) !important; color: var(--g-fg) !important; border: 1px solid var(--g-entry-edge) !important; font: var(--g-ui) !important; }
+html.gtk .ac-search::placeholder { color: var(--g-fg3) !important; }
+html.gtk .ac-search-clear { color: var(--g-fg2) !important; }
+html.gtk .ac-list { background: var(--g-base); border-right: 1px solid var(--g-dark); }
+html.gtk .ac-item { border-bottom: 1px solid var(--g-line) !important; }
+html.gtk .ac-item:hover { background: var(--g-hover) !important; }
+html.gtk .ac-item.selected { background: var(--g-sel) !important; border-left-color: var(--g-sel-edge) !important; }
+html.gtk .ac-item .callsign { color: var(--g-fg) !important; font-weight: bold; }
+html.gtk .ac-item .meta { color: var(--g-fg2) !important; }
+html.gtk .ac-item .ts { color: var(--g-ok) !important; }
+html.gtk .ac-item.selected .callsign, html.gtk .ac-item.selected .meta, html.gtk .ac-item.selected .ts { color: var(--g-sel-fg) !important; }
+html.gtk .ac-item .badge { background: var(--g-btn) !important; color: var(--g-fg2) !important; border: 1px solid var(--g-edge); }
+html.gtk .ac-item.historical .callsign, html.gtk .ac-item.historical .meta, html.gtk .ac-item.historical .ts, html.gtk .ac-item.historical .badge { color: var(--g-fg3) !important; }
+html.gtk .ac-divider { background: var(--g-hdr) !important; color: var(--g-fg) !important; font: bold 11px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .detail { background: var(--g-bg); }
+html.gtk .detail .empty { color: var(--g-fg2) !important; }
+html.gtk .msg-card { background: var(--g-base) !important; border: 1px solid var(--g-dark) !important; border-radius: 3px; }
+html.gtk .msg-time { color: var(--g-ok) !important; }
+html.gtk .msg-type { color: var(--g-fg2) !important; }
+html.gtk .msg-type.cpdlc { color: var(--g-link) !important; }
+html.gtk .msg-type.depart { color: var(--g-warn) !important; }
+html.gtk .msg-meta, html.gtk .msg-body .sub-num, html.gtk .depart-grid .label, html.gtk .depart-timeline .step { color: var(--g-fg2) !important; }
+html.gtk .msg-meta .field span, html.gtk .msg-body, html.gtk .msg-body .clearance, html.gtk .depart-grid .value { color: var(--g-fg) !important; }
+html.gtk .msg-body .sub-msg { border-bottom-color: var(--g-line) !important; }
+html.gtk .msg-body .pilot-response { color: var(--g-ok) !important; }
+html.gtk .depart-timeline .step .t { color: var(--g-warn) !important; }
+html.gtk #dateSel { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-dark) !important; border-radius: 3px; font: var(--g-ui) !important; }
+html.gtk #status.hist { color: var(--g-warn) !important; }
+html.gtk .ac-occ { background: var(--g-alt) !important; border-bottom: 1px solid var(--g-edge) !important; }
+html.gtk .ac-occ .occ-hd { color: var(--g-fg2) !important; }
+html.gtk .ac-occ .occ-hd a { color: var(--g-link) !important; }
+html.gtk .ac-occ a.occ { background: var(--g-base); color: var(--g-fg) !important; border-color: var(--g-edge) !important; }
+html.gtk .ac-occ a.occ:hover { border-color: var(--g-sel-edge) !important; background: var(--g-hover); }
+html.gtk .ac-occ a.occ.here { background: var(--g-sel) !important; color: var(--g-sel-fg) !important; border-color: var(--g-sel-edge) !important; }
+html.gtk .ac-occ a.occ .n { color: var(--g-fg3) !important; }
+html.gtk .pos-link { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-dark) !important; border-radius: 3px; font: var(--g-ui) !important; letter-spacing: 0 !important; }
+html.gtk .pos-link:hover { background: var(--g-btn-hi) !important; }

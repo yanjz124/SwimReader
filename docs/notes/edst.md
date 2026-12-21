@@ -109,3 +109,10 @@ layout, FLID Duplication list when a FLID matches more than one plan), WR/QD sta
 Anything that would amend ERAM is rejected `FUNCTION UNAVAILABLE`. Keystrokes go to the MCA unless
 an input, textarea or focusable element has the keyboard; a list row picked while typing adds its
 CID. The ledger rows are in `docs/fidelity/edst.md`.
+
+### Route designators are never placed as airports (2026-12-21)
+`/api/edst/fixes` showed "AR22" (an Atlantic Route) as a fix in Arkansas: NASR has no Atlantic
+Routes, so the resolver fell through to `LookupPoint`, which matched a private airfield whose LID is
+also AR22. `NasrService.IsRouteDesignator` (one or two letters and a number, not a NAVAID or fix)
+now keeps such tokens out of both resolvers: an airway NASR knows is expanded, anything else is
+reported unresolved. Test: `RouteDesignatorTests`.

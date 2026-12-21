@@ -49,10 +49,25 @@
         const s = v.s * Math.min(rw / W, rh / H);
         return { cx: v.cx - (bx - W / 2) / s, cy: v.cy + (by - H / 2) / s, s };
     }
+    // Projected [x, y, ...] per track's point array, computed once: projecting every point on every
+    // redraw cost a Math.pow and a tan per point, per frame.
+    const XY = new WeakMap();
+    function xyOf(p) {
+        let a = XY.get(p);
+        if (!a) {
+            a = new Float64Array((p.length / 3 | 0) * 2);
+            for (let i = 0, k = 0; i + 2 < p.length; i += 3, k += 2) { const q = project(p[i] / 1e5, p[i + 1] / 1e5); a[k] = q[0]; a[k + 1] = q[1]; }
+            XY.set(p, a);
+        }
+        return a;
+    }
     function tracksBox(tracks) {
-        const xy = [];
-        for (const t of tracks) for (let i = 0; i + 2 < t.p.length; i += 3) xy.push(project(t.p[i] / 1e5, t.p[i + 1] / 1e5));
-        return xy.length ? bboxOf(xy) : null;
+        let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+        for (const t of tracks) {
+            const q = xyOf(t.p);
+            for (let k = 0; k < q.length; k += 2) { if (q[k] < a) a = q[k]; if (q[k + 1] < b) b = q[k + 1]; if (q[k] > c) c = q[k]; if (q[k + 1] > d) d = q[k + 1]; }
+        }
+        return a === Infinity ? null : [a, b, c, d];
     }
     // Distance from a point to a segment, pixels.
     function segDist(px, py, ax, ay, bx, by) {
@@ -119,6 +134,11 @@
             route: { flown: { show: true, width: 1, color: '#000000' }, filed: { show: false, width: 2, color: '#048204' } },
         };
         let g = null, base = null, baseKey = '';
+        // Window-level listeners belong to this map only; a new map in the same window body
+        // (a new search) aborts the old one's, which would otherwise keep running.
+        if (body._pmAbort) body._pmAbort.abort();
+        const ac = new AbortController();
+        body._pmAbort = ac;
         loadGeo().then(d => { g = d; base = null; draw(); });
 
         function size() { return [cv.clientWidth, cv.clientHeight]; }
@@ -195,11 +215,10 @@
                 for (const [t, i] of order) {
                     c.strokeStyle = color(t, i); c.lineWidth = M.route.flown.width + (t.sel ? 2 : 0);
                     c.beginPath();
-                    let last = null;
-                    for (let k = 0; k + 2 < t.p.length; k += 3) {
-                        const [x, y] = toScreen(v, W, H, ...project(t.p[k] / 1e5, t.p[k + 1] / 1e5));
-                        if (last && Math.abs(t.p[k + 1] - last) > 18000000) c.moveTo(x, y); else if (k) c.lineTo(x, y); else c.moveTo(x, y);
-                        last = t.p[k + 1];
+                    const a = xyOf(t.p), hw = W / 2, hh = H / 2;
+                    for (let k = 0; k < a.length; k += 2) {
+                        const x = hw + (a[k] - v.cx) * v.s, y = hh - (a[k + 1] - v.cy) * v.s;
+                        if (k) c.lineTo(x, y); else c.moveTo(x, y);
                     }
                     c.stroke();
                 }
@@ -237,36 +256,38 @@
             const r = cv.getBoundingClientRect();
             drag = { x: e.clientX - r.left, y: e.clientY - r.top, moved: false };
         });
+        area.addEventListener('mousemove', e => {
+            if (!M.view) return;
+            const r = cv.getBoundingClientRect();
+            const [la, lo] = unproject(...fromScreen(M.view, r.width, r.height, e.clientX - r.left, e.clientY - r.top));
+            xyEl.textContent = `${la.toFixed(5)}, ${lo.toFixed(4)}`;
+        });
         addEventListener('mousemove', e => {
-            if (!body.isConnected) return;
+            if (!drag || !body.isConnected) return;
             const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
-            if (px >= 0 && py >= 0 && px <= r.width && py <= r.height && M.view) {
-                const [la, lo] = unproject(...fromScreen(M.view, r.width, r.height, px, py));
-                xyEl.textContent = `${la.toFixed(5)}, ${lo.toFixed(4)}`;
-            }
-            if (!drag) return;
             if (Math.abs(px - drag.x) + Math.abs(py - drag.y) > 3) drag.moved = true;
             if (!drag.moved) return;
             Object.assign(rubber.style, { left: Math.min(px, drag.x) + 'px', top: Math.min(py, drag.y) + 'px', width: Math.abs(px - drag.x) + 'px', height: Math.abs(py - drag.y) + 'px' });
             rubber.hidden = false;
-        });
+        }, { signal: ac.signal });
         addEventListener('mouseup', e => {
             if (!drag || !body.isConnected) { drag = null; return; }
             const d = drag; drag = null; rubber.hidden = true;
             const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
             if (d.moved) return setView(zoomRect(view(), r.width, r.height, d.x, d.y, px, py));
             pickAt(px, py, e.ctrlKey || e.metaKey);
-        });
+        }, { signal: ac.signal });
         // "Clicking on a particular flight track on the Map will highlight the corresponding flight."
         function pickAt(px, py, additive) {
             const [W, H] = size(), v = view();
             let best = null, bd = 6;
             M.tracks.forEach(t => {
-                let prev = null;
-                for (let k = 0; k + 2 < t.p.length; k += 3) {
-                    const q = toScreen(v, W, H, ...project(t.p[k] / 1e5, t.p[k + 1] / 1e5));
-                    if (prev) { const dd = segDist(px, py, prev[0], prev[1], q[0], q[1]); if (dd < bd) { bd = dd; best = t; } }
-                    prev = q;
+                const a = xyOf(t.p);
+                let px0 = 0, py0 = 0;
+                for (let k = 0; k < a.length; k += 2) {
+                    const qx = W / 2 + (a[k] - v.cx) * v.s, qy = H / 2 - (a[k + 1] - v.cy) * v.s;
+                    if (k) { const dd = segDist(px, py, px0, py0, qx, qy); if (dd < bd) { bd = dd; best = t; } }
+                    px0 = qx; py0 = qy;
                 }
             });
             if (best) host.pick(best.key, additive);

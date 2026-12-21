@@ -1282,10 +1282,14 @@ function isCoasting(t) {
 // (when HistoryFade=false, default cs:296): newest goes to slot 0, every other
 // slot shifts down one, color cycles through the palette by index (cs:5564);
 // any slot index >= palette length uses the last color (cs:5562). Values
-// transcribed verbatim from cs:235.
+// transcribed verbatim from cs:235, except slot 0: DGScope had 30,120,254, the fused-track
+// symbol color; TI 6191.409 Table B-1 "History 1" is 30,80,200.
 const HISTORY_COLORS = [
-  [30, 120, 254], [70, 70, 170], [50, 50, 130], [40, 40, 110], [30, 30, 90],
+  [30, 80, 200], [70, 70, 170], [50, 50, 130], [40, 40, 110], [30, 30, 90],
 ];
+// radarSweep and the history catch-up color each slot from COLORS.HistoryColors, which was never
+// set, so every dot fell back to COLORS.Return (the fused-track blue) and this palette went unused.
+COLORS.HistoryColors = HISTORY_COLORS;
 
 function tickHistory(t, posNow) {
   // History recording — RadarWindow.cs:5540-5566: every HistoryRate seconds,
@@ -2290,9 +2294,10 @@ function drawPosition(t, posNow) {
   // Sticky Owned per cs:5612 — same flag the data-block color tier uses,
   // mirroring DGScope's Aircraft.Owned property read at PositionIndicator
   // color computation.
-  // Position indicator circle uses the same color as history trail (newest slot)
-  // with History brightness, not the data block colors.
-  const circleColor = HISTORY_COLORS[0];  // [30, 80, 200] — blue
+  // The circle is the fused-track symbol: TI 6191.409 Table B-1 "Search Target Extent /
+  // Fused-Track Symbol", 30,120,255 (COLORS.Return). It used to borrow history slot 0, which
+  // held that same blue until slot 0 was corrected to History 1 (30,80,200). History brightness.
+  const circleColor = COLORS.Return;
   ctx.fillStyle = adjusted(circleColor, prefSet.Brightness.History);
   
   // Draw position indicator circle (filled circle around the letter)
@@ -3422,6 +3427,8 @@ function mountDcb() {
   dcb.on("numAdjust", (id, dir) => handleNumAdjust(id, dir));
   dcb.on("rangeAdjust", (id, dir) => handleNumAdjust(id, dir));
   dcb.on("briteAdjust", (which, d) => handleBriteAdjust(which, d));
+  // CLEAR during an adjustment put the old value back (dcb.js escape): redo what an adjust does.
+  dcb.on("adjustRestored", (kind) => { if (kind === "range") recomputeScale(); _afterPrefChange(); });
   dcb.on("cszAdjust", (which, d) => handleCszAdjust(which, d));
   dcb.on("mapToggle", (idx) => handleMapToggle(idx));
   dcb.on("placeMode", (btnId) => {

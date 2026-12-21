@@ -429,7 +429,8 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   per runway, as §8.4 places them on the runway capture box. Commands: `<CA> Q Q [apt]` toggles the
   CA Suppression zone list (Fig. 4-10, `BOS CA ZONE STATUS` / `ARPT CLR` / one line per type 2
   zone), `<CA> Q Q` + slew moves it, `<CA> Q apt [zone] S|C` suppresses or clears the airport's
-  type 1 zones or one type 2 zone, `<CA> Q Z` clears them all; SSA `CA ZONE` while any zone is set.
+  type 1 zones or one type 2 zone, `<CA> Q Z` clears them all; SSA `CA ZONE` while a zone set by
+  command is in effect (see below).
   A track in a set zone takes no CA or MCI alert.
 - **Ours, because it is adaptation:** every number. Type 1 is the cutoff point (1 NM out) to 2 NM
   down the runway, 0.5 NM either side, below field + 1,000 ft; type 2 the cutoff to the initiate
@@ -449,6 +450,10 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   the step-down) took the 3 NM type 3 standard and alerted on almost every parallel approach. The
   zone now reaches 20 NM and widens past 10 NM to take aircraft still turning on. Trade-off: an
   aircraft that overshoots toward the next final inside a set zone does not alert.
+- **Ours, 2026-12-21:** §8.5 lights SSA `CA ZONE` while any zone is set. Our default SET type 2
+  zones stand in for adaptation and exist at every K/P airport in the facility, so the indicator was
+  on at every scope all the time. It now counts only zones a controller set: type 1 zones, or type 2
+  zones set again after `<CA> Q Z`.
 
 ### G31 — Emergency airports / heliports and the Hospital list, TI 6191.409 §7.1, §7.2, §7.5-7.7 (2026-12-20)
 

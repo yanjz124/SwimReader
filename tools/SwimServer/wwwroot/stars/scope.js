@@ -1934,7 +1934,7 @@ function autoOffsetPass(suppressed) {
     autoOffState.pos.clear(); autoOffState.movedAt.clear();
     return;
   }
-  const A = window.SwimAutoOffset;
+  const A = SwimAutoOffset;
   const m = dbMetrics();
   const sr = prefSet.CharSize.Position * 0.5;
   const now = performance.now();

@@ -149,6 +149,7 @@ date hold the same material.)
   assigned, runway/point STA vs ETA, the per-center metering chain behind each flight, AAR), and one
   center's meter points with its adaptation drawn on a map (meter fixes as points, MFA/OMA/OOA arcs
   as real arc segments).
+- **Departure Spacing Program** (`/dsp/{apt}`) — period replica of the retired PHL DSP tower screen (2017 photos): flight list with CAF / R01 clearance status from TDLS, runway lists from TFDM, and the flight information dialog with its pit strip (amended route in red). Read only: Advance, Insert, Swap, Gate Hold and Edit Rwy are grayed. Ledger `docs/fidelity/dsp.md`.
 - **Airport Operations** (`/airport`, `/airport/{id}`) — Tower-style field board: wind on a compass rose with NASR runways to scale, head/crosswind per runway end, altimeter/density altitude/RH/ceiling/visibility, 6-hour trend, raw METAR, and the D-ATIS split into weather / runways / NOTAMs
 - **Route Finder / Dispatch** (`/dispatch`) — Search persisted flight history by route/airline/aircraft type → real callsign, filed route, cruise, airframe, gate; deep-links each into **SimBrief** (airframe/type/variant picker), **VATSIM prefile** and **FlightAware**. `/api/dispatch/search`.
 - **Airport Research** (`/airports`, `/airports/{code}`) — the airline research index turned around: one airport, every carrier's flying in and out of it. Directory grouped by hub size; per airport a route map, airline and fleet-type filters that apply to every tab, carrier share, fleet mix, and an hour-of-day bank chart in local time. `/api/airports/research[/{code}]`. See Airport research below.
@@ -380,7 +381,8 @@ dotnet build tools/SwimServer
 Frontend module tests (node 20+, no dependencies): `npm run test:js` runs `tests/js/*.test.js`
 with node's own runner, also in CI. They cover the pure modules that load in node
 (`eram/stca.js`, `tbfm/tgui-model.js`, `tfdm/taxi-seq.js`, `shared/datis-parse.js`,
-`tdls/pdc-parse.js`, `ids/ids-model.js`, `asdex/targets.js`, `stars/emergency.js`, `tfm/poet-map.js`);
+`tdls/pdc-parse.js`, `ids/ids-model.js`, `asdex/targets.js`, `stars/emergency.js`, `tsd/tcf.js`,
+`tfm/poet-map.js`);
 `tests/js/load.js` loads one the way a page does and returns its global. A new pure module
 gets a test file there.
 

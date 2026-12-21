@@ -69,6 +69,7 @@ The test reads this table: every replica page must be listed, and every ledger m
 | `tfdm/queue.html` | `/tfdm/{apt}/queue` | [tfdm.md](tfdm.md) | Seeded |
 | `tfm/poet.html` | `/tfm/poet` | [postops.md](postops.md) | Seeded |
 | `tfm/diversions.html` | `/tfm/diversions` | [postops.md](postops.md) | Seeded |
+| `dsp/index.html` | `/dsp/{apt}` | [dsp.md](dsp.md) | Period replica built from the PHL DSP photos (2026-12-21) |
 | `ids/index.html` | `/ids/{apt}` | [ids.md](ids.md) | Built from the ERIDS / NIDS photos (2026-12-21); **shelved** the same day, page off, code kept |
 
 "Seeded" means the ledger was written from what the code and `CLAUDE.md` already record about

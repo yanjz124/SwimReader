@@ -213,3 +213,15 @@ html.ws-embed .tg-wm { display: none; }
 .lg-tab th, .lg-tab td { border: 1px solid #8c8c8c; padding: 2px 4px; text-align: left; vertical-align: top; }
 .lg-pts { display: flex; flex-wrap: wrap; gap: 2px 4px; max-height: 160px; overflow: auto; }
 .mo-win label input#pc-leg { flex: 1; }
+
+/* Traffic Count, delay report and Airport Configuration Summary (tgui-reports.js) */
+.tc-tab, .acs-tab { border-collapse: collapse; font-weight: normal; background: #fff; border: 2px inset #e0e0e0; }
+.tc-tab th, .tc-tab td { padding: 1px 8px; text-align: right; white-space: pre; }
+.tc-tab tr th:first-child { text-align: left; font-weight: bold; }
+.tc-tab tr:first-child th { border-bottom: 1px solid #8c8c8c; }
+.tc-tab .tc-sum { border-left: 1px solid #8c8c8c; font-weight: bold; }
+.tc-tab .tc-all th, .tc-tab .tc-all td { border-top: 1px solid #8c8c8c; font-weight: bold; }
+.tc-tab .tc-cat th, .tc-tab .tc-cat td { color: #444; }
+.tc-pre { margin: 0; font: 12px monospace; background: #fff; border: 2px inset #e0e0e0; max-height: 60vh; max-width: 80vw; white-space: pre; }
+.acs-tab { display: block; max-height: 60vh; overflow: auto; }
+.acs-tab th, .acs-tab td { padding: 1px 10px 1px 4px; text-align: left; white-space: nowrap; }

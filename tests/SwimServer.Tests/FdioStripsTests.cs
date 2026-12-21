@@ -117,6 +117,35 @@ public class FdioStripsTests
     }
 
     [Fact]
+    public void Overflight_starts_at_the_first_timed_fix_inside_and_runs_to_the_exit()
+    {
+        var r = Route();   // KIAD JERES NOTTM UNTIMED SPA KATL
+        var inside = new HashSet<string> { "NOTTM", "UNTIMED" };
+        var o = FdioStrips.Overflight(r, inside.Contains);
+        Assert.NotNull(o);
+        var (prev, coord, through) = o!.Value;
+        Assert.Equal("JERES", prev!.Name);
+        Assert.Equal("NOTTM", coord.Name);
+        Assert.Equal(T0.AddMinutes(25), coord.At);
+        Assert.Equal(new[] { "NOTTM", "UNTIMED", "SPA" }, through);
+
+        // Only an untimed fix inside: no time to print, so no strip.
+        Assert.Null(FdioStrips.Overflight(r, n => n == "UNTIMED"));
+        Assert.Null(FdioStrips.Overflight(r, _ => false));
+    }
+
+    [Fact]
+    public void NextCenter_is_the_center_after_this_one()
+    {
+        var c = new (string, int?)[] { ("ZMA", 0), ("KZJX", 1800), ("ZDC", 4000), ("ZNY", 6000) };
+        Assert.Equal("ZDC", FdioStrips.NextCenter(c, "ZJX"));
+        Assert.Equal("ZNY", FdioStrips.NextCenter(c, "ZDC"));
+        Assert.Null(FdioStrips.NextCenter(c, "ZNY"));
+        Assert.Null(FdioStrips.NextCenter(c, "ZOB"));
+        Assert.Null(FdioStrips.NextCenter(null, "ZDC"));
+    }
+
+    [Fact]
     public void Revision_counts_amendments_only()
     {
         var key = FdioStrips.KeyOf("dep", "TEST" + Guid.NewGuid().ToString("N"), "KIAD", "KATL");

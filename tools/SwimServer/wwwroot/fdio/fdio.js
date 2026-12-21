@@ -223,6 +223,7 @@
     put(s, "", d.remarks ? d.remarks.slice(0, 24) : "", 69.8, 84);            // 26
     put(s, "", sz(d.beacon), 91.5, 16);                                        // 27
     if (d.edct) put(s, "", sz("EDCT " + d.edct), 90.5, 40);                    // 28 control data
+    put(s, "", d.nextCtr, 95, 84);                                             // 30 next center (Fig 2-3-2 prints ZNY there)
     return s;
   }
 
@@ -246,6 +247,14 @@
       put(s, ra && ra.length > 5 ? "sm" : "", z(ra), 22.4, T_ROW[2]);          // 7 requested altitude
       put(s, "", orig, 31, T_ROW[0]);                                          // 8 departure airport (TBL 2-3-4, photo)
       lines = termLines(routeWithDest(d.amRoute || d.route || "", orig, dest), d.remarks, width, dest); // 9 route, destination, remarks
+    } else if (d.kind === "ovf") {
+      // Overflight, TBL 2-3-5 on the frame of Fig 2-3-6: 5 beacon, 6 coordination fix, 7 the
+      // overflight coordination indicator (the facility FDIO forwarded the data to: not on our
+      // feeds, left blank), 8 ETA at the fix, 9 altitude and route through the terminal area.
+      put(s, "", z(d.fix), 22.4, T_ROW[1]);                                    // 6 coordination fix
+      put(s, "", z(d.fixTime), 31, T_ROW[0]);                                  // 8 ETA
+      const alt = d.vfr ? "VFR" + (d.alt ? "/" + d.alt : "") : d.alt || d.reqAlt;
+      lines = termLines([alt, d.through].filter(Boolean).join(" "), d.remarks, width); // 9
     } else {
       put(s, "", z(d.fixTime), 22.4, T_ROW[1]);                                // 8 ETA at the coordination fix
       put(s, "", z(d.vfr ? "VFR" : d.alt), 22.4, T_ROW[2]);                    // 9 altitude
@@ -314,7 +323,7 @@
   // ── Bay order: by event time (proposed time, coordination fix or posted fix time) ─────────
   // SORT BY TIME (ours): a strip posted to a bay goes in at its time, earliest at the top; strips
   // with no time (blank, advisory) stay where they are. A strip dropped on another goes there.
-  const FLIGHT_KINDS = ["dep", "arr", "enr", "edep"];
+  const FLIGHT_KINDS = ["dep", "arr", "ovf", "enr", "edep"];
   const tOf = (d) => { const t = d.eventAt ? Date.parse(d.eventAt) : NaN; return Number.isFinite(t) ? t : null; };
   function placeInBay(name, d) {
     const arr = (st.bays[name] ||= []);
@@ -459,7 +468,7 @@
     if (setup.autoDel !== false && pullCancelled(new Set(cancelled))) redraw = true;
     for (const s of strips) {
       if (!s.due) continue;
-      if ((s.kind === "dep" && setup.pDep === false) || (s.kind === "arr" && setup.pArr === false)) continue;
+      if ((s.kind === "dep" && setup.pDep === false) || (s.kind === "arr" && setup.pArr === false) || (s.kind === "ovf" && setup.pOvf !== true)) continue;
       const rev = s.rev + (st.amend[s.key]?.n || 0);
       if (st.printed[s.key] === rev) {
         // Same revision: a code that has arrived since printing is written into the printed strip.
@@ -485,7 +494,8 @@
     if (!setup) return;
     let url;
     if (setup.mode === "enroute") url = `/api/fdio/enroute?fac=${encodeURIComponent(setup.fac)}&sec=${encodeURIComponent(setup.sec)}&lead=${setup.lead}`;
-    else url = `/api/fdio/terminal?apts=${encodeURIComponent(setup.apts.join(","))}&dep=${setup.dep}&arr=${setup.arr}`;
+    else url = `/api/fdio/terminal?apts=${encodeURIComponent(setup.apts.join(","))}&dep=${setup.dep}&arr=${setup.arr}`
+      + (setup.pOvf === true ? `&ovf=1&ovfNm=${setup.ovfNm || 30}&ovfTop=${setup.ovfTop || 170}` : "");
     try {
       const r = await fetch(url, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
@@ -615,11 +625,13 @@
   }
 
   function bayNames() {
-    return setup.mode === "enroute" ? [`SECTOR ${setup.sec.padStart(2, "0")}`, "PENDING"] : ["DEPARTURES", "ARRIVALS"];
+    if (setup.mode === "enroute") return [`SECTOR ${setup.sec.padStart(2, "0")}`, "PENDING"];
+    return setup.pOvf === true ? ["DEPARTURES", "ARRIVALS", "OVERFLIGHTS"] : ["DEPARTURES", "ARRIVALS"];
   }
   function bayFor(d) {
     const n = bayNames();
     if (setup.mode === "enroute") return n[0];
+    if (d.kind === "ovf") return n[2] || n[1];
     return d.kind === "arr" ? n[1] : n[0];
   }
 
@@ -1174,6 +1186,7 @@
     $("suFac").value = s.fac; $("suSec").value = s.sec; $("suLead").value = s.lead;
     $("suAdv").checked = s.adv !== false;
     $("suPDep").checked = s.pDep !== false; $("suPArr").checked = s.pArr !== false;
+    $("suPOvf").checked = s.pOvf === true; $("suOvfNm").value = s.ovfNm || 30; $("suOvfTop").value = s.ovfTop || 170;
     $("suBc").checked = s.bc === true;
     $("suGreen").checked = s.paper === "green";
     $("suXo").checked = s.xo !== false;
@@ -1198,7 +1211,9 @@
       fac: up($("suFac").value).trim(), sec: up($("suSec").value).trim().replace(/^0+(?=\d)/, ""),
       lead: num("suLead"),
       adv: $("suAdv").checked,
-      pDep: $("suPDep").checked, pArr: $("suPArr").checked,
+      pDep: $("suPDep").checked, pArr: $("suPArr").checked, pOvf: $("suPOvf").checked,
+      ovfNm: Math.max(5, Math.min(100, parseInt($("suOvfNm").value, 10) || 30)),
+      ovfTop: Math.max(10, Math.min(600, parseInt($("suOvfTop").value, 10) || 170)),
       bc: $("suBc").checked, paper: $("suGreen").checked ? "green" : "white",
       xo: $("suXo").checked, xoDel: $("suXoDel").checked, depDel: $("suDepDel").checked,
       autoPost: $("suAutoPost").checked, autoDel: $("suAutoDel").checked, sort: $("suSort").checked,

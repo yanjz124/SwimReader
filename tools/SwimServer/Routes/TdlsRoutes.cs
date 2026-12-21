@@ -13,7 +13,7 @@ static class TdlsRoutes
         app.MapGet("/tdls", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tdls", "directory.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "tdls/directory.html");
         });
 
         // The separate history page is folded into /tdls (LIVE / HISTORY toggle). Old links land there
@@ -142,7 +142,7 @@ static class TdlsRoutes
         app.MapGet("/tdls/{airport:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string airport) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "tdls", "airport.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "tdls/airport.html");
         });
 
         // REST: directory + airport detail + per-aircraft messages

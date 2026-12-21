@@ -79,4 +79,46 @@ public class AssetVersionTests
         Assert.Contains("scope.css?v=12345", stamped);
         Assert.Contains("/shared/replay-bar.css?v=12345", stamped);
     }
+
+    /// <summary>
+    /// ServePage stamps each tag with its own file's mtime, so the URL changes exactly when that
+    /// file does and the static-file handler can cache it for a year.
+    /// </summary>
+    [Fact]
+    public void StampFilesUsesEachFilesOwnTime()
+    {
+        var root = Directory.CreateTempSubdirectory("av").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "page"));
+            Directory.CreateDirectory(Path.Combine(root, "shared"));
+            var a = Path.Combine(root, "page", "a.js");
+            var b = Path.Combine(root, "shared", "b.css");
+            File.WriteAllText(a, "");
+            File.WriteAllText(b, "");
+            var ta = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var tb = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(a, ta);
+            File.SetLastWriteTimeUtc(b, tb);
+            var html = "<script src=\"a.js?v=3\"></script><link href=\"/shared/b.css\">"
+                     + "<script src=\"/gone/c.js\"></script>";
+            var outp = AssetVersion.StampFiles(html, root, Path.Combine(root, "page"));
+            Assert.Contains($"a.js?v={ta.Ticks}\"", outp);
+            Assert.Contains($"/shared/b.css?v={tb.Ticks}\"", outp);
+            // A missing file falls back to the newest time among the page's folders.
+            Assert.Contains($"/gone/c.js?v={tb.Ticks}\"", outp);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>Only a ?v= equal to the file's own ticks earns the long cache.</summary>
+    [Fact]
+    public void OnlyTheFilesOwnTimeIsImmutable()
+    {
+        Assert.True(AssetVersion.IsStamped("639306106617464147", 639306106617464147));
+        Assert.False(AssetVersion.IsStamped("4", 639306106617464147));
+        Assert.False(AssetVersion.IsStamped("639306106617464148", 639306106617464147));
+        Assert.False(AssetVersion.IsStamped("", 639306106617464147));
+        Assert.False(AssetVersion.IsStamped("-1", -1));
+    }
 }

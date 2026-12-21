@@ -2234,6 +2234,15 @@ because a unit test is the only thing that can see this.
 The numbers written into the HTML are inert now — the server always overrides them — so forgetting
 to bump one can no longer serve stale code.
 
+**Every page is stamped now, and stamped assets are cached for a year (2026-12-21).** The ~30
+pages that went out through `SendFileAsync` with hand-kept numbers use
+`AssetVersion.ServePage(c, webRoot, "dir/page.html")`, which stamps each tag with **that file's
+own mtime** (`StampFiles`). The static-file handler sends `public, max-age=31536000, immutable`
+only when a request's `?v=` equals the served file's own mtime ticks (`IsStamped`), so a URL is
+cached only while it can name one exact build; a hand number, or a folder-wide version some
+other file set, stays `no-cache`. The page HTML itself is always `no-cache`. A new page should use
+`ServePage`.
+
 ### PTL "always on" is a persisted preference, not a stuck flag
 `savePrefsToLocalStorage` persists `PTLOwn` and `PTLAll`, so once either is toggled it restores on
 every load, forever. The gate itself (`ShowPTL || (Owned && PTLOwn) || (FDB && PTLAll)`) is

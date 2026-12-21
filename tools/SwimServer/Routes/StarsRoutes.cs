@@ -57,7 +57,7 @@ static class StarsRoutes
         app.MapGet("/stars", async (HttpContext c) =>
         {
             c.Response.ContentType = "text/html";
-            await c.Response.SendFileAsync(Path.Combine(ctx.WebRootPath, "stars", "index.html"));
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "stars/index.html");
         });
 
         // Scope page: /stars/{artcc}/{facility}. Inject a cache-busting version

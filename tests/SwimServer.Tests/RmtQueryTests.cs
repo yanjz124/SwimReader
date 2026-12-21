@@ -68,4 +68,69 @@ public class RmtQueryTests
         Assert.False(RmtQuery.Pref(r, Q(("type", "L"))));
         Assert.True(RmtQuery.Pref(r, Q(("orig", "ZBW"))));
     }
+
+    // "And", "Or" and "Not" Logical Operators, and the system aliases (RMT 1.50 User's Guide pp. 31-36, Appendix).
+    [Fact]
+    public void OrMatchesEitherValue()
+    {
+        Assert.True(RmtQuery.Cdr(Cdr(), Q(("orig", "PHL|BOS"))));
+        Assert.True(RmtQuery.Cdr(Cdr(), Q(("orig", "PHL | BOS"))));
+        Assert.False(RmtQuery.Cdr(Cdr(), Q(("orig", "PHL|JFK"))));
+    }
+
+    [Fact]
+    public void AndNeedsEveryRouteElement()
+    {
+        var c = Cdr(route: "KBOS PATSS PETTY MKG KDCA");
+        Assert.True(RmtQuery.Cdr(c, Q(("route", "PETTY & MKG"))));
+        Assert.False(RmtQuery.Cdr(c, Q(("route", "PETTY & MKE & CVG"))));
+    }
+
+    [Fact]
+    public void NotExcludes()
+    {
+        Assert.False(RmtQuery.Cdr(Cdr(), Q(("route", "!SWANN"))));
+        Assert.True(RmtQuery.Cdr(Cdr(), Q(("route", "!J48"))));
+        Assert.True(RmtQuery.Cdr(Cdr(), Q(("route", "PATSS !J48"))));
+        Assert.False(RmtQuery.Cdr(Cdr(), Q(("route", "PATSS !SWANN"))));
+    }
+
+    [Fact]
+    public void OperatorsRunLeftToRight()
+    {
+        // (JFK | BOS) & !BOS
+        Assert.False(RmtQuery.Cdr(Cdr(), Q(("orig", "JFK | BOS ! BOS"))));
+        Assert.True(RmtQuery.Cdr(Cdr(orig: "KJFK", dctr: "ZNY"), Q(("orig", "JFK | BOS ! BOS"))));
+    }
+
+    [Fact]
+    public void AliasesExpandAndCombineWithNot()
+    {
+        Assert.True(RmtQuery.Cdr(Cdr(orig: "KDCA", dctr: "ZDC"), Q(("orig", "DCMetro"))));
+        Assert.False(RmtQuery.Cdr(Cdr(orig: "KBWI", dctr: "ZDC"), Q(("orig", "DCMetro !BWI"))));
+        Assert.True(RmtQuery.Cdr(Cdr(dest: "KEWR", actr: "ZNY"), Q(("dest", "NYMETRO"))));
+        Assert.True(RmtQuery.Cdr(Cdr(dest: "KMDW", actr: "ZAU"), Q(("dest", "chi"))));
+    }
+
+    [Fact]
+    public void NotAppliesToTheCenterToo()
+    {
+        // ZBW matches the departure center, !BOS still drops a BOS origin.
+        Assert.False(RmtQuery.Cdr(Cdr(), Q(("orig", "ZBW !BOS"))));
+    }
+
+    [Fact]
+    public void AndInAOneValueFieldIsRefused()
+    {
+        Assert.NotNull(RmtQuery.Validate(Q(("dest", "BOS&PHL"))));
+        Assert.Null(RmtQuery.Validate(Q(("dest", "BOS|PHL"), ("route", "PETTY&MKG"))));
+    }
+
+    [Fact]
+    public void TermsSplitOnOperatorsAndSpaces()
+    {
+        Assert.Equal(new[] { ('&', "DCMetro"), ('!', "BWI") }, RmtQuery.Terms("DCMetro !BWI"));
+        Assert.Equal(new[] { ('!', "D") }, RmtQuery.Terms("!D"));
+        Assert.Equal(new[] { ('&', "J79"), ('&', "SWANN") }, RmtQuery.Terms("J79 SWANN"));
+    }
 }

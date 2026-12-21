@@ -26,7 +26,10 @@ off the TSD menu into their own window (the real system keeps them in the RMT, n
 | Database box: Operational / Staging | RMT | GRAYED | Staging is disabled: only the operational (current cycle) files are published. Staging's red outline is not drawn |
 | Query fields per tool, in the guide's order | RMT pp. 19-22 | REAL | Fields the published files do not carry (Mod Date/Time, Remarks, Warnings, ModFlag, Route Length, PlayModFlag, ModInit, ModUser; Playbook's route fields) are shown GRAYED |
 | Wildcards `*` and `?`, blank matches all, case ignored | RMT, Wildcard Characters | REAL | `RmtQuery`, pinned by `RmtQueryTests` |
-| AND / OR / NOT operators, aliases | RMT | OPEN | Not implemented; a field holds one value or a space-separated list that must all match |
+| AND / OR / NOT operators (ampersand, pipe, exclamation mark; left to right) | RMT, "And", "Or" and "Not" Logical Operators | REAL | `RmtQuery.Eval` (server) and `rmtMatch` (Playbook, in the page); `&` in a one-value field (code, origin, destination, departure fix, coordination, navigation equipment, route type) answers with a warning instead of results, as in the guide's Figure 40 |
+| Words separated only by spaces read as "and" | RMT, Fig 39 and alias `GWELEMENTS: TNV LOA` | APPROX | The guide's examples join with `&`; a bare space is not described for every field |
+| System aliases DCMETRO, NYMETRO, WAS, CHI | RMT, Appendix "RMT Aliases" | REAL | NYMETRO follows the Appendix table (LGA, JFK, EWR, PHL); the guide's text lists only the first three |
+| User aliases (`rmt_user_aliases.ini`) | RMT, Create an Alias | GRAYED | No per-user file on a web page; not offered |
 | Airport typed with or without its K | none | OURS | The files mix both forms; matching either avoids a false "0 records" |
 | Origin/Dep Center matches the origin airport or the departure center (likewise destination) | RMT field name | REAL | |
 | Query Results table, "N records", Select All / Deselect All, click / Ctrl / Shift selection, column sort | RMT, Query Results | REAL | |

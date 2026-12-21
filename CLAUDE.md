@@ -5997,7 +5997,11 @@ A leftover entry nobody at the facility holds is left on display — it is simpl
 for that aircraft, in use by no one. The per-callsign union fallback (which rescues a CID living on a
 sibling GUFI after a handoff) spans the same history, so `_cidHeldByOther()` vets it: a sibling GUFI
 of the same callsign is the same airplane and still a legitimate rescue, a different aircraft is not.
-- All frontend rendering is single-file HTML (JS + CSS inlined), no build step or framework
+- Frontends have no build step or framework: HTML plus classic scripts that share one global scope.
+  A page's main script lives beside it as a `.js` file loaded with a **rooted** `src`
+  (`<script src="/itws/itws.js">`), not inline: a rooted path still resolves when the route is
+  `/aircraft` with no trailing slash, `AssetVersion` stamps it, and ESLint and the node tests can
+  see it. Older pages still carry inline blocks; move one out when the page is next touched.
 - **Shared helpers live in `shared/util.js` (`SwimUtil`)**: `esc`, `lid` (drops a leading K
   from a four-letter id only, so PANC stays PANC), `icao`, `hhmm`, `zulu`. About 40 pages still
   carry their own copies; switch a page over when it is next touched rather than copying again.

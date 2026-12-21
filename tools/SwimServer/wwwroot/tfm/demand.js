@@ -5,7 +5,7 @@
 // bins. The tabs split each bar the way FSM's do: Status (Arrived, Flight
 // Active, EDCT Issued, Departing, Past Dept Time, Irregular, in FSM's colors),
 // Arr/Dep Status (how firm the demand is: landed, airborne, filed, airline
-// schedule only), Aircraft Category (jet/turbo/prop), User Category, Carrier,
+// schedule only), Aircraft Category (jet/turbo/prop), Carrier,
 // Afix, Dfix, Centers (the center at the far end of the route) and Control Type.
 // The rate line is the AAR/ADR from whichever source has one (TFMS airport
 // config, TFDM, a restricted TBFM AAR) or a what-if number. TFDM's own 15-minute
@@ -43,7 +43,6 @@ const FIRM = [
     { k: 'proposed',  arr: 'Filed',          dep: 'Filed',          col: '#00c000' },
     { k: 'scheduled', arr: 'No flight plan', dep: 'No flight plan', col: '#00ffff' },
 ];
-const UC = { C: 'Air Carrier', F: 'Freight', G: 'General Aviation', M: 'Military', T: 'Air Taxi', O: 'Other' };
 const AC = { J: 'Jet', T: 'Turbo', P: 'Prop' };
 // For the open-ended breakdowns (carrier, fixes, centers): top keys in these, the rest OTHER.
 const PALETTE = ['#e8173a', '#1593d6', '#2ee07a', '#f0ec1a', '#f59d1a', '#a050e0', '#00d0d0',
@@ -55,7 +54,6 @@ const TABS = [
     { k: 'status', label: 'Status' },
     { k: 'firm',   label: 'Arr/Dep Status' },
     { k: 'ac',     label: 'Aircraft Category' },
-    { k: 'uc',     label: 'User Category' },
     { k: 'car',    label: 'Carrier' },
     { k: 'afix',   label: 'Afix' },
     { k: 'dfix',   label: 'Dfix' },
@@ -68,6 +66,8 @@ let data = null, picked = null, gdp = null;
 let tab = TABS.some(t => t.k === params.get('tab')) ? params.get('tab') : 'status';
 let binMin = [15, 30, 60].includes(+params.get('bin')) ? +params.get('bin') : 60;
 let dirs = ['a', 'd', 'ad'].includes(params.get('dir')) ? params.get('dir') : 'ad';
+// View > ADL AAR Line (Spring Training 2020, "Using FSM to find Arrival Fix Balancing Candidates").
+let rateLine = params.get('rl') !== '0';
 
 for (const [id, key] of [['hours', 'hours'], ['back', 'back'], ['src', 'rate']])
     if (params.get(key)) $(id).value = params.get(key);
@@ -84,6 +84,7 @@ function saveUrl() {
     if (binMin !== 60) p.set('bin', binMin);
     if (tab !== 'status') p.set('tab', tab);
     if (dirs !== 'ad') p.set('dir', dirs);
+    if (!rateLine) p.set('rl', '0');
     if ($('src').value !== 'auto') p.set('rate', $('src').value);
     if ($('src').value === 'custom') {
         if ($('cAar').value) p.set('aar', $('cAar').value);
@@ -144,7 +145,6 @@ function keyOf(f, side) {
         case 'status': return f.st || 'departing';
         case 'firm':   return f.cat;
         case 'ac':     return f.ac || '';
-        case 'uc':     return f.uc || 'O';
         case 'car':    return f.car || '';
         case 'afix':   return f.afix || '';
         case 'dfix':   return f.dfix || '';
@@ -160,7 +160,6 @@ function stacksFor(flights, side) {
     if (tab === 'firm') return FIRM.map(c => ({ k: c.k, label: c[side === 'd' ? 'dep' : 'arr'], col: c.col }));
     if (tab === 'ac') return [...Object.entries(AC).map(([k, l], i) => ({ k, label: l, col: PALETTE[i] })),
                               { k: '', label: 'Unknown', col: NONE_COL }];
-    if (tab === 'uc') return Object.entries(UC).map(([k, l], i) => ({ k, label: l, col: PALETTE[i] }));
     // Open-ended: the busiest keys in the window, then OTHER, then none. Ranked over every
     // flight shown (both graphs), so a carrier keeps one color on the arrival and departure graph.
     const counts = new Map();
@@ -289,8 +288,8 @@ function drawGraph(host, opts) {
         path += (prev == null ? `M${x0},${y(r)}` : `L${x0},${y(r)}`) + `L${x1},${y(r)}`;
         prev = r;
     });
-    if (path) svg.appendChild(el('path', { d: path, class: 'rate' }));
-    const r0 = bs.length && opts.rateOf(bs[bs.length - 1]);
+    if (path && rateLine) svg.appendChild(el('path', { d: path, class: 'rate' }));
+    const r0 = rateLine && bs.length && opts.rateOf(bs[bs.length - 1]);
     if (r0) svg.appendChild(el('text', { x: W - padR - 4, y: y(perBin(bs[bs.length - 1], r0)) - 4, class: 'ratel', 'text-anchor': 'end' },
         `${opts.rateLabel || 'RATE'} ${r0}/h`));
     // now
@@ -412,6 +411,23 @@ for (const id of ['arrChart', 'depChart']) {
         if (!$('list')._ws) $('list').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
 }
+// Toolbar save: the graphs shown, as an SVG file (what FSM's own save writes is not documented).
+function saveGraphs() {
+    const svgs = ['graphA', 'graphD'].filter(id => !$(id).hidden).map(id => $(id).querySelector('svg')).filter(Boolean);
+    if (!svgs.length || !data) return;
+    const w = Math.max(...svgs.map(v => +v.getAttribute('width')));
+    let y = 0, body = '';
+    for (const v of svgs) { body += `<g transform="translate(0 ${y})">${v.innerHTML}</g>`; y += +v.getAttribute('height'); }
+    const css = '.plot{fill:#fff;stroke:#000}.grid{stroke:#000;stroke-width:.5}.ax,.axl,.cnt,.ratel{font:11px sans-serif}.rate{fill:none;stroke:#fff;stroke-width:3}.now{stroke:#f0b000;stroke-width:3}.hit{fill:none}';
+    const doc = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${y}"><style>${css}</style><rect width="100%" height="100%" fill="#c0c0c0"/>${body}</svg>`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([doc], { type: 'image/svg+xml' }));
+    a.download = `bargraph-${data.apt}-${hhmm(data.ts)}Z.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('tbSave').addEventListener('click', saveGraphs);
+$('tbPrint').addEventListener('click', () => window.print());
 $('tabs').addEventListener('click', e => {
     const b = e.target.closest('button[data-tab]');
     if (!b) return;
@@ -727,12 +743,15 @@ const MENUS = {
         ['Open Element...', () => showDlg('dlgOpen')],
         ['Refresh', () => load()],
         null,
+        ['Save...', saveGraphs],
         ['Print...', () => window.print()],
     ] },
     view: { label: 'View', items: [
         ['Arrivals', clickIn('dirs', '[data-dir=a]')],
         ['Departures', clickIn('dirs', '[data-dir=d]')],
         ['Arrivals and Departures', clickIn('dirs', '[data-dir=ad]')],
+        null,
+        [() => (rateLine ? '\u2713 ' : '\u2003') + 'ADL AAR Line', () => { rateLine = !rateLine; saveUrl(); render(); }],
         null,
         ['GDT Setup', openGdt],
         ['Bar Graph', () => scrollTo({ top: 0, behavior: 'smooth' })],
@@ -782,7 +801,7 @@ function openMenu(btn) {
     for (const it of m.items) {
         if (!it) { fsmMenu.appendChild(document.createElement('hr')); continue; }
         const b = document.createElement('button');
-        b.type = 'button'; b.textContent = it[0];
+        b.type = 'button'; b.textContent = typeof it[0] === 'function' ? it[0]() : it[0];
         b.addEventListener('click', () => { closeMenu(); it[1](); });
         fsmMenu.appendChild(b);
     }

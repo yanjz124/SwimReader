@@ -4869,9 +4869,11 @@ masked as in every other TFMS endpoint.
 
 ### FSM breakdowns and the GDP modeler (2026-12-20)
 
-The page is drawn as FSM's bar graph window: 15/30/60 buttons, the tabs **Status, Arr/Dep
-Status, Aircraft Category, User Category, Carrier, Afix, Dfix, Centers, Control Type**, a white
-rate line and a gold now line, on a gray panel. Status uses FSM's legend and colors (from real
+The page is drawn as FSM's bar graph window: save and print icons and 15/30/60 buttons, the
+tabs **Status, Arr/Dep Status, Aircraft Category, Carrier, Afix, Dfix, Centers, Control Type**
+(the set in every FSM screenshot, 2011 to 2018; there is no User Category tab), a white rate
+line (View > ADL AAR Line) and a gold now line, on a gray panel. Arrivals / departures is ours
+and lives in the View menu only. Status uses FSM's legend and colors (from real
 FSM screenshots): Arrived black, Flight Active red, EDCT Issued brown, Irregular yellow,
 Departing green, Past Dept Time dark green (`DemandChart.FsmStatus`). **EDCT comes from SFDPS**
 (`runwayTime/controlled`), joined by callsign + origin + destination: TFMS on our feed carries

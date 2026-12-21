@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en" data-sim>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DSP</title>
+<link rel="stylesheet" href="/dsp/dsp.css">
+<script src="/shared/live.js"></script>
+</head>
+<body class="dsp">
+<!--
+  Departure Spacing Program (DSP) tower screen, a period replica: DSP was retired and its
+  functions moved to TFDM, TFMS and TBFM. Laid out after the owner's photos of the PHL tower
+  touch screen (June 2017): the button bar, the flight and runway lists, and the DSP Flight
+  Information dialog with its pit strip. Every feature's source, or the reason it deviates, is
+  in docs/fidelity/dsp.md.
+-->
+<div id="stage" class="stage">
+  <header class="bar top">
+    <div class="clock" id="clock">--:--:--</div>
+    <button type="button" class="key" disabled title="Advance Flight. Not simulated: it would move a flight up the real departure sequence.">Advance<br>Flight</button>
+    <button type="button" class="key" disabled title="Insert. Not simulated: it would add a flight to the real departure sequence.">Insert</button>
+    <button type="button" class="key" disabled title="Swap. Not simulated: it would swap two flights in the real departure sequence.">Swap</button>
+    <button type="button" class="key" disabled title="Gate Hold. Not simulated: it would hold a flight at the gate.">Gate<br>Hold</button>
+    <button type="button" class="key" id="editFlight" title="Edit Flight: show the selected flight's information and pit strip">Edit<br>Flight</button>
+    <button type="button" class="key" disabled title="Edit Rwy. Not simulated: it would change the flight's runway in the real system.">Edit Rwy</button>
+    <div class="delay" id="delay" title="Departure delay from TFDM">No<br>Current<br>Delay</div>
+    <div class="strips" title="Pit strip printer. Not simulated: no printer.">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="8" width="26" height="9" fill="#f4e9c8" stroke="#7a3b2c"/><rect x="8" y="15" width="26" height="9" fill="#f4e9c8" stroke="#7a3b2c"/><rect x="12" y="22" width="26" height="9" fill="#f4e9c8" stroke="#7a3b2c"/></svg>
+    </div>
+  </header>
+  <nav class="bar rwys">
+    <div class="sel" id="sel"></div>
+    <div class="rbtns" id="rbtns"></div>
+    <button type="button" class="key rb" id="esc" title="ESC: clear the selection">ESC</button>
+  </nav>
+  <main class="panes">
+    <section class="pane"><div class="list" id="all"></div></section>
+    <section class="pane"><div class="list" id="p1"></div></section>
+    <section class="pane"><div class="list" id="p2"></div></section>
+    <section class="pane"><div class="list" id="p3"></div></section>
+  </main>
+  <div class="dlg" id="dlg" hidden>
+    <div class="dlgTitle" id="dlgTitle">DSP Flight Information</div>
+    <div class="info">
+      <div class="col c1"><div id="fAcid"></div><div id="fType"></div><div id="fCid"></div></div>
+      <div class="col c2"><div id="fBcn"></div><div id="fPt"></div><div id="fAlt"></div></div>
+      <div class="col c3"><div id="fOrig"></div></div>
+      <div class="col c4">
+        <div class="sum" id="fSum"></div>
+        <div class="msgs" id="fMsgs" title="Messages for this flight. None reach us."></div>
+        <div class="st"><span>Status:</span><span id="fSt"></span><span>CSI:</span><span id="fCsi"></span></div>
+        <div class="st"><span>Gate Area:</span><span id="fGate"></span><span>Rwy:</span><span id="fRwy"></span></div>
+      </div>
+      <div class="grid" title="Not simulated: what these keys and fields do is not documented in our sources.">
+        <button type="button" disabled></button><button type="button" disabled></button><input disabled>
+        <button type="button" disabled></button><button type="button" disabled></button><input disabled>
+        <button type="button" disabled></button><button type="button" disabled></button><input disabled>
+      </div>
+    </div>
+    <div class="pit" id="pit"></div>
+    <div class="dlgKeys">
+      <button type="button" class="key" id="ok">OK</button>
+      <button type="button" class="key" disabled title="Dismiss Pit Strip. Not simulated: no pit strip printer.">DISMISS<br><small>Pit Strip</small></button>
+      <button type="button" class="key" id="cancel">CANCEL</button>
+    </div>
+  </div>
+</div>
+<script src="/shared/ws-embed.js"></script>
+<script src="/shared/pwa.js" defer></script>
+<script src="/tdls/pdc-parse.js"></script>
+<script src="/dsp/dsp-model.js"></script>
+<script src="/dsp/dsp.js"></script>
+</body>
+</html>

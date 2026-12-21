@@ -48,6 +48,15 @@ static class StaticRoutes
             await c.Response.WriteAsync(AssetVersion.Stamp(html, ver));
         });
 
+        // PREVIEW (2026-12-21): the home page as the TMU workstation's GNOME desktop, with three
+        // ways to open an application to compare. Nothing links here yet; the live home page is
+        // unchanged until the owner picks one.
+        app.MapGet("/preview/webtop", async (HttpContext c) =>
+        {
+            c.Response.ContentType = "text/html";
+            await AssetVersion.ServePage(c, ctx.WebRootPath, "webtop-preview/index.html");
+        });
+
         // When each page was last changed, for the home cards: ?keys=eram,tfm/advisories
         app.MapGet("/api/pages/updated", (HttpContext c) =>
         {

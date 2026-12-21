@@ -54,7 +54,9 @@ const DEFAULTS = {
     items: [],                        // Show Map Item entries
     rings: [],                        // Range rings sets: {loc, lat, lon, n, sep, show, label, color}
     ringDef: { n: 5, sep: 20, show: true, label: true, color: null },   // RM 5-30: five rings, 20 NM
-    wx: { on: false, layer: 'mrms_a2m', opacity: 0.6 },
+    // Select Weather (RM 5-121..5-130): NOWRAD stands in as MRMS; tcf is the forecast index shown
+    // (-1 off, else 0/1/2 for the 4/6/8 hour TCF, which replaced the manual's 2/4/6 hour CCFP).
+    wx: { on: false, layer: 'mrms_a2m', opacity: 0.6, nowrad: true, tcf: -1, tcfLegend: false, tcfBlocks: false },
     rr: { on: false, labels: true, fixes: true, colorFlights: true, hidden: [], colors: {} },
     alerts: { on: false, map: 18, bin: -1, artccs: [], fill: true, apts: true },
     aptStatus: false,
@@ -656,7 +658,7 @@ const ROUTE_ALL_CAP = 60;
 let wxImg = null, wxBox = null, wxTimer = null, wxReq = 0, wxAt = 0, alertsAt = 0;
 function refreshWx() {
     clearTimeout(wxTimer);
-    if (!S.wx.on || SECTORS_PAGE) { wxImg = null; dirty = true; return; }
+    if (!S.wx.on || S.wx.nowrad === false || SECTORS_PAGE) { wxImg = null; dirty = true; return; }
     wxTimer = setTimeout(() => {
         const b = viewBox(); const id = ++wxReq;
         const w = Math.min(1600, Math.round(W)), h = Math.min(1200, Math.round(H));
@@ -673,6 +675,102 @@ function refreshWx() {
     }, 500);
 }
 SwimLive.every(() => { if (S.wx.on) refreshWx(); }, 120000);
+
+// ── TCF convective forecast (window.TsdTcf, tcf.js) ──────────────────────────────────
+// The CCFP display of RM 5-124..5-130, fed by its successor, the TFM Convective Forecast.
+const Tcf = window.TsdTcf;
+let tcf = null, tcfBusy = false;
+const tcfHidden = new Set();       // areas whose data block was toggled off (right-click)
+const tcfMoved = new Map();        // area key -> [dx, dy] screen offset of a dragged data block
+let tcfBoxes = [];                 // data blocks drawn last frame, for hit testing
+const tcfOn = () => S.wx.on && S.wx.tcf >= 0 && !SECTORS_PAGE;
+const tcfKey = a => a.valid + '|' + a.ring[0].join(',');
+async function loadTcf() {
+    if (!tcfOn() || tcfBusy) return;
+    tcfBusy = true;
+    try {
+        const r = await fetch('/api/wx/tcf');
+        if (r.ok) { tcf = await r.json(); dirty = true; }
+    } catch { /* keep the last product; the Times box shows it aging */ }
+    tcfBusy = false;
+}
+SwimLive.every(loadTcf, 300000);
+const stipples2 = new Map();
+function stippleAt(col, step) {
+    const key = col + step;
+    if (!stipples2.has(key)) {
+        const c = document.createElement('canvas'); c.width = c.height = step;
+        const x = c.getContext('2d'); x.fillStyle = col; x.fillRect(0, 0, 1.2, 1.2);
+        stipples2.set(key, g.createPattern(c, 'repeat'));
+    }
+    return stipples2.get(key);
+}
+function tcfAreas() { return tcf ? Tcf.areasFor(tcf, S.wx.tcf) : []; }
+function drawTcf() {
+    tcfBoxes = [];
+    if (!tcfOn()) return;
+    for (const a of tcfAreas()) {
+        const col = Tcf.color(a.confidence), step = Tcf.fillStep(a.coverage);
+        g.beginPath();
+        a.ring.forEach(([lo, la], i) => { const p = toScreen(la, lo); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
+        g.closePath();
+        g.fillStyle = step ? stippleAt(col, step) : col;
+        g.globalAlpha = step ? 1 : 0.55; g.fill(); g.globalAlpha = 1;
+        g.strokeStyle = col; g.lineWidth = 1.5; g.stroke();
+    }
+    if (!S.wx.tcfBlocks) return;
+    // RM 5-127: a data block per area with its echo tops, and a leader line to the polygon
+    // unless the block sits inside it. The TCF carries no growth rate, so no arrow follows.
+    g.font = `${S.fonts.block}px "Courier New", monospace`; g.textBaseline = 'middle'; g.textAlign = 'left';
+    for (const a of tcfAreas()) {
+        const key = tcfKey(a);
+        const text = Tcf.topsText(a.tops);
+        if (!text || tcfHidden.has(key)) continue;
+        const [lo, la] = a.label || a.ring[0];
+        const base = toScreen(la, lo), off = tcfMoved.get(key) || [0, 0];
+        const w = g.measureText(text).width + 6, h = S.fonts.block + 4;
+        const x = base[0] + off[0] - w / 2, y = base[1] + off[1] - h / 2;
+        const [bla, blo] = fromScreen(x + w / 2, y + h / 2);
+        if (!Tcf.inside(a.ring, blo, bla)) {
+            let best = null, bd = Infinity;
+            for (const [plo, pla] of a.ring) { const q = toScreen(pla, plo); const d = (q[0] - x - w / 2) ** 2 + (q[1] - y - h / 2) ** 2; if (d < bd) { bd = d; best = q; } }
+            g.beginPath(); g.moveTo(x + w / 2, y + h); g.lineTo(best[0], best[1]); g.strokeStyle = '#FFFFFF'; g.lineWidth = 1; g.stroke();
+        }
+        g.fillStyle = '#FFFFFF'; g.fillRect(x, y, w, h);
+        g.strokeStyle = '#000000'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        g.fillStyle = '#000000'; g.fillText(text, x + 3, y + h / 2);
+        tcfBoxes.push({ key, x, y, w, h });
+    }
+}
+function tcfAreaAt(sx, sy) {
+    if (!tcfOn()) return null;
+    const [la, lo] = fromScreen(sx, sy);
+    return tcfAreas().find(a => Tcf.inside(a.ring, lo, la)) || null;
+}
+function tcfBoxAt(sx, sy) { return tcfBoxes.find(b => sx >= b.x && sx <= b.x + b.w && sy >= b.y && sy <= b.y + b.h) || null; }
+// RM 5-130: the legend's colors and codes for coverage and confidence.
+function openTcfLegend() {
+    const w = win('tcfLegend', 'TCF Legend', x => {
+        const sw = (col, step) => `<span class="tcf-sw" style="background:${step ? `radial-gradient(${col} 0.8px, transparent 1px) 0 0/${step}px ${step}px` : col};background-color:${step ? '#000' : col};border-color:${col}"></span>`;
+        x.body.innerHTML = `<table class="grid tcf-legend">
+            <tr><th colspan="2">Coverage</th></tr>
+            <tr><td class="l">High</td><td>${sw(Tcf.SLATE_BLUE, 0)}</td></tr>
+            <tr><td class="l">Medium</td><td>${sw(Tcf.SLATE_BLUE, 3)}</td></tr>
+            <tr><td class="l">Sparse</td><td>${sw(Tcf.SLATE_BLUE, 6)}</td></tr>
+            <tr><th colspan="2">Confidence</th></tr>
+            <tr><td class="l">High</td><td>${sw(Tcf.SLATE_BLUE, 0)}</td></tr>
+            <tr><td class="l">Low</td><td>${sw(Tcf.GRAY, 0)}</td></tr>
+            <tr><th colspan="2">Tops (data block)</th></tr>
+            <tr><td class="l" colspan="2">290, 340, 390: maximum tops, hundreds of feet<br>400: 40,000 ft and above</td></tr></table>`;
+        foot(x, [['Close', () => { S.wx.tcfLegend = false; save(); x.close(); }]]);
+    });
+    return w;
+}
+function syncTcfLegend() {
+    const want = tcfOn() && S.wx.tcfLegend;
+    if (want && !wins.has('tcfLegend')) openTcfLegend();
+    else if (!want && wins.has('tcfLegend')) wins.get('tcfLegend').close();
+}
 // IEM paints "no coverage" gray and "no precipitation" black, both opaque, which would cover the
 // map with a gray quilt. Precipitation is always a saturated color, so keep only those pixels.
 function precipOnly(img) {
@@ -803,6 +901,7 @@ function draw() {
         if (L) { strokeLayer(L.path, C.sector, 1); if (S.lbl.sectors) labels(L.labels, C.mapLabel, 900); }
     }
     if (S.wx.on) drawWx();
+    drawTcf();
     if (S.ov.artcc) { strokeLayer(layers.artcc, C.artcc, 1.5); if (S.lbl.artcc) labels(layers.artccLbl, C.artcc, 0); }
     if (S.ov.jet) { strokeLayer(layers.jet, C.jet, 0.8); if (S.lbl.jet) labels(layers.jetLbl || [], C.mapLabel, 1800); }
     if (S.ov.victor) { strokeLayer(layers.victor, C.victor, 0.8); if (S.lbl.victor) labels(layers.victorLbl || [], C.mapLabel, 2500); }
@@ -1014,7 +1113,13 @@ function drawTimes() {
     const rows = [['Current', hm(now), false]];
     if (S.flights) rows.push(['Flights', hm(lastMsg), !lastMsg || now - lastMsg > 60000]);
     if (S.alerts.on) rows.push(['Alerts', hm(alertsAt), !alertsAt || now - alertsAt > 10 * 60000]);
-    if (S.wx.on) rows.push([S.wx.layer === 'mrms_p1h' ? 'Precip 1 hr' : 'Precip Rate', hm(wxAt), !wxAt || now - wxAt > 15 * 60000]);
+    if (S.wx.on && S.wx.nowrad !== false) rows.push([S.wx.layer === 'mrms_p1h' ? 'Precip 1 hr' : 'Precip Rate', hm(wxAt), !wxAt || now - wxAt > 15 * 60000]);
+    if (tcfOn()) {
+        // RM 5-125: the issue time and the valid time; expired 2.5 hours after the last update.
+        const old = !tcf?.issue || Tcf.expired(tcf.issue, now);
+        rows.push(['TCF Issued', tcf?.issue ? Tcf.hhmm(tcf.issue) : 'N/A', old]);
+        rows.push(['TCF Valid', tcf?.valid?.[S.wx.tcf] ? Tcf.hhmm(tcf.valid[S.wx.tcf]) : 'N/A', old]);
+    }
     el.innerHTML = rows.map(([k, v, old]) => `<div${old ? ' class="old"' : ''}><span>${k}</span><span>${v}</span></div>`).join('');
 }
 setInterval(() => {
@@ -1419,6 +1524,9 @@ cv.addEventListener('pointerdown', e => {
         drag = null; clearTimeout(longPress); return;
     }
     if (e.button === 0) {
+        // RM 5-129: a TCF data block can be dragged to a new place.
+        const box = tcfBoxAt(e.offsetX, e.offsetY);
+        if (box) { const o = tcfMoved.get(box.key) || [0, 0]; drag = { box, x: e.offsetX, y: e.offsetY, ox: o[0], oy: o[1] }; return; }
         drag = { x: e.offsetX, y: e.offsetY, cx, cy };
         if (e.pointerType === 'touch') {
             longPress = setTimeout(() => { if (!moved) { drag = null; context(e.offsetX, e.offsetY, e.clientX, e.clientY); } }, 550);
@@ -1435,6 +1543,7 @@ cv.addEventListener('pointermove', e => {
         if (Math.abs(f - 1) > 0.01) zoomBy(f, pinch.mid[0], pinch.mid[1]);
         moved = true; return;
     }
+    if (drag?.box) { moved = true; tcfMoved.set(drag.box.key, [drag.ox + e.offsetX - drag.x, drag.oy + e.offsetY - drag.y]); dirty = true; return; }
     if (drag) {
         const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
         if (!moved && Math.hypot(dx, dy) > 4) { moved = true; clearTimeout(longPress); remember(); }
@@ -1464,6 +1573,10 @@ function context(sx, sy, clx, cly) {
     if (f) return showCtx(flightCtx(f), clx, cly);
     const it = pickItem(sx, sy);
     if (it) return showCtx(itemCtx(it), clx, cly);
+    // RM 5-129: right-click a forecast polygon (or its block) to toggle that one data block.
+    const box = tcfBoxAt(sx, sy), area = box ? null : tcfAreaAt(sx, sy);
+    const key = box ? box.key : area ? tcfKey(area) : null;
+    if (key && S.wx.tcfBlocks) return showCtx([['TCF', null, { dis: true }], ['Toggle Label', () => { if (tcfHidden.has(key)) tcfHidden.delete(key); else tcfHidden.add(key); dirty = true; }]], clx, cly);
     showCtx(emptyCtx(sx, sy), clx, cly);
 }
 function undoView() {
@@ -1474,7 +1587,7 @@ function undoView() {
 function redraw() {
     layers.sectors.clear(); loadSectorsInView(); dirty = true;
 }
-function toggleWx() { S.wx.on = !S.wx.on; save(); refreshWx(); dirty = true; }
+function toggleWx() { S.wx.on = !S.wx.on; save(); refreshWx(); loadTcf(); syncTcfLegend(); dirty = true; }
 // Quick keys follow the TSD-C Reference Manual 9.6 ch. 7 ("By Quick Key Order" and the per-menu
 // tables). Keys whose function this TSD has no data or window for are not bound; docs/fidelity/tsd.md
 // lists each one with its reason. Ctrl plus an overlay key toggles that overlay's labels.
@@ -2005,23 +2118,63 @@ function openAltFilter() {
     });
 }
 
+// Select Weather, Legacy version (RM 5-121..5-130, figure p. 5-122). NOWRAD is drawn from NOAA
+// MRMS (the NOWRAD mosaic is not public); Canadian and San Juan NOWRAD, the NOWRAD legend, NCWF,
+// lightning, TOPS and the jet stream have no feed here and are grayed. The CCFP section is the
+// TCF, its successor, with the TCF's own 4, 6 and 8 hour forecasts.
 function openWeather() {
     win('wx', 'Select Weather', w => {
-        w.body.innerHTML = `<div><label><input type="checkbox" id="wxOn" ${S.wx.on ? 'checked' : ''}> Show MRMS Radar</label></div>
-          <div class="row"><span class="lbl">Product:</span><select id="wxL">
-            <option value="mrms_a2m" ${S.wx.layer === 'mrms_a2m' ? 'selected' : ''}>Precipitation rate (2 min)</option>
-            <option value="mrms_p1h" ${S.wx.layer === 'mrms_p1h' ? 'selected' : ''}>Precipitation, 1 hour total</option></select></div>
-          <div class="row"><span class="lbl">Opacity:</span><input type="range" id="wxO" min="10" max="100" value="${Math.round(S.wx.opacity * 100)}"><span id="wxOv">${Math.round(S.wx.opacity * 100)}%</span></div>
-          <div class="row"><button type="button" id="wxR">Refresh Now</button></div>
-          <div class="note">NOAA MRMS through Iowa State's mesonet. It is precipitation, not reflectivity; IEM publishes no MRMS reflectivity layer.</div>`;
-        const apply = () => {
-            S.wx = { on: w.body.querySelector('#wxOn').checked, layer: w.body.querySelector('#wxL').value, opacity: +w.body.querySelector('#wxO').value / 100 };
-            save(); refreshWx(); dirty = true;
+        const wx = structuredClone(S.wx);
+        const dis = why => `class="dis" title="${esc(why)}"`;
+        const lead = tcf ? Tcf.leadHours(tcf.issue, tcf.valid) : [];
+        const hrs = [0, 1, 2].map(i => lead[i] != null ? lead[i] + 'hr' : [4, 6, 8][i] + 'hr');
+        w.body.innerHTML = `<div class="row"><span class="lbl">Select</span>
+            <label ${dis('CIWS is not public')}><input type="radio" name="wxSet" disabled> CIWS</label>
+            <label><input type="radio" name="wxSet" checked> Legacy</label></div>
+          <fieldset><legend>NOWRAD</legend>
+            <div class="row">Show</div>
+            <div class="row"><label><input type="checkbox" id="wxNow" ${wx.nowrad !== false ? 'checked' : ''}> CONUS Nowrad</label></div>
+            <div class="row"><label ${dis('No Canadian radar mosaic here')}><input type="checkbox" disabled> CANADIAN Nowrad</label></div>
+            <div class="row"><label ${dis('No San Juan radar mosaic here')}><input type="checkbox" disabled> SAN JUAN Nowrad</label></div>
+            <div class="row"><span class="lbl">Product:</span><select id="wxL">
+              <option value="mrms_a2m" ${wx.layer === 'mrms_a2m' ? 'selected' : ''}>Precipitation rate (2 min)</option>
+              <option value="mrms_p1h" ${wx.layer === 'mrms_p1h' ? 'selected' : ''}>Precipitation, 1 hour total</option></select></div>
+            <div class="row"><span class="lbl">Opacity:</span><input type="range" id="wxO" min="10" max="100" value="${Math.round(wx.opacity * 100)}"><span id="wxOv">${Math.round(wx.opacity * 100)}%</span></div>
+          </fieldset>
+          <fieldset><legend>Legend</legend>
+            <div class="row"><label ${dis('MRMS has no six NOWRAD levels to select')}><input type="checkbox" disabled> Show NOWRAD Legend</label></div>
+          </fieldset>
+          <fieldset><legend>TCF</legend>
+            <div class="row"><span class="lbl">Forecast:</span>
+              <label><input type="radio" name="tcfF" value="-1" ${wx.tcf < 0 ? 'checked' : ''}> Off</label>
+              ${hrs.map((h, i) => `<label><input type="radio" name="tcfF" value="${i}" ${wx.tcf === i ? 'checked' : ''}> ${h}</label>`).join('')}</div>
+            <div class="row"><span class="lbl">Show:</span>
+              <label><input type="checkbox" id="tcfLeg" ${wx.tcfLegend ? 'checked' : ''}> Legend</label>
+              <label><input type="checkbox" id="tcfDb" ${wx.tcfBlocks ? 'checked' : ''}> Data Blocks</label></div>
+            <div class="note" id="tcfNote"></div>
+          </fieldset>
+          <fieldset><legend>Other Weather Overlays</legend>
+            ${['NCWF', 'Lightning', 'TOPS', 'Jet Stream'].map(n => `<div class="row"><label ${dis('No ' + n + ' feed here')}><input type="checkbox" disabled> ${n}</label></div>`).join('')}
+          </fieldset>`;
+        const note = () => {
+            const el = w.body.querySelector('#tcfNote');
+            if (!tcf) { el.textContent = ''; return; }
+            el.textContent = tcf.areas?.length ? `Issued ${Tcf.hhmm(tcf.issue)}Z` + (tcf.stale ? ' (stale)' : '')
+                : 'No TCF areas in this issuance (the TCF runs in the convective season).';
         };
-        w.body.querySelector('#wxO').oninput = e => { w.body.querySelector('#wxOv').textContent = e.target.value + '%'; apply(); };
-        w.body.querySelector('#wxOn').onchange = apply; w.body.querySelector('#wxL').onchange = apply;
-        w.body.querySelector('#wxR').onclick = () => { wxImg = null; refreshWx(); };
-        foot(w, [['Close', () => w.close()]]);
+        note();
+        if (!tcf) fetch('/api/wx/tcf').then(r => r.ok ? r.json() : null).then(j => { if (j) { tcf = j; note(); } }).catch(() => {});
+        w.body.querySelector('#wxO').oninput = e => { w.body.querySelector('#wxOv').textContent = e.target.value + '%'; };
+        okApplyCancel(w, () => {
+            const q = sel => w.body.querySelector(sel);
+            S.wx = {
+                ...S.wx, nowrad: q('#wxNow').checked, layer: q('#wxL').value, opacity: +q('#wxO').value / 100,
+                tcf: +(q('input[name=tcfF]:checked')?.value ?? -1), tcfLegend: q('#tcfLeg').checked, tcfBlocks: q('#tcfDb').checked,
+            };
+            // Choosing a product shows the weather; Show/Hide Weather (W) still toggles it all.
+            if (S.wx.nowrad || S.wx.tcf >= 0) S.wx.on = true;
+            save(); refreshWx(); loadTcf(); syncTcfLegend(); dirty = true;
+        });
     });
 }
 
@@ -2482,7 +2635,7 @@ if (SECTORS_PAGE) {
     setFeed('TFMS', false);
     TsdMonitor.open({ fill: true });
 } else {
-    loadBase(); loadArtcc(); ensureOverlays(); refreshWx(); loadAlerts(); loadAptStatus(); connect();
+    loadBase(); loadArtcc(); ensureOverlays(); refreshWx(); loadTcf(); syncTcfLegend(); loadAlerts(); loadAptStatus(); connect();
     if (RMT_MAP) {
         setFeed('RMT Map', false); loadRmtRoutes(true);
         addEventListener('storage', e => { if (e.key === RMT_ROUTES) loadRmtRoutes(true); });

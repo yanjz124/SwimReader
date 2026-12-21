@@ -37,6 +37,11 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   workstation (`tfmws/ws.css`) keeps its real light look.
 - Rebuilt data pages carry `<html data-gtk-page>` and load `gtk.js`, `gtk-theme.css`,
   `gtk.css` and their own `<page>.gtk.css` (Track loads only the theme and its own file).
+  Our TFM web pages (`/tfm` flight list, `/tfm/aptc`, `/tfm/flow`, `/tfm/route`) share
+  `tfm/tfm.gtk.css`. Not converted, as replicas: demand, advisories, RT-FSA compliance, POET, PRD
+  (built on the demand look) and Diversion Recovery (the DRT web page's white table).
+  NAS Map and Heatmap load `shared/ws-embed.js`, so in a desktop window their HOME button hides
+  and links go to the desktop like on every frame.js page.
   Research pages (Airline Research list and carrier, Airport Research list and airport, Aircraft
   DB) are built on `flight-table.css`, so they load `flight-table/flight-table.gtk.css` and one
   shared `shared/research.gtk.css` for their inline styles. Their maps stay dark.

@@ -159,6 +159,14 @@ function drawGraph(cv, g, gi) {
         }
     });
     c.restore();
+    // Reader lines (2.3.26): vertical while the middle button is held, horizontal while the
+    // right one is, both with both.
+    const rd = reader.get(gi);
+    if (rd && (rd.v || rd.h)) {
+        c.strokeStyle = '#ffffff'; c.lineWidth = 1;
+        if (rd.v && rd.x >= L && rd.x <= L + w) { const x = Math.round(rd.x) + 0.5; c.beginPath(); c.moveTo(x, T); c.lineTo(x, T + h); c.stroke(); }
+        if (rd.h && rd.y >= T && rd.y <= T + h) { const y = Math.round(rd.y) + 0.5; c.beginPath(); c.moveTo(L, y); c.lineTo(L + w, y); c.stroke(); }
+    }
     // Legend: one plot-line sample per plot, top left; the graph label, top right.
     return on.map(p => ({ p, i: g.plots.indexOf(p), gi }));
 }
@@ -186,6 +194,29 @@ function render() {
     const aar = aarPerHour();
     $('lg-note').textContent = 'Past side: only flights TBFM still schedules.' + (aar ? ` AAR ${aar}/hr.` : '');
 }
+
+// Reader lines: middle button (buttons bit 4) vertical, right button (bit 2) horizontal, kept
+// while held and following the pointer (TI 6480.10G 2.3.26).
+const reader = new Map();
+function readerFrom(e) {
+    const cv = e.target.closest && e.target.closest('canvas.lg-cv');
+    if (!cv) return;
+    const gi = +cv.dataset.g, r = cv.getBoundingClientRect();
+    const st = { x: e.clientX - r.left, y: e.clientY - r.top, v: !!(e.buttons & 4), h: !!(e.buttons & 2) };
+    const old = reader.get(gi);
+    if (!st.v && !st.h && !(old && (old.v || old.h))) return;
+    reader.set(gi, st);
+    drawGraph(cv, cfg.graphs[gi], gi);
+}
+for (const ev of ['pointerdown', 'pointermove', 'pointerup']) {
+    $('lg-body').addEventListener(ev, e => {
+        if (!e.target.closest || !e.target.closest('canvas.lg-cv')) return;
+        if (ev === 'pointerdown' && e.button !== 0) { e.preventDefault(); e.target.setPointerCapture(e.pointerId); }
+        readerFrom(e);
+    });
+}
+$('lg-body').addEventListener('mousedown', e => { if (e.button === 1 && e.target.closest('canvas.lg-cv')) e.preventDefault(); });
+$('lg-body').addEventListener('contextmenu', e => { if (e.target.closest('canvas.lg-cv')) e.preventDefault(); });
 
 $('lg-body').addEventListener('click', e => {
     const s = e.target.closest('.lg-sample');

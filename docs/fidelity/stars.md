@@ -9,7 +9,7 @@ Sources:
 - **CRC**: `docs/crc-stars-reference.md` (vNAS CRC STARS docs). DGScope source for algorithms.
 - **Photo** (owner's folder, not in the repo): a STARS keyboard and trackball in a tower cab. Checked 2026-12-21: it shows the 409 keyboard (green function keys, yellow CLEAR/BACK SPACE, blue numeric pad). Nothing to change: the scope keeps CRC's F-key layout by the owner's choice (G25).
 
-The detailed deviation log is `docs/stars/KNOWN-DEVIATIONS.md` (G1-G30). This ledger lists the
+The detailed deviation log is `docs/stars/KNOWN-DEVIATIONS.md` (G1-G33). This ledger lists the
 features and points there; it does not repeat it.
 
 | Feature | Source | Status | Ours / reason |
@@ -42,7 +42,9 @@ features and points there; it does not repeat it.
 | Emergency airports / hospital list | 409 §7.1-7.7 | APPROX | NASR stand-ins (G31) |
 | Video maps and map groups per position | vNAS adaptation | CRC | |
 | Handoffs, point outs | 409 / CRC | APPROX | Local only, nothing is sent (G18) |
-| ATPA volumes, CRDA | 409 | GRAYED | No published volumes (G19) |
+| ATPA volumes | 409 §8 (p. 8-53 to 8-57) | APPROX | No FAA adaptation: the volumes come from the facility's DGScope ScopeServer profile (PCT has one; others have none, and ATPA stays off there). No per-TCP "of interest" adaptation, so every profile volume counts (G19, G33) |
+| CRDA | 409 | GRAYED | No published runway-pair adaptation (G19) |
+| SSA INTRAIL lines (fields M2, M3) | 409 Table 2-19 M2/M3, p. 8-53, 8-55 | REAL | "INTRAIL ON" alone, or "INTRAIL OFF:" with the disabled volumes; "INTRAIL 2.5 ON:" with the 2.5 nm volumes; "INTRAIL" on the OFF line when ATPA is inhibited. Was DGScope's list of every active volume. The 32-character width before "+" is ours (G33) |
 | MinSep | 409 | APPROX | Now-snapshot, no projection (G20) |
 | SITE submenu (only FUSED) | 409 | APPROX | Scope is always fused; ERAM ASR list is the wrong data (CLAUDE.md) |
 | Dot commands .find / .center / .rings | CRC Table 39 | CRC | |

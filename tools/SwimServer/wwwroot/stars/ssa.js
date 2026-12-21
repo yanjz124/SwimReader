@@ -14,8 +14,8 @@
 //   3. SelectedBeaconCodes (space-separated)      (:2959-2966)
 //   4. "{Range}NM PTL: {PTLLength}"               (:2967)
 //   5. Altitude filter row                        (:2968)
-//   6. INTRAIL ON: {ATPA volumes}                 (:2970-2986)
-//   7. INTRAIL 2.5 ON: {volumes}
+//   6. INTRAIL ON | INTRAIL OFF: {disabled}      (409 Rev 30 field M2, intrail.js)
+//   7. INTRAIL 2.5 ON: {volumes}                 (field M3)
 //   8. METAR pressure line for each station       (:2993+)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -234,6 +234,9 @@ function refreshSsa() {
   const off = [];
   if (window.starsState?.MSAWActive === false) off.push("MSAW");
   off.push(...(window.StarsCaInhibit?.ssaOff((window.ownTcp?.() || "").trim().toUpperCase()) || []));
+  // ATPA inhibited system-wide puts "INTRAIL" here (Rev 30 p. 8-53).
+  const intrail = window.StarsIntrail?.lines(window.starsState?.ATPA) || { lines: [], off: false };
+  if (intrail.off) off.push("INTRAIL");
   if (off.length) lines.push(off.join(" "));
 
   // Range + PTL — format from RadarWindow.cs:2967 ((int) cast truncates toward zero).
@@ -243,20 +246,11 @@ function refreshSsa() {
   lines.push(`${fa(prefSet.AltitudeFilterUnAssociatedMin)} ${fa(prefSet.AltitudeFilterUnAssociatedMax)} U ` +
              `${fa(prefSet.AltitudeFilterAssociatedMin)} ${fa(prefSet.AltitudeFilterAssociatedMax)} A`);
 
-  // INTRAIL (RenderStatus order: after the altitude filter, before METARs).
-  // Reads window.starsState.ATPA — single source of truth, written by the
-  // F 2 ATPA command (preview.js). Mirrors RadarWindow.cs:3001-3019:
-  // emit "INTRAIL ON: …" when ATPA.Active and the volume is Active,
-  // then "INTRAIL 2.5 ON: …" for active 2.5nm-enabled volumes.
-  const atpa = window.starsState && window.starsState.ATPA;
-  if (atpa && atpa.Active && Array.isArray(atpa.Volumes)) {
-    const onVols = atpa.Volumes.filter(v => v.Active);
-    if (onVols.length) {
-      lines.push(`INTRAIL ON: ${onVols.map(v => v.VolumeId).join(" ")}`);
-      const t25 = onVols.filter(v => v.TwoPointFiveEnabled && v.TwoPointFiveActive);
-      if (t25.length) lines.push(`INTRAIL 2.5 ON: ${t25.map(v => v.VolumeId).join(" ")}`);
-    }
-  }
+  // INTRAIL lines, fields M2/M3 (TI 6191.409 Rev 30 Table 2-19): "INTRAIL ON" alone unless a
+  // volume was disabled, then "INTRAIL OFF: <disabled>"; "INTRAIL 2.5 ON: <volumes>"; "+" when
+  // they don't fit. DGScope listed every active volume after "INTRAIL ON:", which the manual
+  // doesn't. State is window.starsState.ATPA, written by F 2 ATPA (preview.js). See intrail.js.
+  if (intrail.lines.length) lines.push(...intrail.lines);
 
   // TCW/TDW OFF indicators — field R, "TW OFF: ADS" (TI 6191.409 Rev 30 Table 2-19). Only the
   // ADS-B indicators (F A D S *) can be turned off per display here.

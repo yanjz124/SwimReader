@@ -278,10 +278,20 @@ static class PostOpsReport
 
     /// <summary>A grouping may name several fields, comma-separated (POET's Selected flight
     /// groupings, in order); the key is their values joined by ", ".</summary>
-    public static string KeyOf(PostOpsFlight f, string by) =>
-        by.Contains(',') ? string.Join(", ", by.Split(',').Select(b => KeyOf1(f, b))) : KeyOf1(f, by);
+    public static string KeyOf(PostOpsFlight f, string by, int bin = 60) =>
+        by.Contains(',') ? string.Join(", ", by.Split(',').Select(b => KeyOf1(f, b, bin))) : KeyOf1(f, by, bin);
 
-    static string KeyOf1(PostOpsFlight f, string by) => by switch
+    /// <summary>A time bin of actual ON (POET Properties "Bin Size for Time Data", default 60):
+    /// the hour as "14Z" for 60-minute bins, else the bin's start as "1415Z".</summary>
+    static string Bin(DateTime? t, int bin)
+    {
+        if (t is not { } x) return "(none)";
+        if (bin == 60) return x.ToString("HH", CultureInfo.InvariantCulture) + "Z";
+        int m = (x.Hour * 60 + x.Minute) / bin * bin;
+        return $"{m / 60:00}{m % 60:00}Z";
+    }
+
+    static string KeyOf1(PostOpsFlight f, string by, int bin) => by switch
     {
         "all" => "Flights",
         "day" => (f.On ?? f.Off ?? f.Last).ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
@@ -290,13 +300,165 @@ static class PostOpsReport
         "carrier" => Carrier(f.Aid) ?? "(none)",
         "type" => f.Type ?? "(none)",
         "pair" => Lid(f.Dep) + "-" + Lid(f.Arr),
-        "hour" => (f.On ?? f.Off)?.ToString("HH", CultureInfo.InvariantCulture) + "Z",
+        "hour" => Bin(f.On ?? f.Off, bin),
         _ => Lid(f.Arr),
     };
 
     public sealed record Group(string Key, int Flights, double? AvgOff, double? AvgOn, double? AvgAir,
         int Hold, int FixChanged, int Nrp, int Edct, int EdctOk, double? AvgPlanAir = null, double? AvgActAir = null,
-        int NOff = 0, int NOn = 0, int NAir = 0);
+        int NOff = 0, int NOn = 0, int NAir = 0, int Deleted = 0);
+
+    // ---- Expressions for Additional Selection Criteria and Data Quality (POET v2.2 User Guide
+    // pp 53-54, 60-64, Figures 53, 59, 60): an Expression, an Operator and a Value. Only the
+    // expressions this recorder can fill are offered. Times of day compare as hhmm.
+
+    public static readonly string[] Expressions =
+    {
+        "airPlan", "airAct", "airDiff", "offPlan", "offAct", "offDiff", "onPlan", "onAct", "onDiff",
+        "hold", "fixChg", "nrp", "edct", "edctOk", "fixFirst", "fixLast", "type",
+    };
+    static readonly HashSet<string> TextExpr = new() { "fixFirst", "fixLast", "type" };
+    public static readonly string[] Operators = { ">", ">=", "=", "<=", "<", "<>", "between", "contains" };
+
+    /// <summary>One criterion. J joins it to the ones before it ("and"/"or", Additional Selection
+    /// Criteria only); V2 is the "And" value of Between.</summary>
+    public sealed record Rule(string? J, string E, string O, string? V, string? V2);
+
+    static double? Hhmm(DateTime? t) => t is { } x ? x.Hour * 100 + x.Minute : null;
+    static double B(bool b) => b ? 1 : 0;
+
+    /// <summary>The value of an expression for a leg: a number, a string, or null when the leg has none.</summary>
+    public static object? Value(PostOpsFlight f, Metrics m, string e)
+    {
+        double? planAir = f.PlanOn is { } pn && f.PlanOff is { } po && pn > po ? Math.Round((pn - po).TotalMinutes, 1) : null;
+        double? actAir = f.On is { } n && f.Off is { } o && n > o ? Math.Round((n - o).TotalMinutes, 1) : null;
+        return e switch
+        {
+            "airPlan" => planAir,
+            "airAct" => actAir,
+            "airDiff" => m.AirMin,
+            "offPlan" => Hhmm(f.PlanOff),
+            "offAct" => Hhmm(f.Off),
+            "offDiff" => m.OffMin,
+            "onPlan" => Hhmm(f.PlanOn),
+            "onAct" => Hhmm(f.On),
+            "onDiff" => m.OnMin,
+            "hold" => B(f.Hold),
+            "fixChg" => B(m.FixChanged),
+            "nrp" => B(f.Nrp),
+            "edct" => B(f.Edct != null),
+            "edctOk" => m.EdctOk is { } ok ? B(ok) : null,
+            "fixFirst" => f.FixFirst,
+            "fixLast" => f.FixLast,
+            "type" => f.Type,
+            _ => null,
+        };
+    }
+
+    static double? Num(string? v)
+    {
+        v = (v ?? "").Trim();
+        if (v.Equals("yes", StringComparison.OrdinalIgnoreCase) || v.Equals("true", StringComparison.OrdinalIgnoreCase)) return 1;
+        if (v.Equals("no", StringComparison.OrdinalIgnoreCase) || v.Equals("false", StringComparison.OrdinalIgnoreCase)) return 0;
+        return double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
+    }
+
+    /// <summary>True when the leg meets one criterion. "Null" as the value tests for a missing
+    /// value (= Null, &lt;&gt; Null), as in the Standard data quality setting (Figure 59).</summary>
+    public static bool Test(PostOpsFlight f, Metrics m, Rule r)
+    {
+        var x = Value(f, m, r.E);
+        bool isNull = string.Equals((r.V ?? "").Trim(), "null", StringComparison.OrdinalIgnoreCase);
+        if (isNull) return r.O == "=" ? x == null : r.O == "<>" && x != null;
+        if (x == null) return false;
+        if (x is string s)
+        {
+            var v = (r.V ?? "").Trim();
+            return r.O switch
+            {
+                "=" => string.Equals(s, v, StringComparison.OrdinalIgnoreCase),
+                "<>" => !string.Equals(s, v, StringComparison.OrdinalIgnoreCase),
+                "contains" => v.Length > 0 && s.Contains(v, StringComparison.OrdinalIgnoreCase),
+                _ => false,
+            };
+        }
+        var d = (double)x;
+        if (r.O == "contains") return false;
+        if (Num(r.V) is not { } a) return false;
+        return r.O switch
+        {
+            ">" => d > a,
+            ">=" => d >= a,
+            "=" => d == a,
+            "<=" => d <= a,
+            "<" => d < a,
+            "<>" => d != a,
+            "between" => Num(r.V2) is { } b && d >= Math.Min(a, b) && d <= Math.Max(a, b),
+            _ => false,
+        };
+    }
+
+    /// <summary>Additional Selection Criteria: evaluated left to right, each joined to the result
+    /// so far by its And/Or (the guide gives no precedence). No rules = every leg.</summary>
+    public static bool Select(PostOpsFlight f, IReadOnlyList<Rule> rules)
+    {
+        if (rules.Count == 0) return true;
+        var m = Of(f);
+        bool res = Test(f, m, rules[0]);
+        for (int i = 1; i < rules.Count; i++)
+            res = string.Equals(rules[i].J, "or", StringComparison.OrdinalIgnoreCase) ? res || Test(f, m, rules[i]) : res && Test(f, m, rules[i]);
+        return res;
+    }
+
+    /// <summary>Data quality: a leg passes when it meets every rule (Figure 59 lists requirements).</summary>
+    public static bool Quality(PostOpsFlight f, IReadOnlyList<Rule> rules)
+    {
+        if (rules.Count == 0) return true;
+        var m = Of(f);
+        return rules.All(r => Test(f, m, r));
+    }
+
+    /// <summary>Rules from the page's JSON ([{j,e,o,v,v2}]); unknown expressions or operators are
+    /// dropped, at most 20 kept.</summary>
+    public static List<Rule> ParseRules(string? json)
+    {
+        var list = new List<Rule>();
+        if (string.IsNullOrWhiteSpace(json) || json.Length > 4000) return list;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return list;
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                if (el.ValueKind != JsonValueKind.Object) continue;
+                string? S(string k) => el.TryGetProperty(k, out var p) ? p.ValueKind == JsonValueKind.String ? p.GetString() : p.ValueKind == JsonValueKind.Number ? p.GetRawText() : null : null;
+                var e = S("e"); var o = S("o");
+                if (e == null || o == null || !Expressions.Contains(e) || !Operators.Contains(o)) continue;
+                if (o == "contains" && !TextExpr.Contains(e)) continue;
+                list.Add(new Rule(S("j"), e, o, S("v"), S("v2")));
+                if (list.Count == 20) break;
+            }
+        }
+        catch (JsonException) { }
+        return list;
+    }
+
+    /// <summary>"Time Constraints For Each Day" (Figure 39): an hhmm-hhmm window on the time of
+    /// day of actual OFF or ON; a window past midnight (2200-0200) wraps.</summary>
+    public static bool InWindow(DateTime? t, (int From, int To)? w)
+    {
+        if (w is not { } x) return true;
+        if (t is not { } v) return false;
+        int h = v.Hour * 100 + v.Minute;
+        return x.From <= x.To ? h >= x.From && h <= x.To : h >= x.From || h <= x.To;
+    }
+
+    public static (int, int)? ParseWindow(string? v)
+    {
+        var p = (v ?? "").Split('-');
+        return p.Length == 2 && int.TryParse(p[0], out var a) && int.TryParse(p[1], out var b)
+               && a is >= 0 and <= 2359 && b is >= 0 and <= 2359 && a % 100 < 60 && b % 100 < 60 ? (a, b) : null;
+    }
 
     /// <summary>Planned and flown air time in minutes, for legs whose air time difference is usable.</summary>
     public static (double? Plan, double? Act) AirTimes(PostOpsFlight f, Metrics m) =>
@@ -310,12 +472,12 @@ static class PostOpsReport
         return parts.Length is > 0 and <= 3 && parts.All(GroupBys.Contains) ? string.Join(',', parts) : "arr";
     }
 
-    public static List<Group> Summarize(IEnumerable<PostOpsFlight> flights, string by)
+    public static List<Group> Summarize(IEnumerable<PostOpsFlight> flights, string by, int bin = 60)
     {
         var groups = new Dictionary<string, List<(PostOpsFlight F, Metrics M)>>(StringComparer.Ordinal);
         foreach (var f in flights)
         {
-            var k = KeyOf(f, by);
+            var k = KeyOf(f, by, bin);
             if (!groups.TryGetValue(k, out var l)) groups[k] = l = new();
             l.Add((f, Of(f)));
         }

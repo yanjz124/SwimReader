@@ -170,4 +170,47 @@ public class PostOpsTests
         Assert.Equal("arr", PostOpsReport.ParseBy("dep,bogus"));
         Assert.Equal("arr", PostOpsReport.ParseBy("dep,arr,type,day"));
     }
+
+    [Fact]
+    public void CriteriaAndDataQualityRules()
+    {
+        var ok = new PostOpsFlight
+        {
+            Aid = "DAL1", Dep = "BOS", Arr = "ATL", Off = T0, On = T0.AddMinutes(130),
+            PlanOff = T0, PlanOn = T0.AddMinutes(120), FixFirst = "CHPPR", FixLast = "HOBTT", Hold = true
+        };
+        var noArr = new PostOpsFlight { Aid = "DAL2", Dep = "BOS", Arr = "ATL", Off = T0, PlanOff = T0 };
+
+        // Standard data quality (Figure 59): planned and actual times exist, air times not zero.
+        var std = PostOpsReport.ParseRules("""
+            [{"e":"airPlan","o":">","v":"0"},{"e":"airAct","o":">","v":"0"},
+             {"e":"offPlan","o":"<>","v":"Null"},{"e":"offAct","o":"<>","v":"Null"},
+             {"e":"onPlan","o":"<>","v":"Null"},{"e":"onAct","o":"<>","v":"Null"}]
+            """);
+        Assert.Equal(6, std.Count);
+        Assert.True(PostOpsReport.Quality(ok, std));
+        Assert.False(PostOpsReport.Quality(noArr, std));
+
+        // Additional criteria: air time difference >= 5 (guide p 54), joined left to right.
+        var xc = PostOpsReport.ParseRules("""[{"e":"airDiff","o":">=","v":"5"}]""");
+        Assert.True(PostOpsReport.Select(ok, xc));
+        Assert.False(PostOpsReport.Select(noArr, xc));
+        var or = PostOpsReport.ParseRules("""[{"e":"airDiff","o":">=","v":"50"},{"j":"or","e":"hold","o":"=","v":"Yes"}]""");
+        Assert.True(PostOpsReport.Select(ok, or));
+        var between = PostOpsReport.ParseRules("""[{"e":"onAct","o":"between","v":"1600","v2":"1700"}]""");
+        Assert.True(PostOpsReport.Select(ok, between));   // ON 1610
+        var contains = PostOpsReport.ParseRules("""[{"e":"fixLast","o":"contains","v":"HOB"}]""");
+        Assert.True(PostOpsReport.Select(ok, contains));
+        // Unknown expressions and contains on a number are dropped.
+        Assert.Empty(PostOpsReport.ParseRules("""[{"e":"bogus","o":"=","v":"1"},{"e":"airDiff","o":"contains","v":"1"}]"""));
+
+        // Time constraints for each day; a window past midnight wraps.
+        Assert.True(PostOpsReport.InWindow(T0, PostOpsReport.ParseWindow("1300-1500")));
+        Assert.False(PostOpsReport.InWindow(T0, PostOpsReport.ParseWindow("2200-0200")));
+        Assert.Null(PostOpsReport.ParseWindow("2500-0100"));
+
+        // Time bins of actual ON.
+        Assert.Equal("16Z", PostOpsReport.KeyOf(ok, "hour"));
+        Assert.Equal("1600Z", PostOpsReport.KeyOf(ok, "hour", 15));
+    }
 }

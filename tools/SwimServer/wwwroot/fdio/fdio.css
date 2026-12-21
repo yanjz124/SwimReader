@@ -86,6 +86,8 @@ button:hover { background: #5a5d60; }
 .crtout .ok { color: #4dff6a; }
 .crtout .rj { color: #b9ff6e; }
 .crtin { display: flex; align-items: center; padding: 4px 10px 8px; font: 15px "Courier New", monospace; color: #4dff6a; }
+.crtkeys { display: flex; gap: 6px; padding: 0 10px 8px; }
+.crtkeys button { font: 11px/1 Arial, sans-serif; padding: 5px 8px; background: #e8e4d8; color: #222; border: 1px solid #9a9688; border-radius: 3px; cursor: pointer; }
 .crtin .prompt { margin-right: 6px; text-shadow: 0 0 4px #1aa83a; }
 .crtin input { flex: 1; background: transparent; border: 0; outline: 0; color: #4dff6a; caret-color: #4dff6a; font: inherit; text-transform: uppercase; text-shadow: 0 0 4px #1aa83a; }
 

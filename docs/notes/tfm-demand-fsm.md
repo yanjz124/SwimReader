@@ -104,9 +104,10 @@ and using it would make every revision look delay-free. Base departure is TFMS
 `OriginalDeparture` when that is earlier than the ETD (`DemandFlight.OrigDep`). Whether
 `OriginalDeparture` is gate or wheels time on the live feed has not been checked.
 
-**Control element is not known.** SFDPS carries an EDCT but not which program issued it, so an
-EDCT on a flight to this airport is taken as this airport's slot. A flight held by an AFP would
-be put in Q2 here, where FSM would put it in Q3 (C.3 Step 3c-b).
+**Control element is guessed.** SFDPS carries an EDCT but not which program issued it. A flight
+on a TFMS FCA flight list (`TfmsBridge.FcaFor`) is taken as an AFP's and goes in Q3 by its CTA
+(C.3 Step 3c-b, `Flight.OtherElement`); any other EDCT on a flight to this airport is taken as
+this airport's slot.
 
 **Include Only Options** (`ProgramFilter`, `afix=`, `actype=JET|PROP`, `carrier=` on both
 `/api/tfms/gdp` and `/api/tfms/gs`): the GDT Setup group from the 2012 refresher p. 10. A flight

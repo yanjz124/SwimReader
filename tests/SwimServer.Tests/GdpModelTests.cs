@@ -276,6 +276,18 @@ public class GdpModelTests
         Assert.False(GdpModel.InProgram(F("y", T1.AddMinutes(30)), P(30)));
     }
 
+    [Fact]
+    public void AFlightHeldByAnotherElementIsNotGivenQ2Priority()
+    {
+        // Same as the revision case, but old's EDCT came from an AFP: Q3 by its CTA (17:00),
+        // so new (scheduled 16:00) goes first.
+        var old = C("old", T0, T0, orig: T0.AddMinutes(20)) with { OtherElement = true };
+        var r = GdpModel.Run(new[] { F("new", T0, orig: T0), old }, P(1));
+        var a = r.Flights.ToDictionary(f => f.Key);
+        Assert.Equal(T0, a["new"].Cta);
+        Assert.Equal(T0.AddHours(1), a["old"].Cta);
+    }
+
     // ── Include Only Options ─────────────────────────────────────────────────────────────────
 
     [Fact]

@@ -20,7 +20,7 @@ Sources: **ALG** = FSM v8.4 Algorithms (App. C RBS++, C.5.7 ground stop, C.6 air
 | GDP modeler | ALG App. C | APPROX | No compression, substitutions, purge flags or GAAP/UDP; see the rows below |
 | GDP revision: a flight holding an EDCT is previously controlled (included if ETA after start, exempt test on CTD, old CTA as schedule, Q2 by old slot ahead of Q3) | ALG C.3 Steps 1c-ii, 2b, 2g, 3c | REAL | |
 | Earliest arrival and delay of a controlled flight from its base departure | ALG C.3 Step 3c, 8b-i (BETD, BETA) | APPROX | Base departure is TFMS original departure when earlier than the ETD; the feed has no BETD |
-| Control element of an existing EDCT | ALG C.3 Step 3c-b | APPROX | SFDPS does not say which program issued an EDCT; one on a flight to this airport is taken as this airport's slot |
+| Control element of an existing EDCT: an AFP's goes in Q3 | ALG C.3 Step 3c-b | APPROX | SFDPS does not say which program issued an EDCT. On a TFMS FCA flight list it is taken as that AFP's, otherwise as this airport's |
 | GDT Setup "Include Only Options": Arrival Fix list (ALL, then fixes), Aircraft Type ALL / Jet Only / Prop Only, Carrier (Major) field | REF p. 10, ALG C.3 d-f, C.5.7 b-d | REAL | Fixes listed busiest first from the data set; ours, the real order is not shown |
 | Excluded flight that would be exempt holds its slot and the slot is discarded | ALG C.3 Steps 1e, 8a-i | REAL | |
 | Carrier (Major) matched to a major carrier | ALG C.3 f | APPROX | Matched to the TFMS airline or callsign prefix; no regional-to-major table, so a regional flying for a major is not caught |

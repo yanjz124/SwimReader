@@ -40,8 +40,9 @@
 ///
 /// <para><b>What it leaves out</b>, so the numbers are a model and not an FSM run: pop-up
 /// compression (there are no cancellations to fill), substitutions, the GAAP/UDP
-/// unassigned-slot list, the purge flags, and the control element (an EDCT on a flight to this
-/// airport is taken as this airport's slot, since SFDPS does not say which program issued it).
+/// unassigned-slot list, and the purge flags. The control element of an EDCT is read from
+/// TFMS's FCA flight lists: on one, it is an AFP's (<see cref="Flight.OtherElement"/>); on none,
+/// it is taken as this airport's, since SFDPS does not say which program issued it.
 /// Past the program end, slots continue at <see cref="Params.AfterRate"/>, and arrivals already
 /// planned after the end take theirs first, so a program that cannot be served by its end time
 /// shows the spill instead of hiding it.</para>
@@ -96,6 +97,9 @@ internal static class GdpModel
         public string? Afix { get; init; }
         public string? Carrier { get; init; }
         public string? AcCat { get; init; }
+        /// <summary>Its EDCT was issued by another control element (an AFP, by TFMS's FCA
+        /// flight lists): it goes in Q3, not Q2 (C.3 Step 3c-b).</summary>
+        public bool OtherElement { get; init; }
 
         /// <summary>En route time, ETA less ETD, when both are known and in order.</summary>
         public TimeSpan? Ete => Etd is { } d && Eta > d ? Eta - d : null;
@@ -254,10 +258,11 @@ internal static class GdpModel
         // Q2: previously controlled, by the slot they hold. Q3: everyone else, by original
         // (scheduled) arrival. Q2 goes first, so a revision keeps the first program's order.
         var nonExempt = inProgram.Where(f => ExemptReason(f, p) is null).ToList();
-        var q2 = nonExempt.Where(f => f.PrevCta is not null)
+        var q2 = nonExempt.Where(f => f.PrevCta is not null && !f.OtherElement)
                           .OrderBy(f => f.PrevCta).ThenBy(f => f.Key, StringComparer.Ordinal);
-        var q3 = nonExempt.Where(f => f.PrevCta is null)
-                          .OrderBy(f => f.OrigArr ?? f.Eta).ThenBy(f => f.Eta).ThenBy(f => f.Key, StringComparer.Ordinal);
+        // Q3 by Wheel_Arrival_Time; a flight controlled by another element sorts by its CTA.
+        var q3 = nonExempt.Where(f => f.PrevCta is null || f.OtherElement)
+                          .OrderBy(f => f.OtherElement ? f.PrevCta : f.OrigArr ?? f.Eta).ThenBy(f => f.Eta).ThenBy(f => f.Key, StringComparer.Ordinal);
         int controlled = 0, delayed = 0, total = 0, max = 0, pastEnd = 0;
         DateTime? last = null;
         var earliestDep = p.Now.AddMinutes(p.PlusMin);

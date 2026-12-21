@@ -362,6 +362,7 @@ static class TfmsRoutes
             {
                 Ctd = EdctFor(edcts, k.f).Edct, BaseEtd = k.f.OrigDep,
                 Afix = k.f.Afix, Carrier = k.f.Carrier, AcCat = k.f.AcCat,
+                OtherElement = k.f.RawCallsign is { } rc && ctx.Tfms.FcaFor(rc) is not null,
             }),
                 new GdpModel.Params(t0, t1, rateList, afterRate, now, Math.Clamp(plus ?? 45, 0, 240),
                     ceiling is > 0 ? ceiling : null, scope, dist is > 0 ? dist : null, popupList, include));

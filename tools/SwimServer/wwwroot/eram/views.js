@@ -21,7 +21,7 @@
         try { localStorage.setItem(LS_KEY, JSON.stringify(out)); } catch { /* private mode */ }
     }
 
-    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const esc = SwimUtil.esc;
     const lid = a => { const s = String(a || '').toUpperCase(); return s.length === 4 && s[0] === 'K' ? s.slice(1) : s; };
     const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0'); };
     const fl3 = ft => String(Math.round(ft / 100)).padStart(3, '0');

@@ -23,3 +23,16 @@ test('restore puts a window back from storage, clamped', () => {
     assert.equal(el.style.top, (600 - W.GRAB) + 'px');
     assert.equal(W.restore(el, 'missing'), false);
 });
+
+test('a window inside an offset container is placed and kept in that container', () => {
+    globalThis.innerWidth = 1000; globalThis.innerHeight = 800;
+    const desk = { clientLeft: 0, clientTop: 0, clientWidth: 1000, clientHeight: 765,
+        getBoundingClientRect: () => ({ left: 0, top: 35 }) };
+    const store = {};
+    globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+    store['winmgr.v1'] = JSON.stringify({ acl: { x: 50, y: 9999 } });
+    const el = { offsetWidth: 200, offsetHeight: 100, offsetParent: desk, style: {} };
+    assert.equal(W.restore(el, 'acl'), true);
+    assert.equal(el.style.left, '50px');
+    assert.equal(el.style.top, (765 - W.GRAB) + 'px');
+});

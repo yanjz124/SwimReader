@@ -31,8 +31,7 @@
         'ZLA', 'ZLC', 'ZMA', 'ZME', 'ZMP', 'ZNY', 'ZOA', 'ZOB', 'ZSE', 'ZTL'];
 
     const $ = (id) => document.getElementById(id);
-    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
-        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const esc = SwimUtil.esc;
 
     // ── Sign on ────────────────────────────────────────────────────────────
     if (!/^Z[A-Z]{2}$/.test(FAC) || !/^[0-9A-Z]{1,3}$/.test(SEC)) {
@@ -214,8 +213,8 @@
         const v = document.createElement('section');
         v.className = 'view ' + (cls || '');
         v.dataset.view = id;
-        v.innerHTML = `<div class="vtitle"><span class="min" title="Minimize">&minus;</span>` +
-            `<span class="tt"></span><span class="wm" title="Lower"></span><span class="max" title="Maximize"></span></div>` +
+        v.innerHTML = `<div class="vtitle"><span class="min" title="Minimize" data-nodrag>&minus;</span>` +
+            `<span class="tt"></span><span class="wm" title="Lower" data-nodrag></span><span class="max" title="Maximize" data-nodrag></span></div>` +
             `<div class="vmenu"></div><div class="vaf"></div><div class="vhead"></div><div class="vbody"></div>`;
         const g = S.views[id];
         const small = /\bsmall\b/.test(cls || '');
@@ -241,26 +240,15 @@
             }
             remember(id);
         });
-        // Move by the title bar.
-        const bar = v.querySelector('.vtitle');
-        bar.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0 || e.target.closest('.min,.max,.wm,.mm')) return;
-            const ox = e.clientX - v.offsetLeft, oy = e.clientY - v.offsetTop;
-            bar.setPointerCapture(e.pointerId);
-            const mv = (m) => {
-                v.style.left = Math.max(0, Math.min(desk.clientWidth - 60, m.clientX - ox)) + 'px';
-                v.style.top = Math.max(0, Math.min(desk.clientHeight - 22, m.clientY - oy)) + 'px';
-            };
-            const up = () => { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); remember(id); };
-            bar.addEventListener('pointermove', mv);
-            bar.addEventListener('pointerup', up);
-        });
+        // Move by the title bar (shared WinMgr). Stacking stays ours: raise on press, Lower pick.
+        // Positions are kept per sector in S.views by remember(), not in WinMgr's store.
+        WinMgr.makeMovable(v, { handle: '.vtitle', raise: false, onMove: () => remember(id) });
         new ResizeObserver(() => remember(id)).observe(v);
         if (small) {
             // TI 6110.101 ch. 11-12: these views have M, the title and the minimize pick only.
             const t = v.querySelector('.vtitle');
             t.querySelector('.wm').remove(); t.querySelector('.max').remove();
-            t.insertAdjacentHTML('afterbegin', '<span class="mm" title="View menu">M</span>');
+            t.insertAdjacentHTML('afterbegin', '<span class="mm" title="View menu" data-nodrag>M</span>');
             t.appendChild(t.querySelector('.min'));
         }
         return v;

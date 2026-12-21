@@ -1,0 +1,39 @@
+/* Desktop preview. Panels, menus and the X window frame come from /tfmws/ws.css (the TMU
+   workstation); this file adds desktop launchers, the feed indicator, the preview button and
+   the kiosk bar. */
+.pmenu.preview { font-weight: bold; background: #ffe680; border-color: #c9a400; margin-left: 10px; color: #000; }
+.pmenu.preview:hover, .pmenu.preview.open { background: #ffd633; color: #000; border-color: #a08000; }
+.pfeed { align-self: center; padding: 0 10px; font-weight: bold; border-right: 1px solid #c9c5bf; }
+.pfeed.ok { color: #1a6d1a; }
+.pfeed.bad { color: #a01010; }
+
+/* GNOME 2 desktop launchers: a 48px icon over a white label with a dark shadow */
+.icons { position: absolute; left: 10px; top: 10px; bottom: 10px; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 4px 10px; }
+.dicon { width: 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 2px; border: 1px solid transparent; border-radius: 3px; cursor: default; }
+.dicon.sel { background: rgba(134,171,217,.45); border-color: rgba(255,255,255,.5); }
+.dicon .lbl { color: #fff; text-align: center; font: 12px 'DejaVu Sans', Verdana, sans-serif; text-shadow: 1px 1px 2px #000, 0 0 3px #000; line-height: 1.2; }
+.dicon .img { width: 48px; height: 40px; position: relative; border-radius: 2px; box-shadow: 1px 2px 3px rgba(0,0,0,.5); }
+.img.scope { background: #000; border: 3px solid #b9b9b4; border-bottom-width: 7px; }
+.img.scope::after { content: ''; position: absolute; left: 9px; top: 6px; width: 20px; height: 14px; border: 2px solid #5f5; border-radius: 50%; }
+.img.scope.eram::after { border-color: #cc4; }
+.img.scope.asdex::after { border-color: #9cf; border-radius: 2px; width: 22px; height: 6px; top: 10px; }
+.img.tool { background: linear-gradient(#ccc 0 6px, #fff 6px); border: 1px solid #777; }
+.img.tool::after { content: ''; position: absolute; left: 5px; right: 5px; top: 10px; bottom: 5px; background: repeating-linear-gradient(#36c 0 2px, transparent 2px 6px); }
+.img.wsicon { background: #2b4e78; border: 1px solid #ddd; }
+.img.wsicon::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: #edeceb; }
+.img.wsicon::after { content: ''; position: absolute; left: 8px; top: 11px; width: 26px; height: 18px; background: #000; border: 2px solid #4c8ccc; border-top-width: 4px; }
+.img.web { width: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #cfe6ff, #3a78c8 55%, #1d4f8f); }
+.img.web::after { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: rgba(255,255,255,.6); box-shadow: 0 -9px 0 rgba(255,255,255,.4), 0 9px 0 rgba(255,255,255,.4); }
+
+/* ── Kiosk ──────────────────────────────────────────────────────────── */
+.kiosk { position: fixed; inset: 0; z-index: 200000; background: #000; }
+.kiosk[hidden] { display: none; }
+.kiosk iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+.kiosk iframe[hidden] { display: none; }
+.ktab { position: absolute; z-index: 1; top: 0; left: 50%; width: 160px; height: 5px; transform: translateX(-50%); background: rgba(160,160,160,.55); border-radius: 0 0 4px 4px; }
+.kbar { position: absolute; z-index: 2; top: 0; left: 50%; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 6px;
+    padding: 4px 8px; background: linear-gradient(#f7f6f5, #dcdad6); border: 1px solid #8f8a84; border-top: 0; border-radius: 0 0 5px 5px;
+    font: 12px 'DejaVu Sans', Verdana, sans-serif; transition: transform .15s; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.ktab:hover ~ .kbar, .kbar:hover, .kbar.show { transform: translate(-50%, 0); }
+.kbar span { font-weight: bold; padding: 0 6px; }
+.kbar button { font: 12px 'DejaVu Sans', Verdana, sans-serif; padding: 2px 8px; border: 1px solid #8f8a84; border-radius: 3px; background: linear-gradient(#fdfdfc, #e1dfdb); cursor: pointer; }

@@ -179,7 +179,8 @@
                 '<span><u>B</u>ookmarks</span><span><u>T</u>ools</span><span><u>H</u>elp</span></div>' +
                 '<div class="ffn"><button class="fb" title="Back">&#9664;</button><button class="ff" title="Forward">&#9654;</button>' +
                 '<button class="fr" title="Reload">&#8635;</button><button class="fh" title="Home">&#8962;</button>' +
-                '<input class="fu" spellcheck="false" aria-label="Location"></div>');
+                '<input class="fu" spellcheck="false" aria-label="Location">' +
+                '<button class="ft" title="Open this page in a new tab of your browser">Open in New Tab</button></div>');
         }
         const fr = document.createElement('iframe');
         fr.src = url;
@@ -192,6 +193,7 @@
             body.querySelector('.ff').onclick = () => { try { fr.contentWindow.history.forward(); } catch { /* ignore */ } };
             body.querySelector('.fr').onclick = () => { try { fr.contentWindow.location.reload(); } catch { fr.src = w.home; } };
             body.querySelector('.fh').onclick = () => { fr.src = w.home; };
+            body.querySelector('.ft').onclick = () => popOut(w);
             u.addEventListener('keydown', e => {
                 if (e.key !== 'Enter') return;
                 let t;
@@ -398,6 +400,13 @@
         el.style.left = Math.max(0, Math.min(x, innerWidth - r.width - 2)) + 'px';
         el.style.top = Math.max(0, Math.min(y, innerHeight - r.height - 2)) + 'px';
     }
+    // The page this window shows, moved to a real tab of the user's browser.
+    function popOut(w) {
+        let url = w.home;
+        try { url = w.frame.contentWindow.location.href; } catch { /* keep home */ }
+        window.open(url, '_blank');
+        close(w);
+    }
     function windowMenu(w, btn) {
         hideMenu();
         menuOwner = btn;
@@ -406,12 +415,7 @@
             [w.min ? 'Restore' : 'Minimize', () => (w.min ? restore(w) : minimize(w))],
             [w.max ? 'Unmaximize' : 'Maximize', () => toggleMax(w)],
         ];
-        if (w.frame) items.push('-', ['Open in Its Own Window', () => {
-            let url = w.home;
-            try { url = w.frame.contentWindow.location.href; } catch { /* keep home */ }
-            window.open(url, '_blank');
-            close(w);
-        }]);
+        if (w.frame) items.push('-', ['Open in New Tab', () => popOut(w)]);
         items.push('-', ['Close', () => close(w)]);
         renderMenu(pmenuEl, items, r.left, r.bottom);
     }

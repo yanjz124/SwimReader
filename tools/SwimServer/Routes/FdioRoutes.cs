@@ -215,7 +215,11 @@ static class FdioRoutes
         var req = FdioStrips.Hundreds(fl.RequestedAltitude ?? tf?.RequestedAltitude);
         var vfr = fl.AssignedVfr || string.Equals(fl.FlightRules, "VFR", StringComparison.OrdinalIgnoreCase);
         var alt = EdstLists.AltField(fl.AssignedAltitude, fl.AssignedVfr, fl.BlockFloor, fl.BlockCeiling, fl.InterimAltitude);
-        var type = EdstLists.TypeField(fl.AircraftType, fl.WakeCategory, fl.EquipmentQualifier);
+        // Terminal strips lead with the CWT category (F/A320/L); en route strips keep the
+        // heavy/super prefix of 7110.65 TBL 2-3-1 block 4.
+        var type = kind is "dep" or "arr"
+            ? FdioStrips.TermType(fl.AircraftType, fl.EquipmentQualifier)
+            : EdstLists.TypeField(fl.AircraftType, fl.WakeCategory, fl.EquipmentQualifier);
         var route = FdioStrips.PrintRoute(fl.Route ?? tf?.RouteOfFlight, fl.Origin, keepOrigin);
         var remarks = mask ? null : FdioStrips.CleanRemarks(fl.Remarks);
         var key = FdioStrips.KeyOf(kind, fl.Callsign, fl.Origin, fl.Destination);

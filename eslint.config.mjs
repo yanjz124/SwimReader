@@ -115,7 +115,7 @@ export default [
       // catches a real double-declaration inside one file, which is what it is for.
       "no-redeclare": ["error", { builtinGlobals: false }],
 
-      // A WARNING, not an error, and CI pins the count with --max-warnings. There are 57 of
+      // A WARNING, not an error, and CI pins the count with --max-warnings. There are 34 of
       // these today: dead locals, unused constants and a handful of superseded helpers. Each
       // needs a look — a `const x = f()` whose f() has side effects cannot just be deleted —
       // and doing 57 such edits in one sweep across 15 files of a live display is a worse

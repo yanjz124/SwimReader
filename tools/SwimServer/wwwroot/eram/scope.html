@@ -19,7 +19,6 @@
     <div id="sidebar-wrapper">
     <div id="sidebar" class="collapsed">
         <div id="sidebar-header">
-            <a class="sidebar-home-link" href="/">&larr; HOME</a>
             <h2>SFDPS RADAR</h2>
             <div id="connection-status">Connecting...</div>
         </div>
@@ -40,6 +39,9 @@
             </div>
             <div class="ctrl-row" style="margin-top:4px;">
                 <label><input type="checkbox" id="chk-facility-only"> Facility only</label>
+            </div>
+            <div class="ctrl-row" style="margin-top:4px;">
+                <button id="btn-open-dside" title="Open the EDST (D-side) for this sector in another window; the two windows then follow one position" style="flex:1; background:#222; color:#cccc44; border:1px solid #444; padding:3px 8px; font-family:inherit; font-size:11px; cursor:pointer;">Open D-side (EDST)</button>
             </div>
         </div>
 
@@ -440,8 +442,10 @@
 
 <script src="/shared/view-link.js?v=1"></script>
 <script src="/shared/kml-sectors.js?v=1"></script>
+<script src="/shared/live.js"></script>
 <script src="/shared/metar.js"></script>
 <script src="/shared/eram-fmt.js"></script>
+<script src="/shared/eram-link.js"></script>
 <script src="/eram/stca.js?v=1"></script>
 <script src="/eram/eram.js?v=46"></script>
 <script src="/eram/views.js?v=2"></script>

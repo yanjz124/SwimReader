@@ -59,6 +59,16 @@
             if (apts) q.set('apts', apts.split(/[\s,]+/).filter(Boolean).join(','));
             location.search = q.toString();
         });
+        // Station link: an R-side open in another window answers with its position, and this
+        // window signs on to it (ours; shared/eram-link.js).
+        if (window.EramLink) {
+            EramLink.on('position', (m) => {
+                const q = new URLSearchParams({ fac: m.fac, sec: m.sec });
+                if ($('soApts').value.trim()) q.set('apts', $('soApts').value.trim().toUpperCase().split(/[\s,]+/).filter(Boolean).join(','));
+                location.search = q.toString();
+            });
+            EramLink.hello();
+        }
         return;
     }
     document.title = `${FAC}/${SEC.padStart(2, '0')} D-Side`;
@@ -156,6 +166,8 @@
             btn('sector', `${esc(FAC)} ${esc(SEC.padStart(2, '0'))}`, 'static ours', aclMeta && aclMeta.sectors
                 ? `Sectors on this list: ${aclMeta.sectors.join(' ')}` + (aclMeta.aixm ? ` (AIXM ${aclMeta.aixm.slice(11, 16)}Z)` : '')
                 : 'Signed-on position') +
+            btn('rside', 'R-SIDE', 'ours', 'Not an ERAM toolbar button: open or bring forward the ERAM scope for this sector') +
+            btn('fullscr', 'FULL<br>SCREEN', 'two ours', 'Not an ERAM toolbar button: browser full screen') +
             btn('signoff', 'SIGN OFF', 'ours', 'Not an ERAM toolbar button: pick another position');
         tb.innerHTML = `<div class="tbrow">${row1}</div>` + (row2 ? `<div class="tbrow r2">${row2}</div>` : '');
         tick();
@@ -184,6 +196,8 @@
         else if (id === 'nonadsb') { S.nonAdsb = !S.nonAdsb; renderAcl(); renderDep(); }
         else if (id === 'keepall') { S.keepAll = !S.keepAll; renderAcl(); renderDep(); }
         else if (id === 'signoff') { location.search = ''; return; }
+        else if (id === 'rside') { if (window.EramLink) EramLink.openPartner(FAC, SEC); return; }
+        else if (id === 'fullscr') { if (window.EramLink) EramLink.toggleFullscreen(); return; }
         save(); renderToolbar();
     });
     function applyTbPos() {
@@ -808,7 +822,10 @@
                 if (btn === 0) {
                     if (e.area === 'manual') { e.area = 'normal'; e.bk = ''; }
                     else e.bk = e.bk === 'N' ? '' : e.bk === 'C' ? '' : 'C';
-                } else if (btn === 1 && list === 'acl') { e.freq = !e.freq; if (e.bk === 'N') e.bk = ''; }
+                } else if (btn === 1 && list === 'acl') {
+                    e.freq = !e.freq; if (e.bk === 'N') e.bk = '';
+                    if (window.EramLink) EramLink.send('vci', { gufi: g, callsign: r ? r.acid : null, on: e.freq });
+                }
                 else if (btn === 2) e.kept = !e.kept;
             } else if (k === 'id') {
                 if (btn === 0) {
@@ -1792,6 +1809,49 @@
     new ResizeObserver(() => drawGpd()).observe(gpdBody);
     gpdTitle(); gpdMenu(); loadMaps();
 
+    // ── Station link (shared/eram-link.js) ─────────────────────────────────
+    // With the ERAM scope (R-side) open in another window of this browser, the two follow one
+    // sector, and the on-frequency icon is shared: the ACL shows it when the radar controller sets
+    // it on the FDB, replacing an N (TI 6110.101 3.1.3.1). Selections, Show/GPD routes, the
+    // scratchpad and free text stay here, as the manual keeps them at this position. Following
+    // the R-side's sector instead of signing on separately (6110.100 1.4.8) is ours.
+    const rVci = new Set();   // callsigns the R-side has on frequency
+    function applyVci(gufi, acid, on) {
+        if (acid) { if (on) rVci.add(acid); else rVci.delete(acid); }
+        let hit = false;
+        for (const [g, r] of aclRows) {
+            if (g !== gufi && (!acid || r.acid !== acid)) continue;
+            const e = S.ent[g] || (S.ent[g] = {});
+            e.freq = !!on;
+            if (on && e.bk === 'N') e.bk = '';
+            hit = true;
+        }
+        return hit;
+    }
+    if (window.EramLink) {
+        EramLink.on('position', (m) => {
+            if (m.fac === FAC && m.sec === EramLink.normSec(SEC)) return;
+            const q = new URLSearchParams({ fac: m.fac, sec: m.sec });
+            if (APTS.length) q.set('apts', APTS.join(','));
+            location.search = q.toString();
+        });
+        EramLink.on('hello', () => { EramLink.announce(FAC, SEC, true); });
+        EramLink.on('vci', (m) => { if (applyVci(m.gufi, m.callsign, m.on)) { save(); renderAcl(); } });
+        EramLink.on('vcistate', (m) => {
+            const on = new Set((m.list || []).map((x) => x.callsign).filter(Boolean));
+            const gufis = new Set((m.list || []).map((x) => x.gufi));
+            rVci.clear();
+            for (const c of on) rVci.add(c);
+            for (const [g, r] of aclRows) {
+                const want = gufis.has(g) || on.has(r.acid);
+                const e = S.ent[g] || (S.ent[g] = {});
+                if (want) { e.freq = true; if (e.bk === 'N') e.bk = ''; }
+            }
+            save(); renderAcl();
+        });
+        EramLink.announce(FAC, SEC);
+    }
+
     // ── Polling ────────────────────────────────────────────────────────────
     function merge(rows, map, ents, loaded, manualMode) {
         const now = Date.now();
@@ -1802,6 +1862,7 @@
             let e = ents[r.gufi];
             if (!e) {
                 e = ents[r.gufi] = { bk: loaded ? 'N' : '', area: loaded && manualMode ? 'manual' : 'normal', order: now };
+                if (ents === S.ent && rVci.has(r.acid)) { e.freq = true; e.bk = ''; }
             }
             e.gone = false;
             e.seen = now;
@@ -1900,7 +1961,7 @@
         } catch (e) { /* keep the last reports; ERAM keeps showing old data too */ }
         finally { wxBusy = false; renderWx(); renderAs(); }
     }
-    setInterval(pollWx, 120000);
+    SwimLive.every(pollWx, 120000);
 
     function styleSmall(v, cfg) {
         const b = v.querySelector('.vbody');
@@ -2281,7 +2342,7 @@
     });
     renderSig();
     pollSig();
-    setInterval(pollSig, 120000);
+    SwimLive.every(pollSig, 120000);
 
     // ── Wind Grid Display (TI 6110.101 ch. 7) ─────────────────────────────
     // ERAM draws a regular grid from its weather model. Here the points are the stations of the
@@ -2524,7 +2585,7 @@
     }
     windMenu(); windInd();
     if (!S.views.wind.hidden) openWind();
-    setInterval(() => { if (!S.views.wind.hidden) pollWind(false); }, 5 * 60000);
+    SwimLive.every(() => { if (!S.views.wind.hidden) pollWind(false); }, 5 * 60000);
 
     fetch('/api/handoff-codes').then((r) => r.json()).then((j) => {
         letters = Object.assign({}, j.default || {}, j[FAC] || {});
@@ -2535,6 +2596,6 @@
     aclAddFind(); depAddFind();
     renderToolbar(); renderAcl(); renderDep(); renderPlans();
     pollAcl(); pollDep();
-    setInterval(pollAcl, 5000);
-    setInterval(pollDep, 15000);
+    SwimLive.every(pollAcl, 5000);
+    SwimLive.every(pollDep, 15000);
 })();

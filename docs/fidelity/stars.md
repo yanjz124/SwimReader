@@ -7,6 +7,7 @@ Sources:
 - **409**: TI 6191.409 STARS Operator Manual, Rev 30 (S6.00R8, Aug 2019). Rev 25 also held.
 - **410**: TI 6191.410 STARS Quick Reference, Rev 30.
 - **CRC**: `docs/crc-stars-reference.md` (vNAS CRC STARS docs). DGScope source for algorithms.
+- **Photo** (owner's folder, not in the repo): a STARS keyboard and trackball in a tower cab. Checked 2026-12-21: it shows the 409 keyboard (green function keys, yellow CLEAR/BACK SPACE, blue numeric pad). Nothing to change: the scope keeps CRC's F-key layout by the owner's choice (G25).
 
 The detailed deviation log is `docs/stars/KNOWN-DEVIATIONS.md` (G1-G30). This ledger lists the
 features and points there; it does not repeat it.

@@ -7,7 +7,7 @@ Sources:
 - **100**: TI 6110.100 ERAM R-Position User Manual.
 - **CRC**: `docs/crc-eram-reference.md`; governs where 100 is silent.
 - **eATS**: `docs/eats-computer-commands.md`, command forms only, below CRC.
-- **Photos** (owner's folder, `Real World Materials\Pictures`, not in the repo): a center radar scope (`2016-09-02 01.57.07`) and ERAM Data Comm training slides (`IMG_1552`, `IMG_1553`: CPDLC indicators in the data block). Visual reference only; nothing below is drawn from them yet.
+- **Photos** (owner's folder, `Real World Materials\Pictures`, not in the repo): a center radar scope (`2016-09-02 01.57.07`) and ERAM Data Comm training slides (`IMG_1552`, `IMG_1553`: CPDLC indicators in the data block). Visual reference only. Checked 2026-12-21: column 0 (R on line 3, VCI on line 2), line 4 destination as filed (EGLL, KLGA), the WX and ALTIM SET views and the CFR view agree with the scope after the CFR changes below. The Data Comm portal indicators (line 0 C, the eligibility marks) are not built: SFDPS carries no Data Comm session state.
 
 | Feature | Source | Status | Ours / reason |
 |---|---|---|---|
@@ -21,6 +21,8 @@ Sources:
 | Font RDB | 100 4.17 | REAL | LINE 4 / LDB / TOOLBAR / OUTAGE grayed (one character grid) |
 | STA / DELAY RDB | NASA FIM study figs; ERAM slide | APPROX | TBFM by callsign; DELAY FORMAT meaning undocumented |
 | HOLD, DEPT, INBND, MRP, CA, CFR views | 100 ch. 8, 11.2, 12, 13.3-13.5 | APPROX | Stand-ins listed in CLAUDE.md (no EFC, no hold fix, no coordination fix) |
+| CFR RTE/RMK prints the NAS route text as stored (`KORD./.ORD091022..SLT..FQM.FQM3.KEWR/0600`) | center scope photo | REAL | Origin and destination were added a second time before; they are added only to a fix-list fallback route |
+| CFR SHOW FIELDS, boxed * and boxed R, DELETE pop-up on a middle-clicked CID/ACID | 100 ch. 8 pp. 8-3, Figs 8-3, 8-4 | REAL | SHOW FIELDS grayed when no field is suppressed or the view is empty |
 | AUTO HO INHIB, CPDLC views, FLIGHT EVENT, GROUP SUP, SSA FILTER, UA | 100 | GRAYED | No data |
 | Conflict alert (STCA) | 100 4.3.10, 11.2; CRC | APPROX | Adaptation numbers ours (3,000 ft floor, VFR 2 NM, no LOA criteria) |
 | Mode C intruder CDBs, E-MSAW | 100 | GRAYED | No uncorrelated targets in SFDPS; no public MIA data |

@@ -557,6 +557,33 @@
     }));
     t.scrollTop = top;
     renderTabs();
+    renderHandle(freshId);
+  }
+  // Stow the printer to the left edge (ours): the handle shows how many strips wait in the tray.
+  let stowed = load("fdio.stow", false);
+  function renderHandle(freshId) {
+    const h = $("pHandle"); if (!h || !st) return;
+    $("pHandleN").textContent = stowed && st.tray.length ? String(st.tray.length) : "";
+    if (stowed && freshId) { h.classList.remove("fresh"); void h.offsetWidth; h.classList.add("fresh"); }
+  }
+  function setStow(on) {
+    stowed = on; save("fdio.stow", on);
+    document.body.classList.toggle("stowed", on);
+    $("pHandle").title = on ? "Pull out the strip printer. Click or drag the handle to the right." : "Stow the strip printer to the left edge. Click or drag the handle to the left.";
+    renderHandle();
+  }
+  {
+    // Click toggles; a drag of 30 px or more stows (to the left) or pulls out (to the right).
+    const h = $("pHandle"); let x0 = null, dragged = false;
+    h.addEventListener("pointerdown", (e) => { x0 = e.clientX; dragged = false; h.setPointerCapture(e.pointerId); });
+    h.addEventListener("pointermove", (e) => {
+      if (x0 == null || dragged) return;
+      const dx = e.clientX - x0;
+      if (dx <= -30 && !stowed) { setStow(true); dragged = true; } else if (dx >= 30 && stowed) { setStow(false); dragged = true; }
+    });
+    h.addEventListener("pointerup", () => { if (x0 != null && !dragged) setStow(!stowed); x0 = null; });
+    h.addEventListener("pointercancel", () => { x0 = null; });
+    document.body.classList.toggle("stowed", stowed);
   }
 
   function bayNames() {

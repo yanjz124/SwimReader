@@ -107,6 +107,30 @@ body.green .strip.term, body.green .strip.adv, body.green .strip.blank.plain { b
 .note { position: fixed; z-index: 30; }
 .note input { font: 12px "Courier New", monospace; width: 150px; border: 1px solid #1b3fa0; }
 
+/* Stow handle (ours, owner's request 2026-12-21): the printer slides off to the left edge and a
+   pull-out handle stays, with a count of strips waiting in the tray. Wide layout only; the
+   stacked and one-bay layouts have no side column to stow. */
+.desk { transition: grid-template-columns 180ms ease; }
+.printer { position: relative; padding-right: 26px; }
+.phandle { display: none; position: absolute; top: 0; right: 0; bottom: 0; width: 18px; padding: 0; border: 0; border-left: 1px solid #b0ada4; border-radius: 0 6px 6px 0;
+  background: #c4c1b8; color: #444; cursor: ew-resize; flex-direction: column; align-items: center; justify-content: center; gap: 8px; touch-action: none; }
+.phandle:hover { background: #b5b2a8; }
+.phandle .pharr { font-size: 10px; }
+.phandle .phtxt { display: none; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; font-weight: 700; letter-spacing: 2px; }
+.phandle .phn { font-size: 11px; font-weight: 700; background: #2f7d32; color: #fff; border-radius: 8px; padding: 1px 5px; }
+.phandle .phn:empty { display: none; }
+.phandle.fresh { animation: phflash 0.9s ease-out; }
+@keyframes phflash { from { background: #e8d98a; } to { background: #c4c1b8; } }
+@media (min-width: 1501px) {
+  body:not(.one) .phandle { display: flex; }
+  body.stowed:not(.one) .desk { grid-template-columns: 30px 1fr; }
+  body.stowed:not(.one) .printer { padding: 0; overflow: hidden; }
+  body.stowed:not(.one) .printer > :not(.phandle) { display: none; }
+  body.stowed:not(.one) .phandle { width: 100%; border-left: 0; border-radius: 6px; }
+  body.stowed:not(.one) .phandle .phtxt { display: block; }
+  body.stowed:not(.one) .phandle .pharr { transform: rotate(180deg); }
+}
+
 @media (max-width: 1500px) {
   .desk { grid-template-columns: 1fr; grid-template-rows: auto 1fr 200px; height: auto; }
   .printer { grid-row: auto; max-height: 420px; }

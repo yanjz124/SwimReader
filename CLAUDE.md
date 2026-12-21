@@ -5975,6 +5975,9 @@ for that aircraft, in use by no one. The per-callsign union fallback (which resc
 sibling GUFI after a handoff) spans the same history, so `_cidHeldByOther()` vets it: a sibling GUFI
 of the same callsign is the same airplane and still a legitimate rescue, a different aircraft is not.
 - All frontend rendering is single-file HTML (JS + CSS inlined), no build step or framework
+- **Movable windows use `shared/winmgr.js` (`WinMgr.makeMovable(el, {handle, key})`)**: drag by
+  the title bar, kept on screen, raised on press, position remembered per key. Behavior only; a
+  replica's look stays its own. About 18 pages still have their own drag code.
 - **Network polls use `SwimLive.every(fn, ms)`** (`shared/live.js`, a drop-in for `setInterval`
   that returns a normal interval id). It skips ticks while the tab is hidden **or its TMU
   workstation window is minimized** (a minimized window is still a visible document, so plain

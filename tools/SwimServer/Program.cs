@@ -757,6 +757,8 @@ MiscRoutes.Register(app, serverCtx);
 AirportOpsRoutes.Register(app, serverCtx);
 // Tower information display (/ids/{apt}), see IdsRoutes. Shelved 2026-12-21: not registered.
 if (!IdsRoutes.Shelved) IdsRoutes.Register(app, serverCtx);
+// Departure Spacing Program tower screen (/dsp/{apt}), a period replica, see DspRoutes
+DspRoutes.Register(app, serverCtx);
 // APDS runway visual range + ISMC STDDS link status
 StddsRoutes.Register(app, serverCtx);
 

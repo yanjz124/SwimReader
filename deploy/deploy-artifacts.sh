@@ -25,20 +25,31 @@ unit_runs_dll() {   # unit_runs_dll UNIT DLLNAME
     systemctl show -p ExecStart --value "$1" 2>/dev/null | grep -q "$2"
 }
 
+# Does it run it from the directory the build goes to? The directory is named after the
+# TargetFramework (bin/Release/net10.0), so a framework upgrade moves it. A unit still
+# pointing at the old directory would be restarted on the old binary forever, with every
+# deploy reading as a success, so that is refused rather than installed.
+unit_runs_built_path() {   # unit_runs_built_path UNIT CSPROJ
+    local dll; dll="$(basename "${2%.csproj}").dll"
+    systemctl show -p ExecStart --value "$1" 2>/dev/null | grep -q "$(basename "$(bin_dir "$2")")/$dll"
+}
+
 artifact_exists() {   # artifact_exists NAME SHA
     curl -fsSIL --max-time 20 "$DEPLOY_ARTIFACT_BASE/$1-$2.tar.gz.sha256" >/dev/null 2>&1
 }
 
-# Prints ready, wait or build for the services that need deploying.
+# Prints ready, wait, build or stale for the services that need deploying.
 artifacts_ready() {   # artifacts_ready SHA SFDPS(true|false) STDDS(true|false)
     local sha="$1" missing=false
     if [ "$DEPLOY_ARTIFACTS" = 0 ]; then echo build; return; fi
     if [ "$2" = true ]; then
         unit_runs_dll sfdps-eram SwimServer.dll || { echo "[Deploy] sfdps-eram does not run SwimServer.dll; CI builds unused" >&2; echo build; return; }
+        unit_runs_built_path sfdps-eram "$SWIMSERVER_CSPROJ" || { echo "[Deploy] sfdps-eram runs SwimServer.dll from outside $(bin_dir "$SWIMSERVER_CSPROJ"); update its ExecStart" >&2; echo stale; return; }
         artifact_exists swimserver "$sha" || missing=true
     fi
     if [ "$3" = true ]; then
         unit_runs_dll swimreader-stdds SwimReader.Server.dll || { echo "[Deploy] swimreader-stdds does not run SwimReader.Server.dll; CI builds unused" >&2; echo build; return; }
+        unit_runs_built_path swimreader-stdds "$STDDS_CSPROJ" || { echo "[Deploy] swimreader-stdds runs SwimReader.Server.dll from outside $(bin_dir "$STDDS_CSPROJ"); update its ExecStart" >&2; echo stale; return; }
         artifact_exists stdds "$sha" || missing=true
     fi
     if [ "$missing" = false ]; then echo ready; return; fi

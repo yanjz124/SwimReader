@@ -43,7 +43,7 @@ Five FAA SCDS feeds, each on its own Solace session:
                     │
         ┌───────────┴────────────┐
         │                        │
-  SwimReader.Server        SwimServer                 (.NET 8)
+  SwimReader.Server        SwimServer                 (.NET 10)
   (STDDS → DGScope)        (all feeds → web + APIs)
         │                        │
    DGScope clients        Browser scopes, REST, WebSocket

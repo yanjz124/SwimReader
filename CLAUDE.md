@@ -194,7 +194,7 @@ tests/
 
 ## Tech Stack
 
-- .NET 8.0, ASP.NET Core
+- .NET 10, ASP.NET Core
 - Solace messaging (`SolaceSystems.Solclient.Messaging` 10.28.3) — connects to FAA SWIM broker
 - Leaflet.js + HTML5 Canvas — radar map display
 - ERAM font (`ERAMv110.ttf`) — authentic ATC typography

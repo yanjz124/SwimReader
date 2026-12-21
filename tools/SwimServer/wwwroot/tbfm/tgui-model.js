@@ -171,7 +171,69 @@
         return out;
     }
 
-    const api = { acType, sizeClass, isProp, delayNote, estimateHorizon, placeTags, loadSeries };
+    // ── Traffic Count (TI 6480.10G 2.3.62-2.3.63) ────────────────────────────
+    //
+    // "The number of aircraft estimated or scheduled to pass through an MFX or THD during certain
+    // intervals", by aircraft category. items: [{ t: epoch ms, key: reference point, cat }].
+    // Intervals are n blocks of `step` minutes from t0 (the page anchors t0 to the clock).
+    // Returns { bins: [start ms], rows: [{ key, n: [count], cats: { cat: [count] } }], total }.
+
+    function countBins(items, o) {
+        const step = Math.max(1, Math.round(o.step || 15)) * MIN, n = Math.max(1, Math.round(o.n || 4));
+        const bins = Array.from({ length: n }, (_, i) => o.t0 + i * step);
+        const rows = new Map();
+        const blank = () => ({ n: new Array(n).fill(0), cats: {} });
+        const total = Object.assign({ key: 'ALL' }, blank());
+        for (const it of items) {
+            if (!isFinite(it.t)) continue;
+            const i = Math.floor((it.t - o.t0) / step);
+            if (i < 0 || i >= n) continue;
+            const key = it.key || '?';
+            if (!rows.has(key)) rows.set(key, Object.assign({ key }, blank()));
+            for (const r of [rows.get(key), total]) {
+                r.n[i]++;
+                const c = it.cat || 'large';
+                (r.cats[c] = r.cats[c] || new Array(n).fill(0))[i]++;
+            }
+        }
+        return { bins, rows: [...rows.values()].sort((a, b) => a.key.localeCompare(b.key)), total };
+    }
+
+    // ── Delay Reporting (TI 6480.10G 2.3.15; TI 6480.4 Table A-13) ───────────
+    //
+    // A delay period starts when a flight's delay exceeds the reportable threshold, and closes
+    // `closeout` minutes after the last delayed aircraft crosses the meter fix. A flight that
+    // becomes reportable before the period closes extends it.
+    // rows: [{ aid, start: epoch ms it became reportable, cross: epoch ms at the meter fix,
+    //          delay: minutes, ... }]. Returns periods oldest first:
+    //   { start, lastCross, end, open, flights, total, max, avg }.
+
+    function delayPeriods(rows, o) {
+        const thr = Math.max(0, +o.threshold || 0), close = Math.max(0, +o.closeout || 0) * MIN;
+        const rep = rows.filter(r => r.delay != null && r.delay > thr && isFinite(r.start) && isFinite(r.cross))
+            .sort((a, b) => a.start - b.start);
+        const out = [];
+        let p = null;
+        for (const r of rep) {
+            if (p && r.start <= p.lastCross + close) {
+                p.flights.push(r);
+                p.lastCross = Math.max(p.lastCross, r.cross);
+            } else {
+                p = { start: r.start, lastCross: r.cross, flights: [r] };
+                out.push(p);
+            }
+        }
+        for (const q of out) {
+            q.end = q.lastCross + close;
+            q.open = o.now != null && q.end > o.now;
+            q.total = q.flights.reduce((s, f) => s + f.delay, 0);
+            q.max = Math.max(...q.flights.map(f => f.delay));
+            q.avg = q.total / q.flights.length;
+        }
+        return out;
+    }
+
+    const api = { acType, sizeClass, isProp, delayNote, estimateHorizon, placeTags, loadSeries, countBins, delayPeriods };
     // Node (the unit check) reads it off globalThis; the page off window.
     root.TguiModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

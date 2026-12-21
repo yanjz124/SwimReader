@@ -272,6 +272,7 @@ static class ApiDocs
         ["/api/tfm/compliance/reason"] = "Non-compliance reasons for one flight (RT-FSA Compliance Remarks). GET ?key= lists every entry; POST {key, reason, comments, facility, initials} adds one (reason is Aircraft Operator, Equipment, TMI, Weather or Other; all fields required; operator only).",
         ["/api/tbfm/report"] = "Recorded TBFM metering outcomes per airport over ?days= (1-90, default 7): flights, metered, hold hours, mean/p90/max hold, share frozen.",
         ["/api/tbfm/report/{apt}"] = "One airport's recorded metering report over ?days=: hold by local hour and day, distribution, where the hold sat, structure, STA accuracy vs TFMS landing, EDCT compliance, longest holds.",
+        ["/api/tbfm/history/{apt}"] = "One airport's recorded metered flights for the TGUI's Traffic Count history and Delay Reporting: last ?hours= (1-48, default 24) or one UTC ?date=YYYY-MM-DD; each with first/peak/last hold and its last meter fix and runway STA. Also lists the days on file.",
         ["/api/tbfm/eram"] = "Returns compact live TBFM metering records (point, runway, STAs/ETAs, arcs, meter points, flags) used by the ERAM scope's STA/DELAY RDBs.",
         ["/api/tbfm/flight/{callsign}"] = "Returns every center's full TBFM record for one callsign, including raw flt/mrp/sch blocks and all times; empty for LADD-blocked callsigns.",
         ["/api/tbfm/stats"] = "Returns TBFM totals: centers, live centers, schedule records, distinct flights, airports, delayed flights and total delay, message count.",

@@ -417,6 +417,15 @@ Rules that render as a plausible number when wrong:
 appear ~15 min after deploy, and TFMS's `RunwayArrival` coverage decides how much of the accuracy
 table fills. Check `flow-outcomes/` and the `withLanding` count after a day.
 
+**The TGUI's Traffic Count history and Delay Reporting read the same files** (2026-12-21), through
+`/api/tbfm/history/{apt}?hours=|date=` (`Services/TguiHistory.cs`): one airport's recorded flights,
+finished plus still open, cut on the terminal meter fix crossing. No second recorder: the outcome
+line already had the hold at first sight and peak, and gained `staMfxLast`/`etaMfxLast` (delay
+periods close out after the last delayed aircraft crosses the meter fix). Lines from before that
+date have no meter fix times, so the page falls back to the runway STA for them. The period and
+count rules live in the page (`TguiModel.delayPeriods`, `countBins`, node-tested), because the
+threshold and closeout are each TGUI user's settings.
+
 ## Holding and landings seen on radar (`ArrivalWatch`, ported from vatflow)
 
 TBFM says how much hold it *assigned*; nothing said what the aircraft *flew*. `ArrivalWatch`

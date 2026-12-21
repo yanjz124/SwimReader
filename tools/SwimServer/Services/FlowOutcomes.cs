@@ -16,7 +16,8 @@ sealed record FlowSample(
     double? DelayMin, string? HoldCtr, string? HoldPoint, double? RwyDelayMin,
     bool Frozen, bool Suspended, bool Manual,
     DateTime? StaRwy, DateTime? EtaRwy,
-    IReadOnlyList<(string Ctr, double? DelayMin)> Links);
+    IReadOnlyList<(string Ctr, double? DelayMin)> Links,
+    DateTime? StaMfx = null, DateTime? EtaMfx = null);
 
 /// <summary>What the other feeds say about a flight once TBFM is done with it.</summary>
 sealed record FlowJoin(DateTime? On, DateTime? Off, DateTime? OrigArr, DateTime? OrigDep,
@@ -72,6 +73,12 @@ sealed class FlowOutcome
     public DateTime? StaRwyLast { get; set; }
     public DateTime? EtaRwyFirst { get; set; }
     public DateTime? EtaRwyLast { get; set; }
+
+    /// <summary>The terminal meter fix's last STA and ETA (added 2026-12-21 for the TGUI's
+    /// Traffic Count history and delay periods, which close out after the last delayed flight
+    /// crosses the meter fix). Older lines have neither.</summary>
+    public DateTime? StaMfxLast { get; set; }
+    public DateTime? EtaMfxLast { get; set; }
 
     // Joined at write time from TFMS (runway times) and SFDPS (EDCT).
     public DateTime? On { get; set; }
@@ -162,6 +169,8 @@ sealed class FlowOutcomeRecorder
         o.EtaRwyFirst ??= s.EtaRwy;
         if (s.StaRwy.HasValue) o.StaRwyLast = s.StaRwy;
         if (s.EtaRwy.HasValue) o.EtaRwyLast = s.EtaRwy;
+        if (s.StaMfx.HasValue) o.StaMfxLast = s.StaMfx;
+        if (s.EtaMfx.HasValue) o.EtaMfxLast = s.EtaMfx;
         if (s.DelayMin.HasValue)
         {
             o.LastMin = s.DelayMin;

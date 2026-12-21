@@ -14,7 +14,8 @@
 <body class="tgui-page">
 <!-- The TGUI as it is on the floor: one X window of timelines filling the screen, and the Motif
      windows it opens (TI 6480.10 ch. 2): Status and Schedule (F1) with its Control and Display
-     menus, Timeline Setup (F9), Timeline Controls (the number under a timeline), Find Aircraft (@),
+     menus, Traffic Count (F5), Delay Reporting (F6), Airport Configuration Summary (F7),
+     Timeline Setup (F9), Timeline Controls (the number under a timeline), Find Aircraft (@),
      Aircraft Data (a tag, Ctrl+A) and Help (F12). -->
 <div class="tg-x11" id="tg-main">
     <div class="tg-wm" id="tg-wm">Timelines</div>
@@ -140,11 +141,67 @@
     <div class="mo-btns"><button type="button" class="mo-btn" id="pc-apply">Apply</button><button type="button" class="mo-btn" data-close>Close</button></div>
 </div>
 
+<!-- Traffic Count (F5) and its Setup: TI 6480.10G 2.3.62-2.3.63 -->
+<div class="mo-win" id="w-tc" hidden>
+    <div class="mo-title" id="tc-title">Traffic Count</div>
+    <div class="mo-body" id="tc-body"></div>
+    <div class="mo-btns"><span class="lg-note" id="tc-note"></span><button type="button" class="mo-btn" id="tc-setup">Setup</button><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+<div class="mo-win" id="w-tcs" hidden>
+    <div class="mo-title">Traffic Count Setup</div>
+    <div class="mo-body" id="tcs-body"></div>
+    <div class="mo-btns"><button type="button" class="mo-btn" id="tcs-apply">Apply</button><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+<div class="mo-win" id="w-tch" hidden>
+    <div class="mo-title" id="tch-title">Traffic Count</div>
+    <pre class="mo-body tc-pre" id="tch-body"></pre>
+    <div class="mo-btns"><button type="button" class="mo-btn" id="tch-print">Print</button><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+
+<!-- Delay Reporting Settings (F6), Print/View Delay Report, the period dialogs: TI 6480.10G
+     2.3.15, 2.3.40; parameters and defaults per TI 6480.4 Table A-13 -->
+<div class="mo-win" id="w-drs" hidden>
+    <div class="mo-title">Delay Reporting Settings</div>
+    <div class="mo-body">
+        <label>Delay Reporting <input type="checkbox" id="drs-on"></label>
+        <label>Threshold for reportable delay (min) <input type="number" class="lg-num" id="drs-thr" min="0" max="240"></label>
+        <label>Delay period closeout (min after last reportable delay) <input type="number" class="lg-num" id="drs-close" min="0" max="240"></label>
+        <div class="lg-row">Delay Started/Ended Dialog Box:
+            <span class="lg-r"><input type="radio" name="drs-dlg" id="drs-dlg-on">On</span>
+            <span class="lg-r"><input type="radio" name="drs-dlg" id="drs-dlg-off">Off</span></div>
+        <div class="mo-foot" id="drs-status"></div>
+    </div>
+    <div class="mo-btns"><button type="button" class="mo-btn" id="drs-apply">Apply</button><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+<div class="mo-win" id="w-drv" hidden>
+    <div class="mo-title">Print/View Delay Report</div>
+    <div class="mo-body"><label>Report (UTC day) <select id="drv-day"></select></label></div>
+    <pre class="mo-body tc-pre" id="drv-body"></pre>
+    <div class="mo-btns"><button type="button" class="mo-btn" id="drv-print">Print</button><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+<div class="mo-win" id="w-drn" hidden>
+    <div class="mo-title" id="drn-title">Delay Period</div>
+    <div class="mo-body" id="drn-body"></div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>OK</button></div>
+</div>
+
+<!-- Airport Configuration Summary (F7): TI 6480.10G 2.3.3, Fig A-3 -->
+<div class="mo-win" id="w-acs" hidden>
+    <div class="mo-title" id="acs-title">Airport Configuration Summaries</div>
+    <div class="mo-body">
+        <div class="lg-row">Select airports for continuous display on TGUI.
+            <span class="lg-sp"><button type="button" class="mo-btn" id="acs-all">All</button> <button type="button" class="mo-btn" id="acs-none">None</button></span></div>
+        <table class="acs-tab" id="acs-rows"></table>
+    </div>
+    <div class="mo-btns"><button type="button" class="mo-btn" data-close>Close</button></div>
+</div>
+
 <div class="mo-menu" id="mo-menu" hidden></div>
 
 <script src="/tbfm/tgui-model.js"></script>
 <script src="/tbfm/tgui.js"></script>
 <script src="/tbfm/tgui-graph.js"></script>
+<script src="/tbfm/tgui-reports.js"></script>
 <script src="/idle-timer.js"></script>
 <script src="/shared/frame.js"></script>
 <script src="/shared/disclaimer.js"></script>

@@ -191,6 +191,7 @@
         }
         const fr = document.createElement('iframe');
         fr.src = url;
+        body.classList.add('loading');   // a Loading... note until the page is in (desktop.css)
         body.appendChild(fr);
         w.frame = fr; w.home = url;
         if (!o.x) {
@@ -210,7 +211,7 @@
                 fr.src = t.pathname + t.search + t.hash;
             });
         }
-        fr.addEventListener('load', () => hookFrame(w));
+        fr.addEventListener('load', () => { body.classList.remove('loading'); hookFrame(w); });
         const big = o.x;
         place(w, big ? 1100 : 1120, big ? 760 : 780);
         paint(w);

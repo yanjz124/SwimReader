@@ -90,3 +90,9 @@ clone gives every file the same mtime. Replica pages carry no stamp of their own
 the immersion the user asked for. `PageUpdatesTests` checks every card's `data-src` exists.
 
 The home page is now served through `AssetVersion.Stamp`, like `/stars` and `/airport`.
+
+**Loading windows (12-21).** Windows on the desktop are painted in the GTK window color with a
+"Loading..." note until their page fires `load` (`.xbody.loading` in `desktop.css`). They used to
+inherit `tfmws/ws.css`'s black scope background, so a slow picker or Server Monitor looked like a
+black screen. The STARS picker now starts its four per-ARTCC requests together and shows the
+ARTCC list without waiting for `/api/replay/range`.

@@ -105,6 +105,9 @@ let selectedGufi = null;
 let msgRate = 0;
 let altFilterLow = 0;      // FL (hundreds of feet), 0 = no filter
 let altFilterHigh = 999;    // FL (hundreds of feet), 999 = no filter
+// LDB altitude limits (Altitude Limits Filter Menu, CRC; TI 6110.100 App. A "Altitude Limit - LDBs"):
+// an LDB outside them shows its target only. altFilterLow/High above are the Targets limits.
+let ldbLimLow = 0, ldbLimHigh = 999;
 let fontSize = 10;          // data block font size in px
 let ldbBrightness = 50;     // 0-100, opacity for LDB history symbols (data block brightness now controlled by PR/UNP TGT sliders)
 let scopeBckgrd = 0;        // 0-100, scope background brightness (BCKGRD). Default 0 = full black, matching real ERAM.
@@ -152,6 +155,12 @@ let nonAdsbShow = false;           // NONADSB: coral A in the RDB for flights no
 // (flight plan) or unpaired LDBs. NON MODE-C off drops beacon targets with no Mode C.
 let rfAllLdbs = true, rfPrLdb = false, rfUnpLdb = false, rfNonModeC = true;
 let rdbFontSize = 0;               // FONT > RDB: 0 = follow the FDB font size
+let ldbFontSize = 0;               // FONT > LDB (TI 6110.100 4.17): 0 = follow the FDB font size
+let line4FontOff = 0;              // FONT > LINE 4: px relative to the FDB font (CRC shows "=")
+let toolbarFontPx = 10;            // FONT > TOOLBAR: toolbar button label size (App. A-2)
+function ldbLineH() { return (ldbFontSize || fontSize) * 1.25; }
+function dbLineH(dbEl) { return dbEl && dbEl.classList.contains('ldb') ? ldbLineH() : LINE_H; }
+function ldbInLimits(f) { return EramTb.inLimit(f.reportedAltitude, ldbLimLow, ldbLimHigh); }
 const eldbSet = new Set();         // GUFIs whose LDB is in Enhanced format (click the altitude field, 4.4)
 const holdingNow = new Map();      // 'CALLSIGN|DEST' -> hold info, from the server's radar hold detection
 const activeTearoffs = new Map();  // btnKey → { floatingEl, buttonClone } — toolbar tearoff state
@@ -3173,7 +3182,7 @@ function buildMarkerHtml(f, cls) {
 
             html += `<div class="ac-rdb" style="left:${cfg.left}px; top:${cfg.top}px;">${rdbText}</div>`;
         }
-    } else if (ldbBrightness > 0 && radarFilterShowsLdb(f)) {
+    } else if (ldbBrightness > 0 && radarFilterShowsLdb(f) && ldbInLimits(f)) {
         // VCI clears when track goes to LDB
         vciActive.delete(f.gufi);
         // Limited Data Block (2-3 lines) — no leader line, right next to target
@@ -3192,7 +3201,7 @@ function buildMarkerHtml(f, cls) {
         if (code && (codeButtonPressed || /^[A-Z]/.test(code))) {
             ldbContent += `\n${code}`;
         }
-        html += `<div class="ac-db ldb${dbCls}" style="left:${Math.ceil(CHAR_W)}px; top:${-LINE_H}px; opacity:${ldbOp};">${ldbContent}</div>`;
+        html += `<div class="ac-db ldb${dbCls}" style="left:${Math.ceil(CHAR_W)}px; top:${-ldbLineH()}px; opacity:${ldbOp};">${ldbContent}</div>`;
     }
     // ldbBrightness === 0 for LDB → no data block at all
 
@@ -4657,7 +4666,7 @@ function doRender() {
                         const hasL0 = lf && getPointoutIndicator(lf);
                         const fieldATop = rect.top + (hasL0 ? LINE_H : 0);
                         if (e.clientX >= rect.left && e.clientX <= rect.right &&
-                            e.clientY >= fieldATop && e.clientY <= fieldATop + LINE_H) {
+                            e.clientY >= fieldATop && e.clientY <= fieldATop + dbLineH(dbEl)) {
                             // Click on Field A → toggle dwell lock
                             if (dwellLocked.has(gufi)) {
                                 dwellLocked.delete(gufi);
@@ -4670,7 +4679,7 @@ function doRender() {
                         }
                         // LDB altitude field: toggle paired LDB <-> Enhanced LDB (TI 6110.100 4.4)
                         if (dbEl.classList.contains('ldb') && mca.text.trim().length === 0
-                            && Math.floor((e.clientY - fieldATop) / LINE_H) === 1) {
+                            && Math.floor((e.clientY - fieldATop) / dbLineH(dbEl)) === 1) {
                             if (eldbSet.has(gufi)) eldbSet.delete(gufi); else eldbSet.add(gufi);
                             el._lastHash = '';
                             lastRenderTime = 0;
@@ -4809,7 +4818,7 @@ function doRender() {
                         const fieldATop = rect.top + (hasL0 ? LINE_H : 0);
                         if (mca.text.trim().length === 0 &&
                             e.clientX >= rect.left && e.clientX <= rect.right &&
-                            e.clientY >= fieldATop && e.clientY <= fieldATop + LINE_H) {
+                            e.clientY >= fieldATop && e.clientY <= fieldATop + dbLineH(dbEl)) {
                             // Implied flight plan readout (TI 6110.100 4.6): the CFR view
                             // when it is open, else the RA.
                             if (window.EramViews?.isOpen('cfr')) window.EramViews.cfrAdd(f);
@@ -4818,7 +4827,7 @@ function doRender() {
                         }
                         // LDB altitude field: toggle paired LDB <-> Enhanced LDB (TI 6110.100 4.4)
                         if (dbEl.classList.contains('ldb') && mca.text.trim().length === 0
-                            && Math.floor((e.clientY - fieldATop) / LINE_H) === 1) {
+                            && Math.floor((e.clientY - fieldATop) / dbLineH(dbEl)) === 1) {
                             if (eldbSet.has(gufi)) eldbSet.delete(gufi); else eldbSet.add(gufi);
                             el._lastHash = '';
                             lastRenderTime = 0;
@@ -5487,9 +5496,51 @@ function interpolateColor(hexColor, factor) {
 // The button's getValue() reads altFilterLow/altFilterHigh but is only
 // re-invoked on a full toolbar re-render — invoke it directly so QD
 // commands and onDec middle-click clears flip the readout immediately.
+// ── Range (TI 6110.100 3.1): the display's vertical extent in NM ──
+// Set exactly: zoomSnap is lifted for the one call so a typed 120 reads 120, not the nearest 0.1
+// zoom step. Two passes because the Mercator span is not quite linear in zoom.
+let rangePrevNm = null;
+function getRangeNm() {
+    const b = map.getBounds();
+    return (b.getNorth() - b.getSouth()) * 60;
+}
+function setRangeNm(nm, remember = true) {
+    const want = EramTb.clampRange(nm);
+    if (want == null) return;
+    const before = Math.round(getRangeNm());
+    if (want === before) return;
+    if (remember) rangePrevNm = before;
+    const snap = map.options.zoomSnap;
+    map.options.zoomSnap = 0;
+    try {
+        for (let i = 0; i < 2; i++) {
+            const z = EramTb.zoomForRange(map.getZoom(), getRangeNm(), want);
+            map.setZoom(Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), z)), { animate: false });
+        }
+    } finally { map.options.zoomSnap = snap; }
+    saveSettingsToLocalStorage();
+}
+
+// Set the Targets limits, the LDB limits or both ('tgt' | 'ldb' | 'both'); QD sets both.
+function setAltLimits(which, lo, hi) {
+    if (which !== 'ldb') {
+        altFilterLow = lo; altFilterHigh = hi;
+        const loEl = document.getElementById('inp-alt-low');
+        const hiEl = document.getElementById('inp-alt-high');
+        if (loEl) loEl.value = lo;
+        if (hiEl) hiEl.value = hi;
+    }
+    if (which !== 'tgt') { ldbLimLow = lo; ldbLimHigh = hi; }
+    invalidateAllMarkers();
+    lastRenderTime = 0;
+    saveSettingsToLocalStorage();
+    refreshAltLimButtons();
+}
+function altLimDisplay() {
+    return EramTb.altLimLabel({ lo: altFilterLow, hi: altFilterHigh }, { lo: ldbLimLow, hi: ldbLimHigh });
+}
 function refreshAltLimButtons() {
-    const display = (altFilterLow|0).toString().padStart(3, '0') + 'B' +
-                    (altFilterHigh|0).toString().padStart(3, '0');
+    const display = altLimDisplay();
     for (const btn of document.querySelectorAll('.tb-btn')) {
         const labelEl = btn.querySelector('.tb-label');
         if (!labelEl) continue;
@@ -5893,6 +5944,10 @@ function updateFontSize() {
             line-height: ${LINE_H}px !important;
         }
         ${rdbFontSize ? `.ac-rdb { font-size: ${rdbFontSize}px !important; }` : ''}
+        ${ldbFontSize ? `.ac-db.ldb { font-size: ${ldbFontSize}px !important; line-height: ${ldbLineH()}px !important; }` : ''}
+        ${line4FontOff ? `.ac-db .ac-line4 { font-size: ${Math.max(6, fontSize + line4FontOff)}px; }` : ''}
+        .tb-btn .tb-label { font-size: ${toolbarFontPx}px; line-height: ${toolbarFontPx + 1}px; }
+        .tb-btn .tb-value { font-size: ${toolbarFontPx - 1}px; line-height: ${toolbarFontPx}px; }
     `;
 }
 
@@ -6159,6 +6214,27 @@ async function resolveLocation(loc) {
         }
     } catch {}
     return null;
+}
+
+// Circle Location Text Box (TI 6110.100 5.5): a fix name, a fix-radial-distance (BOS090010,
+// magnetic radial) or a latitude/longitude. Returns the point, null when the fix is not known
+// (NOT FOUND), or false when the entry is not one of those forms (INVALID).
+async function resolveCircleLocation(text) {
+    const t = String(text || '').trim().toUpperCase();
+    const frd = t.match(/^([A-Z][A-Z0-9]{1,4})(\d{3})(\d{3})$/);
+    if (frd) {
+        const fix = await resolveLocation(frd[1]);
+        if (!fix || fix.isTrack) return null;
+        const trueBrg = (parseInt(frd[2], 10) + magDeclination(fix.lat, fix.lon) + 360) % 360;
+        const d = parseInt(frd[3], 10) / 3440.065, b = trueBrg * Math.PI / 180;
+        const la1 = fix.lat * Math.PI / 180, lo1 = fix.lon * Math.PI / 180;
+        const la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(b));
+        const lo2 = lo1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la1), Math.cos(d) - Math.sin(la1) * Math.sin(la2));
+        return { lat: la2 * 180 / Math.PI, lon: lo2 * 180 / Math.PI };
+    }
+    if (!/^[A-Z][A-Z0-9]{1,4}$/.test(t) && !/^\d{2,4}[NS]\/\d{3,5}[EW]$/.test(t)) return false;
+    const loc = await resolveLocation(t);
+    return loc && !loc.isTrack ? { lat: loc.lat, lon: loc.lon } : null;
 }
 
 // Format bearing/distance/time for RA display
@@ -6483,6 +6559,12 @@ function loadSettingsFromLocalStorage() {
         if (settings.rfUnpLdb !== undefined) rfUnpLdb = !!settings.rfUnpLdb;
         if (settings.rfNonModeC !== undefined) rfNonModeC = !!settings.rfNonModeC;
         if (settings.rdbFontSize !== undefined) rdbFontSize = settings.rdbFontSize | 0;
+        if (settings.ldbFontSize !== undefined) ldbFontSize = settings.ldbFontSize | 0;
+        if (settings.line4FontOff !== undefined) line4FontOff = Math.max(EramTb.LINE4_MIN, Math.min(EramTb.LINE4_MAX, settings.line4FontOff | 0));
+        if (settings.toolbarFontPx >= 8 && settings.toolbarFontPx <= 14) toolbarFontPx = settings.toolbarFontPx | 0;
+        if (settings.ldbLimLow !== undefined) ldbLimLow = settings.ldbLimLow | 0;
+        if (settings.ldbLimHigh !== undefined) ldbLimHigh = settings.ldbLimHigh | 0;
+        else if (settings.altFilterHigh !== undefined) { ldbLimLow = altFilterLow; ldbLimHigh = altFilterHigh; }
         if (settings.crrRdbEnabled !== undefined) crrRdbEnabled = settings.crrRdbEnabled;
         if (settings.crrRdbOffset !== undefined) crrRdbOffset = settings.crrRdbOffset;
         if (settings.staRdbEnabled !== undefined) staRdbEnabled = settings.staRdbEnabled;
@@ -6565,6 +6647,7 @@ function loadSettingsFromLocalStorage() {
 }
 
 function saveSettingsToLocalStorage() {
+    if (window._prefSetLoading) return;   // a Pref Set is being invoked: the page reloads with it
     // While replaying an incident the facility/sectors belong to that incident, not to the live
     // scope — persist them separately and leave the live selection exactly as it was.
     if (INCIDENT_ID) saveIncidentSelection();
@@ -6604,6 +6687,7 @@ function saveSettingsToLocalStorage() {
         // PORTAL FENCE doesn't have to be turned off on every page refresh.
         showPortalFence,
         fdbLdrDefault, nonRvsmShow, nonAdsbShow, rfAllLdbs, rfPrLdb, rfUnpLdb, rfNonModeC, rdbFontSize,
+        ldbFontSize, line4FontOff, toolbarFontPx, ldbLimLow, ldbLimHigh,
         crrRdbEnabled,
         crrRdbOffset,
         staRdbEnabled,
@@ -7074,13 +7158,7 @@ function processCommand(cmd) {
         const arg = parts.slice(1).join('').toUpperCase();
         // Clear forms
         if (arg === 'CLR' || arg === '*') {
-            altFilterLow = 0; altFilterHigh = 999;
-            const lo = document.getElementById('inp-alt-low');
-            const hi = document.getElementById('inp-alt-high');
-            if (lo) lo.value = 0;
-            if (hi) hi.value = 999;
-            saveSettingsToLocalStorage();
-            refreshAltLimButtons();
+            setAltLimits('both', 0, 999);
             return { feedback: [{ type: 'ok', text: 'ACCEPT — ALT LIM CLEARED' }] };
         }
         // QD <lo>B<hi> — both bounds in hundreds of feet
@@ -7094,13 +7172,7 @@ function processCommand(cmd) {
             if (lo < 0 || hi > 999) {
                 return { feedback: [{ type: 'err', text: 'REJECT — LIMITS OUT OF RANGE 000-999' }] };
             }
-            altFilterLow = lo; altFilterHigh = hi;
-            const loEl = document.getElementById('inp-alt-low');
-            const hiEl = document.getElementById('inp-alt-high');
-            if (loEl) loEl.value = lo;
-            if (hiEl) hiEl.value = hi;
-            saveSettingsToLocalStorage();
-            refreshAltLimButtons();
+            setAltLimits('both', lo, hi);
             const fmt = (v) => String(v).padStart(3, '0');
             return { feedback: [{ type: 'ok', text: `ACCEPT — ALT LIM ${fmt(lo)}B${fmt(hi)}` }] };
         }
@@ -10284,11 +10356,6 @@ document.getElementById('numpad-inverted').addEventListener('change', saveSettin
 // ════════════════════════════════════════════════════════════════════════════
 (function () {
 
-// ── Helper: approximate range NM from zoom ──
-function zoomToRange(z) {
-    // At zoom 6 ~300nm, zoom 10 ~20nm. Rough: 40000 / 2^zoom
-    return Math.round(40000 / Math.pow(2, z));
-}
 
 // ── Helper: get current value from an existing control ──
 function getSelectVal(id) {
@@ -10339,15 +10406,14 @@ const TB_MASTER = {
     id: 'master',
     rows: [
         [
-            // TI 6110.100 Table 2-3: DRAW opens the Draw menu (ch. 5.2). Not built; CRC: not simulated.
-            nosim('DRAW'),
+            // TI 6110.100 Table 2-3: DRAW opens the Draw menu (5.2, 5.3, 5.5).
+            menu('DRAW', 'draw'),
             menu('ATC\nTOOLS', 'atc-tools'),
-            incdec('RANGE', {
+            // 3.1: RANGE shows the current range and opens the Range View.
+            menu('RANGE', 'range', {
                 cls: 'tb-dark',
-                getValue: () => zoomToRange(map.getZoom()),
+                getValue: () => Math.round(getRangeNm()),
                 formatValue: v => String(v),
-                onDec: () => map.zoomOut(1),  // left-click = zoom out (more range)
-                onInc: () => map.zoomIn(1),   // middle-click = zoom in (less range)
             }),
             menu('CURSOR', 'cursor'),
             menu('BRIGHT', 'bright'),
@@ -10377,41 +10443,22 @@ const TB_MASTER = {
             // Table 2-3: opens the Command Menus. Not built; CRC: not simulated.
             nosim('COMMAND\nMENUS'),
             menu('MAP', 'geomap'),
-            incdec('ALT LIM', {
+            // Altitude Limits Filter Menu (CRC; TI 6110.100 App. A): the shared limit, or
+            // XXXXXXX when the Targets and LDB limits differ.
+            menu('ALT LIM', 'alt-lim', {
                 cls: 'tb-dark',
-                // ERAM "ALT LIM" displays the current limit, or XXXXXXX when
-                // Target and LDB filters disagree (CRC §Toolbars). We carry a
-                // single filter, so always render the combined LLLBUUU value.
-                getValue: () => {
-                    const lo = (altFilterLow|0).toString().padStart(3, '0');
-                    const hi = (altFilterHigh|0).toString().padStart(3, '0');
-                    return lo + 'B' + hi;
-                },
+                getValue: () => altLimDisplay(),
                 formatValue: v => v,
-                // Middle/right-click clears the filter.
-                onDec: () => {
-                    altFilterLow = 0; altFilterHigh = 999;
-                    const lo = document.getElementById('inp-alt-low');
-                    const hi = document.getElementById('inp-alt-high');
-                    if (lo) lo.value = 0;
-                    if (hi) hi.value = 999;
-                    saveSettingsToLocalStorage();
-                    refreshAltLimButtons();
-                },
-                // Left-click pre-fills the MCA with "QD " so the controller
-                // can finish typing limits (e.g. QD 100B230) and Enter.
-                onInc: () => {
-                    const mca = document.getElementById('mca-mobile-input');
-                    if (mca) {
-                        mca.value = 'QD ';
-                        mca.focus();
-                        mca.dispatchEvent(new Event('input', { bubbles: true }));
-                    }
-                },
             }),
             menu('RADAR\nFILTER', 'radar-filter'),
-            // Table 2-3 PREF SET menu (ch. 5.1). Not built; CRC: not simulated.
-            nosim('PREFSET'),
+            // Table 2-3 PREF SET menu (5.1).
+            cmd('PREFSET', {
+                cls: 'tb-dark',
+                onCmd: (key) => {
+                    const ent = tbElements.get(key);
+                    if (ent && window.EramPrefSet) EramPrefSet.toggle(ent.el);
+                },
+            }),
             cmd('DELETE\nTEAROFF', {
                 cls: 'tb-teal',
                 onCmd: () => {
@@ -10851,11 +10898,18 @@ const TB_MAP_BRIGHT = {
 
 const TB_FONT = {
     id: 'font',
+    // TI 6110.100 4.17, Fig 4-31 and the CRC Font Toolbar image: LINE 4 / FDB / TOOLBAR over
+    // LDB / RDB / OUTAGE. Left-click decreases, middle-click increases. Sizes are pixels, except
+    // LINE 4, which is relative to the FDB size as in CRC ("=" for the same size).
     rows: [
         [
-            // Data block lines are laid out on the FDB character grid, so LINE 4 and LDB follow
-            // the FDB size; the toolbar and outage view have fixed layouts here.
-            nosim('LINE 4'),
+            incdec('LINE 4', {
+                cls: 'tb-green',
+                getValue: () => line4FontOff,
+                formatValue: v => EramTb.line4Label(v),
+                onDec: () => { line4FontOff = Math.max(EramTb.LINE4_MIN, line4FontOff - 1); updateFontSize(); saveSettingsToLocalStorage(); },
+                onInc: () => { line4FontOff = Math.min(EramTb.LINE4_MAX, line4FontOff + 1); updateFontSize(); saveSettingsToLocalStorage(); },
+            }),
             incdec('FDB', {
                 cls: 'tb-green',
                 getValue: () => parseInt(getSelectVal('sel-fontsize')),
@@ -10871,8 +10925,22 @@ const TB_FONT = {
                     if (idx < FONT_STEPS.length - 1) setSelectVal('sel-fontsize', FONT_STEPS[idx + 1]);
                 },
             }),
-            nosim('TOOLBAR'),
-            nosim('LDB'),
+            incdec('TOOLBAR', {
+                cls: 'tb-green',
+                getValue: () => toolbarFontPx,
+                formatValue: v => v,
+                onDec: () => { toolbarFontPx = Math.max(8, toolbarFontPx - 1); updateFontSize(); saveSettingsToLocalStorage(); },
+                onInc: () => { toolbarFontPx = Math.min(14, toolbarFontPx + 1); updateFontSize(); saveSettingsToLocalStorage(); },
+            }),
+        ],
+        [
+            incdec('LDB', {
+                cls: 'tb-green',
+                getValue: () => ldbFontSize || fontSize,
+                formatValue: v => v,
+                onDec: () => { ldbFontSize = Math.max(8, (ldbFontSize || fontSize) - 1); updateFontSize(); invalidateAllMarkers(); saveSettingsToLocalStorage(); },
+                onInc: () => { ldbFontSize = Math.min(24, (ldbFontSize || fontSize) + 1); updateFontSize(); invalidateAllMarkers(); saveSettingsToLocalStorage(); },
+            }),
             incdec('RDB', {
                 cls: 'tb-green',
                 getValue: () => rdbFontSize || fontSize,
@@ -10880,7 +10948,297 @@ const TB_FONT = {
                 onDec: () => { rdbFontSize = Math.max(8, (rdbFontSize || fontSize) - 1); updateFontSize(); saveSettingsToLocalStorage(); },
                 onInc: () => { rdbFontSize = Math.min(24, (rdbFontSize || fontSize) + 1); updateFontSize(); saveSettingsToLocalStorage(); },
             }),
+            // The outage list is not built (no ERAM outage data on any feed).
             nosim('OUTAGE'),
+        ],
+    ],
+};
+
+// ── Range View (TI 6110.100 3.1, Fig 3-1) ──
+// RANGE -/+ steps 25 NM (left-click less, middle-click more); RETURN goes back to the previous
+// range; a preset value is applied by a middle-click and changed by a left-click and typing (not
+// while it is the range in use); the reading above the slider takes a typed range on a left-click.
+// The slider: left/middle-click it to drag by 1 NM, middle-click to keep or left-click to cancel;
+// a click beside it steps 10 NM.
+function tbInlineInput(host, initial, onEnter, width) {
+    const inp = document.createElement('input');
+    inp.className = 'tbw-input';
+    inp.value = initial;
+    inp.style.width = width || '5ch';
+    inp.spellcheck = false;
+    inp.autocomplete = 'off';
+    host.textContent = '';
+    host.appendChild(inp);
+    let finished = false;
+    const done = () => {
+        if (finished) return;
+        finished = true;
+        if (inp.isConnected) inp.remove();
+        refreshAllButtons();
+    };
+    inp.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.key === 'Escape') { done(); return; }
+        if (e.key === 'Enter') { const v = inp.value.trim().toUpperCase(); done(); onEnter(v); }
+    });
+    inp.addEventListener('blur', () => setTimeout(done, 0));
+    inp.addEventListener('mousedown', e => e.stopPropagation());
+    inp.focus(); inp.select();
+    setTimeout(() => { if (document.activeElement !== inp && inp.isConnected) { inp.focus(); inp.select(); } }, 0);
+}
+const _rangePresets = (() => {
+    try {
+        const v = JSON.parse(localStorage.getItem('eram-range') || 'null');
+        if (Array.isArray(v) && v.length === EramTb.RANGE_PRESETS.length && v.every(n => EramTb.parseRange(String(n)) != null)) return v;
+    } catch { /* default */ }
+    return EramTb.RANGE_PRESETS.slice();
+})();
+function rangePresetWidget(i) {
+    return {
+        label: 'PRESET', type: 'widget', cls: 'tbw-preset',
+        build(el) {
+            el.innerHTML = '<div class="tbw-cell"></div>';
+            el.addEventListener('mousedown', e => {
+                if (e.target.closest('input')) return;
+                e.preventDefault(); e.stopPropagation();
+                const inUse = Math.round(getRangeNm()) === _rangePresets[i];
+                if (e.button === 1) { setRangeNm(_rangePresets[i]); refreshAllButtons(); }
+                else if (e.button === 0 && !inUse) {
+                    tbInlineInput(el.firstChild, String(_rangePresets[i]), v => {
+                        const n = EramTb.parseRange(v);
+                        if (n == null) return;
+                        _rangePresets[i] = n;
+                        try { localStorage.setItem('eram-range', JSON.stringify(_rangePresets)); } catch { /* blocked */ }
+                    });
+                }
+            });
+            this.refresh(el);
+        },
+        refresh(el) {
+            const cell = el.firstChild;
+            if (!cell || cell.querySelector('input')) return;
+            cell.textContent = String(_rangePresets[i]);
+            el.classList.toggle('tbw-grayed', Math.round(getRangeNm()) === _rangePresets[i]);
+        },
+    };
+}
+// Slider position is drawn on a log scale so 50-400 NM is not crushed at one end (ours).
+const _rangeFrac = nm => Math.log(nm / EramTb.RANGE_MIN) / Math.log(EramTb.RANGE_MAX / EramTb.RANGE_MIN);
+const RANGE_SLIDER = {
+    label: 'SLIDER', type: 'widget', cls: 'tbw-slider',
+    build(el) {
+        el.innerHTML = '<div class="tbw-range-read"></div><div class="tbw-track"><div class="tbw-thumb"></div></div>';
+        const read = el.querySelector('.tbw-range-read');
+        const track = el.querySelector('.tbw-track');
+        const thumb = el.querySelector('.tbw-thumb');
+        let drag = null;   // { x0, v0, v }
+        const show = v => {
+            read.textContent = String(v);
+            thumb.style.left = `calc(${(_rangeFrac(v) * 100).toFixed(2)}% - 4px)`;
+        };
+        const endDrag = keep => {
+            document.removeEventListener('mousemove', onMove, true);
+            document.removeEventListener('mousedown', onEnd, true);
+            el.classList.remove('tbw-dragging');
+            const v = drag && drag.v;
+            drag = null;
+            if (keep && v != null) setRangeNm(v);
+            refreshAllButtons();
+        };
+        const onMove = e => {
+            if (!drag) return;
+            drag.v = EramTb.clampRange(drag.v0 + (e.clientX - drag.x0));
+            show(drag.v);
+        };
+        const onEnd = e => {
+            if (!drag || (e.button !== 0 && e.button !== 1)) return;
+            e.preventDefault(); e.stopPropagation();
+            endDrag(e.button === 1);
+        };
+        read.addEventListener('mousedown', e => {
+            if (e.button !== 0 || e.target.closest('input')) return;
+            e.preventDefault(); e.stopPropagation();
+            tbInlineInput(read, String(Math.round(getRangeNm())), v => { const n = EramTb.parseRange(v); if (n != null) setRangeNm(n); });
+        });
+        track.addEventListener('mousedown', e => {
+            if (drag || (e.button !== 0 && e.button !== 1)) return;
+            e.preventDefault(); e.stopPropagation();
+            const cur = Math.round(getRangeNm());
+            if (e.target === thumb) {
+                drag = { x0: e.clientX, v0: cur, v: cur };
+                el.classList.add('tbw-dragging');
+                setTimeout(() => {
+                    document.addEventListener('mousemove', onMove, true);
+                    document.addEventListener('mousedown', onEnd, true);
+                }, 0);
+                return;
+            }
+            const tr = thumb.getBoundingClientRect();
+            setRangeNm(cur + (e.clientX < tr.left ? -1 : 1) * EramTb.RANGE_SLIDER_STEP);
+            refreshAllButtons();
+        });
+        this._show = show;
+        this._busy = () => !!drag;
+        show(Math.round(getRangeNm()));
+    },
+    refresh(el) {
+        if (this._busy && this._busy()) return;
+        if (el.querySelector('.tbw-range-read input')) return;
+        if (this._show) this._show(Math.round(getRangeNm()));
+    },
+};
+const TB_RANGE = {
+    id: 'range',
+    rows: [
+        [
+            incdec('RANGE\n-/+', {
+                cls: 'tb-dark',
+                getValue: () => Math.round(getRangeNm()),
+                formatValue: v => String(v),
+                onDec: () => setRangeNm(Math.round(getRangeNm()) - EramTb.RANGE_STEP),
+                onInc: () => setRangeNm(Math.round(getRangeNm()) + EramTb.RANGE_STEP),
+            }),
+            cmd('RETURN', {
+                cls: 'tb-dark',
+                onCmd: () => {
+                    if (rangePrevNm == null) return;
+                    const back = rangePrevNm;
+                    rangePrevNm = Math.round(getRangeNm());
+                    setRangeNm(back, false);
+                    refreshAllButtons();
+                },
+            }),
+            ...EramTb.RANGE_PRESETS.map((_, i) => rangePresetWidget(i)),
+        ],
+        [RANGE_SLIDER],
+    ],
+};
+
+// ── Altitude Limits Filter Menu (CRC ERAM docs; TI 6110.100 App. A lists the Targets and LDBs
+// input boxes) ──
+// One ALTITUDE LIMITS box while the two limits match; a click splits it into TARGETS and LDB.
+// A click on a box clears it for typing dddBddd; Enter sets it, Esc keeps the old value.
+let _altLimSplit = false;
+const ALT_LIM_BOXES = {
+    label: 'ALT LIM BOXES', type: 'widget', cls: 'tbw-altlim',
+    build(el) {
+        el.addEventListener('mousedown', e => {
+            if (e.button !== 0 && e.button !== 1) return;
+            if (e.target.closest('input')) return;
+            e.preventDefault(); e.stopPropagation();
+            const box = e.target.closest('.tbw-box');
+            if (!box) return;
+            if (box.dataset.which === 'both') { _altLimSplit = true; this.refresh(el); return; }
+            const val = box.querySelector('.tbw-val');
+            tbInlineInput(val, '', v => {
+                const lim = EramTb.parseLimit(v);
+                if (!lim) return;
+                setAltLimits(box.dataset.which, lim.lo, lim.hi);
+            }, '7ch');
+        });
+        this.refresh(el);
+    },
+    refresh(el) {
+        if (el.querySelector('input')) return;
+        const tgt = EramTb.fmtLimit(altFilterLow, altFilterHigh);
+        const ldb = EramTb.fmtLimit(ldbLimLow, ldbLimHigh);
+        const split = _altLimSplit || tgt !== ldb;
+        el.classList.toggle('tbw-split', split);
+        el.innerHTML = split
+            ? `<div class="tbw-box" data-which="tgt"><div class="tbw-lbl">TARGETS</div><div class="tbw-val">${tgt}</div></div>`
+              + `<div class="tbw-box" data-which="ldb"><div class="tbw-lbl">LDB</div><div class="tbw-val">${ldb}</div></div>`
+            : `<div class="tbw-box" data-which="both"><div class="tbw-lbl">ALTITUDE LIMITS</div><div class="tbw-val">${tgt}</div></div>`;
+    },
+};
+const TB_ALTLIM = { id: 'alt-lim', rows: [[ALT_LIM_BOXES]] };
+
+// ── Draw menu (TI 6110.100 5.2, Table 5-1; 5.3; 5.5) ──
+function drawModeBtn(label, mode) {
+    return toggle(label, {
+        cls: 'tb-toggle-gray',
+        isOn: () => !!window.EramDraw && EramDraw.mode() === mode,
+        onToggle: () => window.EramDraw && EramDraw.setMode(mode),
+    });
+}
+const CIRCLE_LOC = {
+    label: 'CIRCLE LOC', type: 'widget', cls: 'tbw-circleloc',
+    build(el) {
+        el.innerHTML = '<div class="tbw-lbl">CIRCLE LOC</div><div class="tbw-val"></div>';
+        el.addEventListener('mousedown', e => {
+            if ((e.button !== 0 && e.button !== 1) || e.target.closest('input')) return;
+            e.preventDefault(); e.stopPropagation();
+            const val = el.querySelector('.tbw-val');
+            tbInlineInput(val, '', async v => {
+                if (!v) return;
+                const loc = await resolveCircleLocation(v);
+                val.dataset.err = loc ? '' : (loc === null ? 'NOT FOUND' : 'INVALID');
+                if (loc) EramDraw.circleAt(loc.lat, loc.lon);
+                this.refresh(el);
+            }, '12ch');
+        });
+    },
+    refresh(el) {
+        const val = el.querySelector('.tbw-val');
+        if (!val || val.querySelector('input')) return;
+        val.textContent = val.dataset.err || '';
+    },
+};
+const TB_DRAW = {
+    id: 'draw',
+    rows: [
+        [
+            drawModeBtn('\u25AD', 'rect'),
+            drawModeBtn('\u25CB', 'circle'),
+            incdec('O SIZE', {
+                cls: 'tb-green',
+                getValue: () => window.EramDraw ? EramDraw.circleNm() : 5,
+                formatValue: v => (window.EramDraw && EramDraw.anchor() === 'disp') ? 'X' : String(v),
+                onDec: () => { if (EramDraw.anchor() === 'map') EramDraw.circleStep(-1); },
+                onInc: () => { if (EramDraw.anchor() === 'map') EramDraw.circleStep(1); },
+            }),
+            drawModeBtn('\u2571', 'line'),
+            drawModeBtn('A', 'text'),
+            incdec('COLOR', {
+                cls: 'tb-green',
+                getValue: () => window.EramDraw ? EramDraw.bright() : 60,
+                formatValue: v => String(v),
+                onDec: () => EramDraw.brightStep(-2),
+                onInc: () => EramDraw.brightStep(2),
+            }),
+        ],
+        [
+            cmd('\u25A0', {
+                cls: 'tb-dark',
+                labelFn: () => '\u25A0',
+                styleFn: (b) => { const l = b.querySelector('.tb-label'); if (l && window.EramDraw) l.style.setProperty('color', EramDraw.colorHex(), 'important'); },
+                onCmd: (key, mid) => { EramDraw.cycleColor(mid ? -1 : 1); refreshAllButtons(); },
+            }),
+            cmd('FONT', {
+                cls: 'tb-dark',
+                getValue: () => EramTb.FONT_DEFAULT,
+                formatValue: v => String(v),
+                onCmd: () => { EramDraw.fontDefault(); refreshAllButtons(); },
+            }),
+            incdec('A FONT', {
+                cls: 'tb-green',
+                getValue: () => window.EramDraw ? EramDraw.font() : 2,
+                formatValue: v => String(v),
+                onDec: () => EramDraw.fontStep(-1),
+                onInc: () => EramDraw.fontStep(1),
+            }),
+            cmd('DISP/MAP', {
+                cls: 'tb-dark',
+                getValue: () => window.EramDraw ? EramDraw.anchor() : 'map',
+                formatValue: v => v === 'map' ? 'M' : 'D',
+                onCmd: () => { EramDraw.toggleAnchor(); refreshAllButtons(); },
+            }),
+            drawModeBtn('DEL', 'del'),
+            toggle('DEL ALL', {
+                cls: 'tb-toggle-gray',
+                isOn: () => !!window.EramDraw && EramDraw.delAllArmed(),
+                onToggle: () => EramDraw.delAll(),
+            }),
+            CIRCLE_LOC,
         ],
     ],
 };
@@ -11065,6 +11423,9 @@ const SUB_MENUS = {
     'font': TB_FONT,
     'db-fields': TB_DB_FIELDS,
     'radar-filter': TB_RADAR_FILTER,
+    'range': TB_RANGE,
+    'alt-lim': TB_ALTLIM,
+    'draw': TB_DRAW,
 };
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -11564,6 +11925,18 @@ function createButton(spec, panelId, rowIdx, colIdx) {
     const key = btnKey(panelId, rowIdx, colIdx);
     el.dataset.tbKey = key;
 
+    // A widget is a menu cell that draws itself (Range slider, preset values, limit boxes).
+    if (spec.type === 'widget') {
+        el.classList.add('tb-widget', 'tb-dark');
+        if (spec.cls) el.classList.add(spec.cls);
+        tbElements.set(key, { el, spec, valDiv: null });
+        L.DomEvent.disableClickPropagation(el);
+        el.addEventListener('contextmenu', e => e.preventDefault());
+        el.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+        spec.build(el);
+        return el;
+    }
+
     const isNosim = spec.type === 'nosim' || spec.nosim;
 
     if (isNosim) el.classList.add('tb-nosim');
@@ -11586,7 +11959,7 @@ function createButton(spec, panelId, rowIdx, colIdx) {
 
     // Value (for incdec)
     let valDiv = null;
-    if (spec.type === 'incdec' && spec.getValue) {
+    if ((spec.type === 'incdec' || spec.type === 'menu' || spec.type === 'toggle' || spec.type === 'cmd') && spec.getValue) {
         valDiv = document.createElement('div');
         valDiv.className = 'tb-value';
         valDiv.textContent = spec.formatValue(spec.getValue());
@@ -11869,6 +12242,9 @@ function refreshButton(key) {
     const entry = tbElements.get(key);
     if (!entry) return;
     const { el, spec, valDiv } = entry;
+    if (spec.type === 'widget') { if (spec.refresh && el.isConnected) spec.refresh(el); return; }
+    if (spec.labelFn) { const l = el.querySelector('.tb-label'); if (l) l.textContent = spec.labelFn(); }
+    if (spec.styleFn) spec.styleFn(el);
     const isNosim = spec.type === 'nosim' || spec.nosim;
 
     // Update value display (if valDiv exists and getValue is defined)
@@ -11942,6 +12318,7 @@ function refreshAllButtons() {
     for (const key of tbElements.keys()) {
         refreshButton(key);
     }
+    if (window.EramDraw) EramDraw.setMenuOpen(tbState.openMenu === 'draw');
     updateTearoffColors();
 }
 
@@ -12212,6 +12589,7 @@ const MENU_LABELS = {
     'check-lists': 'CHECK\nLISTS', 'cursor': 'CURSOR', 'geomap': 'MAP',
     'bright': 'BRIGHT', 'map-bright': 'MAP\nBRIGHT', 'font': 'FONT',
     'db-fields': 'DB\nFIELDS', 'radar-filter': 'RADAR\nFILTER',
+    'range': 'RANGE', 'alt-lim': 'ALT LIM', 'draw': 'DRAW',
 };
 
 // Build sub-menu items only (no parent button — the real one stays in the master panel).
@@ -12293,7 +12671,7 @@ function handleBtnAction(spec, key, isMiddle, anchorEl) {
         refreshButton(key);
         refreshAllButtons();
     } else if (spec.type === 'cmd') {
-        if (spec.onCmd) spec.onCmd();
+        if (spec.onCmd) spec.onCmd(key, isMiddle);
     }
 }
 
@@ -12388,8 +12766,8 @@ function buildToolbar() {
     L.DomEvent.disableClickPropagation(masterContainer);
     L.DomEvent.disableScrollPropagation(masterContainer);
 
-    // Update RANGE display when map zooms
-    map.on('zoomend', () => {
+    // Update RANGE display when map zooms or the window resizes
+    map.on('zoomend resize', () => {
         refreshAllButtons();
     });
 }
@@ -12420,6 +12798,12 @@ if (_tbInitParams.get('tb') !== '0') {
 
 // ── Initialize ──
 buildToolbar();
+if (window.EramDraw) {
+    EramDraw.init(map, {
+        changed: () => refreshAllButtons(),
+        reject: (why) => { mca.feedback = [{ type: 'err', text: 'REJECT - ' + why }]; mcaRender(); },
+    });
+}
 refreshAllButtons();  // Refresh button displays to show correct initial values
 updateTearoffColors();  // Initialize tearoff strip colors
 updateBorderBrightness();  // Initialize border brightness

@@ -273,3 +273,34 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .ro.trial.yel .rh { color: var(--yellow); }
 .ro.trial.brown .rh { color: var(--brown); }
 .pdh { color: #fff; text-decoration: underline; margin: 8px 0 2px; }
+
+/* ── SIGMETS view (TI 6110.101 ch. 10) ─────────────────────────────────── */
+.tb.alert { color: var(--yellow); border-color: var(--yellow); }
+.tb.old { background: var(--yellow); color: #000; }
+.tb .ck { font-size: 11px; }
+.sigv .vtitle .tt { min-width: 220px; }
+.sigv .sprint { background: var(--cyan); color: #000; padding: 0 8px; cursor: pointer; border-left: 1px solid #333; }
+.sigv .sprint:hover { outline: 1px solid var(--cyanText); }
+.sigv .vbody { direction: rtl; }
+.sigv .vbody > * { direction: ltr; text-align: left; }
+.sigv .se.supp { color: var(--gray); }
+.sigv .ssep { border-top: 1px solid var(--gray); margin: 2px 0; }
+.sigv .more { border: 1px solid currentColor; padding: 0 1px; margin-left: 2px; cursor: pointer; }
+.sigv .more.on { color: var(--gray); }
+.sigv .sempty { color: var(--yellow); min-height: 1em; }
+.sigpop { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 1px; }
+.sigpop .delpop { position: static; }
+.smenu .si.on { background: #555; }
+
+/* ── Wind Grid Display (TI 6110.101 ch. 7) ─────────────────────────────── */
+.windv .vhead.windind { padding-left: 8px; border-bottom: 1px solid #444; }
+.windv .windind .old { color: var(--yellow); }
+.altmenu { position: absolute; background: #000; border: 1px solid #aaa; width: 222px; user-select: none; }
+.altmenu .smt { background: #555; color: #fff; padding: 0 8px; }
+.altmenu .sin { padding: 4px 8px; }
+.altmenu .sin input { width: 6ch; background: #000; color: #fff; border: 1px solid #aaa; font: inherit; }
+.altmenu .altgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 4px 6px; }
+.altmenu .ab { text-align: center; border: 1px solid var(--btn); color: #fff; cursor: pointer; font-size: 12px; }
+.altmenu .ab:hover { outline: 1px solid var(--cyanText); }
+.altmenu .ab.cur { background: #fff; color: #000; }
+.altmenu .altexit { padding: 4px 6px 6px; text-align: right; }

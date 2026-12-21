@@ -5172,7 +5172,7 @@ Not built: the coordination column, Trial Restrictions/Departure, SIG and WIND v
 **Toolbar and the WX / ALTIM SET views (TI 6110.101 2.1, ch. 11-12).** The toolbar is the
 manual's two rows in its order: arrow, MORE, ACL, DEP, GPD, PLANS (gray text when empty), WX
 REPORT, SIG, NOT, GI, UA, KEEP ALL, then STATUS, OUTAGE, the clock, NON-ADSB and MSG WAIT; MORE
-adds WIND, ALTIM SET, MCA, RA and FEL. SIG, NOT, GI, UA, STATUS, OUTAGE, WIND, MCA, RA and FEL are
+adds WIND, ALTIM SET, MCA, RA and FEL. NOT, GI, UA, STATUS, OUTAGE, MCA, RA and FEL are
 grayed: no feed carries their data, and this page has no MCA. The position id and SIGN OFF are
 ours (dashed border) at the end of the MORE row. WX REPORT and ALTIM SET are fed from
 `/api/metars` every 2 min: WX shows the station, the time underlined and the METAR body wrapped
@@ -5181,6 +5181,16 @@ the last three altimeter digits (Q groups converted), `-M-` when there is no rep
 typed into the view menu (the WR/AR commands need an MCA); WX adds to the top and compacts on
 delete, ALTIM SET fills the first blank slot (lines, then columns) and leaves a hole. LINES, COL,
 FONT, BRIGHT per the manual's ranges; left click decreases, middle (or Shift) increases.
+
+**SIGMETS view and Wind Grid Display (TI 6110.101 ch. 10 and 7).** Neither is on SWIM, so
+`Routes/WxRoutes.cs` fetches them from the Aviation Weather Center (the Pi can reach it, the cloud
+container cannot): `/api/wx/sigmets` (airsigmet + cwa JSON, cached 2 min) and `/api/wx/winds`
+(the FD winds and temperatures aloft text, low and high levels, cached 30 min, stations placed by
+NASR). `Services/WxAloft.cs` holds the parsers, pinned by `WxAloftTests`; AWC field names are read
+defensively (several spellings, epoch or ISO times, GeoJSON or plain lists) because they were not
+checked against a live response from here. SIG lists SIGMETs whose outline touches the center's
+boundary and CWAs from its own CWSU; PRINT only acknowledges (no printer). The Wind Grid Display
+draws the FD stations, interpolated between FD levels, rather than ERAM's regular model grid.
 
 ## FDIO strip printer and terminal (`/fdio`)
 

@@ -32,6 +32,26 @@ static class FlownTracks
         public long F { get; set; }
         public long L { get; set; }
         public List<int> P { get; set; } = new();
+        /// <summary>Owners seen ("ZDC" or "ZDC/32", controlling facility and sector), and the
+        /// owner of each point as an index into Ow (-1 none). Null in an index from before v2.</summary>
+        public List<string>? Ow { get; set; }
+        public List<int>? Oi { get; set; }
+        /// <summary>Seconds from F of each point. Null in an index from before v2.</summary>
+        public List<int>? T { get; set; }
+
+        public int Count => P.Count / 3;
+
+        /// <summary>Unix ms of point i: recorded, or spread evenly from F to L in an old index.</summary>
+        public long TimeAt(int i)
+        {
+            if (T != null && i < T.Count) return F + T[i] * 1000L;
+            int n = Count;
+            return n <= 1 ? F : F + (L - F) * i / (n - 1);
+        }
+
+        /// <summary>Point i's owner, upper case, or null.</summary>
+        public string? OwnerAt(int i) =>
+            Ow != null && Oi != null && i < Oi.Count && Oi[i] >= 0 && Oi[i] < Ow.Count ? Ow[Oi[i]] : null;
     }
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -40,8 +60,13 @@ static class FlownTracks
 
     internal static void SetDirectory(string dir) => _dir = dir;
 
-    private static string PathFor(DateTime hour) =>
-        Path.Combine(_dir, hour.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture) + ".json.gz");
+    // v2 (12-21) added owners and point times. An hour indexed before that still draws on the Map
+    // (Read falls back to it), but counts as not indexed, so the preload and on-request builds
+    // redo it once for the airspace searches and volume charts that need owners.
+    private const string Ext = ".v2.json.gz", OldExt = ".json.gz";
+
+    private static string PathFor(DateTime hour, string ext = Ext) =>
+        Path.Combine(_dir, hour.ToString("yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture) + ext);
 
     public static bool Has(DateTime hour) => File.Exists(PathFor(hour));
 
@@ -54,7 +79,11 @@ static class FlownTracks
         {
             if (t.C == null || t.P.Count < 3) continue;
             if (!map.TryGetValue(t.C, out var l)) map[t.C] = l = new List<Seg>();
-            l.Add(new Seg { O = t.O, D = t.D, F = t.FirstMs, L = Math.Max(t.LastSeenMs, t.FirstMs), P = t.P });
+            l.Add(new Seg
+            {
+                O = t.O, D = t.D, F = t.FirstMs, L = Math.Max(t.LastSeenMs, t.FirstMs), P = t.P,
+                Ow = t.Ow.Count > 0 ? t.Ow : null, Oi = t.Ow.Count > 0 ? t.OI : null, T = t.Ts,
+            });
         }
         return map;
     }
@@ -70,6 +99,10 @@ static class FlownTracks
             using (var gz = new GZipStream(fs, CompressionLevel.Fastest))
                 JsonSerializer.Serialize(gz, index, Json);
             File.Move(tmp, p, overwrite: true);
+            File.Delete(PathFor(hour, OldExt));
+            lock (_recentLock)
+                for (var n = _recent.First; n != null; n = n.Next)
+                    if (n.Value.Hour == hour) { _recent.Remove(n); break; }
         }
         catch (Exception ex) { Console.WriteLine($"[POET] flown-track write failed: {ex.Message}"); }
     }
@@ -98,6 +131,7 @@ static class FlownTracks
     private static Dictionary<string, List<Seg>>? ReadFile(DateTime hour)
     {
         var p = PathFor(hour);
+        if (!File.Exists(p)) p = PathFor(hour, OldExt);
         if (!File.Exists(p)) return null;
         try
         {
@@ -109,19 +143,20 @@ static class FlownTracks
         catch { return null; }   // a torn file is rebuilt from the recording
     }
 
-    /// <summary>Hours that have an index.</summary>
+    /// <summary>Hours that have an index, of either version.</summary>
     public static List<DateTime> Hours()
     {
-        var list = new List<DateTime>();
-        if (!Directory.Exists(_dir)) return list;
+        var set = new HashSet<DateTime>();
+        if (!Directory.Exists(_dir)) return new List<DateTime>();
         foreach (var f in Directory.EnumerateFiles(_dir, "*.json.gz"))
         {
-            var stem = Path.GetFileName(f)[..^".json.gz".Length];
+            var name = Path.GetFileName(f);
+            var stem = name.EndsWith(Ext, StringComparison.Ordinal) ? name[..^Ext.Length] : name[..^OldExt.Length];
             if (DateTime.TryParseExact(stem, "yyyy-MM-dd'T'HH", CultureInfo.InvariantCulture,
                     DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var h))
-                list.Add(DateTime.SpecifyKind(h, DateTimeKind.Utc));
+                set.Add(DateTime.SpecifyKind(h, DateTimeKind.Utc));
         }
-        return list;
+        return set.ToList();
     }
 
     /// <summary>Deletes indexed hours older than the oldest recorded ERAM hour, at most hourly.
@@ -133,7 +168,7 @@ static class FlownTracks
         _lastPrune = DateTime.UtcNow;
         foreach (var h in Hours())
             if (h < oldest)
-                try { File.Delete(PathFor(h)); } catch { }
+                try { File.Delete(PathFor(h)); File.Delete(PathFor(h, OldExt)); } catch { }
     }
 
     /// <summary>The hours a flight's track can fall in: from 20 minutes before OFF to 20 minutes

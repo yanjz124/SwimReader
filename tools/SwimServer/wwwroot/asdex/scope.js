@@ -483,7 +483,6 @@ let autoOffset = localStorage.getItem('asdex-auto-offset') === 'on';
 const autoDbPositions = {};   // trackId → auto-assigned compass point
 const autoDbMovedAt   = {};   // trackId → ms of last auto move (thrash guard)
 const AUTO_OFF_HOLD_MS = 10000;  // min time a block stays put once placed
-const AUTO_OFF_PAD     = 2;      // px of clearance required around a block
 const AUTO_OFF_MAX     = 300;    // give up above this many targets on screen
 // Order used when a target has no usable heading (parked, or heading not reported).
 const AUTO_OFF_NO_HDG = ['NE', 'SE', 'NW', 'SW', 'E', 'W', 'N', 'S'];
@@ -510,19 +509,6 @@ function effDbPos(tid) {
 function dbRectFor(dir, pt, w, h) {
     const p = DB_POS[dir], a = DB_ANCHOR[dir];
     return { x: pt.x - 9 + p.wl + a[0] * w, y: pt.y - 9 + p.wt + a[1] * h, w, h };
-}
-
-function rectsOverlap(a, b) {
-    return a.x - AUTO_OFF_PAD < b.x + b.w && a.x + a.w + AUTO_OFF_PAD > b.x &&
-           a.y - AUTO_OFF_PAD < b.y + b.h && a.y + a.h + AUTO_OFF_PAD > b.y;
-}
-
-// Overlapping area in px², same padding convention as rectsOverlap (`a` inflated).
-// Only used to rank slots once the screen is saturated and nothing is free.
-function overlapArea(a, b) {
-    const w = Math.min(a.x + a.w + AUTO_OFF_PAD, b.x + b.w) - Math.max(a.x - AUTO_OFF_PAD, b.x);
-    const h = Math.min(a.y + a.h + AUTO_OFF_PAD, b.y + b.h) - Math.max(a.y - AUTO_OFF_PAD, b.y);
-    return (w > 0 && h > 0) ? w * h : 0;
 }
 
 // Compass points ranked by how close they are to abeam the target's heading, ties
@@ -556,13 +542,20 @@ function applyDbPos(tid, dir) {
     if (line) { line.setAttribute('x2', pos.lx); line.setAttribute('y2', pos.ly); }
 }
 
-// One placement pass over every visible data block. Reads the DOM first and writes
-// after, so the whole pass costs one reflow rather than one per block.
+// One placement pass over every visible data block, by the shared engine
+// (shared/auto-offset.js): least movement, hold after a move, never cover a target or a
+// shown history dot when a slot avoids it, margin by zoom and density. Reads the DOM first
+// and writes after, so the whole pass costs one reflow rather than one per block.
+const autoState = {
+    pos: { get: (k) => autoDbPositions[k], set: (k, v) => { autoDbPositions[k] = v; } },
+    movedAt: { get: (k) => autoDbMovedAt[k], set: (k, v) => { autoDbMovedAt[k] = v; } },
+};
 function autoOffsetPass() {
     if (!autoOffset) return;
     const ids = Object.keys(markers);
     if (!ids.length || ids.length > AUTO_OFF_MAX) return;   // CPU guard, not a display policy
     const now = performance.now();
+    const A = SwimAutoOffset;
 
     // ── measure ──
     const movable = [], fixed = [];
@@ -572,7 +565,16 @@ function autoOffsetPass() {
         const pt = map.latLngToContainerPoint([t.lat, t.lon]);
         // Every target symbol is an obstacle, block or not — an offset block should
         // never be parked on top of another return.
-        fixed.push({ x: pt.x - 9, y: pt.y - 9, w: 18, h: 18 });
+        fixed.push({ x: pt.x - 9, y: pt.y - 9, w: 18, h: 18, wt: A.W_TARGET });
+        // So are the history dots drawn for it (DCB HISTORY on).
+        if (dcbCfg.histOn) {
+            const h = trackHistory[tid] || [];
+            const n = Math.min(dcbCfg.histN, h.length - 1);
+            for (let i = 0; i < n; i++) {
+                const p = map.latLngToContainerPoint([h[h.length - 2 - i].lat, h[h.length - 2 - i].lon]);
+                fixed.push({ x: p.x - 3, y: p.y - 3, w: 6, h: 6, wt: A.W_HIST });
+            }
+        }
         if (hiddenDbs.has(tid)) continue;
         const el = markers[tid].getElement();
         const db = el && el.querySelector('.db');
@@ -582,84 +584,21 @@ function autoOffsetPass() {
         // A block the controller placed by hand is immovable; auto blocks work
         // around it, never the other way round.
         if (dbPositions[tid]) fixed.push(dbRectFor(dbPositions[tid], pt, w, h));
-        else movable.push({ tid, t, pt, w, h });
+        else movable.push({ id: tid, t, pt, w, h });
     }
     if (!movable.length) return;
 
-    // ── place ──
-    // Deterministic order, so who yields to whom doesn't change as tracks come and go.
-    movable.sort((a, b) => (a.tid < b.tid ? -1 : a.tid > b.tid ? 1 : 0));
-    const placed = fixed.slice();
-    const moved = [];
-
-    const firstFree = (e, order) => {
-        for (const dir of order) {
-            const r = dbRectFor(dir, e.pt, e.w, e.h);
-            if (!placed.some(o => rectsOverlap(r, o))) return { dir, r };
-        }
-        return null;
-    };
-    // Saturation fallback: when nothing is free (zoomed out, heavy traffic — overlap
-    // is then unavoidable), take the slot that overlaps least instead of dumping the
-    // block on its preferred side regardless. Ties keep the earlier, more-abeam slot.
-    const leastOverlap = (e, order) => {
-        let best = null;
-        for (const dir of order) {
-            const r = dbRectFor(dir, e.pt, e.w, e.h);
-            let area = 0;
-            for (const o of placed) area += overlapArea(r, o);
-            if (!best || area < best.area) best = { dir, r, area };
-        }
-        return best;
-    };
-    const areaAt = (rect) => {
-        let area = 0;
-        for (const o of placed) area += overlapArea(rect, o);
-        return area;
-    };
-
-    for (const e of movable) {
-        const cands = autoOffsetCandidates(e.t);
-        const order = cands || AUTO_OFF_NO_HDG;
-        const cur = autoDbPositions[e.tid];
-
-        // First sight: park it straight away rather than leaving it stacked at the
-        // NE default until something happens to collide with it.
-        if (!cur) {
-            const pick = firstFree(e, order) || leastOverlap(e, order);
-            autoDbPositions[e.tid] = pick.dir;
-            autoDbMovedAt[e.tid] = now;
-            placed.push(pick.r);
-            moved.push([e.tid, pick.dir]);
-            continue;
-        }
-
-        const curRect = dbRectFor(cur, e.pt, e.w, e.h);
-        if (!placed.some(r => rectsOverlap(curRect, r))) {
-            placed.push(curRect);               // still clear — leave it exactly where it is
-            continue;
-        }
-        // In conflict, but hold anything placed recently so blocks don't chase each
-        // other around the target on every update.
-        if (now - (autoDbMovedAt[e.tid] || 0) < AUTO_OFF_HOLD_MS) {
-            placed.push(curRect);
-            continue;
-        }
-        let best = firstFree(e, order);
-        if (!best) {
-            // Saturated: only worth relocating if it measurably reduces the overlap.
-            // Swapping one bad slot for an equally bad one is pure churn.
-            const alt = leastOverlap(e, order);
-            if (!alt || alt.area >= areaAt(curRect)) { placed.push(curRect); continue; }
-            best = alt;
-        }
-        if (best.dir !== cur) {
-            autoDbMovedAt[e.tid] = now;
-            moved.push([e.tid, best.dir]);
-        }
-        autoDbPositions[e.tid] = best.dir;
-        placed.push(best.r);
-    }
+    // ── place ── Zoom 14 (a whole airport) is the wide end of the margin.
+    const sz = map.getSize();
+    let blocksArea = 0;
+    for (const m of movable) blocksArea += m.w * m.h;
+    const moved = A.place({
+        entries: movable, obstacles: fixed,
+        rectFor: (e, dir) => dbRectFor(dir, e.pt, e.w, e.h),
+        order: (e) => autoOffsetCandidates(e.t) || AUTO_OFF_NO_HDG,
+        state: autoState, now, holdMs: AUTO_OFF_HOLD_MS,
+        pad: A.pad(A.roomForZoom(map.getZoom(), 14), blocksArea, sz.x * sz.y),
+    });
 
     // ── write ──
     for (const [tid, dir] of moved) applyDbPos(tid, dir);

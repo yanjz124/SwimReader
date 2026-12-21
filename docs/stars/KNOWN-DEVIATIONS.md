@@ -516,7 +516,18 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   using Mode C. The Z track readout leaves TK, SIM, UN, EL and PF blank because TAIS does not
   carry them, and HD is the true ground track, not magnetic.
 
-(Phase implementations will append G34+ as discovered.)
+- **G35: auto offset uses our shared rule, not STARS's** (409 §4.14.4, 2026-12-21). The manual
+  says auto offset moves Full data blocks, by leader length first (if adapted) and then leader
+  direction, to avoid other Full data blocks and TCP position symbols, and leaves a block whose
+  direction was set by hand or by rules adaptation alone unless the track is in a conflict or MCI
+  alert. It gives no algorithm. DGScope re-picked every direction each frame. Ours, owner's ask:
+  the shared engine in `shared/auto-offset.js` (also on ERAM and ASDE-X) keeps the preferred
+  direction until it conflicts, then takes the first free direction and holds it 10 s; it also
+  avoids every target symbol and history dot (the manual names position symbols only); the
+  clearance grows as the range shrinks and shrinks as blocks fill the screen. Not built: leader
+  length positioning and the conflict/MCI exception (a hand-set direction never moves).
+
+(Phase implementations will append G36+ as discovered.)
 
 ### G33 — SSA INTRAIL lines follow TI 6191.409 Rev 30 fields M2/M3 (2026-12-21)
 - **What was wrong:** the SSA printed "INTRAIL ON: " followed by every active

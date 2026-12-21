@@ -167,7 +167,9 @@ const B757_CODES = ['B752','B753','B757'];
 
 Not an ASDE-X feature — real controllers place blocks by hand. Same idea as the ERAM scope's auto
 offset, in `autoOffsetPass()` in `asdex/scope.js`, toggled by `#ao-toggle` in the status bar and
-persisted in `localStorage['asdex-auto-offset']`.
+persisted in `localStorage['asdex-auto-offset']`. Since 2026-12-21 the placement itself is the shared
+engine `shared/auto-offset.js` (with ERAM and STARS): DCB HISTORY dots are obstacles too, and the clearance
+is 2 px at zoom 14 plus 1 px per level in, scaled down by screen coverage.
 
 - Candidate compass points are ranked by how close they are to **abeam the target's own heading**
   (from `t.hdg`, so its left/right, not the screen's), ties going right. Headings are map-relative and

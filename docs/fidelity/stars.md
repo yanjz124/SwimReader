@@ -25,7 +25,7 @@ features and points there; it does not repeat it.
 | F1-F11 key layout | CRC | CRC | Owner's choice 2026-12-20 (G25). F12 = AR and Insert = SIGN ON per 409 |
 | CA key Ctrl+F11 | 409 keyboard has CA on F11 | APPROX | F11 kept for the browser and CRC layout (G29) |
 | CA inhibits, MCI suppression | 409 §7.9-7.19, §8.1-8.2 | APPROX | Local to this scope, the manual makes them system-wide (G29) |
-| CA area types 1-4 and suppression zones | 409 §2.16.3, §8.4-8.5 | APPROX | Manual gives no numbers; separations from JO 7110.65 5-5-4 (G30) |
+| CA area types 1-4 and suppression zones | 409 §2.16.3, §8.4-8.5 | APPROX | Manual gives no numbers; separations from JO 7110.65 5-5-4; type 2 reaches 20 NM so parallel finals are covered (G30) |
 | Coast/Suspend list | 409 | REAL | G21 |
 | LA/CA/MCI list | 409 | REAL | G23 |
 | Restriction areas, workstation notes (F12 AR) | 409 | REAL | G24 |

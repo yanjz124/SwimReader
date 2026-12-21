@@ -124,6 +124,15 @@ On shutdown (SIGTERM) and every 5 minutes, all flight data is serialized to `fli
 **Not yet exposed externally:**
 - STDDS/DGScope on port 5000 — needs either a reverse proxy or separate tunnel hostname to expose `/dstars` paths
 
+## Kept out of search engines
+
+Every response carries `X-Robots-Tag: noindex, nofollow, noarchive`, and `/robots.txt` answers
+`Disallow: /` without signing in (`Services/NoIndex.cs`, first middleware in Program.cs, so the
+HTTPS redirect and the gate's 401 carry the header too). The header is what drops a URL from
+Google; robots.txt alone only stops crawling, and a crawler that obeys it never sees the header.
+Check with `curl -sI https://swim.vncrcc.org/` and `curl -s https://swim.vncrcc.org/robots.txt`.
+Removing something already listed faster needs Google Search Console (the owner's account).
+
 ## Sudoers
 JY can restart swim services without password (`/etc/sudoers.d/swimreader`):
 ```

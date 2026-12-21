@@ -547,18 +547,21 @@
         { k: 'area', t: 'General Area Search', d: 'This algorithm searches for flights associated with a user-defined polygon during the specified date and time range.  Only flown tracks are recorded here, so the Route Type is Flown.' + AIRNOTE },
         { k: 'center', t: 'Flights Flown Through Center(s)', item: 'Center', d: 'This algorithm searches for flights that flew through specified center or centers during the specified time range based on the actual track.  The user can set control statements of "AND" or "OR" for multiple centers.' + AIRNOTE + '\n\n2) A flight is in a center while that center controls it.' },
         { h: 'FCA/FEA' },
-        { k: 'fcaArea', t: 'General Area Search', sub: true, off: true, d: 'Finds all or any group of filed, flown, scheduled, or amended flights that are associated with any FCA or FEA.  Not available: FCA/FEA history is not recorded here.' },
-        { k: 'fcaList', t: 'Flight List Generator', sub: true, off: true, d: 'Creates a flight list of all flights that actually go through a specified FCA or FEA at a specified date and time.  Not available: FCA/FEA history is not recorded here.' },
+        { k: 'fca', t: 'General Area Search', sub: true, d: 'This algorithm finds all or any group of filed, flown, scheduled, or amended flights that are associated with any FCA or FEA.  Here: flown flights that entered the FCA or FEA (its outline and altitude band) during the specified time.  FCA/FEA definitions are kept from TFMS from the day this replica began recording them.' + AIRNOTE },
+        { k: 'fcalist', t: 'Flight List Generator', sub: true, d: 'This algorithm creates a flight list of all flights that actually go through a specified FCA or FEA, as it was defined at the specified date and time.  Here the flights are those whose flown track entered the area while it was in effect (at most 12 hours either side of the timestamp).' },
     ];
     const lastDay = () => (S.avail && S.avail.last) || new Date().toISOString().slice(0, 10);
     const blankAir = () => ({ alg: 'sector', sector: '', fix: '', center: '', andor: 'OR', nm: '5', sd: lastDay(), st: '0000', ed: lastDay(), et: '2359',
-        route: 'Flown', altf: 'OFF', amin: '0', amax: '100000', area: '' });
+        route: 'Flown', altf: 'OFF', amin: '0', amax: '100000', area: '', tsd: lastDay(), tst: '1200', ts2d: '', ts2t: '', fca: null, fcaName: '', filter: 'OFF' });
     const DATES = [['Start Date', 'sd', 'date'], ['Start Time (hhmm)', 'st'], ['End Date', 'ed', 'date'], ['End Time (hhmm)', 'et']];
     const ALT = [['Altitude Filter', 'altf', 'onoff'], ['Min Altitude', 'amin'], ['Max Altitude', 'amax']];
     function airFields(alg) {
         if (alg === 'sector') return [['Sector', 'sector'], ['And/Or', 'andor', 'andor'], ...DATES];
         if (alg === 'center') return [['Center', 'center'], ['And/Or', 'andor', 'andor'], ...DATES];
         if (alg === 'fix') return [['FixName', 'fix'], ['And/Or', 'andor', 'andor'], ['Threshold (miles)', 'nm'], ...DATES, ...ALT];
+        if (alg === 'fca') return [...DATES, ['Route Type', 'route', 'route'], ['FCA/FEA', 'fcaName', 'fca'], ['Filter', 'filter', 'filter']];
+        if (alg === 'fcalist') return [['Timestamp Date', 'tsd', 'date'], ['Timestamp Time (hhmm)', 'tst'], ['2nd Timestamp Date (optional)', 'ts2d', 'off'],
+            ['2nd Timestamp Time (hhmm) optional', 'ts2t', 'off'], ['FCA/FEA', 'fcaName', 'fca'], ['Filter', 'filter', 'filter']];
         return [...DATES, ['Route Type', 'route', 'route'], ...ALT, ['Area Coordinates', 'area', 'map']];
     }
     function paramRows(fields, a, prefix) {
@@ -570,6 +573,9 @@
             else if (kind === 'onoff') inp = `<select id="${prefix}${k}">${['OFF', 'ON'].map(o => `<option${o === a[k] ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
             else if (kind === 'route') inp = `<select id="${prefix}${k}"><option>Flown</option><option disabled>Scheduled</option><option disabled>Amended-Latest</option><option disabled>All</option></select>`;
             else if (kind === 'chart') inp = `<select id="${prefix}${k}">${['Bar', 'Line'].map(o => `<option${o === a[k] ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+            else if (kind === 'fca') inp = `<span class="pt-mapf"><input id="${prefix}${k}" value="${v}" readonly><button class="pt-btn" id="${prefix}${k}Pick">...</button></span>`;
+            else if (kind === 'filter') inp = `<select id="${prefix}${k}" disabled><option>OFF</option></select>`;
+            else if (kind === 'off') inp = `<input id="${prefix}${k}" disabled>`;
             else if (kind === 'map') inp = `<span class="pt-mapf"><input id="${prefix}${k}" value="${v}" placeholder="lat,lon lat,lon ..."><button class="pt-btn" id="${prefix}${k}Map">map</button></span>`;
             return `<tr><td>${esc(lab)}</td><td>${inp}</td></tr>`;
         }).join('');
@@ -595,12 +601,15 @@
         });
         const mb = pane.querySelector('#ap_areaMap');
         if (mb) mb.onclick = () => { readAir(); areaMap(); };
+        // Figure 70: the Find FCAs/FEAs window picks the area.
+        const fb = pane.querySelector('#ap_fcaNamePick');
+        if (fb) fb.onclick = () => { readAir(); fcaViewer(r => { S.air.fca = { id: r.id, name: r.name || r.id, start: r.start, end: r.end }; S.air.fcaName = S.air.fca.name; drawTab(); }); };
     }
     function readAir() {
         if (!S.air) return;
-        for (const [, k] of airFields(S.air.alg)) {
+        for (const [, k, kind] of airFields(S.air.alg)) {
             const e = $('ap_' + k);
-            if (e) S.air[k] = ['sector', 'fix', 'center'].includes(k) ? e.value.trim().toUpperCase() : e.value.trim();
+            if (e && kind !== 'fca' && kind !== 'off' && kind !== 'filter') S.air[k] = ['sector', 'fix', 'center'].includes(k) ? e.value.trim().toUpperCase() : e.value.trim();
         }
     }
     const parsePoly = t => { const n = (String(t || '').match(/-?\d+(\.\d+)?/g) || []).map(Number), out = []; for (let i = 0; i + 1 < n.length; i += 2) out.push([n[i], n[i + 1]]); return out; };
@@ -617,10 +626,25 @@
         return { from, to };
     }
     function airSpec(a = S.air) {
+        if (a.alg === 'fcalist') {
+            if (!a.fca) return { error: 'Click ... beside FCA/FEA to choose the area.' };
+            const at = zIso(a.tsd, a.tst);
+            if (!at) return { error: 'Enter the timestamp date, and the time as hhmm.' };
+            const t = Date.parse(at), h12 = 12 * 3600000;
+            const from = Math.max(a.fca.start ? Date.parse(a.fca.start) : t - h12, t - h12), to = Math.min(a.fca.end ? Date.parse(a.fca.end) : t + h12, t + h12);
+            if (to <= from) return { error: 'The FCA/FEA was not in effect near that timestamp.' };
+            const iso = v => new Date(v).toISOString().replace('.000', '');
+            return { spec: { alg: 'fcalist', fca: a.fca.id, at, from: iso(from), to: iso(to) } };
+        }
         const w = window24(a);
         if (w.error) return w;
         const sp = { alg: a.alg, from: w.from, to: w.to };
         const al = ALGS.find(x => x.k === a.alg);
+        if (a.alg === 'fca') {
+            if (!a.fca) return { error: 'Click ... beside FCA/FEA to choose the area.' };
+            sp.fca = a.fca.id; sp.at = w.from;
+            return { spec: sp };
+        }
         if (a.alg === 'area') {
             sp.poly = parsePoly(a.area);
             if (sp.poly.length < 3) return { error: 'Enter at least three Area Coordinates, or click map to draw the area.' };
@@ -636,7 +660,7 @@
     // The Search box text (Figure 64).
     function airText(a = S.air || blankAir()) {
         const al = ALGS.find(x => x.k === a.alg);
-        const p = airFields(a.alg).map(([lab, k]) => `${lab}=${k === 'sd' || k === 'ed' ? mdy(a[k]) : a[k] || ''}`);
+        const p = airFields(a.alg).map(([lab, k, kind]) => `${lab}=${kind === 'date' ? mdy(a[k]) : a[k] || ''}`);
         return `Default; ${al.t}: ${p.join(', ')}; DataQuality: ${S.dq}`;
     }
     // Figures 68-69: click the vertices, double-click to finish, then Yes to keep the polygon.
@@ -835,6 +859,95 @@
         g.save(); g.translate(14, T + ph / 2); g.rotate(-Math.PI / 2);
         g.fillText(def.k === 'center' ? `Max # of Flights in Center (${data.bin} min bins)` : '# of Flights', 0, 0); g.restore();
         if (lw) legendBox(L + pw + 12, T + 8, items, !bar);
+    }
+
+    // ---- Data Viewers (Tools menu; guide pp 13-22, Figures 12-19) ----
+    // FCA/FEA: the areas FcaHistory kept from TFMS. CDR: the FAA's CDR file (as the Route
+    // Management Tool reads it). Dynamic Sector is grayed: sector changes are not recorded.
+    const dtLocal = t => t ? `${mdy(t)} ${hm(t)}` : '<null>';
+    function findWindow(id, title, tab, fields, cols, find, pick) {
+        const b = win(id, title, { rect: [0.12, 0.1, 0.62, 0.6] });
+        b.innerHTML = `<div class="pt-find"><div class="top"><div class="pt-tabs"><span class="cur">${esc(tab)}</span></div>
+            <div class="opts">${fields}</div><div class="side"><button class="pt-btn" data-b="find">Find Now</button><button class="pt-btn" data-b="reset">Reset</button><button class="pt-btn" data-b="stop" disabled>Stop</button></div></div>
+            <div class="res"><table class="pt-rt"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody></tbody></table></div>
+            <div class="foot"><span class="left"></span><span class="sp"></span><button class="pt-btn" data-b="ok" disabled>OK</button><button class="pt-btn" data-b="cancel">Cancel</button></div>
+            <div class="pt-findst"><span class="msg"></span><span></span></div></div>`;
+        const tb = b.querySelector('tbody'), msg = b.querySelector('.msg'), ok = b.querySelector('[data-b=ok]');
+        let rows = [], sel = -1, ctl = null;
+        const draw = () => {
+            tb.innerHTML = rows.map((r, i) => `<tr data-i="${i}" class="${i === sel ? 'sel' : ''}">${r.cells.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+            ok.disabled = !(pick && sel >= 0);
+        };
+        // A click only moves the highlight: rebuilding the rows would swallow a double-click.
+        tb.addEventListener('click', e => {
+            const tr = e.target.closest('tr'); if (!tr) return;
+            sel = +tr.dataset.i;
+            tb.querySelectorAll('tr').forEach(x => x.classList.toggle('sel', x === tr));
+            ok.disabled = !pick;
+        });
+        tb.addEventListener('dblclick', e => { const tr = e.target.closest('tr'); if (tr && pick) { sel = +tr.dataset.i; ok.click(); } });
+        b.querySelector('[data-b=find]').onclick = async () => {
+            ctl = new AbortController(); b.querySelector('[data-b=stop]').disabled = false; msg.textContent = 'Searching...';
+            try { rows = await find.run(b, ctl.signal); sel = -1; msg.textContent = `${rows.length} record(s) found` + (find.note ? find.note() : ''); }
+            catch (e) { msg.textContent = e.name === 'AbortError' ? 'Stopped' : e.message || 'Search failed'; }
+            finally { b.querySelector('[data-b=stop]').disabled = true; ctl = null; }
+            draw();
+        };
+        b.querySelector('[data-b=stop]').onclick = () => ctl && ctl.abort();
+        b.querySelector('[data-b=reset]').onclick = () => { find.reset(b); rows = []; sel = -1; msg.textContent = ''; draw(); };
+        b.querySelector('[data-b=cancel]').onclick = () => closeWin(id);
+        ok.onclick = () => { if (pick && sel >= 0) { pick(rows[sel].rec); closeWin(id); } };
+        b.querySelectorAll('.opts input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') b.querySelector('[data-b=find]').click(); }));
+        return b;
+    }
+    const FCA_COLS = ['Name', 'Domain', 'Last Update', 'Reason', 'Type', 'Color ID', 'Start Time', 'End Time', 'Format', 'Circle Center', 'Circle Radius',
+        'Circle Ceiling', 'Circle Floor', 'Circle Points', 'Polygon Direction', 'Polygon Speed', 'NAS Value'];
+    // Figure 14-15. Domain, Color ID, circle and movement columns are not in the TFMS feed and stay blank.
+    function fcaViewer(pick) {
+        const d = lastDay();
+        const dtf = (p, dv, tv) => `<input type="date" id="${p}d" value="${dv}"> <input id="${p}t" value="${tv}" size="4" maxlength="4">`;
+        let first = null;
+        const b = findWindow('fcaView', 'POET Find: FCA/FEA(s)', 'Name & Time',
+            `<label>Name: <input id="fvName" style="width:260px"></label><div>Date/Time (Z): ${dtf('fvF', d, '0000')} To ${dtf('fvT', d, '2359')}</div>`,
+            FCA_COLS, {
+                async run(b, signal) {
+                    const from = zIso(b.querySelector('#fvFd').value, b.querySelector('#fvFt').value), to = zIso(b.querySelector('#fvTd').value, b.querySelector('#fvTt').value);
+                    if (!from || !to) throw new Error('Enter the dates, and the times as hhmm.');
+                    const r = await fetch('/api/tfm/postops/fca?' + new URLSearchParams({ name: b.querySelector('#fvName').value.trim(), from, to }), { signal });
+                    const j = await r.json();
+                    if (!r.ok) throw new Error(j.error || 'Search failed');
+                    if (j.enabled === false) throw new Error('FCA/FEA history is off.');
+                    first = j.first;
+                    const fmt = s => /^poly/i.test(s || '') ? 'Custom Polygon' : /^line/i.test(s || '') ? 'Flow Line' : (s || '');
+                    return j.rows.map(r => ({ rec: r, cells: [r.name || r.id, '', dtLocal(r.updated), r.reason || '', r.type || '', '', dtLocal(r.start), dtLocal(r.end), fmt(r.shape),
+                        '', '', r.ceilingFt != null ? String(r.ceilingFt / 100) : '', r.floorFt != null ? String(r.floorFt / 100) : '',
+                        (r.points || []).map(([la, lo]) => `${Math.round(la * 100)},${Math.round(lo * 100)}`).join(' '), '', '', ''] }));
+                },
+                note: () => first ? ` (history from ${mdy(first)})` : '',
+                reset(b) { b.querySelector('#fvName').value = ''; },
+            }, pick);
+        b.querySelector('.foot .left').innerHTML = '<button class="pt-btn" disabled>Show Primary Filter</button>';
+    }
+    function cdrViewer() {
+        const f = (id, lab, w = 120) => `<label>${lab}<input id="${id}" style="width:${w}px"></label>`;
+        const any = v => v.trim().toUpperCase().split(/[\s,]+/).filter(Boolean).join('|');
+        findWindow('cdrView', 'POET Find: CDR(s)', 'Options',
+            `<div class="grid2">${f('cvCode', 'Route Code(s):')}${f('cvArr', 'Arrival Center/Airport(s):')}${f('cvDep', 'Departure Center/Airport(s):')}${f('cvTc', 'Traversed Center(s):')}${f('cvFix', 'Departure Fix(s):')}<span></span>${f('cvRoute', 'Route String:', 380)}</div>`,
+            ['rcode', 'orig', 'dest', 'dfix', 'route', 'dcntr', 'acntr', 'centers', 'rlength', 'errs', 'Play', 'atcflag'], {
+                async run(b, signal) {
+                    const v = id => b.querySelector('#' + id).value;
+                    const q = new URLSearchParams({ code: any(v('cvCode')), orig: any(v('cvDep')), dest: any(v('cvArr')), depfix: any(v('cvFix')), tcntr: any(v('cvTc')), route: v('cvRoute').trim().toUpperCase(), limit: 2000 });
+                    for (const [k, x] of [...q]) if (!x) q.delete(k);
+                    const r = await fetch('/api/tfm/cdr?' + q, { signal });
+                    const j = await r.json();
+                    if (!r.ok) throw new Error(j.error || 'Search failed');
+                    return j.rows.map(c => ({ rec: c, cells: [c.code, c.orig, c.dest, c.depFix, c.route, c.dcntr, c.acntr, c.centers, '', '', c.play || '', ''] }));
+                },
+                reset(b) { b.querySelectorAll('.opts input').forEach(i => { i.value = ''; }); },
+            }, null);
+    }
+    function dataViewersMenu(x, y) {
+        popup([['Dynamic Sector...', null], ['FCA/FEA...', () => fcaViewer(null)], ['CDR...', cdrViewer]], x, y);
     }
 
     // ---- Search ----
@@ -1870,7 +1983,7 @@
             ['Performance Metrics...', metricsDialog], ['Data Mining...', miningDialog], ['Routes...', routesDialog]],
         go: () => [['Back', S.histAt > 0 ? back : null], ['Forward', S.histAt < S.hist.length - 1 ? fwd : null], '-', ['Home', () => showPage('home')]],
         report: () => [['Summary Reports...', () => showPage('summary')]],
-        tools: () => [['Data Viewers', null, false, true]],
+        tools: () => [['Data Viewers', () => { const r = $('menubar').querySelector('[data-m=tools]').getBoundingClientRect(); dataViewersMenu(r.left + 120, r.bottom); }, false, true]],
         window: () => [['Default Window Arrangement', () => arrange('default')], ['Cascade', () => arrange('cascade')],
             ['Tile Horizontal', () => arrange('horiz')], ['Tile Vertical', () => arrange('vert')], '-',
             ...visible().map(k => [wins[k].querySelector('.t').textContent, () => { wins[k].classList.remove('min'); focusWin(k); }])],

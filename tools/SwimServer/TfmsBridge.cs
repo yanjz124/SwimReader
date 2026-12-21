@@ -1403,6 +1403,12 @@ partial class TfmsBridge
         };
     }
 
+    /// <summary>Every flow area held now, live or not (FcaHistory records them).</summary>
+    public IReadOnlyCollection<TfmsFca> AllFcas() => _fcas.Values.ToList();
+
+    /// <summary>Flights TFMS lists in an area's TMI, 0 when none.</summary>
+    public int FcaFlightCount(string fcaId) => _tmis.TryGetValue(fcaId, out var t) ? t.Flights.Count : 0;
+
     /// <summary>The restrictions in force now, as held (the TSD's restriction overlay places them).</summary>
     public List<TfmsRestriction> ActiveRestrictions()
     {

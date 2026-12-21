@@ -46,3 +46,49 @@ jobs:
 
       - name: Lint frontends
         run: npm run lint
+
+  # Ships the Release build the Pi runs, so the Pi downloads it instead of compiling on a
+  # CPU-bound box whose watchdog reboots on load (see deploy/deploy.sh). Only on a push to
+  # master, only after build + tests passed. The assets live on one rolling prerelease,
+  # "pi-builds", named by commit SHA; the repo is public, so the Pi needs no token.
+  # The tarball is the plain `dotnet build -c Release` output (bin/Release/<tfm>/), which is
+  # exactly what the Pi built before. Not `dotnet publish`: that copies wwwroot beside the
+  # dll, and Program.cs then switches its working directory into bin/.
+  publish-pi:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-pi
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build both services
+        run: |
+          dotnet build tools/SwimServer/SwimServer.csproj -c Release --nologo
+          dotnet build src/SwimReader.Server/SwimReader.Server.csproj -c Release --nologo
+
+      - name: Package
+        run: bash deploy/package-pi.sh "$GITHUB_SHA" "$RUNNER_TEMP/pi"
+
+      - name: Upload to the pi-builds release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view pi-builds >/dev/null 2>&1 || \
+            gh release create pi-builds --prerelease --title "Pi builds" \
+              --notes "Release builds for the Raspberry Pi's auto-deploy, one pair of tarballs per master commit. Not for download by hand." \
+              --target "$GITHUB_SHA"
+          gh release upload pi-builds "$RUNNER_TEMP"/pi/* --clobber
+          # Keep the newest 15 commits' assets (4 files each) for rollback; drop the rest.
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/pi-builds" --jq '.assets | sort_by(.created_at) | reverse | .[60:] | .[].id' |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; done

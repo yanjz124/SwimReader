@@ -14,6 +14,8 @@ set -e
 
 main() {
     source "$(dirname "$(readlink -f "$0")")/deploy-state.sh"
+    source "$(dirname "$(readlink -f "$0")")/deploy-paths.sh"
+    source "$(dirname "$(readlink -f "$0")")/deploy-artifacts.sh"
     cd "$REPO_DIR"
 
     # One deploy at a time. The timer's oneshot service already serializes runs;
@@ -23,6 +25,28 @@ main() {
         echo "[Deploy] Another deploy is running; skipping"
         return 0
     fi
+
+    # Restart what changed and record the deploy as complete. Shared by both install paths.
+    restart_and_finish() {
+        if [ "$sfdps" = true ]; then
+            echo "[Deploy] Restarting sfdps-eram..."
+            sudo systemctl restart sfdps-eram
+        fi
+        if [ "$stdds" = true ]; then
+            echo "[Deploy] Restarting swimreader-stdds..."
+            sudo systemctl restart swimreader-stdds
+        fi
+
+        state_write "$DEPLOYED_FILE" "$new"
+        state_clear "$FAILED_FILE"
+        state_clear "$PENDING_FILE"
+
+        if [ "$sfdps" = false ] && [ "$stdds" = false ]; then
+            echo "[Deploy] Frontend-only changes — no restart needed, changes are live"
+        else
+            echo "[Deploy] Deployment complete ($new)"
+        fi
+    }
 
     local base resuming=false
     base=$(state_read "$DEPLOYED_FILE")
@@ -55,9 +79,6 @@ main() {
         return 0
     fi
 
-    state_write "$PENDING_FILE" "$new"
-    echo "[Deploy] Deploying $base -> $new"
-
     local changed sfdps=false stdds=false
     if git cat-file -e "$base^{commit}" 2>/dev/null; then
         changed=$(git diff --name-only "$base" "$new")
@@ -80,6 +101,30 @@ main() {
     # Solution-level changes affect both
     if echo "$changed" | grep -qE '^(SwimReader\.sln|Directory\..*)$'; then
         sfdps=true; stdds=true
+    fi
+
+    # Prefer the build CI published for this commit (deploy-artifacts.sh): no compile on
+    # this box at all. While CI is still running for a fresh commit, wait for it rather
+    # than compile; past DEPLOY_ARTIFACT_WAIT_MIN, or with DEPLOY_ARTIFACTS=0, build here.
+    local use_artifacts=false
+    if [ "$sfdps" = true ] || [ "$stdds" = true ]; then
+        case "$(artifacts_ready "$new" "$sfdps" "$stdds")" in
+            ready) use_artifacts=true ;;
+            wait)  echo "[Deploy] Waiting for CI to publish the build of $new"; return 0 ;;
+            *)     echo "[Deploy] Building $new here (no usable CI build)" ;;
+        esac
+    fi
+
+    state_write "$PENDING_FILE" "$new"
+    echo "[Deploy] Deploying $base -> $new"
+
+    if [ "$use_artifacts" = true ]; then
+        if { [ "$sfdps" = false ] || install_artifact swimserver "$SWIMSERVER_CSPROJ" "$new"; } \
+           && { [ "$stdds" = false ] || install_artifact stdds "$STDDS_CSPROJ" "$new"; }; then
+            restart_and_finish
+            return 0
+        fi
+        echo "[Deploy] Installing the CI build failed; building here instead"
     fi
 
     # After an interruption the compiler may have left a truncated assembly in
@@ -115,24 +160,7 @@ main() {
         "$DOTNET" build-server shutdown >/dev/null 2>&1 || true
     fi
 
-    if [ "$sfdps" = true ]; then
-        echo "[Deploy] Restarting sfdps-eram..."
-        sudo systemctl restart sfdps-eram
-    fi
-    if [ "$stdds" = true ]; then
-        echo "[Deploy] Restarting swimreader-stdds..."
-        sudo systemctl restart swimreader-stdds
-    fi
-
-    state_write "$DEPLOYED_FILE" "$new"
-    state_clear "$FAILED_FILE"
-    state_clear "$PENDING_FILE"
-
-    if [ "$sfdps" = false ] && [ "$stdds" = false ]; then
-        echo "[Deploy] Frontend-only changes — no restart needed, changes are live"
-    else
-        echo "[Deploy] Deployment complete ($new)"
-    fi
+    restart_and_finish
 }
 
 main "$@"

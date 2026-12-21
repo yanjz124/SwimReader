@@ -61,7 +61,7 @@ body.poet-page { background: #d4d0c8; color: #000; font: 11px Tahoma, "MS Sans S
 .pt-nav .lbl { font: bold 12px Arial, sans-serif; }
 .pt-nav .avail { margin-top: auto; text-align: center; font: 11px Arial, sans-serif; line-height: 1.5; }
 .pt-page { flex: 1; min-width: 0; overflow: auto; }
-.pt-hometext { padding: 16px 24px; max-width: 760px; font: 12px Arial, sans-serif; line-height: 1.45; background: linear-gradient(135deg, #e8e8e8, #c8c8c8); min-height: 100%; box-sizing: border-box; }
+.pt-hometext { padding: 16px 24px; flex: 1; font: 12px Arial, sans-serif; line-height: 1.45; background: linear-gradient(135deg, #e8e8e8, #c8c8c8); min-height: 100%; box-sizing: border-box; }
 .pt-hometext h2 { font-size: 15px; margin: 0 0 10px; }
 .pt-hometext b { font-size: 12px; }
 
@@ -204,3 +204,7 @@ body.poet-page { background: #d4d0c8; color: #000; font: 11px Tahoma, "MS Sans S
 .pm-rt input[type=number] { width: 40px; }
 .pm-rt i { flex: 1; display: block; }
 .pt-menu .key { float: right; margin-left: 24px; }
+
+/* Inside the TMU workstation the window manager's frame is POET's main window frame (title
+   "POET [POET 2.2]", min/max/close), so the page's own copy of it would be a second title bar. */
+html.ws-embed .pt-title { display: none; }

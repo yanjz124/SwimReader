@@ -8,6 +8,7 @@ C.3.2 (diversion recovery); a copy of the ATCSCC Diversion Recovery page (column
 | POET metrics (OFF/ON/AIR deltas, hold, fix change, EDCT) | POET | APPROX | Plan times from TFMS original times, not ETMS-modeled |
 | POET Distance metric | POET | GRAYED | Not computed |
 | Main window: title, menu bar (File, Edit, View, Go, Report, Tools, Window, Help), toolbar order and status bar | POET Fig 3 | REAL | Icons are our own drawings |
+| A Windows program, not a web page: on the TMU workstation POET opens as its own window with no browser around it, and the window manager's frame is the main window's title bar | POET p 3 (poet.exe, desktop shortcut), Fig 3 | APPROX | Real POET is a Windows client; how a TMU's Red Hat desktop reached it is not documented, so it is drawn as one more application window. POET Home stays a child window inside it (Fig 2: `POET Home - Search1`) |
 | Toolbar History, Open, Save, Note, Data Mining, Combine | POET Fig 3 | GRAYED | No saved searches, notes or data mining here |
 | Toolbar Routes, View > Routes, table right-click Routes | POET pp 120-122 | REAL | Opens the Routes window |
 | Child windows inside the main window, with Window menu arrangements | POET Fig 8 | REAL | Default: Table across the top half, Charts lower left, Map lower right (Fig 8; the extracted copy of the figure is upside down, which is how Charts-over-Table came about) |

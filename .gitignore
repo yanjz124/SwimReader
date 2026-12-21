@@ -58,6 +58,7 @@ flight-cache/
 holdbar-map/
 ilm.json
 nasr-data/
+airspace-cache/
 node_modules/
 obj/
 pct-snap.log

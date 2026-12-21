@@ -94,6 +94,15 @@ static class NasrService
         }
         catch (Exception ex) { Console.WriteLine($"[NASR]   FRQ parse skipped: {ex.Message}"); }
 
+        // TSD Map Overlays classes (optional; a failure only leaves those overlays empty).
+        try
+        {
+            data.NavaidClasses = TsdOverlays.ReadNavaids(Path.Combine(cycleDir, "NAV_BASE.csv"));
+            data.FixClasses = TsdOverlays.ReadFixes(Path.Combine(cycleDir, "FIX_BASE.csv"));
+            Console.WriteLine($"[NASR]   TSD overlay classes: {data.NavaidClasses.Count} navaids, {data.FixClasses.Count} fixes");
+        }
+        catch (Exception ex) { Console.WriteLine($"[NASR]   TSD overlay classes skipped: {ex.Message}"); }
+
         data.Airways = ParseAwyBase(Path.Combine(cycleDir, "AWY_BASE.csv"));
         Console.WriteLine($"[NASR]   Airways: {data.Airways.Count} routes");
 

@@ -381,7 +381,7 @@ Frontend module tests (node 20+, no dependencies): `npm run test:js` runs `tests
 with node's own runner, also in CI. They cover the pure modules that load in node
 (`eram/stca.js`, `tbfm/tgui-model.js`, `tfdm/taxi-seq.js`, `shared/datis-parse.js`,
 `tdls/pdc-parse.js`, `ids/ids-model.js`, `asdex/targets.js`, `stars/emergency.js`, `tsd/tcf.js`,
-`tsd/runway-layout.js`);
+`tsd/runway-layout.js`, `tsd/overlays.js`);
 `tests/js/load.js` loads one the way a page does and returns its global. A new pure module
 gets a test file there.
 

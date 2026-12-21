@@ -89,6 +89,8 @@
             as: { x: 1200, y: 260, w: 0, h: 0, hidden: true },
             sig: { x: 120, y: 60, w: 0, h: 0, hidden: true },
             wind: { x: 300, y: 60, w: 760, h: 600, hidden: true },
+            mca: { x: 8, y: 800, w: 0, h: 0, hidden: false },
+            ra: { x: 1020, y: 800, w: 0, h: 0, hidden: false },
         },
         gpd: { range: 100, lat: null, lon: null, suppress: false },
         keepAll: false, nonAdsb: true, tbBottom: false, tbMore: false,
@@ -96,11 +98,14 @@
         as: { slots: [], lines: 5, col: 2, font: 1, bright: 76 },
         sig: { lines: 21, font: 2, bright: 80, viewSupp: true, ack: {}, supp: {}, open: {} },
         wind: { alt: 290, range: 400, lat: null, lon: null, temp: false, altMenu: false },
+        // MCA and RA View Menus (TI 6110.101 Figs 1-16, 1-18).
+        mcaV: { paLines: 2, width: 50, font: 2, bright: 80 },
+        raV: { width: 50, font: 2, bright: 76 },
     };
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
     S = Object.assign(structuredClone(DEF), S || {});
-    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'wind']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'wind', 'mcaV', 'raV']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
     // SIG and WIND data (TI 6110.101 ch. 10 and 7), declared here because the toolbar reads it.
     const WXS = { sig: [], sigOk: null, sigStale: false, wind: null, windOk: null, windAt: 0 };
@@ -125,15 +130,14 @@
     // ── Toolbar (TI 6110.101 2.1, Figures 2-1/2-2) ────────────────────────
     // Row 1 and the MORE row follow the manual's button order. Buttons whose view needs data SWIM
     // does not carry (SIGMETs, NOTAMs, GI messages, channel status, outages, winds aloft grid, the
-    // MCA/RA/UA, flight events) are drawn but grayed. The sector id and SIGN OFF are ours, not
+    // UA, flight events) are drawn but grayed. The sector id and SIGN OFF are ours, not
     // ERAM's (a real position signs on at the console), and sit at the end of the MORE row.
     const tb = $('toolbar');
     const NA = {
         not: 'NOTAMs are not on our SWIM feeds',
-        gi: 'General Information messages are not on our SWIM feeds', ua: 'No Update Area: this page has no MCA',
+        gi: 'General Information messages are not on our SWIM feeds', ua: 'The Update Area lists ERAM update messages, which are not on our SWIM feeds',
         status: 'Channel status is ERAM-internal', outage: 'Service outages are ERAM-internal',
-        mca: 'No MCA on this page (use the ERAM scope)',
-        ra: 'No Response Area on this page', fel: 'Flight events are not on our SWIM feeds',
+        fel: 'Flight events are not on our SWIM feeds',
     };
     function renderToolbar() {
         const aclN = [...aclRows.keys()].filter((g) => !(S.ent[g] || {}).gone && !(S.ent[g] || {}).del).length;
@@ -160,7 +164,7 @@
         const row2 = !S.tbMore ? '' :
             btn('wind', 'WIND', shown('wind') + (windOld() ? ' old' : ''), 'Wind Grid Display (winds aloft)') +
             btn('as', 'ALTIM<br>SET', 'two ' + shown('as'), 'Altimeter Settings') +
-            na('mca', 'MCA') + na('ra', 'RA') + na('fel', 'FEL') +
+            btn('mca', 'MCA', shown('mca'), 'Message Composition Area') + btn('ra', 'RA', shown('ra'), 'Response Area') + na('fel', 'FEL') +
             `<div class="tbgap"></div>` +
             btn('sector', `${esc(FAC)} ${esc(SEC.padStart(2, '0'))}`, 'static ours', aclMeta && aclMeta.sectors
                 ? `Sectors on this list: ${aclMeta.sectors.join(' ')}` + (aclMeta.aixm ? ` (AIXM ${aclMeta.aixm.slice(11, 16)}Z)` : '')
@@ -192,6 +196,7 @@
         }
         else if (id === 'sig') { showOrSuppress('sig'); pollSig(); }
         else if (id === 'wx' || id === 'as') { showOrSuppress(id); }
+        else if (id === 'mca' || id === 'ra') { mcaRaToggle(id); }
         else if (id === 'nonadsb') { S.nonAdsb = !S.nonAdsb; renderAcl(); renderDep(); }
         else if (id === 'keepall') { S.keepAll = !S.keepAll; renderAcl(); renderDep(); }
         else if (id === 'signoff') { location.search = ''; return; }
@@ -1926,7 +1931,7 @@
     // Fed from live METARs (/api/metars). Real ERAM shows its own weather-station report format;
     // here the entry is the METAR body after the station and time, which is what SWIM-era
     // facilities receive. -M- marks a station with no report. Entries are typed into the view
-    // menu (the WR / AR commands need an MCA, which this page does not have).
+    // menu or by WR / QD in the MCA.
     function showOrSuppress(id) {
         const v = views[id], g = S.views[id];
         g.hidden = !g.hidden; v.hidden = g.hidden;
@@ -2550,6 +2555,244 @@
     windMenu(); windInd();
     if (!S.views.wind.hidden) openWind();
     SwimLive.every(() => { if (!S.views.wind.hidden) pollWind(false); }, 5 * 60000);
+
+    // ── Message Composition Area and Response Area (TI 6110.101 1.2.6.2-1.2.6.3) ──
+    // The D-position has its own MCA and RA, opened from its toolbar, separate from the R-side's
+    // (each position has its own channel; commands are routed between them, TI 6110.101 ch. 14,
+    // TI 6110.111 Table D-1). The editing, BUSY lock, RECALL and accept/reject layout are the
+    // ERAM scope's, from shared/eram-mca.js (TI 6110.100 6.1). Neither view has a title bar: a
+    // left click picks the view up and the next left click puts it down; the middle button opens
+    // its view menu.
+    function mcaRaView(id, cls) {
+        const v = makeView(id, '', 'mcara ' + cls);
+        v.querySelector('.vtitle').remove();
+        v.querySelector('.vmenu').remove(); v.querySelector('.vaf').remove(); v.querySelector('.vhead').remove();
+        v.style.resize = 'none';
+        let carry = null;
+        v.addEventListener('mousedown', (e) => {
+            if (e.button === 1) { e.preventDefault(); return; }
+            if (e.button !== 0 || e.target.closest('.mca-kb')) return;
+            e.preventDefault();
+            if (carry) { carry = null; v.classList.remove('carry'); remember(id); return; }
+            carry = { dx: e.clientX - v.offsetLeft, dy: e.clientY - v.offsetTop };
+            v.classList.add('carry');
+        });
+        document.addEventListener('mousemove', (e) => {
+            if (!carry) return;
+            v.style.left = Math.max(0, Math.min(desk.clientWidth - 40, e.clientX - carry.dx)) + 'px';
+            v.style.top = Math.max(0, Math.min(desk.clientHeight - 20, e.clientY - carry.dy)) + 'px';
+        });
+        v.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); mcaRaMenu(id, e); } });
+        return v;
+    }
+    const mcaV = mcaRaView('mca', 'mcav');
+    mcaV.querySelector('.vbody').innerHTML = '<div class="mca-pa"></div><div class="mca-fb"></div>';
+    const raV = mcaRaView('ra', 'rav');
+    raV.querySelector('.vbody').innerHTML = '<div class="ra-body"></div>';
+
+    const mca = EramMca.create({ maxChars: 1500, process: (cmd) => dsideCommand(cmd), render: () => mcaRender() });
+    function mcaRender() {
+        mcaV.querySelector('.mca-pa').innerHTML = EramMca.previewHtml(mca);
+        mcaV.querySelector('.mca-fb').innerHTML = EramMca.feedbackHtml(mca.feedback);
+    }
+    function mcaRaStyle() {
+        const fpx = FONT_PX[S.mcaV.font] || 14, rpx = FONT_PX[S.raV.font] || 14;
+        Object.assign(mcaV.style, { fontSize: fpx + 'px', width: `calc(${S.mcaV.width}ch + 14px)`, filter: `brightness(${0.2 + S.mcaV.bright / 125})` });
+        mcaV.querySelector('.mca-pa').style.minHeight = (S.mcaV.paLines * 1.25) + 'em';
+        Object.assign(raV.style, { fontSize: rpx + 'px', width: `calc(${S.raV.width}ch + 14px)`, filter: `brightness(${0.2 + S.raV.bright / 125})` });
+    }
+    function showRaise(id) {
+        const v = views[id], g = S.views[id];
+        v.hidden = false; g.hidden = false; v.style.zIndex = ++zTop;
+    }
+    function mcaRaToggle(id) {
+        const v = views[id], g = S.views[id];
+        g.hidden = !g.hidden; v.hidden = g.hidden;
+        if (!g.hidden) v.style.zIndex = ++zTop;
+    }
+    // View menus: MCA has PA LINES, WIDTH (30 or 50), FONT, BRIGHT (Fig 1-16); RA has WIDTH
+    // (25 or 50), FONT, BRIGHT and CLEAR (Fig 1-18).
+    function mcaRaMenu(id, e) {
+        const c = id === 'mca' ? S.mcaV : S.raV;
+        const set = (k, val) => () => { c[k] = val; save(); mcaRaStyle(); };
+        const step = (k, lo, hi, d) => () => { c[k] = Math.max(lo, Math.min(hi, c[k] + d)); save(); mcaRaStyle(); };
+        const widths = id === 'mca' ? [30, 50] : [25, 50];
+        const items = [];
+        if (id === 'mca') items.push({ label: `PA LINES ${c.paLines}  +`, act: step('paLines', 2, 30, 1) }, { label: `PA LINES ${c.paLines}  -`, act: step('paLines', 2, 30, -1) });
+        items.push(...widths.map((w) => ({ label: `WIDTH ${w}`, on: c.width === w, act: set('width', w) })),
+            { label: `FONT ${c.font}  +`, act: step('font', 1, 3, 1) }, { label: `FONT ${c.font}  -`, act: step('font', 1, 3, -1) },
+            { label: `BRIGHT ${c.bright}  +`, act: step('bright', 0, 100, 2) }, { label: `BRIGHT ${c.bright}  -`, act: step('bright', 0, 100, -2) });
+        if (id === 'ra') items.push('-', { label: 'CLEAR', act: () => raShow([]) });
+        openMenu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY }) }, id === 'mca' ? 'MCA' : 'RA', items);
+    }
+
+    // One message at a time; a new one replaces it and raises the view. It shows 4 to 10 lines,
+    // then scrolls, up to 300 lines (1.2.6.3).
+    function raShow(lines) {
+        const b = raV.querySelector('.ra-body');
+        b.textContent = '';
+        for (const l of lines.slice(0, 300)) {
+            const d = document.createElement('div');
+            if (Array.isArray(l)) d.append(...l); else d.textContent = l;
+            b.append(d);
+        }
+        if (lines.length) showRaise('ra');
+    }
+    // Flight plan readout in the layout of TI 6110.100 Fig 6-5, which TI 6110.101 Fig 1-17 shows in
+    // the D-side RA: time; [coral A, non-ADS-B] CID ACID type beacon speed fix time altitude; route;
+    // remarks.
+    function raReadout(r) {
+        const spd = r.reqSpd != null ? String(r.reqSpd).padStart(3, '0') : '';
+        const tim = r.pTime ? 'P' + hhmm(r.pTime) : r.coordTime ? 'E' + r.coordTime : '';
+        let route = r.route || '';
+        if (r.dest && !route.toUpperCase().includes(String(r.dest).toUpperCase())) route += (route ? '.' : '') + r.dest;
+        const head = [];
+        if (r.nonAdsb) { const a = document.createElement('span'); a.className = 'ra-nonadsb'; a.textContent = 'A'; head.push(a, ' '); }
+        head.push([pad3(r.cid).trim() ? pad3(r.cid) : '', r.acid || '', r.type || '', r.code || '', spd, r.coordFix || r.orig || '', tim, r.alt || ''].filter(Boolean).join(' '));
+        const lines = [zNow(), head, route.replace(/([./])/g, '$1\u200b')];
+        if (r.remarks) lines.push(r.remarks);
+        return lines;
+    }
+
+    // FLID: CID, ACID or beacon code. Every list row that matches.
+    function findRows(flid) {
+        const v = String(flid || '').toUpperCase();
+        const out = [];
+        for (const [list, rows] of [['acl', aclRows], ['dep', depRows]])
+            for (const r of rows.values())
+                if (r.acid === v || (r.cid && r.cid.replace(/^0+/, '') === v.replace(/^0+/, '')) || r.code === v) out.push({ list, r });
+        return out;
+    }
+    const ok = (what) => ({ feedback: [{ type: 'ok', text: 'ACCEPT' }].concat(what ? [{ type: 'info', text: what }] : []) });
+    const err = (text) => ({ feedback: [{ type: 'err', text }] });
+    // Commands that would amend or query ERAM itself. SWIM is read only, so they are rejected
+    // with ERAM's own wording for a function the system cannot perform (TI 6110.111 Table D-1).
+    const AMEND = new Set(['AM', 'FP', 'VP', 'RS', 'DM', 'RF', 'CO', 'QQ', 'QU', 'QZ', 'QP', 'QX', 'QB', 'QS', 'QR', 'QH', 'QT',
+        'QL', 'QN', 'QM', 'QA', 'QE', 'QC', 'QG', 'QV', 'QI', 'QO', 'QW', 'QK', 'HM', 'PR', 'SR', 'TD', 'LF', 'AR', 'GI', 'UA']);
+    const SORTS = { B: 'boundary', T: 'ctime', C: 'cstat', A: 'acid', D: 'dest' };
+
+    function dsideCommand(cmd) {
+        const parts = cmd.toUpperCase().split(/\s+/).filter(Boolean);
+        const verb = parts[0];
+        if (verb === 'UU') return uuCommand(parts.slice(1));
+        // QF / FR <FLID>: flight plan readout to the RA. More than one plan for the FLID gives
+        // the FLID Duplication list (3.3.18), the system-preferred plan marked with an arrow.
+        if (verb === 'QF' || verb === 'FR') {
+            const flid = parts.slice(1).join('');
+            if (!flid) return err('FORMAT');
+            const hits = findRows(flid);
+            const uniq = [...new Map(hits.map((h) => [h.r.gufi, h])).values()];
+            if (!uniq.length) return err('FLID NOT FOUND');
+            if (uniq.length > 1) {
+                raShow([zNow(), 'FLID DUPLICATION ' + flid].concat(uniq.map((h, i) =>
+                    `${i === 0 ? '\u2192' : ' '} ${pad3(h.r.cid)} ${h.r.acid || ''} ${h.r.orig || ''} ${h.r.dest || ''} ${h.list === 'dep' ? 'P' + hhmm(h.r.pTime) : ''}`.trimEnd())));
+                return ok();
+            }
+            raShow(raReadout(uniq[0].r));
+            return ok();
+        }
+        // WR <station>: add or remove it in the Weather Station Report view (ch. 11); QD
+        // <station>: the same for Altimeter Settings (ch. 12). WR ... P prints, which needs a
+        // printer this page does not have.
+        if (verb === 'WR' || verb === 'QD') {
+            const id = parts[1] || '';
+            if (verb === 'WR' && parts[2] === 'P') return err('FUNCTION UNAVAILABLE');
+            if (!validId(id) || parts.length > 2) return err('FORMAT');
+            const kind = verb === 'WR' ? 'wx' : 'as';
+            if (!toggleStation(kind, id)) return err('NO ROOM');
+            showRaise(kind);
+            return ok(id);
+        }
+        if (AMEND.has(verb)) return err('FUNCTION UNAVAILABLE');
+        return err('INVALID ENTRY');
+    }
+
+    // Keyboard shortcuts, TI 6110.101 ch. 16. Each is typed as UU, a space, then the rest.
+    function uuCommand(a) {
+        const [x, y] = a;
+        if (!x) return err('FORMAT');
+        if (a.length === 1 && x === 'A') { showRaise('acl'); return ok(); }                     // 16.1
+        if (a.length === 1 && x === 'D') { showRaise('dep'); return ok(); }                     // 16.4
+        if (a.length === 1 && x === 'G') { showRaise('gpd'); drawGpd(); return ok(); }          // 16.5
+        if (x === 'W' && a.length <= 2) {                                                        // 16.7
+            if (y && !/^\d{3}$/.test(y)) return err('FORMAT');
+            showRaise('wind'); openWind();
+            if (y) setAlt(ALT_BTNS.reduce((best, v) => Math.abs(v - +y) < Math.abs(best - +y) ? v : best, ALT_BTNS[0]));
+            return ok();
+        }
+        if (a.length === 1 && x === 'P') {                                                       // 16.8
+            S.acl.manual = !S.acl.manual;
+            if (!S.acl.manual) for (const e of Object.values(S.ent)) if (e.area === 'manual') e.area = 'normal';
+            save(); renderAcl();
+            return ok();
+        }
+        if (a.length === 1 && /^O(S?)([BTCAD]?)$/.test(x)) {                                    // 16.9
+            const m = /^O(S?)([BTCAD]?)$/.exec(x);
+            S.acl.sectorFirst = !!m[1];
+            if (m[2]) S.acl.sort = SORTS[m[2]];
+            save(); renderAcl();
+            return ok();
+        }
+        if (a.length === 1 && x === 'X') {                                                       // 16.11
+            menu.hidden = true;
+            document.querySelectorAll('.smenu').forEach((el) => el.remove());
+            return ok();
+        }
+        if (a.length === 1 && x === 'R') {                                                       // 16.12
+            for (const id of ['acl', 'dep', 'gpd', 'plans', 'ra']) {
+                const d = DEF.views[id], v = views[id];
+                Object.assign(S.views[id], { x: d.x, y: d.y, w: d.w, h: d.h, max: null });
+                v.style.left = d.x + 'px'; v.style.top = d.y + 'px';
+                if (d.w) { v.style.width = d.w + 'px'; v.style.height = d.h + 'px'; }
+            }
+            save();
+            return ok();
+        }
+        if (a.length === 1 && x === 'C') { cleanUp(aclRows, S.ent); renderAcl(); renderToolbar(); return ok(); }   // 16.13
+        if (x === 'H' && a.length === 2) {                                                       // 16.3
+            const h = findRows(y)[0];
+            if (!h) return err('FLID NOT FOUND');
+            const ents = h.list === 'acl' ? S.ent : S.dent;
+            const e = ents[h.r.gufi] || (ents[h.r.gufi] = {});
+            e.hl = !e.hl;
+            save(); (h.list === 'acl' ? renderAcl : renderDep)();
+            return ok();
+        }
+        if (x === 'A' && a.length === 2) {                                                       // 16.6
+            const h = findRows(y)[0];
+            if (!h) return err('FLID NOT FOUND');
+            openGpd(); gpdShow(h.r.gufi, 'all');
+            return ok();
+        }
+        if (a.length === 1) {                                                                    // 16.2
+            const h = findRows(x)[0];
+            const list = h ? h.list : 'acl';
+            addFind(list, x); showRaise(list);
+            return ok(x);
+        }
+        return err('FORMAT');
+    }
+
+    // Typing goes to the MCA wherever the cursor is, unless a text box has the keyboard (the
+    // D-side keyboard routes function keys to the MCA and raises it, 1.3.3).
+    document.addEventListener('keydown', (e) => {
+        const t = e.target;
+        if (t && t !== document.body && t.closest && t.closest('input, textarea, select, [contenteditable="true"], [tabindex]')) return;
+        if (e.key === 'Escape' && !menu.hidden) return;
+        if (mca.key(e)) {
+            e.preventDefault();
+            if (S.views.mca.hidden) showRaise('mca'); else mcaV.style.zIndex = ++zTop;
+        }
+    });
+    // A pick in the ACL or DL while a command is being typed adds that flight's FLID.
+    desk.addEventListener('click', (e) => {
+        if (!mca.text.trim()) return;
+        const row = e.target.closest('.row[data-g]');
+        if (!row) return;
+        const r = aclRows.get(row.dataset.g) || depRows.get(row.dataset.g);
+        if (r && (r.cid || r.acid)) mca.appendWord(r.cid ? pad3(r.cid) : r.acid);
+    }, true);
+    mcaRaStyle(); mcaRender();
 
     // Facility letters are shared with the ERAM scope (shared/eram-codes.js); without them the
     // facility ids are shown.

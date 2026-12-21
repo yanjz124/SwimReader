@@ -6597,16 +6597,9 @@ mapEl.addEventListener('auxclick', (e) => {
 // ════════════════════════════════════════════════════════════════════════════
 // MCA (Message Composition Area)
 // ════════════════════════════════════════════════════════════════════════════
-const mca = {
-    text: '',
-    cursor: 0,
-    overstrike: true,   // true = overstrike (_), false = insert (|)
-    feedback: [],       // array of { type: 'ok'|'err'|'info', text: string }
-    lastCommand: '',
-    maxChars: 120,      // max total characters in preview area
-    targetFlids: [],    // FLIDs/locations for ▽ characters in preview, in insertion order
-    busy: false,        // an async command is running: BUSY cursor, Preview Area locked
-};
+// The MCA model (editing, BUSY lock, RECALL, feedback layout) is shared with EDST's D-side MCA
+// (shared/eram-mca.js); each position has its own instance (TI 6110.101 1.2.6.2).
+const mca = EramMca.create({ maxChars: 120, process: (cmd) => processCommand(cmd), render: () => mcaRender() });
 
 // Get the best FLID for a flight: CID (if facility selected) or callsign
 function getFlid(f) {
@@ -6616,174 +6609,17 @@ function getFlid(f) {
     return f.callsign || '';
 }
 
-function mcaInsertChar(ch) {
-    if (mca.busy) return;   // Preview Area locked while BUSY
-    if (mca.text.length >= mca.maxChars && !mca.overstrike) {
-        mca.feedback = [{ type: 'err', text: 'MESSAGE TOO LONG' }];
-        mcaRender();
-        return;
-    }
-    if (mca.overstrike && mca.cursor < mca.text.length) {
-        mca.text = mca.text.substring(0, mca.cursor) + ch + mca.text.substring(mca.cursor + 1);
-    } else {
-        if (mca.text.length >= mca.maxChars) {
-            mca.feedback = [{ type: 'err', text: 'MESSAGE TOO LONG' }];
-            mcaRender();
-            return;
-        }
-        mca.text = mca.text.substring(0, mca.cursor) + ch + mca.text.substring(mca.cursor);
-    }
-    mca.cursor++;
-    mcaRender();
-}
-
-// Insert a target/location ▽ into MCA, storing the FLID or location string
-function mcaInsertTarget(flid) {
-    // Add space separator if needed (not at start, and last char isn't space)
-    if (mca.text.length > 0 && mca.cursor > 0 && mca.text[mca.cursor - 1] !== ' ') {
-        mca.text = mca.text.substring(0, mca.cursor) + ' ' + mca.text.substring(mca.cursor);
-        mca.cursor++;
-    }
-    mca.text = mca.text.substring(0, mca.cursor) + '\u25bd' + mca.text.substring(mca.cursor);
-    mca.targetFlids.push(flid);
-    mca.cursor++;
-    mcaRender();
-}
-
-function mcaBackspace() {
-    if (mca.cursor > 0) {
-        const ch = mca.text[mca.cursor - 1];
-        mca.text = mca.text.substring(0, mca.cursor - 1) + mca.text.substring(mca.cursor);
-        mca.cursor--;
-        // Remove the corresponding FLID if a ▽ was deleted
-        if (ch === '\u25bd') {
-            // Count how many ▼ are before (and including) this position to find the right index
-            let idx = 0;
-            for (let i = 0; i < mca.cursor; i++) {
-                if (mca.text[i] === '\u25bd') idx++;
-            }
-            mca.targetFlids.splice(idx, 1);
-        }
-        mcaRender();
-    }
-}
-
-function mcaDelete() {
-    if (mca.cursor < mca.text.length) {
-        const ch = mca.text[mca.cursor];
-        mca.text = mca.text.substring(0, mca.cursor) + mca.text.substring(mca.cursor + 1);
-        if (ch === '\u25bd') {
-            let idx = 0;
-            for (let i = 0; i < mca.cursor; i++) {
-                if (mca.text[i] === '\u25bd') idx++;
-            }
-            mca.targetFlids.splice(idx, 1);
-        }
-        mcaRender();
-    }
-}
-
-function mcaExecute() {
-    if (mca.busy) return;
-    // Resolve ▽ target/location placeholders to actual FLIDs or coordinates
-    let resolved = mca.text;
-    const flids = [...mca.targetFlids];
-    let flidIdx = 0;
-    resolved = resolved.replace(/\u25bd/g, () => flids[flidIdx++] || '');
-    const cmd = resolved.trim();
-    mca.lastCommand = mca.text;
-    mca.text = '';
-    mca.cursor = 0;
-    mca.targetFlids = [];
-    if (!cmd) { mcaRender(); return; }
-    const result = processCommand(cmd);
-    // A reject or error ends with the command that was entered (TI 6110.100 Fig 6-4).
-    const withEcho = fb => {
-        fb = fb || [];
-        if (fb[0]?.type === 'err' && fb[fb.length - 1]?.text !== cmd) fb = [...fb, { type: 'info', text: cmd }];
-        return fb;
-    };
-    if (result instanceof Promise) {
-        // Async command (e.g., QU): the Preview Area shows the BUSY cursor until the
-        // response arrives (TI 6110.100 6.1.1).
-        mca.busy = true;
-        mca.feedback = [];
-        mcaRender();
-        result.then(r => { mca.busy = false; mca.feedback = withEcho(r.feedback); mcaRender(); },
-                    () => { mca.busy = false; mcaRender(); });
-    } else {
-        mca.feedback = withEcho(result.feedback);
-        mcaRender();
-    }
-}
-
-function mcaClear() {
-    mca.busy = false;   // CLEAR unlocks the Preview Area (TI 6110.100 6.1.1)
-    mca.text = '';
-    mca.cursor = 0;
-    mca.feedback = [];
-    mca.targetFlids = [];
-    mcaRender();
-}
-
-function mcaRecall() {
-    mca.text = mca.lastCommand;
-    mca.cursor = mca.text.length;
-    mcaRender();
-}
+const mcaInsertChar = (ch) => mca.insertChar(ch);
+const mcaInsertTarget = (flid) => mca.insertTarget(flid);
+const mcaBackspace = () => mca.backspace();
+const mcaDelete = () => mca.del();
+const mcaExecute = () => mca.execute();
+const mcaClear = () => mca.clear();
+const mcaRecall = () => mca.recall();
 
 function mcaRender() {
-    const previewEl = document.getElementById('mca-preview');
-    const feedbackEl = document.getElementById('mca-feedback');
-
-    // Preview: text with blinking cursor (backtick → ⵔ︎ display)
-    const mcaDisp = t => esc(t).replace(/`/g, '\u2D54\uFE0E');
-    const before = mcaDisp(mca.text.substring(0, mca.cursor));
-    if (mca.busy) {
-        previewEl.innerHTML = '<span class="mca-busy">\u231B\uFE0E</span>';
-    } else if (mca.overstrike) {
-        // Overstrike: cursor replaces character at position (or shows _ at end)
-        const after = mca.cursor < mca.text.length ? mcaDisp(mca.text.substring(mca.cursor + 1)) : '';
-        previewEl.innerHTML = before + '<span class="mca-cursor">_</span>' + after;
-    } else {
-        // Insert: cursor between characters (thin bar)
-        const after = mcaDisp(mca.text.substring(mca.cursor));
-        previewEl.innerHTML = before + '<span class="mca-cursor">|</span>' + after;
-    }
-
-    // Feedback area
-    feedbackEl.innerHTML = mcaFeedbackHtml(mca.feedback);
-}
-
-// Feedback Area layout (TI 6110.100 6.1.2, Figs 6-3 and 6-4): a green check or red X,
-// then the message; an accept puts what was done on the same line ("ACCEPT LF POT
-// AAL236/DAL447"), and every following line is indented under the text after the mark.
-// The manual's reject examples carry no "REJECT" word, so a "REJECT -" prefix is dropped.
-function mcaFeedbackLines(fb) {
-    const out = [];
-    for (let i = 0; i < fb.length; i++) {
-        const f = fb[i];
-        let text = String(f.text ?? '');
-        if (f.type === 'err') text = text.replace(/^REJECT\s*[-\u2014]\s*(?=\S)/, '');
-        if (f.type === 'ok' && text === 'ACCEPT' && fb[i + 1]?.type === 'info' && fb[i + 1].text) {
-            text += ' ' + fb[i + 1].text;
-            i++;
-        }
-        const mark = f.type === 'ok' ? 'ok' : f.type === 'err' ? 'err' : null;
-        text.split('\n').forEach((t, k) => out.push({ mark: k === 0 ? mark : null, text: t }));
-    }
-    return out;
-}
-
-function mcaFeedbackHtml(fb) {
-    if (!fb || fb.length === 0) return '';
-    const lines = mcaFeedbackLines(fb);
-    const marked = lines.some(l => l.mark);
-    return lines.map(l => {
-        if (l.mark === 'ok') return '<span style="color:#44cc44;">\u2713</span> ' + esc(l.text);
-        if (l.mark === 'err') return '<span style="color:#cc4444;">\u2717</span> ' + esc(l.text);
-        return (marked ? '  ' : '') + esc(l.text);
-    }).join('\n');
+    document.getElementById('mca-preview').innerHTML = EramMca.previewHtml(mca);
+    document.getElementById('mca-feedback').innerHTML = EramMca.feedbackHtml(mca.feedback);
 }
 
 // ════════════════════════════════════════════════════════════════════════════

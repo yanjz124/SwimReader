@@ -64,3 +64,4 @@ Sources:
 | On-frequency (VCI) shared with the D-side ACL, both ways, including Auto VCI changes | 101 3.1.3.1 | REAL | Only that state crosses; selections, QU routes and highlights stay at this position (neither manual links them) |
 | No HOME link in the sidebar | owner's rule (no site frame on replicas) | OURS | Removed 2026-12-21 |
 | TBFM, holding and NEXRAD polls pause while the window is hidden (`shared/live.js`) | none | OURS | |
+| View stack: views (MCA, RA, ALTIM SET, WX, CRR, checklist, time, and the views menu windows) overlap freely; a click raises a view, the RA rises when a message is written to it, the MCA when a key is typed; views stay inside the situation display and may cover toolbars | 101 2.3, 1.2.6.3, 1.3.3; 100 6.2 | REAL | The old MCA/RA push-apart (they could not overlap) was ours and is gone. Fully on screen is our reading of "moved to any location on the Situation Display". Pop-up menus stay above all views |

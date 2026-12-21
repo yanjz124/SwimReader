@@ -63,6 +63,7 @@
         const head = el.querySelector('.ev-head');
         el.querySelector('.ev-title').textContent = v.title;
         if (typeof setupBoxDrag === 'function') setupBoxDrag(el, head.querySelector('.ev-title'));
+        if (typeof stackView === 'function') stackView(el);
         head.querySelector('.ev-m').addEventListener('mousedown', e => {
             e.stopPropagation();
             if (e.button !== 0 && e.button !== 1) return;
@@ -485,7 +486,7 @@
         v.open = open;
         v.el.style.display = open ? 'block' : 'none';
         v.el.querySelector('.ev-menu').style.display = 'none';
-        if (open) { v.el.classList.add('ev-top'); for (const o of Object.values(VIEWS)) if (o !== v && o.el) o.el.classList.remove('ev-top'); refresh(v); }
+        if (open) { if (typeof raiseView === 'function') raiseView(v.el); refresh(v); }
         persist();
         syncButtons();
     }

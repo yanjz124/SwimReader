@@ -159,7 +159,6 @@ async function load(id) {
 // ── formatting helpers ──────────────────────────────────────────────────────
 const esc = (v) => String(v == null ? '' : v)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const n0 = (v) => v == null ? null : Math.round(v);
 const fmtInt = (v, suffix = '') => v == null ? '--' : Math.round(v).toLocaleString() + suffix;
 const deg3 = (v) => v == null ? '---' : String(Math.round(v) % 360).padStart(3, '0');
 function ago(iso) {

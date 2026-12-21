@@ -37,10 +37,6 @@
   }
 
   // Read direct integer / float / bool / string child of an element.
-  const intOf   = (el, tag) => { const t = el?.querySelector?.(tag)?.textContent;   return t == null ? null : parseInt(t, 10); };
-  const floatOf = (el, tag) => { const t = el?.querySelector?.(tag)?.textContent;   return t == null ? null : parseFloat(t); };
-  const boolOf  = (el, tag) => { const t = el?.querySelector?.(tag)?.textContent;   return t == null ? null : (t.trim().toLowerCase() === "true"); };
-  const strOf   = (el, tag) => { const t = el?.querySelector?.(tag)?.textContent;   return t == null ? null : t.trim(); };
   // CHILD-of-element (querySelector descends; some tags repeat at deeper
   // levels e.g. <Range> appears under <CurrentPrefSet> AND inside ATPA
   // volumes — we need a DIRECT-child variant).
@@ -50,7 +46,6 @@
   };
   const intD   = (el, tag) => { const c = directChild(el, tag); return c == null ? null : parseInt(c.textContent, 10); };
   const floatD = (el, tag) => { const c = directChild(el, tag); return c == null ? null : parseFloat(c.textContent); };
-  const boolD  = (el, tag) => { const c = directChild(el, tag); return c == null ? null : (c.textContent.trim().toLowerCase() === "true"); };
   const strD   = (el, tag) => { const c = directChild(el, tag); return c == null ? null : c.textContent.trim(); };
 
   function colorRgb(el, tag) {

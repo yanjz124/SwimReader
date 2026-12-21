@@ -1,9 +1,6 @@
 // ── State ────────────────────────────────────────────────────
 let flights = [];
 let selectedFlight = null;
-let detailMap = null;
-let detailRouteLine = null;
-let detailMarkers = [];
 
 // ── Flight polling ───────────────────────────────────────────
 async function refreshFlights() {
@@ -312,13 +309,6 @@ function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 function formatTime(iso) {
     if (!iso) return '';
     return new Date(iso).toISOString().substring(11, 16) + 'Z';
-}
-function timeSince(iso) {
-    const d = new Date(iso);
-    const sec = Math.floor((Date.now() - d.getTime()) / 1000);
-    if (sec < 60) return sec + 's ago';
-    if (sec < 3600) return Math.floor(sec / 60) + 'm ago';
-    return Math.floor(sec / 3600) + 'h ago';
 }
 function fmtAlt(alt) {
     if (!alt) return '';

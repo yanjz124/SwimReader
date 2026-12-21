@@ -402,10 +402,6 @@ class DCB {
         w = b.narrow ? halfAxis : sizeAxis;
         h = b.half ? halfAxis : sizeAxis;
       }
-      const bg = b.disabled ? DCB_COLOR.DISABLED_BG
-                : b.active   ? DCB_COLOR.ACTIVE_BG
-                             : DCB_COLOR.INACTIVE_BG;
-      const fg = b.disabled ? DCB_COLOR.TEXT_DISABLED : DCB_COLOR.TEXT;
       const fs = (p.CharSize?.DCB ?? 11);
       // DCBButton.Draw (DCBButton.cs:60-130) renders a 3-pixel BEVEL:
       //   inactive (raised):
@@ -514,10 +510,6 @@ class DCB {
         w = b.narrow ? halfAxis : sizeAxis;
         h = b.half   ? halfAxis : sizeAxis;
       }
-      const bg = b.disabled ? DCB_COLOR.DISABLED_BG
-                : b.active   ? DCB_COLOR.ACTIVE_BG
-                             : DCB_COLOR.INACTIVE_BG;
-      const fg = b.disabled ? DCB_COLOR.TEXT_DISABLED : DCB_COLOR.TEXT;
       const fs = (p.CharSize?.DCB ?? 11);
       // Bevel — same as main DCB (DCBButton.cs:60-130).
       const bri = (p.Brightness?.DCB ?? 100) / 100;

@@ -54,7 +54,6 @@ const managed = r => r.arriving > 0 || r.delayed > 0;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const hhmm = iso => iso ? String(iso).slice(11, 16) + 'Z' : '';
 
 function cell(k, v, cls) {
     return `<div class="cell"><span class="k">${k}</span><span class="v ${cls || ''}">${v}</span></div>`;

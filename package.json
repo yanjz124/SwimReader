@@ -3,8 +3,8 @@
   "private": true,
   "description": "Lint config for the wwwroot frontends. There is no build step — the pages are served to the browser exactly as they sit on disk — so this package exists only to run ESLint.",
   "scripts": {
-    "//": "max-warnings pins today's dead-code count (see eslint.config.mjs). It is a ratchet: lower it as dead code is removed, never raise it.",
-    "lint": "eslint tools/SwimServer/wwwroot --max-warnings 34",
+    "//": "Lint allows no warnings: unused code fails the build (see eslint.config.mjs).",
+    "lint": "eslint tools/SwimServer/wwwroot --max-warnings 0",
     "test:js": "node --test tests/js/*.test.js"
   },
   "devDependencies": {

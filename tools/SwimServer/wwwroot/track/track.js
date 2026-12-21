@@ -4,23 +4,20 @@
   const esc = s => (s == null ? '' : String(s)).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const out = $('out'), statusText = $('statusText'), dot = $('dot');
   const POLL_MS = 4000, SLOW_POLL_MS = 15000;
-  let current = '', timer = null, lastData = null, selFac = null, fails = 0, depFilter = null, pollMs = 0;
+  let current = '', timer = null, lastData = null, fails = 0, depFilter = null, pollMs = 0;
   // Poll cadence, backed off while the connection is failing (see poll()).
   function setPoll(ms) { if (pollMs === ms) return; pollMs = ms; if (timer) clearInterval(timer); timer = setInterval(poll, ms); }
 
   // ── format helpers ──
-  const fl = a => (a == null ? null : String(Math.round(a / 100)).padStart(3, '0'));
   // An altitude the way a controller or pilot says it: a flight level at or above the US
   // transition altitude of 18,000 ft, plain feet below it. Mirrors FmtAlt in TrackRoutes.cs.
   // Everything here used to print 'FL' + ft/100 unconditionally, so an arrival on approach read
-  // in a unit that doesn't apply to it ('at FL38' for 3,800 ft). `fl` above is the data-block
-  // form (zero-padded hundreds, no unit) and stays as it is.
+  // in a unit that doesn't apply to it ('at FL38' for 3,800 ft).
   const altFt = a => (a == null ? null
     : a >= 18000 ? 'FL' + String(Math.round(a / 100)).padStart(3, '0')
     : (Math.round(a / 100) * 100).toLocaleString('en-US') + ' ft');
   const lid = a => (a && a.length === 4 && a[0] === 'K') ? a.slice(1) : (a || '');
   const stripRmk = s => (s == null ? '' : String(s).replace(/\|/g, ' ').replace(/\s+/g, ' ').trim());
-  const extractSec = s => { if (!s) return ''; const i = String(s).indexOf('/'); return i >= 0 ? s.slice(i + 1) : s; };
   // iOS Safari is strict about ISO strings with >3 fractional-second digits — parse defensively.
   function pd(iso) { if (!iso) return null; let d = new Date(iso); if (!isNaN(d.getTime())) return d; d = new Date(String(iso).replace(/(\.\d{3})\d+/, '$1').replace(' ', 'T')); return isNaN(d.getTime()) ? null : d; }
   function agoStr(iso) { const d = pd(iso); if (!d) return ''; const s = Math.round((Date.now() - d.getTime()) / 1000); if (s < 1) return 'now'; if (s < 60) return s + 's ago'; if (s < 3600) return Math.round(s / 60) + 'm ago'; return Math.round(s / 3600) + 'h ago'; }
@@ -48,13 +45,12 @@
     startTrack(cs);
   });
   window.addEventListener('popstate', function () { const cs = initialCallsign(); if (cs) { $('cs').value = cs; startTrack(cs); } });
-  window.trackSelFac = function (fac) { selFac = fac; if (lastData) render(lastData); };
   // Departure-airport filter — a callsign reused for an inbound + outbound leg (same flight number
   // both directions) mixes the two flights' clearance/surface data. Pick one departure to view.
   window.trackSelDep = function (dep) { depFilter = dep || null; if (lastData) render(lastData); };
 
   function startTrack(cs) {
-    current = cs; selFac = null; lastData = null; fails = 0; depFilter = null;
+    current = cs; lastData = null; fails = 0; depFilter = null;
     if (timer) clearInterval(timer);
     timer = null; pollMs = 0;
     out.innerHTML = '';
@@ -337,81 +333,6 @@
         <a href="https://www.flightaware.com/live/flight/${encodeURIComponent(d.callsign)}" target="_blank" rel="noopener">FlightAware &#8599;</a>
       </div>
     </div>`;
-  }
-
-  // ── mock data blocks ──
-  function altLine(f) {
-    const aFL = fl(f.assignedAlt), rFL = fl(f.reportedAlt), iFL = fl(f.interimAlt);
-    if (f.blockFloor != null && f.blockCeil != null) return `${fl(f.blockFloor)}B${fl(f.blockCeil)}`;
-    if (f.assignedVfr) return 'VFR' + (rFL ? '/' + rFL : '');
-    if (iFL) return `${iFL}T${rFL || '---'}`;
-    if (aFL) { if (rFL == null) return aFL; const dd = parseInt(rFL) - parseInt(aFL); return Math.abs(dd) <= 2 ? `${aFL}C` : `${aFL}${dd < 0 ? '↑' : '↓'}${rFL}`; }
-    return rFL || '---';
-  }
-  const pad = (s, w) => { s = String(s); return s + ' '.repeat(Math.max(0, w - s.length)); };
-  // Field E as HTML: emergency, or a FLASHING handoff indicator (H|O + sector) alternating with
-  // groundspeed (like a real ERAM block), or just groundspeed. Flash is driven by body.fp toggle.
-  function eramFieldEHtml(f) {
-    const gs = f.gs != null ? String(Math.round(f.gs)) : '';
-    if (f.squawk === '7700') return '<span class="emrg">EMRG</span>';
-    if (f.squawk === '7600') return '<span class="emrg">RDOF</span>';
-    if (f.squawk === '7500') return '<span class="emrg">HIJK</span>';
-    if (f.handoffEvent && f.handoffReceiving) {
-      const ind = (/ACCEPT|OK/i.test(f.handoffEvent) ? 'O' : 'H') + extractSec(f.handoffReceiving);
-      const w = Math.max(ind.length, gs.length);
-      return `<span class="feflash"><span class="fa">${esc(pad(ind, w))}</span><span class="fb">${esc(pad(gs, w))}</span></span>`;
-    }
-    return esc(gs);
-  }
-  function eramLine4(f) {
-    if (f.clrText) return f.clrText;
-    const hs = []; if (f.clrHeading) hs.push('H' + f.clrHeading); if (f.clrSpeed) hs.push(f.clrSpeed);
-    if (hs.length) return hs.join(' ');
-    return lid(f.dest);
-  }
-  function eramBlockHtml(f) {
-    if (!f) return null;
-    const cid = (f.cids && f.controllingFacility && f.cids[f.controllingFacility]) || f.cid || '----';
-    const L = [];
-    if (f.pointoutOrig || f.pointoutRecv) L.push('  <span class="po">P</span>');  // line 0: point-out (flashes via .po)
-    L.push('◇ ' + esc(f.callsign || '???'));           // line 1
-    L.push('   ' + esc(altLine(f)));                        // line 2
-    L.push('   ' + esc(cid) + ' ' + eramFieldEHtml(f));     // line 3: CID + Field E
-    const l4 = eramLine4(f); if (l4) L.push('   ' + esc(l4));  // line 4: HSF or destination
-    return L.join('\n');
-  }
-  function starsBlockHtml(t) {
-    if (!t) return null;
-    const alt = t.altFt != null ? String(Math.round(t.altFt / 100)).padStart(3, '0') : '---';
-    const trend = t.vs > 200 ? '↑' : (t.vs < -200 ? '↓' : ' ');
-    const gs = t.gs != null ? String(Math.round(t.gs / 10)).padStart(2, '0') : '';
-    const L = [esc(t.callsign || '???'), esc(`${alt}${trend}  ${gs}`)];
-    const sp = [t.sp1, t.sp2].filter(Boolean).join(' '); if (sp) L.push(esc(sp));
-    const own = [];
-    if (t.owner) own.push(esc('OWN ' + t.owner));
-    if (t.handoff) own.push('<span class="blink">' + esc('→' + t.handoff) + '</span>');  // handoff flashes
-    if (t.exitFix) own.push(esc('X:' + t.exitFix));
-    if (own.length) L.push(own.join('  '));
-    return L.join('\n');
-  }
-  function blocksCard(flights, taisList) {
-    let f = flights.find(function (x) { return (x.controllingFacility || x.reportingFacility) === selFac; }) || flights[0] || null;
-    const tais = taisList[0] || null;
-    const e = eramBlockHtml(f);
-    const s = tais ? starsBlockHtml(tais) : (f ? starsBlockHtml({ callsign: f.callsign, altFt: f.reportedAlt, gs: f.gs, sp1: lid(f.dest), vs: 0, exitFix: f.star, handoff: f.handoffReceiving ? extractSec(f.handoffReceiving) : null }) : null);
-    if (!e && !s) return '';
-    let sel = '';
-    if (flights.length > 1) {
-      sel = '<div class="facsel">' + flights.map(function (x) {
-        const fc = x.controllingFacility || x.reportingFacility || '?';
-        const c = (x.cids && x.cids[fc]) ? ' · ' + x.cids[fc] : '';
-        return `<button class="facbtn${x === f ? ' on' : ''}" onclick="trackSelFac('${esc(fc)}')">${esc(fc)}${esc(c)}</button>`;
-      }).join('') + '</div>';
-    }
-    let inner = '';
-    if (e) inner += `<div class="db"><div class="lbl">ERAM · ${esc((f && (f.controllingFacility || f.reportingFacility)) || 'EN ROUTE')}</div><div class="eram-db">${e}</div></div>`;
-    if (s) inner += `<div class="db"><div class="lbl">STARS · ${esc((tais && tais.facility) || 'TERMINAL')}</div><div class="stars-db">${s}</div></div>`;
-    return `<div class="card"><h2>DATA BLOCK <span class="tag">live — handoff flashes</span></h2>${sel}<div class="blocks">${inner}</div></div>`;
   }
 
   function altSummary(f) {

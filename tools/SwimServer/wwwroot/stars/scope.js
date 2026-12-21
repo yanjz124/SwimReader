@@ -1258,74 +1258,19 @@ function handleDeletion(u) {
   flightPlans.delete(u.Guid);
 }
 
-// ── Track rendering (Phase 3a + 3b) ─────────────────────────────────────────
-// Position symbol decoder per CRC docs § Track types + RadarWindow.cs.
-//   ◇ associated (track has a flight plan)
-//   \ correlated beacon (squawk + no FP)
-//   / uncorrelated beacon (squawk + no FP, out of area; Phase 8 sectorizes)
-//   + uncorrelated primary (no squawk)
-//   # coast track (no position update for > 2 scan cycles)
-// STARS uses the diamond at all altitudes (ERAM-specific bullet form NOT
-// applied here — confirmed in CRC docs).
-function symbolFor(track) {
-  const hasSquawk = !!track.Squawk && track.Squawk !== "" && track.Squawk !== "0000";
-  const hasFp = trackToFp.has(track.Guid);
-  if (isCoasting(track)) return "#";
-  if (hasFp) return "◇";
-  if (hasSquawk) return "\\";
-  return "+";
-}
 // A coasted-out track stays on the scope while it carries an unacknowledged special purpose code.
 const HOLD_SPC_SQUAWKS = new Set(["7500", "7600", "7700", "7400", "7777"]);
 function heldBySpecialCondition(t) {
   if (t._spcAcked) return false;
   return HOLD_SPC_SQUAWKS.has(String(t.Squawk || "")) || (Array.isArray(t._spc) && t._spc.length > 0);
 }
+/* exported isCoasting -- stars/ssa.js reads it as window.isCoasting */
 function isCoasting(t) {
   // Based on the last *position fix*, not the last message — the feed can keep
   // sending messages (or a frozen position) without the target actually moving.
   return (scopeNow() - (t.lastMoveT ?? t.lastPosUpdate ?? t.lastUpdate)) > 24000; // 2 × 12s scan
 }
 
-// ── Velocity extrapolation (Aircraft.ExtrapolatePosition from scope-master C#)
-// Accumulating extrapolation that mutates state, matching the original C# behavior.
-function extrapolatedPosition(t) {
-  if (!t.Location) return null;
-  if (t.GroundSpeed == null || t.GroundTrack == null) return t.Location;
-
-  // Initialize on first call after position update
-  if (!t._extrapolatedpos) {
-    t._extrapolatedpos = { Latitude: t.Location.Latitude, Longitude: t.Location.Longitude };
-    // Use position update time, not current time (like C# SetLocation does)
-    t._lastLocationExtrapolateTime = t.lastPosUpdate ?? scopeNow();
-  }
-
-  const now = scopeNow();
-  const ageHours = (now - t._lastLocationExtrapolateTime) / 3600000;
-  const miles = (t.GroundSpeed * ageHours);
-
-  // Get track (with rate of turn if available)
-  const rateOfTurn = t._rateOfTurn ?? 0;
-  let track = t.GroundTrack;
-  if (Math.abs(rateOfTurn) <= 5) {
-    track = (t.GroundTrack + ((rateOfTurn / 2) * (now - t._lastLocationExtrapolateTime) / 1000)) % 360;
-  }
-
-  // Project from accumulated position along track
-  const θ = track * Math.PI / 180;
-  const dLat = (miles * Math.cos(θ)) / 60;
-  const latFactor = Math.cos(t._extrapolatedpos.Latitude * Math.PI / 180);
-  const dLon = (miles * Math.sin(θ)) / (60 * latFactor);
-
-  // Accumulate: update stored position
-  t._extrapolatedpos = {
-    Latitude: t._extrapolatedpos.Latitude + dLat,
-    Longitude: t._extrapolatedpos.Longitude + dLon,
-  };
-  t._lastLocationExtrapolateTime = now;
-
-  return t._extrapolatedpos;
-}
 
 // ── HistoryColors — RadarWindow.cs:235 default array ───────────────────────
 // PrefSet HistoryColors palette indexed by slot age. RadarWindow.cs:5547-5566
@@ -3180,7 +3125,6 @@ setInterval(() => {
 // vs a context-menu / STARS-command attempt.
 let panning = false;
 let lastPan = null;
-let panButton = -1;
 const PAN_THRESHOLD = 3;
 let downAt = null;
 cv.addEventListener("mousedown", (e) => {
@@ -3199,7 +3143,6 @@ cv.addEventListener("mousedown", (e) => {
   }
   if (e.button === 1 || e.button === 2) {
     panning = true;
-    panButton = e.button;
     lastPan = { x: e.clientX, y: e.clientY };
     downAt  = { x: e.clientX, y: e.clientY };
     e.preventDefault();
@@ -3226,7 +3169,7 @@ cv.addEventListener("mouseup", (e) => {
 });
 window.addEventListener("mouseup", () => {
   if (panning) _afterPrefChange();   // persist the new screen center once the drag ends
-  panning = false; panButton = -1; downAt = null;
+  panning = false; downAt = null;
 });
 
 // Mouse-position helpers used by MCA commands (F D *, F P, F S, *T).

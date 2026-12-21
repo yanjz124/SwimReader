@@ -173,21 +173,6 @@ function makeDraggable(el, onMove) {
   document.addEventListener("mouseup", () => { dragging = false; });
 }
 
-// Restore from PrefSet (saved location) if present.
-// DGScope cs:3080 anchors StatusLocation as BOTTOM-LEFT
-// (`StatusArea.LocationF = (StatusLocation.X, StatusLocation.Y - SizeF.Height)`).
-// Our CSS positions use top-left. Translate by subtracting the SSA's
-// rendered height — defer to next animation frame to get the real height.
-function restoreSsaLocation(el) {
-  const l = prefSet.StatusAreaLocation;
-  if (l && typeof l.X === "number") {
-    el.style.left = l.X + "px";
-    requestAnimationFrame(() => {
-      const h = el.getBoundingClientRect().height || 0;
-      el.style.top = (l.Y - h) + "px";
-    });
-  }
-}
 
 function refreshSsa() {
   const el = document.getElementById("ssa");

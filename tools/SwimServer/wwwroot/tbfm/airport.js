@@ -232,7 +232,6 @@ function lastLink(f) { return (f.chain && f.chain.length) ? f.chain[f.chain.leng
 
 // The sortable/filterable shape of a row, so sorting and filtering agree with what's displayed.
 function proj(f) {
-    const term = f.staRwy ? f : null;
     const l = lastLink(f);
     return {
         f,

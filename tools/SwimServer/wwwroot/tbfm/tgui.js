@@ -381,8 +381,9 @@ function render() {
     // above the clock and "PHL  27R_35 / UR"): the airport, its runway configuration, the mode.
     const cfgName = board && (board.activeConfigs || [])[0] && board.activeConfigs[0].cfg;
     $('tg-wm').textContent = 'Timelines for TMA ' + APT;
-    $('tg-cfg').textContent = APT + '  ' + (cfgName || '') + ' / '
-        + ({ rwy: 'RWY', mfx: 'MFX', pt: 'ALL' }[state.mode] || '');
+    // The checked airports of the Airport Configuration Summary (F7), this one by default.
+    const summary = window.TguiReports ? window.TguiReports.summaryLine() : APT + '  ' + (cfgName || '');
+    $('tg-cfg').textContent = summary + ' / ' + ({ rwy: 'RWY', mfx: 'MFX', pt: 'ALL' }[state.mode] || '');
     if (!cols.length) wrap.innerHTML = '<div class="tg-empty">No timelines displayed. Display &gt; Timeline Setup (F9).</div>';
     renderSS();
 
@@ -405,6 +406,8 @@ const DEFAULT_POS = {
     'w-ss': [40, 70], 'w-setup': [90, 110], 'w-ctl': [140, 150], 'w-find': [120, 90],
     'tg-pop': [null, 80], 'w-help': [60, 60],
     'w-graph': [30, 40], 'w-gsetup': [120, 60], 'w-plot': [200, 80],
+    'w-tc': [60, 120], 'w-tcs': [160, 90], 'w-tch': [100, 60], 'w-drs': [140, 100], 'w-drv': [80, 50],
+    'w-drn': [null, 120], 'w-acs': [50, 50],
 };
 
 function saveWinPos() { try { localStorage.setItem(WIN_KEY, JSON.stringify(winPos)); } catch (e) {} }
@@ -483,12 +486,12 @@ document.addEventListener('click', e => {
 const MENUS = {
     control: [
         ['QuickSet'], ['Find Aircraft', '@', () => openFind()],
-        ['Airport Configuration Summary', '', () => openWin('w-ss')],
-        ['Freeze Horizons'], ['Special Use Airspace'], ['Delay Reporting'],
-        ['Print/View Delay Report'], ['System Settings Recording'], ['Print/View System Settings'],
+        ['Airport Configuration Summary', 'F7', () => window.TguiReports.acs()],
+        ['Freeze Horizons'], ['Special Use Airspace'], ['Delay Reporting', 'F6', () => window.TguiReports.delaySettings()],
+        ['Print/View Delay Report', '', () => window.TguiReports.delayReport()], ['System Settings Recording'], ['Print/View System Settings'],
     ],
     display: [
-        ['Graphs', 'F2', () => window.TguiGraph.open()], ['Internal Departures'], ['Traffic Count', 'F5'],
+        ['Graphs', 'F2', () => window.TguiGraph.open()], ['Internal Departures'], ['Traffic Count', 'F5', () => window.TguiReports.count()],
         ['Aircraft Data', 'Ctrl+A', () => openPop()], ['Browse Aircraft'], ['Local Display'],
         ['Remote Display'], ['Timeline Setup', 'F9', () => openWin('w-setup')],
         ['Graph Setup', 'Shift+F2', () => window.TguiGraph.setup()],
@@ -688,10 +691,12 @@ $('tg-ssbtn').onclick = () => { $('w-ss').hidden ? (openWin('w-ss'), renderSS())
 // What the load graphs (tgui-graph.js) read from this page.
 window.TguiHost = {
     board: () => board, now, openWin, closeWin, terminalLink, isTracked, esc, ms,
+    apt: APT, rerender: () => render(),
 };
 
-// ── keys (TI 6480.10: F1 Status and Schedule, F2 Graphs, Shift+F2 Graph Setup, F9 Timeline
-//    Setup, @ Find, Ctrl+A Aircraft Data, F12 Help, Alt+F4 close) ─────────────────────────
+// ── keys (TI 6480.10 Table 2-11: F1 Status and Schedule, F2 Graphs, Shift+F2 Graph Setup,
+//    F5 Traffic Count, F6 Delay Reporting Settings, F7 Airport Summary, F9 Timeline Setup;
+//    @ Find, Ctrl+A Aircraft Data, F12 Help, Alt+F4 close) ───────────────────────────────
 
 document.addEventListener('keydown', e => {
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
@@ -704,6 +709,9 @@ document.addEventListener('keydown', e => {
     if (e.key === 'F1') { e.preventDefault(); openWin('w-ss'); renderSS(); }
     else if (e.key === 'F2' && e.shiftKey) { e.preventDefault(); window.TguiGraph.setup(); }
     else if (e.key === 'F2') { e.preventDefault(); window.TguiGraph.open(); }
+    else if (e.key === 'F5') { e.preventDefault(); window.TguiReports.count(); }
+    else if (e.key === 'F6') { e.preventDefault(); window.TguiReports.delaySettings(); }
+    else if (e.key === 'F7') { e.preventDefault(); window.TguiReports.acs(); }
     else if (e.key === 'F9') { e.preventDefault(); openWin('w-setup'); }
     else if (e.key === 'F12') { e.preventDefault(); openHelp(); }
     else if (e.ctrlKey && !e.altKey && (e.key === 'a' || e.key === 'A') && !typing) { e.preventDefault(); openPop(); }
@@ -752,8 +760,10 @@ $('tg-note').innerHTML =
     `<b>estimated</b> from which STAs are frozen: the real setting is site adaptation and is not in ` +
     `the feed, and so are the exact colors, priority (PR) and broadcast (!) state.</p>` +
     `<p>The green button at top left (F1) opens Status and Schedule, whose Control and Display menus ` +
-    `hold Find Aircraft (@), Aircraft Data (Ctrl+A), Timeline Setup (F9), Graphs (F2) and Graph Setup ` +
-    `(Shift+F2). Click a timeline's number ` +
+    `hold Find Aircraft (@), Aircraft Data (Ctrl+A), Timeline Setup (F9), Graphs (F2), Graph Setup ` +
+    `(Shift+F2), Traffic Count (F5), Delay Reporting (F6), Print/View Delay Report and the Airport ` +
+    `Configuration Summary (F7). Delay reports and the past 24 hours of traffic counts come from ` +
+    `recorded flights, so they reach back only to when recording began. Click a timeline's number ` +
     `for its Timeline Controls, click a tag for Aircraft Data, right-click a tag for the Scheduling ` +
     `menu. Esc or Alt+F4 closes the window in front. This display is read only: scheduling actions ` +
     `are grayed. A yellow X on the message line means the data is delayed, a red X that it failed.</p>` +
@@ -781,6 +791,7 @@ async function load() {
         render();
         renderPop();
         window.TguiGraph?.render();
+        window.TguiReports?.render();
     } catch (e) {
         if (lastOk) setX(Date.now() - lastOk > 60000 ? 'red' : 'yellow',
             `No update for ${Math.round((Date.now() - lastOk) / 1000)} s`);

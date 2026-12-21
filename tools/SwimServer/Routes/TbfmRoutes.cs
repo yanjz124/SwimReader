@@ -158,6 +158,46 @@ static class TbfmRoutes
             return Results.Json(body, ctx.JsonOpts);
         });
 
+        // The TGUI's Traffic Count history and Delay Reporting (TI 6480.10G 2.3.15, 2.3.40,
+        // 2.3.63): one airport's recorded metered flights for the last `hours` (1-48, default 24)
+        // or one UTC `date`, plus the days on file. Cached a minute, since it re-reads day files.
+        app.MapGet("/api/tbfm/history/{apt}", (HttpContext c, string apt) =>
+        {
+            if (ctx.Flow is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            apt = (apt ?? "").Trim().ToUpperInvariant();
+            if (apt.Length == 4 && apt[0] == 'K') apt = apt[1..];
+            if (apt.Length is < 2 or > 4 || !apt.All(char.IsLetterOrDigit)) return Results.BadRequest();
+            var now = DateTime.UtcNow;
+            DateTime from, to;
+            var date = c.Request.Query["date"].ToString();
+            if (date.Length > 0)
+            {
+                if (!DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d))
+                    return Results.BadRequest();
+                from = d.Date; to = from.AddDays(1);
+            }
+            else
+            {
+                int hours = int.TryParse(c.Request.Query["hours"], out var h) ? Math.Clamp(h, 1, 48) : 24;
+                to = now.AddHours(3); from = now.AddHours(-hours);
+            }
+            bool reveal = LaddService.Reveal(c);
+            var key = $"hist|{apt}|{date}|{c.Request.Query["hours"]}|{reveal}";
+            if (_histCache.TryGetValue(key, out var hit) && now - hit.At < TimeSpan.FromSeconds(60))
+                return Results.Json(hit.Body, ctx.JsonOpts);
+            var body = (object)new
+            {
+                apt, from, to, ts = now,
+                days = ctx.Flow.Days(31),
+                flights = TguiHistory.Rows(ctx.Flow.Read(TguiHistory.DayFiles(from, to)), ctx.Flow.OpenSnapshot(),
+                    apt, from, to, cs => LaddService.MaskCallsign(cs, null, reveal) ?? cs),
+            };
+            if (_histCache.Count > 100) _histCache.Clear();
+            _histCache[key] = (now, body);
+            return Results.Json(body, ctx.JsonOpts);
+        });
+
         app.MapGet("/tbfm/report", async (HttpContext c) => await Page(c, ctx, "report.html"));
         app.MapGet("/tbfm", async (HttpContext c) => await Page(c, ctx, "directory.html"));
         // Literal before parameter, so "center" can't be taken for an airport id.
@@ -184,6 +224,8 @@ static class TbfmRoutes
         int.TryParse(c.Request.Query["days"], out var d) ? Math.Clamp(d, 1, 90) : 7;
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _reportCache = new();
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _histCache = new();
 
     private static object Cached(string key, Func<object> build)
     {

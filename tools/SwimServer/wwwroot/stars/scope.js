@@ -1277,8 +1277,20 @@ function isCoasting(t) {
 }
 
 
+// How far below "middle" a capital must be drawn for its ink to sit centered, per font.
+const _inkDrop = new Map();
+function letterInkDrop(font) {
+  let d = _inkDrop.get(font);
+  if (d == null) {
+    const m = ctx.measureText("G");
+    d = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2 || 0;
+    if (!document.fonts || document.fonts.check(font)) _inkDrop.set(font, d);   // not the fallback's metrics
+  }
+  return d;
+}
+
 // Fused target symbol opacity (TI 6191.409 p. 2-53, "adapted opacity"). Ours; see drawPosition.
-const FUSED_SYMBOL_OPACITY = 0.7;
+const FUSED_SYMBOL_OPACITY = 1;
 
 // ── HistoryColors — RadarWindow.cs:235 default array ───────────────────────
 // PrefSet HistoryColors palette indexed by slot age. RadarWindow.cs:5547-5566
@@ -2296,8 +2308,8 @@ function drawPosition(t, posNow) {
   // Draw position indicator circle (filled circle around the letter)
   // Radius scaled to fit the character size with padding.
   // TI 6191.409 p. 2-53: the fused symbol is "a filled circle (with adapted opacity)". The
-  // adapted value isn't published; FUSED_SYMBOL_OPACITY is ours, chosen so video map lines
-  // under a target stay visible while the circle still reads as solid blue.
+  // adapted value isn't published; FUSED_SYMBOL_OPACITY is ours, the owner chose
+  // solid (2026-12-21), as it was before #271.
   const circleRadius = (prefSet.CharSize.Position * 0.5) | 0;
   const alpha0 = ctx.globalAlpha;
   ctx.globalAlpha = alpha0 * FUSED_SYMBOL_OPACITY;
@@ -2306,8 +2318,11 @@ function drawPosition(t, posNow) {
   ctx.fill();
   ctx.globalAlpha = alpha0;
 
-  // Position letter on top of the circle. No outline: Table 2-10 draws the letter plain (we
-  // used to stroke it in black).
+  // Position letter on top of the circle, with a thin black outline. Table 2-10 draws the letter
+  // plain; the outline is ours (owner, 2026-12-21) because green on the blue circle is hard to
+  // read without it. It was 1.5 px until #271 removed it; now 0.75 px. On "middle" this font's
+  // capitals ride high (about 1 px at the default size), so the letter is moved down to put its
+  // ink on the circle center.
   ctx.font = `${prefSet.CharSize.Position * 0.75}px FixedDemiBold, ui-monospace, monospace`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
@@ -2322,8 +2337,14 @@ function drawPosition(t, posNow) {
   if (t._owned || inbound) letterBright = prefSet.Brightness.PositionSymbols;
   else letterBright = dataBlockMode(t, fp) === "FDB" ? prefSet.Brightness.OtherFDBs : prefSet.Brightness.LimitedDataBlocks;
   if (inbound && window.Handoff.flashPhaseDim()) letterBright *= 0.5;   // blink, as the data block does
+  const sym = positionSymbolText(t, fp);
+  const ly = py + letterInkDrop(ctx.font);
+  ctx.strokeStyle = "#000";
+  ctx.lineWidth = 0.75;
+  ctx.lineJoin = "round";
+  ctx.strokeText(sym, px, ly);
   ctx.fillStyle = adjusted(letterColor, letterBright);
-  ctx.fillText(positionSymbolText(t, fp), px, py);
+  ctx.fillText(sym, px, ly);
 }
 
 // ── Phase 9: J-Ring + MinSep + STCA ─────────────────────────────────────────

@@ -386,7 +386,7 @@
                     (on('RTE') ? `<span class="c-rte">${esc(rte)}${long ? ' <span class="ev-box ev-cfr-more">*</span>' : ''}${f.remarks ? ' <span class="ev-box ev-cfr-rmk">R</span>' : ''}</span>` : '') +
                     '</div>';
                 // Boxed * and boxed R expand the route and show the remarks (8.1, p. 8-3).
-                if (on('RTE') && e.rm && f.remarks) out += `<div class="ev-row ev-cfr ev-cfr-rmkline"><span class="c-flid"></span><span class="c-rte">${esc(f.remarks)}</span></div>`;
+                if (on('RTE') && e.rm && f.remarks) out += `<div class="ev-row ev-cfr ev-cfr-rmkline"><span class="c-flid"></span><span class="c-rte">${esc(String(f.remarks).replace(/\|/g, ' ').replace(/\s+/g, ' ').trim())}</span></div>`;
             }
             return out;
         },

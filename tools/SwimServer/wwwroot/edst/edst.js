@@ -119,8 +119,17 @@
         // Optional links to the ERAM scope window (ours; Options Menu).
         link: { trial: true, fixPick: true, pick: true },
     };
+    // The window layout and display settings are one set for the station, not per sector: a new
+    // sector, or a sector the ERAM window moves this one to, opens the way the last one was left.
+    // The lists' entries (bookkeeping, posting, sort) stay per sector. Ours (101 has no rule).
+    const LAYOUT_KEY = 'edst.layout.v1';
+    const LAYOUT = ['views', 'tbBottom', 'tbMore', 'nonAdsb', 'wx', 'as', 'sig', 'gi', 'saa', 'wind', 'mcaV', 'raV', 'link'];
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
+    try {
+        const lay = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null');
+        if (lay) { S = S || {}; for (const k of LAYOUT) if (lay[k] !== undefined) S[k] = lay[k]; }
+    } catch (e) { /* private window */ }
     S = Object.assign(structuredClone(DEF), S || {});
     for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'gi', 'saa', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
@@ -128,10 +137,25 @@
     // SIG and WIND data (TI 6110.101 ch. 10 and 7), declared here because the toolbar reads it.
     const WXS = { sig: [], sigOk: null, sigStale: false, wind: null, windOk: null, windAt: 0, gi: [], giOk: null };
     let saveT = 0;
+    let remT = {};
+    function saveNow() {
+        clearTimeout(saveT);
+        try {
+            localStorage.setItem(KEY, JSON.stringify(S));
+            const lay = {};
+            for (const k of LAYOUT) lay[k] = S[k];
+            localStorage.setItem(LAYOUT_KEY, JSON.stringify(lay));
+        } catch (e) { /* full or blocked */ }
+    }
     function save() {
         clearTimeout(saveT);
-        saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* full or blocked */ } }, 250);
+        saveT = setTimeout(saveNow, 250);
     }
+    // Closing the window inside the save delay (or a move still settling) must not lose it.
+    window.addEventListener('pagehide', () => {
+        for (const id of Object.keys(remT)) { clearTimeout(remT[id]); rememberNow(id); }
+        saveNow();
+    });
 
     // Last server row per gufi; gone rows stay here until Clean Up, so they can still be drawn gray.
     const aclRows = new Map();
@@ -281,15 +305,14 @@
         }
         return v;
     }
-    let remT = {};
+    function rememberNow(id) {
+        const v = views[id], g = S.views[id];
+        if (!v || v.hidden || !g) return;
+        g.x = v.offsetLeft; g.y = v.offsetTop; g.w = v.offsetWidth; g.h = v.offsetHeight;
+    }
     function remember(id) {
         clearTimeout(remT[id]);
-        remT[id] = setTimeout(() => {
-            const v = views[id], g = S.views[id];
-            if (!v || v.hidden) return;
-            g.x = v.offsetLeft; g.y = v.offsetTop; g.w = v.offsetWidth; g.h = v.offsetHeight;
-            save();
-        }, 200);
+        remT[id] = setTimeout(() => { rememberNow(id); save(); }, 200);
     }
     function raiseOrToggle(id) {
         const v = views[id], g = S.views[id];
@@ -537,7 +560,7 @@
         const hsLbl = S.acl.hs ? 'Hdg/Spd' : `${anyH ? '*' : ''}H/S${anyS ? '*' : ''}`;
         acl.querySelector('.vhead').innerHTML =
             `<span class="c c-bk" title="Bookkeeping"><span style="color:var(--green)">&#9635;</span></span>` +
-            `<span class="c c-al"><span style="color:var(--red)">R</span> <span style="color:var(--yellow)">Y</span> <span style="color:var(--orange)">A</span></span>` +
+            `<span class="c c-al"><span class="alh" style="color:var(--red)">R</span><span class="alh" style="color:var(--yellow)">Y</span><span class="alh" style="color:var(--orange)">A</span></span>` +
             (S.nonAdsb ? `<span class="c c-ad"></span>` : '') +
             `<span class="c c-id">Flight ID</span>` +
             `<span class="c c-po ${n ? 'w' + n : ''}" data-h="po" title="Left: fewer point outs, middle: more">P${S.acl.po}</span>` +

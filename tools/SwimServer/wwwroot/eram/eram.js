@@ -6107,7 +6107,7 @@ function showFlightDetail(gufi) {
         ['Wake', f.wakeCategory],
         ['Equip', f.equipmentQualifier || ''],
         ['Datalink', f.dataLinkCode],
-        ['Remarks', f.remarks || ''],
+        ['Remarks', String(f.remarks || '').replace(/\|/g, ' ').trim()],
         ['Last msg', f.lastMsgSource],
         ['Last seen', f.lastSeen],
     ];
@@ -8627,7 +8627,10 @@ function showFlightInRA(f) {
     // The cyan T (pending TFM reroute) is not drawn: the scope has no reroute data per flight.
     line(...head);
     line(routeWrapped);
-    if (f.remarks) line(f.remarks);
+    // SFDPS starts the remarks with a "|" separator (51 of 53 sampled 2026-12-21); it is not
+    // part of the text, so every "|" reads as a space, as on the FDIO strip.
+    const rmk = String(f.remarks || '').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
+    if (rmk) line(rmk);
 }
 
 // ════════════════════════════════════════════════════════════════════════════

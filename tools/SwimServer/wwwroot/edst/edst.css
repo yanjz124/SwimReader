@@ -94,9 +94,11 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .sep-vfr { border-top: 1px solid #555; margin: 3px 0; }
 
 /* Columns, in characters, so they line up like the fixed-pitch original. */
-.c { display: inline-block; overflow: hidden; flex: 0 0 auto; }
-.c-bk { width: 3ch; text-align: center; }
-.c-al { width: 7.5ch; display: inline-flex; gap: 0.3ch; }
+.c { display: inline-block; overflow: hidden; flex: 0 0 auto; vertical-align: top; }
+.c-bk { width: 3ch; display: inline-flex; justify-content: center; align-items: center; height: 20px; }
+.c-al { width: 7.5ch; display: inline-flex; gap: 0.3ch; align-items: center; height: 20px; }
+/* Header letters sit one over each alert box (box width, centered). */
+.c-al .alh { display: inline-block; width: 15px; text-align: center; }
 .c-ad { width: 2ch; text-align: center; color: var(--coral); }
 .c-id { width: 16ch; }
 .c-po { width: 4ch; }
@@ -339,16 +341,19 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 /* Flight Plan / Amendment / Equipment Templates (Figs 3-44, 3-45, 3-50..3-53). */
 .view.fixed .vbody { white-space: normal; overflow: visible; padding: 6px 10px 8px; }
 .view.fixed .vtitle .tt { flex: 1; }
-.tmpl { width: 640px; }
+.tmpl { width: max-content; min-width: 640px; }
 .tmpl .trow, .eqpt .trow, .gfxm .trow { display: flex; gap: 6px; align-items: flex-end; margin: 3px 0; }
 .tmpl .trow.right { justify-content: flex-end; }
 .tmpl .trow.ends, .eqpt .trow.ends, .gfxm .trow.ends { justify-content: space-between; margin-top: 8px; }
 .tmpl .fields .tf { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--dim, #aaa); }
 .tmpl .fields input { background: #000; color: #fff; border: 1px solid #888; font: inherit; padding: 0 2px; }
 .tmpl .fields input:disabled { color: var(--gray); border-color: #444; }
-.tmpl input[data-f="aid"] { width: 7.5ch; } .tmpl input[data-f="num"] { width: 2.5ch; } .tmpl input[data-f="sai"],
-.tmpl input[data-f="eqp"] { width: 1.5ch; } .tmpl input[data-f="typ"], .tmpl input[data-f="bcn"] { width: 4.5ch; }
-.tmpl input[data-f="spd"], .tmpl input[data-f="tim"] { width: 5.5ch; } .tmpl input[data-f="fix"] { width: 12.5ch; }
+/* Content-box so a box holds its full character limit (Table 3-4) plus the caret; the
+   global border-box rule took the border and padding out of these ch widths. */
+.tmpl .fields input { box-sizing: content-box; }
+.tmpl input[data-f="aid"] { width: 8ch; } .tmpl input[data-f="num"] { width: 3ch; } .tmpl input[data-f="sai"],
+.tmpl input[data-f="eqp"] { width: 2ch; } .tmpl input[data-f="typ"], .tmpl input[data-f="bcn"] { width: 5ch; }
+.tmpl input[data-f="spd"], .tmpl input[data-f="tim"] { width: 6ch; } .tmpl input[data-f="fix"] { width: 13ch; }
 .tmpl input[data-f="alt"] { width: 14ch; }
 .tmpl .tl { color: var(--dim, #aaa); margin-top: 4px; }
 .tmpl textarea { width: 100%; box-sizing: border-box; background: #000; color: #fff; border: 1px solid #888; font: inherit; resize: none; }

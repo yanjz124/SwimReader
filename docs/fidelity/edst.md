@@ -47,3 +47,9 @@ Source: **101** = TI 6110.101 ERAM RA-Position (D-side) User Manual (Jan 2017). 
 | Altitude Menu: typed 0-999 rounded to the nearest button (above 590 is 590), buttons 000-410 by 10 and 430-590 by 20, current in reverse video, Exit; closed and reopened with the view | 101 7.3 | REAL | |
 | Fixes on the Wind Grid Display | 101 7.1 | APPROX | Center and sector boundaries only; ERAM's adapted fix list is not published |
 | UU W keyboard entry | 101 7.3 | GRAYED | No MCA on this page |
+| Station link: with the ERAM scope open in another window of the same browser, the EDST signs on to the scope's sector and follows it when it changes, and the scope follows a sector signed on here | 100 1.4.8 (each position signs on separately) | OURS | A real R and D position share one ERAM host and sign on one by one; two browser windows have nothing in common, so they follow each other (`shared/eram-link.js`, BroadcastChannel) |
+| On-frequency icon shared with the R-side: set on the FDB (VCI) it shows in the ACL and replaces an N; set here it shows on the FDB | 101 3.1.3.1 | REAL | Only that state crosses. Selections, highlights, Show / GPD routes, the scratchpad and free text stay at this position: neither manual links them (101 3.1.3.4, 3.1.3.7, ch. 5) |
+| R-SIDE and FULL SCREEN at the end of MORE | none | OURS | Dashed border. R-SIDE opens or brings forward the scope for this sector |
+| Polls pause while the window is hidden or its workstation window is minimized (`shared/live.js`) | none | OURS | A window on a second screen is not hidden, so both station windows keep updating |
+| GPD data block line 2 with no Mode C: `{cleared}XXXX` | 100 ch. 4 (FDB line 2) | REAL | Line 2 now comes from the scope's own rule (`shared/eram-fmt.js`) |
+| Font: DejaVu Sans Mono, not the ERAM font | none | OPEN | 101 names no font; the scope's ERAM font is much wider and breaks the list layout. Not checked against a live EDST |

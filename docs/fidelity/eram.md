@@ -42,3 +42,7 @@ Sources:
 | GeoMap button label | 100 Table 2-3 (shows the map in use, e.g. 12 NORTH) | APPROX | Reads MAP: the scope has no adapted ERAM GeoMaps to name; its menu toggles boundary and airway layers instead |
 | ATC TOOLS: CRR FIX, SPEED ADVSRY, WX | 100 2.2; CRC | REAL | CRR FIX draws each CRR group's fix (triangle and label in the group color; the symbol is ours, neither source shows it). SPEED ADVSRY grayed: no GIM-S speeds on any feed |
 | Weather menu: NX LVL; NX ddd ddd, WX1-3 | 100 2.2 | GRAYED | NX LVL works; altitude strata and WX1-3 grayed (composite image, no radar-processor weather) |
+| Station link: an EDST open in another window of the same browser follows this scope's sector (the lowest selected sector), and this scope follows a sector signed on there; "Open D-side (EDST)" in YOUR POSITION opens it | 100 1.4.8 (each position signs on separately) | OURS | Two browser windows share nothing, so they follow each other (`shared/eram-link.js`). Off in replay |
+| On-frequency (VCI) shared with the D-side ACL, both ways, including Auto VCI changes | 101 3.1.3.1 | REAL | Only that state crosses; selections, QU routes and highlights stay at this position (neither manual links them) |
+| No HOME link in the sidebar | owner's rule (no site frame on replicas) | OURS | Removed 2026-12-21 |
+| TBFM, holding and NEXRAD polls pause while the window is hidden (`shared/live.js`) | none | OURS | |

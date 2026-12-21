@@ -1,0 +1,10 @@
+/* What the ERAM scope (R-side) and the EDST (D-side) share: the ERAM console font and the
+   colors both positions draw with. Each page keeps its own layout CSS. Linked before the
+   page's stylesheet so the page can override. */
+@font-face { font-family: 'ERAM'; src: url('/ERAMv110.ttf') format('truetype'); }
+:root {
+    --eram-font: 'ERAM', 'Consolas', 'Courier New', monospace;
+    --eram-bg: #000;
+    --eram-yellow: #cccc44;   /* R-side FDB yellow */
+    --eram-red: #ff4444;      /* emergency */
+}

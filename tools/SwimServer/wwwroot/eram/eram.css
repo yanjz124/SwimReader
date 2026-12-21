@@ -1,4 +1,4 @@
-@font-face { font-family: 'ERAM'; src: url('/ERAMv110.ttf') format('truetype'); }
+/* @font-face ERAM is in /shared/eram-style.css */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 /* Phones (iOS Safari especially) enlarge small text when the page is wider than the screen — the
  * scope is, its toolbar alone is ~820px. That inflates the data-block glyphs but not the portal fence,
@@ -36,19 +36,6 @@ body { background: #000000; color: #cccc44; font-family: 'ERAM', 'Consolas', 'Co
 #sidebar-header { padding: 10px 12px; border-bottom: 1px solid #333; }
 #sidebar-header h2 { font-size: 13px; color: #aaa; font-weight: normal; letter-spacing: 1px; }
 #connection-status { font-size: 11px; margin-top: 4px; }
-.sidebar-home-link {
-    display: inline-block;
-    margin-bottom: 8px;
-    padding: 3px 8px;
-    background: #1a1a1a;
-    color: #cccc44;
-    border: 1px solid #444;
-    font-family: 'Consolas', monospace;
-    font-size: 11px;
-    text-decoration: none;
-    letter-spacing: 1px;
-}
-.sidebar-home-link:hover { background: #333; border-color: #cccc44; }
 #btn-fullscreen {
     background: #222 !important;
     color: #cccc44 !important;

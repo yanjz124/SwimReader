@@ -143,6 +143,13 @@
         <label id="gDistL" hidden>Distance <input id="gDist" type="number" min="50" max="3000" step="50" value="1000"> nm</label>
         <label for="gPlus" title="Flights departing before now plus this many minutes are exempt">Exempt All Flights Departing Within <input id="gPlus" type="number" min="0" max="240" value="45"> Minutes</label>
       </fieldset>
+      <!-- FSM 2012 refresher p. 10: "Include Only Options", Arrival Fix and Aircraft Type lists
+           and a Carrier (Major) field, each ALL by default. -->
+      <fieldset><legend>Include Only Options</legend>
+        <label for="gAfix">Arrival Fix <select id="gAfix"><option>ALL</option></select></label>
+        <label for="gAcType">Aircraft Type <select id="gAcType"><option value="ALL">ALL</option><option value="JET">Jet Only</option><option value="PROP">Prop Only</option></select></label>
+        <label for="gCarrier">Carrier (Major) <input id="gCarrier" value="ALL" size="6" spellcheck="false" title="Three-letter ICAO carrier, or ALL"></label>
+      </fieldset>
     </div>
     </form>
     <div class="gdp-ctrs" id="gCtrs"></div>

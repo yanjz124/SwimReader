@@ -68,8 +68,7 @@ the start but delayed into it** (Step 2g, "to avoid double penalty"); slots come
 less the pop-up factor (`popup=2,2,1`, Step 6a) on whole minutes; exempt flights take slots
 first by ETA, then the rest by **original** arrival; EDCT = slot minus en route time; a delay
 limit (slot minus base ETA, Step 8b) caps delay and leaves the slot free; past the end slots
-continue at `after` with later arrivals served first. No compression, substitutions or existing
-EDCTs. The page
+continue at `after` with later arrivals served first. No compression or substitutions. The page
 draws the result by CTA and drafts the proposed advisory in the ATCSCC format (marked as a model).
 `GdpModelTests` / `DemandFsmTests` pin it. Written without .NET in the container: CI is the build.
 
@@ -87,7 +86,33 @@ time (its EDCT if it has one, else its ETD) is before now + plus (FSM's GS defau
 when it is airborne, when neither its departure center nor its departure airport is in the
 facility list, or when it was scheduled to arrive before t0 and is delayed into the stop. The rest
 get new ETD = t1 + 1 minute and CTA = new ETD + en route time. Up to four statements (late start /
-variable release) are sorted by end, so the latest release wins. Not modeled: arrival fix, type,
-carrier and user-category filters, specific exemptions, the purge of previously controlled flights.
+variable release) are sorted by end, so the latest release wins. Not modeled: user-category
+filters, specific exemptions, the purge of previously controlled flights.
 The draft advisory follows the "GS Advisory - Proposed" layout (Advisories and General Messages
 v1.3). The response is shaped like the GDP one (`type: "GS"`), so the page draws it the same way.
+
+## GDP revisions and Include Only Options (2026-12-21)
+
+**A GDP run over flights that already hold EDCTs is a revision** (FSM v8.4 C.3, the slot-ID
+rules). `GdpModel.Flight.Ctd` is the EDCT from SFDPS (`EdctFor`); such a flight is previously
+controlled: included when its ETA is after the start even past the end (Step 1c-ii), exempt by
+departure time on its **CTD** (2b), its **old CTA** (EDCT + ETE) is its schedule for the
+double-penalty test (2g), and it is rationed in **Q2 by that old slot time, ahead of Q3** (never
+controlled, by schedule). Its earliest arrival and its delay are measured from its base
+departure: TFMS usually moves the ETD to the EDCT, so the ETA already carries the old delay,
+and using it would make every revision look delay-free. Base departure is TFMS
+`OriginalDeparture` when that is earlier than the ETD (`DemandFlight.OrigDep`). Whether
+`OriginalDeparture` is gate or wheels time on the live feed has not been checked.
+
+**Control element is not known.** SFDPS carries an EDCT but not which program issued it, so an
+EDCT on a flight to this airport is taken as this airport's slot. A flight held by an AFP would
+be put in Q2 here, where FSM would put it in Q3 (C.3 Step 3c-b).
+
+**Include Only Options** (`ProgramFilter`, `afix=`, `actype=JET|PROP`, `carrier=` on both
+`/api/tfms/gdp` and `/api/tfms/gs`): the GDT Setup group from the 2012 refresher p. 10. A flight
+that does not fit is not demand and gets no EDCT; under a GDP one that would have been exempt
+still takes a slot that is then thrown away (C.3 Step 1e and 8a-i), shown as "not included,
+holds its slot". Jet is TFMS engine class J, prop is T or P; an unknown class fits neither.
+Carrier is matched against the TFMS airline (or the callsign prefix), not a major carrier: there
+is no regional-to-major table here, so `DAL` does not catch `SKW` flying for Delta. The draft
+advisories carry the matching FLT INCL lines (GDP 10a-d, GS 7a-c).

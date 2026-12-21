@@ -210,6 +210,107 @@ public class GdpModelTests
         Assert.Null(GdpModel.ParseRates("30,x"));
         Assert.Null(GdpModel.ParseRates("400"));
     }
+
+    // ── Revisions: flights already holding an EDCT (FSM v8.4 C.3 Q2) ─────────────────────────
+
+    /// <summary>A flight already controlled: base departure bd, EDCT ctd, en route ete; TFMS has
+    /// moved its ETD to the EDCT, so its ETA carries the old delay.</summary>
+    static GdpModel.Flight C(string key, DateTime baseEta, DateTime ctd, int ete = 60, DateTime? orig = null) =>
+        new(key, ctd.AddMinutes(ete), ctd, orig ?? baseEta, false, "ZDC", null)
+        { Ctd = ctd, BaseEtd = baseEta.AddMinutes(-ete) };
+
+    [Fact]
+    public void ARevisionKeepsPreviouslyControlledFlightsAheadOfNewOnes()
+    {
+        // One slot an hour. "old" can arrive at 16:00 (scheduled 16:20) and holds a 17:00 slot
+        // (EDCT 16:00). "new" is scheduled for 16:00 and was never controlled. By schedule alone
+        // new would go first; Q2 before Q3 gives old the 16:00 slot and new the next one.
+        var old = C("old", T0, T0, orig: T0.AddMinutes(20));
+        var fresh = F("new", T0, orig: T0);
+        var r = GdpModel.Run(new[] { fresh, old }, P(1));
+        var a = r.Flights.ToDictionary(f => f.Key);
+        Assert.Equal(1, r.PrevControlled);
+        Assert.Equal(T0, a["old"].Cta);
+        Assert.Equal(T0.AddHours(1), a["new"].Cta);
+        Assert.Equal(T0, a["old"].PrevEdct);
+    }
+
+    [Fact]
+    public void AControlledFlightsDelayAndEarliestComeFromItsBaseNotItsDelayedEta()
+    {
+        // Base arrival 16:10, EDCT puts it at 17:10. A rate that has room at 16:10 hands the
+        // delay back: the new slot is at its base arrival, with 0 delay, not 17:10.
+        var f = C("x", T0.AddMinutes(10), T0.AddMinutes(10).AddMinutes(-60 + 60));
+        var r = GdpModel.Run(new[] { f }, P(60));
+        var a = Assert.Single(r.Flights);
+        Assert.Null(a.Exempt);
+        Assert.Equal(T0.AddMinutes(10), a.Cta);
+        Assert.Equal(0, a.DelayMin);
+        Assert.Equal(T0.AddMinutes(10).AddMinutes(-60), a.Edct);
+    }
+
+    [Fact]
+    public void ExemptByDepartureTimeTestsTheEdctNotTheEtd()
+    {
+        // ETD is long past the plus window, but the EDCT is now + 20: exempt (Step 2b, CTD).
+        var f = new GdpModel.Flight("x", T0.AddMinutes(10), Now.AddHours(1), null, false, "ZDC", null)
+        { Ctd = Now.AddMinutes(20) };
+        Assert.Equal(GdpModel.ExDeparting, GdpModel.ExemptReason(f, P(30)));
+    }
+
+    [Fact]
+    public void AControlledFlightWhoseOldCtaWasBeforeTheStartIsNotPenalizedTwice()
+    {
+        // Old CTA 15:50, now due 16:20 (after a later delay): Step 2g with CTA as schedule.
+        var f = new GdpModel.Flight("x", T0.AddMinutes(20), T0.AddMinutes(-40), T0.AddMinutes(-30), false, "ZDC", null)
+        { Ctd = T0.AddMinutes(-70) };
+        Assert.Equal(GdpModel.ExSchedule, GdpModel.ExemptReason(f, P(30)));
+    }
+
+    [Fact]
+    public void AControlledFlightDueAfterTheEndIsStillInTheRevision()
+    {
+        // Step 1c-ii: holds a slot and its ETA is after t0, so it is included even past t1.
+        var f = C("x", T1.AddMinutes(30), T1.AddMinutes(-30));
+        Assert.True(GdpModel.InProgram(f, P(30)));
+        Assert.False(GdpModel.InProgram(F("y", T1.AddMinutes(30)), P(30)));
+    }
+
+    // ── Include Only Options ─────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void IncludeOnlyOptionsLeaveOtherFlightsOutOfTheDemand()
+    {
+        var inc = ProgramFilter.From("ROBUC", "jet", "dal");
+        Assert.NotNull(inc);
+        Assert.True(inc!.Fits("robuc", "J", "DAL"));
+        Assert.False(inc.Fits("CAPSS", "J", "DAL"));
+        Assert.False(inc.Fits("ROBUC", "T", "DAL"));
+        Assert.False(inc.Fits("ROBUC", null, "DAL"));   // unknown type does not fit "Jet Only"
+        Assert.False(inc.Fits("ROBUC", "J", "SKW"));
+        Assert.True(ProgramFilter.From(null, "PROP", null)!.Fits(null, "P", null));
+        Assert.True(ProgramFilter.From(null, "Prop Only", null)!.Fits(null, "T", null));
+        Assert.Null(ProgramFilter.From("ALL", "ALL", " "));
+    }
+
+    [Fact]
+    public void AnExcludedFlightThatWouldBeExemptStillUsesItsSlot()
+    {
+        // One slot an hour, jet only. An airborne prop due 16:00 is excluded but exempt: it holds
+        // the 16:00 slot and the slot is thrown away, so the jet gets 17:00 (C.3 Step 1e, 8a-i).
+        var prop = F("prop", T0, air: true) with { };
+        var jet = F("jet", T0.AddMinutes(1), orig: T0.AddMinutes(1));
+        var flights = new[] { prop with { AcCat = "P" }, jet with { AcCat = "J" } };
+        var p = P(1) with { Include = ProgramFilter.From(null, "JET", null) };
+        var r = GdpModel.Run(flights, p);
+        var a = r.Flights.ToDictionary(f => f.Key);
+        Assert.False(a["prop"].Included);
+        Assert.Equal(GdpModel.ExExcluded, a["prop"].Exempt);
+        Assert.Equal(T0.AddHours(1), a["jet"].Cta);
+        Assert.Equal(1, r.Included);
+        Assert.Equal(1, r.Excluded);
+        Assert.Empty(r.Exempt);
+    }
 }
 
 /// <summary>FSM bar-graph status and the breakdown keys.</summary>

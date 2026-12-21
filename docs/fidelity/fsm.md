@@ -17,8 +17,17 @@ Sources: **ALG** = FSM v8.4 Algorithms (App. C RBS++, C.5.7 ground stop, C.6 air
 | User Category tab | REF, E13 | REMOVED | In no screenshot; the tab set is the eight above. User category stays an ADL field (Flight Detail "User") |
 | Rate line from AAR/ADR | FSM | APPROX | TFMS aptc, TFDM, TBFM; TFDM forecast dots are ours |
 | ETD/ETA prefixes | ADL items 7, 10 | APPROX | Only A/P/S/E/C derived; L/T/N/R/M never produced |
-| GDP modeler | ALG App. C | APPROX | No compression, substitutions or existing EDCTs |
-| GS modeler | ALG C.5.7 | APPROX | No arrival fix / type / carrier filters |
+| GDP modeler | ALG App. C | APPROX | No compression, substitutions, purge flags or GAAP/UDP; see the rows below |
+| GDP revision: a flight holding an EDCT is previously controlled (included if ETA after start, exempt test on CTD, old CTA as schedule, Q2 by old slot ahead of Q3) | ALG C.3 Steps 1c-ii, 2b, 2g, 3c | REAL | |
+| Earliest arrival and delay of a controlled flight from its base departure | ALG C.3 Step 3c, 8b-i (BETD, BETA) | APPROX | Base departure is TFMS original departure when earlier than the ETD; the feed has no BETD |
+| Control element of an existing EDCT | ALG C.3 Step 3c-b | APPROX | SFDPS does not say which program issued an EDCT; one on a flight to this airport is taken as this airport's slot |
+| GDT Setup "Include Only Options": Arrival Fix list (ALL, then fixes), Aircraft Type ALL / Jet Only / Prop Only, Carrier (Major) field | REF p. 10, ALG C.3 d-f, C.5.7 b-d | REAL | Fixes listed busiest first from the data set; ours, the real order is not shown |
+| Excluded flight that would be exempt holds its slot and the slot is discarded | ALG C.3 Steps 1e, 8a-i | REAL | |
+| Carrier (Major) matched to a major carrier | ALG C.3 f | APPROX | Matched to the TFMS airline or callsign prefix; no regional-to-major table, so a regional flying for a major is not caught |
+| Jet Only / Prop Only | REF p. 10 | APPROX | TFMS engine class J is jet, T and P are prop; a flight with no class fits neither |
+| Advisory FLT INCL lines for carrier, jet/prop and arrival fix | ADV GDP 10a-d, GS 7a-c | REAL | The spec prints "FLI INCL" on some lines; read as a typo, we write FLT INCL |
+| GS modeler | ALG C.5.7 | APPROX | Include Only Options as for the GDP; no user-category filter, specific exemptions or purge |
+| GS double-penalty test uses a controlled flight's CTA as its schedule | ALG C.5.7 aa | REAL | |
 | Proposed advisory draft | ADV | REAL | Marked as a model |
 | Bar Graph menu bar File / View / Bar Graph / Display / Help | REF, E13 | REAL | Menu titles only; no source opens these menus |
 | View > ADL AAR Line (show or hide the rate line) | AFB p. 2 | REAL | Rate from TFMS, TFDM or TBFM as above |

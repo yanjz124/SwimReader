@@ -260,3 +260,22 @@ html.ws-embed .pt-title { display: none; }
 .pt-pre { white-space: pre-wrap; }
 .pt-advwin .pt-cw-body { overflow: hidden; }
 canvas.pt-adv { display: block; width: 100%; height: 100%; }
+
+/* POET Find windows (Data Viewers, Figures 12, 14, 17): options tab with Find Now / Reset / Stop
+   at the right, the gray results area, OK / Cancel, and a status bar. */
+.pt-find { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 4px; gap: 4px; }
+.pt-find .top { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; gap: 0 6px; }
+.pt-find .top .pt-tabs { grid-column: 1; }
+.pt-find .opts { grid-column: 1; grid-row: 2; border: 1px solid; border-color: #fff #808080 #808080 #fff; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.pt-find .opts .grid2 { display: grid; grid-template-columns: auto auto; gap: 4px 20px; justify-content: start; }
+.pt-find .opts label { display: flex; gap: 4px; align-items: center; justify-content: flex-end; }
+.pt-find .side { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+.pt-find .res { flex: 1; overflow: auto; background: #868486; border: 1px solid; border-color: #808080 #fff #fff #808080; }
+.pt-find .res table { background: #fff; width: auto; min-width: 100%; }
+.pt-find .res tr.sel td { background: #0a246a; color: #fff; }
+.pt-find .foot { display: flex; gap: 6px; }
+.pt-find .foot .sp { flex: 1; }
+.pt-findst { display: flex; gap: 2px; }
+.pt-findst span { border: 1px solid; border-color: #808080 #fff #fff #808080; height: 14px; padding: 0 4px; font-size: 11px; }
+.pt-findst .msg { flex: 1; }
+.pt-findst span:last-child { width: 90px; }

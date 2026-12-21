@@ -334,6 +334,8 @@ var ctlRecorder = new CtlOutcomeRecorder(Path.Combine(Directory.GetCurrentDirect
 // Rules ported from vatflow (Matt); see ArrivalWatch.
 var arrivalWatch = new ArrivalWatch();
 
+// POET FCA/FEA history (FcaHistory): every flow area TFMS publishes, kept after it ends.
+var fcaHistory = new FcaHistory(Path.Combine(Directory.GetCurrentDirectory(), "fca-history"));
 // POET-style post-ops history: every departed TFMS leg with planned vs actual OFF/ON, air time,
 // arrival fix change, radar holding, NRP and EDCT, one line per leg in postops/. See PostOpsRecorder.
 var postOps = new PostOpsRecorder(Path.Combine(Directory.GetCurrentDirectory(), "postops"),
@@ -661,6 +663,7 @@ var serverCtx = new ServerContext
     Ctl = ctlRecorder,
     Arrivals = arrivalWatch,
     PostOps = postOps,
+    FcaHistory = fcaHistory,
     FindAirport = airportDir.Find,
     Rvr = apdsRvr,
     Datis = datis,
@@ -1506,6 +1509,14 @@ var taisPurgeTimer = new Timer(_ => tais.PurgeStaleTracks(), null, TimeSpan.From
 var tfmsFlushTimer = new Timer(_ => tfms.FlushDirty(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
 var tfmsPurgeTimer = new Timer(_ =>
 {
+    // Before the purge: an area is copied to the POET FCA/FEA history before TFMS's copy is dropped.
+    try
+    {
+        var now = DateTime.UtcNow;
+        fcaHistory.Record(tfms.AllFcas().Select(f => new FcaHistory.Rec(f.FcaId, f.Name, f.Type, f.Reason, f.Status, f.Facility,
+            f.Start, f.End, f.FloorFt, f.CeilingFt, f.Shape, f.Points, tfms.FcaFlightCount(f.FcaId), f.LastSeen)), now);
+    }
+    catch (Exception ex) { Console.Error.WriteLine("[FCA] history: " + ex.Message); }
     tfms.PurgeStale(); tfms.PurgeFlow();
     tfms.Advisories.Purge(DateTime.UtcNow); tfms.Advisories.SaveIfDirty(cacheDir);
 }, null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));

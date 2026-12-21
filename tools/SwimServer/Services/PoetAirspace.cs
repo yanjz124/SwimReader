@@ -16,7 +16,7 @@ namespace SwimServer;
 /// </summary>
 static class PoetAirspace
 {
-    public static readonly string[] Algorithms = { "sector", "fix", "area", "center" };
+    public static readonly string[] Algorithms = { "sector", "fix", "area", "center", "fca", "fcalist" };
 
     /// <summary>Most hours one search or chart may read: a whole NAS hour is parsed per hour.</summary>
     public const int MaxHours = 24;
@@ -25,8 +25,10 @@ static class PoetAirspace
     /// have left coverage, and the time between is not counted.</summary>
     private const long GapMs = 5 * 60_000;
 
+    /// <summary>Fca and At name an FCA/FEA and the moment whose definition to use (the route turns
+    /// them into an area search over its outline). Line: the outline is a flow line to cross.</summary>
     public sealed record Spec(string Alg, List<string> Items, bool Or, double Nm, List<double[]>? Poly,
-        int? AltMin, int? AltMax, DateTime From, DateTime To);
+        int? AltMin, int? AltMax, DateTime From, DateTime To, string? Fca = null, DateTime? At = null, bool Line = false);
 
     /// <summary>{"alg","items":"ZOB48,ZOB49","or":true,"nm":5,"poly":[[lat,lon],...],"amin","amax",
     /// "from":ISO,"to":ISO}. Null when anything required is missing or out of range.</summary>
@@ -42,7 +44,10 @@ static class PoetAirspace
             var items = (Str(r, "items") ?? "").ToUpperInvariant()
                 .Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Where(x => x.Length <= 12 && x.All(char.IsLetterOrDigit)).Distinct().Take(20).ToList();
-            if (alg != "area" && items.Count == 0) return null;
+            string? fca = alg is "fca" or "fcalist" ? Str(r, "fca")?.Trim() : null;
+            if (fca != null && (fca.Length is 0 or > 64)) return null;
+            if (alg is "fca" or "fcalist" && fca == null) return null;
+            if (alg is "sector" or "fix" or "center" && items.Count == 0) return null;
             if (!DateTime.TryParse(Str(r, "from"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var from)
                 || !DateTime.TryParse(Str(r, "to"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var to)
                 || to <= from || to - from > TimeSpan.FromHours(MaxHours)) return null;
@@ -63,7 +68,9 @@ static class PoetAirspace
             int? amin = alt && r.TryGetProperty("amin", out var a1) && a1.TryGetInt32(out var x1) ? x1 : null;
             int? amax = alt && r.TryGetProperty("amax", out var a2) && a2.TryGetInt32(out var x2) ? x2 : null;
             bool or = !(r.TryGetProperty("or", out var oe) && oe.ValueKind == JsonValueKind.False);
-            return new Spec(alg, items, or, nm, poly, amin, amax, DateTime.SpecifyKind(from, DateTimeKind.Utc), DateTime.SpecifyKind(to, DateTimeKind.Utc));
+            DateTime? at = DateTime.TryParse(Str(r, "at"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var a0)
+                ? DateTime.SpecifyKind(a0, DateTimeKind.Utc) : null;
+            return new Spec(alg, items, or, nm, poly, amin, amax, DateTime.SpecifyKind(from, DateTimeKind.Utc), DateTime.SpecifyKind(to, DateTimeKind.Utc), fca, at);
         }
         catch (JsonException) { return null; }
     }
@@ -175,6 +182,11 @@ static class PoetAirspace
                         if (SegNm(p.Lat, p.Lon, La(i), Lo(i), La(j), Lo(j)) <= s.Nm && (AltOk(i) || AltOk(j))) Mark(f, t);
                     }
                     break;
+                case "area" when s.Line:
+                    // A flow line: crossed by the leg from this point to the next.
+                    if (i + 1 < n && seg.TimeAt(i + 1) - t <= GapMs && (AltOk(i) || AltOk(i + 1))
+                        && CrossesLine(s.Poly!, La(i), Lo(i), La(i + 1), Lo(i + 1))) Mark("AREA", t);
+                    break;
                 case "area":
                     if (!AltOk(i)) break;
                     bool hit = Inside(s.Poly!, La(i), Lo(i));
@@ -215,10 +227,17 @@ static class PoetAirspace
     }
 
     /// <summary>True when the segment crosses any polygon edge (a corner cut between two points).</summary>
-    internal static bool Crosses(List<double[]> poly, double la1, double lo1, double la2, double lo2)
+    internal static bool Crosses(List<double[]> poly, double la1, double lo1, double la2, double lo2) =>
+        Crosses(poly, la1, lo1, la2, lo2, closed: true);
+
+    /// <summary>True when the segment crosses the open polyline.</summary>
+    internal static bool CrossesLine(List<double[]> line, double la1, double lo1, double la2, double lo2) =>
+        Crosses(line, la1, lo1, la2, lo2, closed: false);
+
+    private static bool Crosses(List<double[]> poly, double la1, double lo1, double la2, double lo2, bool closed)
     {
         static double Cr(double ax, double ay, double bx, double by, double cx, double cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-        for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++)
+        for (int i = closed ? 0 : 1, j = closed ? poly.Count - 1 : 0; i < poly.Count; j = i++)
         {
             double ex1 = poly[j][1], ey1 = poly[j][0], ex2 = poly[i][1], ey2 = poly[i][0];
             double d1 = Cr(ex1, ey1, ex2, ey2, lo1, la1), d2 = Cr(ex1, ey1, ex2, ey2, lo2, la2);

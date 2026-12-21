@@ -61,3 +61,13 @@ to one, skipped while the Pi is busy, so an open POET page cannot keep a core re
 - **Results join on post-ops legs**: callsign, airports where both sides have them, and the leg's
   `FlownTracks.Window` holding the first crossing time. Overflights the post-ops recorder never
   closed are not listed.
+
+## FCA/FEA history (`fca-history/`)
+
+TFMS sends FCAs and FEAs only while they are live, and `TfmsBridge` forgets them when they
+expire, so POET's FCA/FEA viewer and FCA searches had nothing to read. `Services/FcaHistory.cs`
+now appends each changed definition (signature dedupe that ignores the Updated time) to one JSONL
+file a day from the TFMS purge timer, kept 90 days. `AsOf(id, at)` gives the definition in force
+at a time; the FCA airspace searches turn it into an area spec with its floor and ceiling as the
+altitude band, and a flow-constrained line counts a crossing. Nothing before the first recorded
+day can be found. `GET /api/tfm/postops/fca?name&from&to` backs the viewer (31 days, 500 rows).

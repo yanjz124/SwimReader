@@ -813,6 +813,16 @@ static class TfmsRoutes
             string? asJson = qs["as"].ToString() is { Length: > 0 } aj ? aj : null;
             var spec = PoetAirspace.Parse(asJson);
             if (asJson != null && spec == null) return Results.BadRequest(new { error = $"bad airspace search (at most {PoetAirspace.MaxHours} hours)" });
+            // FCA/FEA searches run as an area search over the area's outline and altitude band,
+            // as it was defined at the timestamp (FcaHistory).
+            if (spec is { Alg: "fca" or "fcalist" })
+            {
+                var rec = ctx.FcaHistory?.AsOf(spec.Fca!, spec.At ?? spec.From);
+                if (rec == null) return Results.BadRequest(new { error = $"No FCA/FEA {spec.Fca} is on file for that time." });
+                bool line = string.Equals(rec.Shape, "line", StringComparison.OrdinalIgnoreCase);
+                if (rec.Points is not { } pts || pts.Count < (line ? 2 : 3)) return Results.BadRequest(new { error = $"{rec.Name ?? rec.Id} has no outline on file." });
+                spec = spec with { Alg = "area", Poly = pts, Line = line, AltMin = rec.FloorFt, AltMax = rec.CeilingFt };
+            }
             if (spec != null) { from = spec.From.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); to = spec.To.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
             var key = $"{days}|{from}|{to}|{by}|{q}|{group}|{limit}|{reveal}|{Rules(xc)}|{Rules(dq)}|{offt}|{ont}|{bin}|{asJson}";
             var now = DateTime.UtcNow;
@@ -958,6 +968,22 @@ static class TfmsRoutes
                 .Select(g => new { airport = g.Key, flights = g.Count() })
                 .OrderByDescending(x => x.flights).ThenBy(x => x.airport).Take(10).ToList();
             return Results.Json(new { chart, top }, ctx.JsonOpts);
+        });
+
+        // POET FCA/FEA Data Viewer (guide pp 15-19, Figures 14-15): the flow areas on file
+        // (FcaHistory) in force at some time in from..to, by name (* wildcards, blank = all).
+        app.MapGet("/api/tfm/postops/fca", (HttpContext c) =>
+        {
+            if (ctx.FcaHistory is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            var qs = c.Request.Query;
+            static DateTime? T(string? v) => DateTime.TryParse(v, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t) ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : null;
+            if (T(qs["from"]) is not { } from || T(qs["to"]) is not { } to || to < from || to - from > TimeSpan.FromDays(31))
+                return Results.BadRequest(new { error = "from and to are required, at most 31 days apart" });
+            var name = qs["name"].ToString();
+            if (name.Length > 64) return Results.BadRequest(new { error = "name too long" });
+            var rows = ctx.FcaHistory.Find(name, from, to).Take(500).ToList();
+            return Results.Json(new { enabled = true, first = ctx.FcaHistory.FirstDay(), rows }, ctx.JsonOpts);
         });
 
         // POET Map flown tracks (FlownTracks): the recorded ERAM positions of each listed leg, read

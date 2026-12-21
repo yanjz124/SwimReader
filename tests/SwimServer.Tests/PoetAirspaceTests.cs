@@ -94,4 +94,48 @@ public class PoetAirspaceTests
         Assert.Equal(Ms(T0.AddMinutes(2)), s.TimeAt(2));
         Assert.Null(s.OwnerAt(0));
     }
+
+    [Fact]
+    public void FcaSpecNeedsAnAreaAndAFlowLineIsCrossed()
+    {
+        Assert.Null(PoetAirspace.Parse("""{"alg":"fca","from":"2026-12-03T14:00Z","to":"2026-12-03T15:00Z"}"""));
+        var f = Spec("""{"alg":"fcalist","fca":"FCA_ZOB1","at":"2026-12-03T14:30Z","from":"2026-12-03T14:00Z","to":"2026-12-03T15:00Z"}""");
+        Assert.Equal("FCA_ZOB1", f.Fca);
+        Assert.Equal(T0.AddMinutes(30), f.At);
+        // A north-south line at 77.75W, crossed between minutes 2 and 3 (77.8W to 77.7W).
+        var line = f with { Alg = "area", Line = true, Poly = new() { new[] { 37.0, -77.75 }, new[] { 39.0, -77.75 } } };
+        var hit = Assert.Single(PoetAirspace.Find(line, new[] { Hour(("UAL1", Seg())) }, new Dictionary<string, (double, double)>()));
+        Assert.Equal(T0.AddMinutes(2), hit.At);
+    }
 }
+
+public class FcaHistoryTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "fca-test-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+    private static readonly DateTime T0 = new(2026, 12, 3, 14, 0, 0, DateTimeKind.Utc);
+
+    private static FcaHistory.Rec Area(string id, string name, DateTime updated, int floor = 100) =>
+        new(id, name, "FCA", "WEATHER", "ACTIVE", "DCC", T0, T0.AddHours(4), floor * 100, 60000, "polygon",
+            new() { new[] { 38.0, -78.0 }, new[] { 39.0, -78.0 }, new[] { 39.0, -77.0 } }, 12, updated);
+
+    [Fact]
+    public void RecordsChangesOnlyAndFindsAreasInForce()
+    {
+        var h = new FcaHistory(_dir);
+        Assert.Equal(1, h.Record(new[] { Area("A1", "FCA_ZOB1", T0) }, T0));
+        Assert.Equal(0, h.Record(new[] { Area("A1", "FCA_ZOB1", T0.AddMinutes(1)) }, T0.AddMinutes(1)));   // same definition
+        Assert.Equal(1, h.Record(new[] { Area("A1", "FCA_ZOB1", T0.AddMinutes(30), floor: 240) }, T0.AddMinutes(30)));
+        h.Record(new[] { Area("B2", "FEA_LANNA", T0.AddMinutes(40)) }, T0.AddMinutes(40));
+
+        var all = h.Find("", T0, T0.AddHours(1));
+        Assert.Equal(2, all.Count);
+        Assert.Equal(24000, all.Single(r => r.Id == "A1").FloorFt);          // the latest copy
+        Assert.Single(h.Find("fca_*", T0, T0.AddHours(1)));
+        Assert.Empty(h.Find("", T0.AddHours(5), T0.AddHours(6)));             // ended at T0+4h
+        Assert.Equal(10000, h.AsOf("A1", T0.AddMinutes(10))!.FloorFt);       // as defined then
+        Assert.Equal(24000, h.AsOf("A1", T0.AddHours(2))!.FloorFt);
+        Assert.Equal("2026-12-03", h.FirstDay());
+    }
+}
+

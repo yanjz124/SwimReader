@@ -23,6 +23,7 @@ const PA = {
   trkReadout: null,    // track shown by MULTI FUNC Z (§6.28), until Enter / CLR / a function key
   textReadout: null,   // emergency airport / bearing-range readout (§7.1-7.2), until Enter / CLR
   sigFirst: null,      // *F first slew point {lat, lon}, waiting for the second (§6.18)
+  keyLabel: null,      // label a Table D-3 key put in the Preview area ("RANGE", "MAP", ...)
 };
 
 // STARS F-key prefixes — real STARS keyboards have dedicated function keys for
@@ -72,6 +73,64 @@ const FKEY_CTRL_ACTION = {
   F7: "dcb-position",
   F8: "dcb-visible",
 };
+
+// TI 6191.409 Appendix D, Table D-3 (p. D-4): the TCW keys a PC (non-SUN) keyboard reaches
+// through Shift+F-keys and the navigation block. A `label` key puts its Table D-3 "On-screen
+// Label" in the Preview area, like the F-keys, and the typed rest runs on Enter; an `act` key
+// acts at once. F1-F11 without Shift keep the CRC layout (KNOWN-DEVIATIONS G25).
+const RPO_KEYS = {
+  "Shift+F1":  { act: "core" },      // CORE: same as MULTI FUNC I * (§4.9.2, p. 4-49)
+  "Shift+F2":  { label: "SITE" },    // §4.2.1, p. 4-23
+  "Shift+F3":  { label: "WX" },      // §4.6, p. 4-42
+  "Shift+F4":  { act: "mode" },      // MODE: grayed on our DCB, so ILL FNCT
+  "Shift+F5":  { act: "brite" },     // §4.10, p. 4-72: opens the BRITE submenu
+  "Shift+F6":  { label: "LDR" },     // §4.14.3, p. 4-95
+  "Shift+F8":  { act: "charsize" },  // §4.9.1, p. 4-47: opens the CHAR SIZE submenu
+  "Shift+F9":  { label: "PREF" },    // §4.1.3, p. 4-10
+  "Shift+F10": { label: "RR" },      // §6.1.1, p. 6-8
+  PageUp:      { label: "MAP" },     // §4.5.1, p. 4-37
+  PageDown:    { label: "RANGE" },   // §4.4.1, p. 4-33
+  Home:        { act: "cntr" },      // §4.4.3, p. 4-35
+  Delete:      { act: "clear" },     // §2.5, p. 2-12: CLEAR
+  Pause:       { label: "TG" },      // TGT GEN, Table 2-4
+  PrintScreen: { label: "RD" },      // F13, coordination messages (Table 2-4, §5.2)
+};
+function rpoKeyName(e) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return null;
+  if (/^F\d+$/.test(e.key)) return e.shiftKey ? "Shift+" + e.key : null;
+  return e.shiftKey ? null : e.key;
+}
+function openPopout(id) {
+  if (!window.dcb) return;
+  window.dcb.popout = id; window.dcb.popoutAnchorId = id; window.dcb.render();
+}
+// Returns true when the key was one of Table D-3's.
+function handleRpoKey(e) {
+  const name = rpoKeyName(e);
+  const k = name && RPO_KEYS[name];
+  if (!k) return false;
+  e.preventDefault();
+  if (k.label) {
+    window.StarsRestrict?.cancel();
+    PA.fpReadout = null; PA.trkReadout = null;
+    PA.textReadout = null; PA.sigFirst = null; window.StarsEmergency?.reset();
+    PA.response = "";
+    PA.buffer = k.label + "\n";
+    PA.keyLabel = k.label;
+    PA.f7Initiated = false; PA.caInitiated = false;
+    refreshPreview();
+    return true;
+  }
+  switch (k.act) {
+    case "core":     clearPreviewAndTools(); break;
+    case "clear":    window.dcb?.escape(); clearPreviewAndTools(); break;
+    case "mode":     setResponse("ILL FNCT"); break;
+    case "brite":    openPopout("BRITE"); break;
+    case "charsize": openPopout("CHARSIZE"); break;
+    case "cntr":     window.handleDcbClick?.("OFF_CNTR"); break;
+  }
+  return true;
+}
 
 // ── Wiring ──────────────────────────────────────────────────────────────────
 function mountPreview() {
@@ -139,6 +198,7 @@ function mountPreview() {
   // F1 release - clear hold-to-show-all-callsigns (RadarWindow.cs:3444-3450).
   document.addEventListener("keyup", (e) => {
     if (e.key === "F1") window.showAllCallsigns = false;
+    if (e.key === "PrintScreen" && !(e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA"))) handleRpoKey(e);
   });
   // End = MIN key (CRC Table 17). It inserts "MIN" into the preview area; the
   // tool itself runs from executeCommand: MIN + slew track 1 arms, MIN + slew
@@ -201,6 +261,10 @@ function onKeyDown(e) {
   // (KNOWN-DEVIATIONS G25), which leaves F11 alone. The CA key is Ctrl+F11 instead (below).
   if (e.key === "F11" && !e.ctrlKey) return;
 
+  // Table D-3 keys first: Shift+F3 must not fall through to plain F3. Print Screen is taken on
+  // keyup (Windows does not deliver its keydown to the page).
+  if (e.key !== "PrintScreen" && handleRpoKey(e)) return;
+
   // STARS F-key handling per CRC docs / RadarWindow.cs Window_KeyDown.
   if (e.key && /^(F\d+|Insert)$/.test(e.key)) {
     e.preventDefault();
@@ -259,6 +323,7 @@ function onKeyDown(e) {
       PA.buffer = (prefix === "F") ? prefix : prefix + "\n";
       PA.f7Initiated = prefix === "F";
       PA.caInitiated = false;
+      PA.keyLabel = null;
       refreshPreview();
     }
     return;
@@ -283,7 +348,7 @@ function onKeyDown(e) {
     // with clickedplane = false. Passing the last-clicked plane here turned every
     // "clear all" form (*T, MIN, **J …) into a per-track action on a stale target.
     const r = executeCommand(PA.buffer.trim(), { clickedPlane: null, enter: true });
-    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; PA.caInitiated = false; }
+    if (r !== "keep") { PA.buffer = ""; PA.f7Initiated = false; PA.caInitiated = false; PA.keyLabel = null; }
     refreshPreview();
     return;
   }
@@ -362,6 +427,7 @@ function clearPreviewAndTools() {
   PA.textReadout = null; PA.sigFirst = null;
   PA.f7Initiated = false; PA.caInitiated = false;
   PA.clickedPlane = null;
+  PA.keyLabel = null;
   window.StarsEmergency?.clearMarkers();
   cancelPendingTools();
   window.StarsRestrict?.cancel();
@@ -639,6 +705,20 @@ function executeCommand(line, opts = {}) {
   }
 
   // ── KeyCode commands the user can type explicitly ──────────────────────
+  // Table D-3 keys (handleRpoKey): the label the key put in the Preview area picks the command.
+  // Keyed on PA.keyLabel so that typing the same letters without the key changes nothing.
+  if (enter && PA.keyLabel && parts[0] === PA.keyLabel) {
+    const arg = parts.slice(1).join("");
+    switch (PA.keyLabel) {
+      case "RANGE": return cmdRange(arg);
+      case "MAP":   return cmdMap(arg);
+      case "LDR":   return cmdLeaderLength(arg);
+      case "SITE":  return cmdSite(arg);
+      // No preference sets (the DCB PREF button is grayed), target generator or
+      // coordination messages here.
+      case "PREF": case "TG": case "RD": setResponse("ILL FNCT"); return;
+    }
+  }
   if (parts[0] === "RR")       return cmdRangeRings(parts);       // 2528-2541
   if (enter && /^WX/.test(parts[0])) return cmdWeather(parts.join("")); // TI 6191.409 §4.6
   if (parts[0] === "RECENTER") return cmdRecenter(parts);         // 2558-2577
@@ -1644,10 +1724,73 @@ function processImpliedLocal(plane) {
 }
 
 // ── KeyCode.RngRing  "RR <interval>" + enter (RadarWindow.cs:2528-2541) ──
+// Range ring spacing, TI 6191.409 §6.1.1 (p. 6-8): 2, 5, 10 or 20 nm; another number is ILL
+// VALUE and anything else FORMAT. (DGScope took any number.)
 function cmdRangeRings(parts) {
   if (parts.length < 2) return;
-  const interval = parseFloat(parts[1]);
-  if (Number.isFinite(interval)) prefSet.RangeRingSpacing = Math.floor(interval);
+  const v = parts.slice(1).join("");
+  if (!/^\d+$/.test(v)) { setResponse("FORMAT"); return; }
+  if (![2, 5, 10, 20].includes(+v)) { setResponse("ILL VALUE"); return; }
+  prefSet.RangeRingSpacing = +v;
+  window.dcb?.render();
+  window.afterPrefChange?.();
+}
+
+// Display range, §4.4.1 (p. 4-33): 6 to the adapted maximum (512 here, as on the DCB button);
+// outside it RANGE LIMIT, non-numeric FORMAT.
+function cmdRange(arg) {
+  if (!/^\d+$/.test(arg)) { setResponse("FORMAT"); return; }
+  const n = +arg;
+  if (n < 6 || n > 512) { setResponse("RANGE LIMIT"); return; }
+  prefSet.Range = n;
+  window.recomputeScale?.();
+  window.dcb?.render();
+  window.afterPrefChange?.();
+}
+
+// Display / remove maps, §4.5.1 (pp. 4-37, 4-38): <n> toggles map n, <n>E shows it, <n>I removes
+// it, A removes every map. ILL MAP for a map that does not exist, FORMAT for other keys,
+// CAPACITY-MAX MAPS past 50 maps on screen. The manual numbers maps 1-749; vNAS adaptations use
+// higher numbers too (ZDC has 800), so any number this facility has is accepted.
+function cmdMap(arg) {
+  if (arg === "A") { window.handleDcbClick?.("MAPS_CLEAR"); return; }
+  const m = /^(\d+)([EI]?)$/.exec(arg);
+  if (!m) { setResponse("FORMAT"); return; }
+  const n = +m[1];
+  const map = (window.videoMaps || []).find(x => Number(x.starsId) === n);
+  if (!map) { setResponse("ILL MAP"); return; }
+  const want = m[2] === "E" ? true : m[2] === "I" ? false : !map.visible;
+  if (want === map.visible) return;
+  if (want && (window.videoMaps || []).filter(x => x.visible).length >= 50) { setResponse("CAPACITY-MAX MAPS"); return; }
+  window.handleMapToggle?.(map.starsId);
+  window.dcb?.render();
+}
+
+// Leader line length, §4.14.3 (p. 4-95): 0-7. The manual's keyboard form goes through the DCB
+// (LDR, SPACE to the LDR button, ENTER, the length, ENTER); here the length follows the LDR key
+// directly. Over 7 is RANGE LIMIT, non-numeric FORMAT.
+function cmdLeaderLength(arg) {
+  if (!/^\d+$/.test(arg)) { setResponse("FORMAT"); return; }
+  if (+arg > 7) { setResponse("RANGE LIMIT"); return; }
+  prefSet.LeaderLength = +arg;
+  window.dcb?.render();
+  window.afterPrefChange?.();
+}
+
+// Sensor selection, §4.2.1 (pp. 4-23, 4-24): + is Fused mode, Δ Multi-sensor, or a sensor ID.
+// The feed is already fused (SWIM carries no single-sensor picture), so + is accepted and
+// stays as it is; Multi-sensor and the adapted sensors answer RDR UNAVAIL, a number past the
+// adapted sensors RANGE LIMIT, and anything else ILL PARAM.
+function cmdSite(arg) {
+  if (arg === "+") return;
+  if (!arg) { setResponse("FORMAT"); return; }
+  if (arg === "," || arg === "Δ") { setResponse("RDR UNAVAIL"); return; }
+  const sites = window.starsState?.asrSites || [];
+  const hit = sites.some((s, i) => String(i + 1) === arg || String(s.id || "").toUpperCase() === arg ||
+    String(s.asrId || "").toUpperCase() === arg);
+  if (hit) { setResponse("RDR UNAVAIL"); return; }
+  if (/^\d+$/.test(arg)) { setResponse("RANGE LIMIT"); return; }
+  setResponse("ILL PARAM");
 }
 
 // ── Display / remove weather, TI 6191.409 §4.6 (keyboard form) ──────────────

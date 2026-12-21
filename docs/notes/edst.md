@@ -116,3 +116,9 @@ Routes, so the resolver fell through to `LookupPoint`, which matched a private a
 also AR22. `NasrService.IsRouteDesignator` (one or two letters and a number, not a NAVAID or fix)
 now keeps such tokens out of both resolvers: an airway NASR knows is expanded, anything else is
 reported unresolved. Test: `RouteDesignatorTests`.
+
+### Manual figures (2026-12-21)
+The figures of TI 6110.101 are images in the PDF, not text, so the Markdown extract has none. The
+PDF is in the private reference library (`sources/TI_6110_101.pdf`); render a page with
+`pdftoppm -r 150 -f N -l N` (PDF page N is anchor `#pN`). Figs 5-2/5-3 settled the GPD menu bar
+layout, and Fig 5-4 the map symbols.

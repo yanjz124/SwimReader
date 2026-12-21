@@ -128,19 +128,19 @@ History symbols age out based on wall-clock time, like real radar:
 ## DROPPED Flight Grace Period
 DROPPED flights remain visible for 1 minute after the last update, then disappear from the scope. This handles handoff transitions where the old center drops the track before the new center sends position. Server retains flight data for 60 minutes for API queries and event logs.
 
-## Sidebar Controls
-- Facility/sector selector (sets scope ownership for handoff display)
-- "Facility only" checkbox — strict filter: only show aircraft reported by selected ARTCC
-- Data block toggle (full/partial/off)
-- History count (0-10 symbols)
-- Velocity vector length (0-10 min)
-- Boundary layers: UHI, HI, LO, APP with per-category brightness sliders (UHI/HI/LO = long dashes `24 4`, APP = shorter dashes `12 4`)
-- NASR overlays: HI Awy, LO Awy, VORs (checkboxes)
-- NEXRAD weather radar: NX LVL selector (OFF/3/23/123) + brightness slider (0-100%)
-- Font size (8-14px)
-- Altitude filter (FL low/high)
-- Colors: `#cccc44` (ERAM yellow), `#ff4444` (emergency red)
-- 4-second render cycle matching SFDPS ~12s update cadence
+## Settings (no sidebar since 2026-12-21)
+The owner had the settings sidebar removed: the toolbar covers most of it. Its form controls are
+still in `scope.html`, hidden (`#sidebar-wrapper { display: none }`), because the toolbar
+(`getSelectVal('sel-vector')`, `setRangeVal('rng-bnd-hi', ...)`) and `saveSettingsToLocalStorage`
+use them as state. Do not delete one without moving its state to a variable first.
+- Options with no toolbar button are under SCOPE OPTIONS on `/eram` (`eram/index.html` `OPT_DEFS`).
+  They write `eram-settings` (or the `eram.bndSource` / `eram.bndAltFollow` keys); an open scope
+  applies them at once from the `storage` event (`applyScopeOptions` sets the hidden control and
+  fires its own handler). A new option needs a row in both lists.
+- Station actions are MCA commands: `XX EDST`, `XX RESTORE`, `XX TMU ON|OFF`, `XX SHARE`,
+  `XX FULL`, `XX REPLAY`, `XX FAC`, `XX SEC`, `XX VCI`, `XX OFFSET`.
+- The toolbar's Up/Down arrow moves the toolbar to the top or bottom edge (`setToolbarBottom`,
+  saved as `tbBottom`).
 
 ## Callsign Deduplication
 When a facility is selected, the same physical aircraft may exist as multiple GUFIs (one per ARTCC tracking it). The render loop deduplicates by callsign — for each callsign, only the GUFI whose controlling/reporting facility matches the selected facility is shown. This prevents stacked duplicate targets. Dedup applies to markers, history symbols, and velocity vectors. When "All" is selected (no facility), no dedup is applied.
@@ -151,7 +151,6 @@ When a facility is selected, the same physical aircraft may exist as multiple GU
 - History symbols rendered via `drawSymbolGeometry()` on canvas (CSS geometry, not font)
 - Font size adjustable at runtime; CHAR_W and LINE_H scale proportionally (0.625 and 1.25 of font size)
 - Leader lines are inline SVGs within the marker div
-- URL parameters persist sidebar state (facility, font size, history count, etc.)
 
 ## NEXRAD Weather Radar
 - Data source: Iowa State Mesonet WMS (n0q composite, 5-min updates)
@@ -194,7 +193,7 @@ When a facility is selected, the same physical aircraft may exist as multiple GU
 | `QP A [sector] <FLID>` | Acknowledge point-out (receiver: removes P; originator: P→A) |
 | `QP <FLID>` | Clear point-out indicator + FDB→LDB |
 | `QX <FLID>` | Drop a track from display (instant timeout — one-way, no restore) |
-| `XX VCI ON\|OFF` | Auto VCI on/off (bare `XX VCI` reports state) — mirrors the sidebar checkbox |
+| `XX VCI ON\|OFF` | Auto VCI on/off (bare `XX VCI` reports state) — same switch as SCOPE OPTIONS on /eram |
 | `XX OFFSET ON\|OFF` | Auto data block offset on/off (bare `XX OFFSET` reports state) |
 | `WR R <station>` | Display METAR for station in Response Area (e.g. `WR R DCA` or `WR R KDCA`) |
 | `LA <loc1> <loc2> [/<spd>\|T/<spd>\|T]` | Range/bearing between two locations; T = true bearing |
@@ -207,7 +206,7 @@ FLIDs can be callsign, CID, or squawk (beacon code). Per CRC spec: "Aircraft IDs
 **F-key shortcuts:** F1=QF, F2=QP, F4=QX, F5=QZ, F6=QU, F7=QL, F8=QQ, F9=QB; Shift+F2=QD, Shift+F7=WR, Shift+F8=QR. Each clears MCA and inserts the command prefix.
 
 ## Aftermarket Automation (not real ERAM, opt-in)
-Both live in the sidebar AUTOMATION panel, default OFF, persisted in localStorage, and toggleable from the MCA via `XX VCI ON|OFF` / `XX OFFSET ON|OFF`.
+Both are under SCOPE OPTIONS on /eram, default OFF, persisted in localStorage, and toggleable from the MCA via `XX VCI ON|OFF` / `XX OFFSET ON|OFF`.
 
 **Auto VCI** — checks a track in on frequency (VCI) `AUTO_VCI_ON_DELAY_MS` (2.5 min) after your sector takes control, and removes it `AUTO_VCI_OFF_DELAY_MS` (1 min) after control transfers away. Only VCI it set itself is auto-managed (`vciAutoManaged`), so a manual `//` toggle is never overridden.
 

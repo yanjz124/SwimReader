@@ -83,6 +83,9 @@ html.gtk .modal-head .source, html.gtk .modal-head .legend { color: var(--g-fg2)
 html.gtk .modal-body { background: var(--g-base) !important; color: var(--g-fg) !important; }
 html.gtk .modal-body th { background: var(--g-hdr) !important; color: var(--g-fg) !important; }
 html.gtk .modal-body td, html.gtk .modal-body td.desc, html.gtk .modal-body td.cmd, html.gtk .modal-body td.note, html.gtk .modal-body h3 { color: var(--g-fg) !important; border-color: var(--g-line) !important; }
+html.gtk .opt-grid label, html.gtk .opt-grid h3, html.gtk .opt-cmds, html.gtk .opt-cmds code { color: var(--g-fg) !important; border-color: var(--g-line) !important; }
+html.gtk .opt-grid .why { color: var(--g-fg2) !important; }
+html.gtk .opt-grid select { background: var(--g-base) !important; color: var(--g-fg) !important; border-color: var(--g-edge) !important; }
 html.gtk input[type=text], html.gtk input:not([type]), html.gtk input[type=search], html.gtk select {
     background: var(--g-base) !important; color: var(--g-fg) !important; border: 1px solid var(--g-entry-edge) !important; font: var(--g-ui) !important; border-radius: 0 !important; }
 

@@ -4959,14 +4959,8 @@ setInterval(() => {
 }, 500);
 
 // ════════════════════════════════════════════════════════════════════════════
-// Sidebar controls
+// Hidden setting controls (the old sidebar; state only, see eram.css #sidebar-wrapper)
 // ════════════════════════════════════════════════════════════════════════════
-document.getElementById('sidebar-toggle').addEventListener('click', function () {
-    const sidebar = document.getElementById('sidebar');
-    sidebar.classList.toggle('collapsed');
-    this.innerHTML = sidebar.classList.contains('collapsed') ? '&#9654;' : '&#9664;';
-});
-
 document.getElementById('sel-facility').addEventListener('change', function () {
     myFacility = this.value;
     mySectors.clear();
@@ -5080,8 +5074,10 @@ document.getElementById('chk-mca-kb').addEventListener('change', function () {
 });
 
 let preTmuLdbBrightness = 50;  // Store LDB brightness before TMU mode
-document.getElementById('chk-tmu').addEventListener('change', function () {
-    tmuMode = this.checked;
+// TMU mode (ours): LDBs off for a flow view. Was a sidebar box; now XX TMU ON|OFF.
+function setTmuMode(on) {
+    if (!!on === tmuMode) return;
+    tmuMode = !!on;
     if (tmuMode) {
         preTmuLdbBrightness = ldbBrightness;
         ldbBrightness = 0;
@@ -5093,7 +5089,7 @@ document.getElementById('chk-tmu').addEventListener('change', function () {
     document.body.classList.toggle('tmu-mode', tmuMode);
     invalidateAllMarkers();
     drawOverlay();
-});
+}
 
 // Single entry point for the Auto VCI toggle — used by both the sidebar
 // checkbox and the XX VCI ON/OFF command so they can't drift apart.
@@ -5136,9 +5132,6 @@ document.getElementById('chk-auto-offset').addEventListener('change', function (
     setAutoOffset(this.checked);
 });
 
-document.getElementById('btn-restore-blocks').addEventListener('click', function () {
-    restoreAllBlocks();
-});
 
 const chkMca = document.getElementById('chk-mca');
 const chkRa = document.getElementById('chk-ra');
@@ -5171,25 +5164,13 @@ if (chkTime) {
 //     saveSettingsToLocalStorage();
 // });
 
-// Share view: copy a link that reproduces this scope (facility, settings, map view, menu positions).
-document.getElementById('btn-share-view').addEventListener('click', async function () {
+// Share view (XX SHARE): copy a link that reproduces this scope (facility, settings, map view, menu positions).
+async function shareViewLink() {
     saveSettingsToLocalStorage();   // make sure eram-settings reflects the current view
-    const copied = await ViewLink.copy({
+    return ViewLink.copy({
         ls: ViewLink.collectLocal(['eram-settings', 'boxPos_', 'checklist-pos-']),
     });
-    if (copied) {
-        this.textContent = 'Copied';
-        setTimeout(() => { this.textContent = 'Copy view link'; }, 1500);
-    }
-});
-
-document.getElementById('btn-fullscreen').addEventListener('click', function () {
-    if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
-    } else {
-        document.exitFullscreen();
-    }
-});
+}
 
 // Font face: 'eram' (default, vEDST's ERAMv300), 'edst' (EDSTv300), 'mono' (DejaVu) or 'pixel'
 // (ERAMv110.ttf). Owner's choices 2026-12-21, ledger docs/fidelity/eram.md.
@@ -6491,6 +6472,60 @@ setInterval(() => {
 setInterval(() => { if (selectedGufi) showFlightDetail(selectedGufi); }, 5000);
 
 // ════════════════════════════════════════════════════════════════════════════
+// Scope options written by the /eram config page (SCOPE OPTIONS). The settings sidebar is
+// gone; its controls stay hidden and hold the state, so a change made on the config page in
+// another window is applied here by setting the hidden control and firing its own handler.
+// ════════════════════════════════════════════════════════════════════════════
+const SCOPE_OPTION_CONTROLS = [
+    // [settings key, control id, kind, invert]
+    ['facilityOnly', 'chk-facility-only', 'check'],
+    ['autoVci', 'chk-auto-vci', 'check'],
+    ['autoOffset', 'chk-auto-offset', 'check'],
+    ['scrollZoom', 'chk-scroll-zoom', 'check'],
+    ['mcaKb', 'chk-mca-kb', 'check'],
+    ['numinv', 'numpad-inverted', 'check', true],
+    ['showMapBg', 'chk-mapbg', 'check'],
+    ['mcaVisible', 'chk-mca', 'check'],
+    ['raVisible', 'chk-ra', 'check'],
+    ['timeVisible', 'chk-time', 'check'],
+    ['fontFace2', 'sel-fontface', 'select'],
+    ['boundaryStyle', 'sel-boundary-style', 'select'],
+];
+function applyScopeOptions(settings) {
+    for (const [key, id, kind, invert] of SCOPE_OPTION_CONTROLS) {
+        if (settings[key] === undefined) continue;
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (kind === 'check') {
+            const want = invert ? !settings[key] : !!settings[key];
+            if (el.checked !== want) { el.checked = want; el.dispatchEvent(new Event('change')); }
+        } else if (el.value !== String(settings[key])) {
+            el.value = String(settings[key]);
+            el.dispatchEvent(new Event('change'));
+        }
+    }
+    const nb = settings.nasrBrightness || {};
+    for (const [k, id] of [['centerlines', 'rng-centerlines'], ['proc', 'rng-proc']]) {
+        const el = document.getElementById(id);
+        if (el && nb[k] !== undefined && parseInt(el.value) !== nb[k]) {
+            el.value = nb[k];
+            el.dispatchEvent(new Event('input'));
+        }
+    }
+}
+window.addEventListener('storage', (e) => {
+    if (e.key === 'eram-settings' && e.newValue) {
+        try { applyScopeOptions(JSON.parse(e.newValue)); } catch (err) { console.warn('[ERAM] scope options:', err); }
+    } else if (e.key === 'eram.bndSource' && e.newValue) {
+        setBoundarySource(e.newValue);
+    } else if (e.key === 'eram.bndAltFollow' && e.newValue) {
+        const cb = document.getElementById('chk-bnd-altfollow');
+        const want = e.newValue === '1';
+        if (cb && cb.checked !== want) { cb.checked = want; cb.dispatchEvent(new Event('change')); }
+    }
+});
+
+// ════════════════════════════════════════════════════════════════════════════
 // URL-based settings persistence
 // ════════════════════════════════════════════════════════════════════════════
 function loadSettingsFromLocalStorage() {
@@ -6555,6 +6590,7 @@ function loadSettingsFromLocalStorage() {
         if (settings.scopeBckgrd !== undefined) scopeBckgrd = settings.scopeBckgrd;
         if (settings.scopeBcklght !== undefined) scopeBcklght = settings.scopeBcklght;
         if (settings.tbVisible !== undefined) window._tbVisible = settings.tbVisible;
+        if (settings.tbBottom !== undefined) setToolbarBottom(settings.tbBottom);
         // DB-fields toggles
         if (settings.showPortalFence !== undefined) showPortalFence = settings.showPortalFence;
         if (Number.isInteger(settings.fdbLdrDefault) && settings.fdbLdrDefault >= 0 && settings.fdbLdrDefault <= 3) fdbLdrDefault = settings.fdbLdrDefault;
@@ -6704,6 +6740,7 @@ function saveSettingsToLocalStorage() {
         stateBoundShow,
         stateBoundBrightness,
         tbVisible: window._tbVisible,
+        tbBottom: !!window._tbBottom,
         tbState: { bright: tbState.bright },
         // Map position/zoom
         mapCenter: map.getCenter(),
@@ -8366,7 +8403,7 @@ function processCommand(cmd) {
     // ═══════════════════════════════════════════════════════════════════════
     if (verb === 'XX') {
         const args = parts.slice(1).map(s => s.toUpperCase());
-        if (args.length === 0) return { feedback: [{ type: 'err', text: 'XX FAC <id> | XX SEC <sectors> | XX VCI|OFFSET ON|OFF | XX REPLAY [time]' }] };
+        if (args.length === 0) return { feedback: [{ type: 'err', text: 'XX FAC <id> | XX SEC <sectors> | XX VCI|OFFSET|TMU ON|OFF | XX EDST|RESTORE|SHARE|FULL | XX REPLAY [time]' }] };
 
         // XX VCI [ON|OFF] / XX OFFSET [ON|OFF] — the two aftermarket automations,
         // same switches as the sidebar checkboxes. Bare form reports the state.
@@ -8388,6 +8425,32 @@ function processCommand(cmd) {
                 { type: 'ok', text: 'ACCEPT' },
                 { type: 'info', text: label + ' ' + state },
             ] };
+        }
+
+        // Station actions that used to be sidebar buttons (the sidebar is gone; ledger
+        // docs/fidelity/eram.md "Settings sidebar removed"). All ours, not ERAM commands.
+        if (args[0] === 'EDST' || args[0] === 'DSIDE') {
+            if (!window.EramLink) return { feedback: [{ type: 'err', text: 'FUNCTION UNAVAILABLE' }] };
+            EramLink.openPartner(myFacility, stationSector());
+            return { feedback: [{ type: 'ok', text: 'ACCEPT' }, { type: 'info', text: 'D-SIDE OPENED' }] };
+        }
+        if (args[0] === 'RESTORE') {
+            restoreAllBlocks();
+            return { feedback: [{ type: 'ok', text: 'ACCEPT' }, { type: 'info', text: 'BLOCKS RESTORED' }] };
+        }
+        if (args[0] === 'TMU') {
+            const st = args[1];
+            if (st && st !== 'ON' && st !== 'OFF') return { feedback: [{ type: 'err', text: 'FORMAT' }, { type: 'info', text: 'XX TMU ON|OFF' }] };
+            setTmuMode(st ? st === 'ON' : !tmuMode);
+            return { feedback: [{ type: 'ok', text: 'ACCEPT' }, { type: 'info', text: 'TMU ' + (tmuMode ? 'ON' : 'OFF') }] };
+        }
+        if (args[0] === 'SHARE') {
+            shareViewLink();
+            return { feedback: [{ type: 'ok', text: 'ACCEPT' }, { type: 'info', text: 'VIEW LINK COPIED' }] };
+        }
+        if (args[0] === 'FULL') {
+            if (window.EramLink) EramLink.toggleFullscreen();
+            return { feedback: [{ type: 'ok', text: 'ACCEPT' }] };
         }
 
         // XX RP | XX REPLAY  — replay control. Delegates to the shared bar.
@@ -10370,9 +10433,6 @@ function stationSendVci() {
     for (const g of vciActive) { const f = flights.get(g); list.push({ gufi: g, callsign: f ? f.callsign : null }); }
     EramLink.send('vcistate', { list });
 }
-document.getElementById('btn-open-dside')?.addEventListener('click', () => {
-    if (window.EramLink) EramLink.openPartner(myFacility, stationSector());
-});
 
 // Save map position/zoom on pan/zoom (debounced)
 let _mapSaveTimer = null;
@@ -10384,10 +10444,6 @@ map.on('moveend', () => {
 window.idleOnPause = () => { if (_ws) { _ws.onclose = null; _ws.close(); _ws = null; } };
 window.idleOnResume = () => { connectWs(); };
 
-document.getElementById('cmd-help-btn').onclick = () => {
-    const p = document.getElementById('cmd-help-popup');
-    p.style.display = p.style.display === 'block' ? 'none' : 'block';
-};
 document.getElementById('numpad-inverted').addEventListener('change', saveSettingsToLocalStorage);
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -12758,16 +12814,20 @@ function buildToolbar() {
     const masterRow = document.createElement('div');
     masterRow.className = 'tb-master-row';
 
-    // Left gray bar with down arrow (toggles sidebar below toolbar)
+    // Left gray bar with the toolbar's Up/Down arrow (TI 6110.100 2.2.5, Fig 2-8): it moves the
+    // Master Toolbar between the top and bottom of the display. The manual's four containers
+    // (two top, two bottom) collapse to top and bottom here: the Master Toolbar is the only
+    // horizontal toolbar.
     const leftBar = document.createElement('div');
     leftBar.className = 'tb-side-bar';
     const arrowBtn = document.createElement('div');
     arrowBtn.className = 'tb-arrow-btn';
+    arrowBtn.title = 'Move the toolbar to the other edge of the display';
     arrowBtn.innerHTML = '<svg viewBox="0 0 10 18"><line x1="5" y1="2" x2="5" y2="14" stroke="#fff" stroke-width="1.5"/><polygon points="1,11 5,17 9,11" fill="#fff"/></svg>';
     arrowBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const sidebar = document.getElementById('sidebar');
-        if (sidebar) sidebar.classList.toggle('collapsed');
+        setToolbarBottom(!window._tbBottom);
+        saveSettingsToLocalStorage();
     });
     arrowBtn.addEventListener('mousedown', (e) => {
         if (e.button === 1) { e.preventDefault(); e.stopPropagation(); }
@@ -12810,6 +12870,13 @@ function buildToolbar() {
         refreshAllButtons();
     });
 }
+
+// Master Toolbar at the top or bottom of the display (the Up/Down arrow, 100 2.2.5).
+function setToolbarBottom(bottom) {
+    window._tbBottom = !!bottom;
+    document.body.classList.toggle('tb-bottom', window._tbBottom);
+}
+setToolbarBottom(window._tbBottom);
 
 function toggleMasterToolbar() {
     tbState.masterVisible = !tbState.masterVisible;

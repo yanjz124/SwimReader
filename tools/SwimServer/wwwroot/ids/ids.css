@@ -1,0 +1,163 @@
+/* Tower information display (/ids/{apt}). Colors measured off the tower display photos
+   (docs/fidelity/ids.md): navy-blue panel headers with white spaced capitals, black list panels
+   with yellow text, white-on-navy tiles, green position binders, the orange HOME button. */
+:root {
+    --hdr: #0a2a8c;
+    --hdr-hi: #2f7bd8;
+    --panel: #000;
+    --text: #ffff66;
+    --tile: #0b1460;
+    --frame: #6b7fae;
+    --nav: #0d2fb0;
+    --gray: #5e6066;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body.ids { font-family: "Consolas", "DejaVu Sans Mono", monospace; color: #fff; }
+
+/* The screen is a fixed 1600x900 surface, scaled to the window like a kiosk display. */
+.stage {
+    position: absolute; left: 0; top: 0; width: 1600px; height: 900px;
+    transform-origin: 0 0;
+    background: linear-gradient(180deg, #1d2b4a 0%, #26324b 45%, #1a2236 100%);
+    display: grid; grid-template-rows: 58px 1fr 66px;
+}
+
+/* ── system bar ───────────────────────────────────────────── */
+.sys {
+    background: linear-gradient(#fafafa, #e3e3e3); color: #000; display: grid;
+    grid-template-columns: 130px 1fr 420px 250px; align-items: center; padding: 0 6px;
+    font-family: Arial, sans-serif;
+}
+.sys .who { font-size: 11px; line-height: 1.25; }
+.sys .menus { display: flex; gap: 10px; font-size: 10px; }
+.sys .menus span { cursor: default; padding: 0 2px; }
+.sys .menus span:hover { background: #cfd8ee; }
+.sys .tools { display: flex; gap: 12px; padding-left: 6px; }
+.sys .tools i { display: inline-block; width: 26px; height: 26px; border-radius: 4px;
+    background: linear-gradient(#b8c4dc, #7f8fb2); opacity: .45; }
+.sys .msg { display: flex; align-items: center; gap: 4px; border: 1px solid #aaa; height: 34px; padding: 2px 4px; background: #fff; }
+.sys .msg .txt { flex: 1; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sys .msg button { font: 12px Arial; color: #889; background: #eee; border: 1px solid #bbb; padding: 2px 8px; }
+.sys .clock { font: 44px "DejaVu Sans Mono", Consolas, monospace; text-align: right; letter-spacing: 2px; }
+
+/* ── page area ────────────────────────────────────────────── */
+.page { position: relative; }
+.home { position: absolute; inset: 0; display: grid; grid-template-columns: 362px 912px 322px; gap: 2px; }
+.col { display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+
+.ph {
+    background: linear-gradient(var(--hdr-hi), var(--hdr)); color: #fff; text-align: center;
+    font: bold 17px "DejaVu Serif", Georgia, serif; letter-spacing: 2px; height: 22px; line-height: 22px;
+    border: 1px solid #000; flex: none; white-space: nowrap; overflow: hidden;
+}
+.ph.red { background: linear-gradient(#e04040, #8a1010); }
+.pb {
+    background: var(--panel); color: var(--text); border: 2px solid var(--frame); flex: 1; min-height: 0;
+    font: 21px "DejaVu Sans Mono", Consolas, monospace; padding: 4px 6px; overflow: hidden; position: relative;
+    line-height: 1.2;
+}
+.pb.wrap { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 18px; }
+.pb .none { color: #777; font-size: 15px; }
+.pb.gray { background: #9a9ca2; border-color: #777; }
+.pb.dim { background: rgba(0, 0, 0, .35); }
+.panel { display: flex; flex-direction: column; min-height: 0; }
+
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+
+/* center */
+.title {
+    background: linear-gradient(#1688e0, #08337e); text-align: center; color: #fff; height: 38px;
+    font: bold 28px "DejaVu Sans", Arial, sans-serif; letter-spacing: 9px; line-height: 38px;
+    border: 2px solid #4a6aa8; white-space: nowrap; overflow: hidden;
+}
+.mainrow { display: grid; grid-template-columns: 148px 1fr 118px; gap: 2px; height: 138px; border: 2px solid #4a6aa8; padding: 2px; background: #06123a; }
+.apt { display: flex; flex-direction: column; align-items: center; }
+.apt .id { color: #1e7de0; font: bold 34px "DejaVu Sans", Arial; line-height: 34px; }
+.apt .ltr { flex: 1; width: 120px; background: var(--tile); border: 3px solid #2c62d8; color: #fff; text-align: center;
+    font: bold 82px "DejaVu Sans", Arial; line-height: 92px; }
+.banner { background: #06123a; color: #fff; font: bold 22px "DejaVu Sans Mono", Consolas; padding: 6px 10px; overflow: hidden; }
+.banner.alert { background: #ff0000; }
+.xbox { position: relative; background: #000; color: #aaa; font: 14px Consolas; text-align: center; overflow: hidden; }
+.xbox.nodata::before, .xbox.nodata::after, .nodata-x::before, .nodata-x::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 140%; height: 3px; background: #ff1010;
+    transform-origin: center;
+}
+.xbox.nodata::before, .nodata-x::before { transform: translate(-50%, -50%) rotate(var(--xa, 49deg)); }
+.xbox.nodata::after, .nodata-x::after { transform: translate(-50%, -50%) rotate(calc(-1 * var(--xa, 49deg))); }
+
+.sat { display: grid; grid-template-columns: 148px 1fr; gap: 2px; height: 86px; border: 2px solid #8090b8; padding: 2px; background: rgba(6, 18, 58, .55); }
+.sat .sid { display: grid; grid-template-rows: 1fr 30px; grid-template-columns: 1fr 1fr; gap: 3px; }
+.sat .sid .n { grid-column: 1 / 3; text-align: center; font: bold 30px "DejaVu Sans", Arial; color: #fff; }
+.sat .sid .l, .sat .sid .r { background: var(--tile); border: 1px solid #2c62d8; text-align: center; font: 24px "DejaVu Sans", Arial; line-height: 28px; }
+.sat .met { border: 2px solid #8090b8; color: #fff; font: 24px "DejaVu Sans Mono", Consolas; padding: 6px 8px; background: rgba(0, 0, 0, .25); overflow: hidden; }
+.sat.empty { opacity: .5; }
+
+.lower { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; min-height: 0; }
+.lower .left { display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+.lower .pb { color: #ffff99; font-size: 17px; }
+.flags { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; height: 34px; flex: none; }
+.flag { display: grid; grid-template-columns: 76px 1fr; }
+.flag b { background: #ff5a1a; color: #fff; font: bold 18px Arial; text-align: center; line-height: 34px; }
+.flag span { background: #000; color: var(--text); font: bold 20px Consolas; line-height: 34px; padding-left: 4px; }
+.flag.off b { background: var(--gray); color: #bbb; }
+
+/* right */
+.hdr2 { display: grid; grid-template-columns: 1fr 100px 1fr; gap: 2px; height: 22px; }
+.hdr2 .v { background: #000; color: #ddd; border: 1px solid #888; text-align: center; font: 16px Consolas; line-height: 20px; }
+.altrow { display: grid; grid-template-columns: 1fr 112px; gap: 4px; height: 70px; }
+.altrow .alt, .altrow .atis { background: #000; border: 2px solid #666; text-align: center; }
+.altrow .alt { color: #fff; font: bold 40px "DejaVu Sans Mono", Consolas; line-height: 62px; }
+.altrow .atis { color: #19e219; font: bold 64px "DejaVu Sans", Arial; line-height: 64px; }
+.rwys { display: flex; justify-content: space-around; height: 80px; align-items: center; }
+.rwys .rw { min-width: 112px; height: 74px; padding: 0 10px; background: linear-gradient(#5b5f69, #1c1e24); border: 3px solid #111;
+    color: #fff; font: bold 62px "DejaVu Sans", Arial; text-align: center; line-height: 68px; }
+.windbox { position: relative; height: 110px; background: #000; border: 2px solid #777; color: #fff; text-align: center; overflow: hidden; }
+.windbox .w { font: bold 40px "DejaVu Sans Mono", Consolas; margin-top: 18px; }
+.windbox .s { font: 15px Consolas; color: #bbb; }
+.apch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: 46px; }
+.apch div { background: linear-gradient(#3e5a96, #101c46); border: 2px solid #8090b8; color: #7fd0ff; font: bold 36px "DejaVu Sans", Arial; text-align: center; line-height: 40px; }
+.rwind { height: 44px; background: #000; border: 2px solid #777; color: #fff; font: 19px Consolas; padding: 4px 8px; white-space: nowrap; overflow: hidden; }
+.timers { height: 56px; background: #5a5d66; border: 2px solid #777; color: #9aa; text-align: center; font: 18px "DejaVu Serif", Georgia; letter-spacing: 2px; line-height: 52px; }
+.sun { display: grid; grid-template-columns: 56px 1fr 1fr 56px; gap: 2px; height: 30px; }
+.sun b { background: #ff6a1a; color: #fff; font: bold 14px Arial; text-align: center; line-height: 30px; }
+.sun span { background: #000; color: var(--text); font: bold 24px Consolas; text-align: center; line-height: 30px; }
+.binders { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; flex: 1; padding: 2px; }
+.binders div { background: #2a6a3a; color: #9cb; border: 2px solid #1a3a22; border-radius: 3px; text-align: center;
+    font: bold 24px "DejaVu Sans", Arial; display: flex; align-items: center; justify-content: center; line-height: 1; cursor: not-allowed; opacity: .55; }
+
+/* ── page buttons ─────────────────────────────────────────── */
+.nav { display: grid; grid-template-columns: 104px repeat(11, 1fr) 210px 110px; gap: 3px; padding: 3px; background: #0a0e1c; }
+.nav button {
+    background: linear-gradient(#2a56e8, #0a24a0); color: #fff; border: 2px solid #4a70e0; border-radius: 3px;
+    font: bold 23px "DejaVu Sans", Arial; line-height: 1; cursor: pointer; padding: 0 2px;
+}
+.nav button.small { font-size: 17px; }
+.nav button.sel { background: linear-gradient(#1a4ad0, #06208a); color: #4fd0ff; }
+.nav button:disabled { background: linear-gradient(#5a5e78, #33364a); color: #9aa0b4; border-color: #4a4e66; cursor: not-allowed; }
+.nav button.sct { border-radius: 18px; font-size: 16px; }
+.nav button.emerg { background: linear-gradient(#ff3a2a, #b8100a); border-color: #ff6a5a; }
+.nav button.homeb { background: linear-gradient(#ffb020, #e06a00); color: #ffef40; border-color: #ffc060; }
+.nav button.emerg:disabled { background: linear-gradient(#8a4a46, #5a2a26); }
+
+/* ── sub pages (WX, ARPT INFO, RSTN) ──────────────────────── */
+.sub { position: absolute; inset: 0; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.sub .pb { font-size: 19px; color: #fff; white-space: pre-wrap; overflow: auto; }
+.sub table { border-collapse: collapse; font: 19px Consolas; color: var(--text); }
+.sub th { color: #fff; background: var(--hdr); padding: 2px 10px; font-weight: normal; }
+.sub td { border: 1px solid #333; padding: 2px 10px; text-align: center; }
+.sub .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; flex: 1; min-height: 0; }
+.sub .grid2 > .panel { min-height: 0; }
+
+/* ── dialogs ──────────────────────────────────────────────── */
+.dlg { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); background: #e8e8e8; color: #000; border: 2px solid #555;
+    font: 13px Arial; min-width: 360px; z-index: 20; box-shadow: 0 4px 16px #000a; }
+.dlg .t { background: linear-gradient(#5a7ac8, #2a4a98); color: #fff; padding: 4px 8px; font-weight: bold; }
+.dlg .b { padding: 10px; }
+.dlg input { width: 100%; font: 14px Consolas; padding: 3px; }
+.dlg .btns { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 10px; }
+.dlg button { font: 13px Arial; padding: 3px 14px; }
+.menu { position: fixed; background: #f4f4f4; color: #000; border: 1px solid #888; font: 12px Arial; z-index: 21; min-width: 200px; box-shadow: 2px 2px 6px #0006; }
+.menu div { padding: 4px 14px; cursor: default; }
+.menu div:hover:not(.off) { background: #3060c0; color: #fff; }
+.menu div.off { color: #999; }

@@ -834,6 +834,8 @@ MiscRoutes.Register(app, serverCtx);
 
 // Airport Operations board (/airport) — NASR runways + METAR, see AirportOpsRoutes
 AirportOpsRoutes.Register(app, serverCtx);
+// Tower information display (/ids/{apt}), see IdsRoutes
+IdsRoutes.Register(app, serverCtx);
 // APDS runway visual range + ISMC STDDS link status
 StddsRoutes.Register(app, serverCtx);
 

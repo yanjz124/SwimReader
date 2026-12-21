@@ -60,6 +60,7 @@ Page numbers are PDF pages unless a section number is given.
 | TFDM boards and Surface Manager (`/tfdm/...`) | FAA TFDM User Guide (Mar 2024); TFDM Data Operational User Guide (DOUG); Surface Working Group guide; SMP tech talks Part 1 and 2 | DOUG gives the SWIM element paths. The SMP tech talks hold the only five real Surface Manager screens. |
 | TMU workstation (`/tfm/ws`) | TSD-C Reference Manual 9.6 ch. 2-3; Thin Client Quick Start Guide | Webtop and window chrome. System > Shared Setups (share the layout and tool settings by a short hex code) is ours: no real TMU has it. |
 | TDLS position (`/tdls/{apt}/position`) | No FAA manual is published or in the folder. Photos of the real PHL TDLS screen (2017, `Real World Materials\Pictures`) win; vNAS vTDLS documentation and live TDES traffic fill the rest | PDC/DCL appear only in TFDM and CDM material. Per-feature sources and deviations: `docs/tdls-sim.md`. |
+| Tower information display (`/ids/{apt}`) | No IDS, ERIDS or NIDS manual is in the folder. Photos in `Real World Materials\Pictures\NIDS - ERIDS`: the ERIDS tower home page `BUR.png` (primary), `IAH.png`, `SAN.png`, the SCT pages, the PHL NIDS walk-through and the IDS4 pages | Locally typed panels (binders, timers, special info) are grayed. Ledger `docs/fidelity/ids.md`. |
 
 ## Feature-by-feature ledgers
 

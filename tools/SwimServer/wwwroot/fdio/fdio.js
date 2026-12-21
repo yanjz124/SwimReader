@@ -47,10 +47,35 @@
   function vline(strip, x, y0 = 0, y1 = 100) { const l = el("i", "ln"); Object.assign(l.style, { left: x + "%", top: y0 + "%", width: "1px", height: (y1 - y0) + "%" }); strip.appendChild(l); }
   function hline(strip, y, x0 = 0, x1 = 100) { const l = el("i", "ln"); Object.assign(l.style, { top: y + "%", left: x0 + "%", height: "1px", width: (x1 - x0) + "%" }); strip.appendChild(l); }
 
-  // Block areas a pen note can go in, per form: [block, x, y].
+  // Block areas a pen note can go in, per form: [block, x, y] where the note is written.
+  // En route anchors follow JO 7110.65 Fig 2-3-2; terminal cells are set below from the frame.
   const ENR_NOTE = { b13: [19, 40], b14: [19, 56], b14a: [19, 84], b17: [29, 70], b18: [38.5, 70], b20a: [60, 84], b22: [60.5, 52], b23: [65, 66], b26: [70, 84], b28: [90.5, 40], b29: [90.5, 84] };
-  const TERM_NOTE = { b8A: [31, 40], b8B: [31, 72], b9A: [62, 72], b9B: [70, 6], b9C: [70, 72] };
-  for (let i = 0; i < 9; i++) TERM_NOTE["b" + (10 + i)] = [82.6 + (i % 3) * 6.17, 4 + Math.floor(i / 3) * 33];
+  // Terminal: each note box is a cell of the printed frame, [x0, x1, y0, y1] in percent, so a
+  // double-click lands in the box it is inside rather than the nearest anchor point.
+  const T_ROWS = [0, 33.3, 66.6, 100];
+  const TERM_CELL = {
+    b8A: [30.1, 44.1, 33.3, 66.6], b8B: [30.1, 44.1, 66.6, 100],          // under the airports
+    b9B: [63, 81.5, 0, 33.3], b9D: [63, 81.5, 33.3, 66.6], b9C: [63, 81.5, 66.6, 100], // right of the route
+    b9A: [44.1, 63, 66.6, 100],
+  };
+  for (let i = 0; i < 9; i++) {
+    const c = i % 3, r = Math.floor(i / 3);
+    TERM_CELL["b" + (10 + i)] = [[81.5, 87.67, 93.83][c], [87.67, 93.83, 99.85][c], T_ROWS[r], T_ROWS[r + 1]];
+  }
+  const TERM_NOTE = {};
+  for (const [k, [x0, , y0]] of Object.entries(TERM_CELL)) TERM_NOTE[k] = [x0 + 0.5, y0 + 6];
+  // The box a double-click at (x, y) percent of a strip w x h px wants: the terminal cell it is
+  // inside, else the nearest anchor measured in pixels (percent of width and of height differ 8:1).
+  function noteBlockAt(term, x, y, w, h) {
+    if (term) for (const [k, [x0, x1, y0, y1]] of Object.entries(TERM_CELL)) if (x >= x0 && x < x1 && y >= y0 && y < y1) return k;
+    const pts = term ? Object.fromEntries(Object.entries(TERM_CELL).map(([k, [x0, x1, y0, y1]]) => [k, [(x0 + x1) / 2, (y0 + y1) / 2]])) : ENR_NOTE;
+    let best = null, bd = Infinity;
+    for (const [k, p] of Object.entries(pts)) {
+      const dd = Math.hypot((p[0] - x) * w / 100, (p[1] - y) * h / 100);
+      if (dd < bd) { bd = dd; best = k; }
+    }
+    return best;
+  }
 
   function enrFrame(s) {
     hline(s, 0); hline(s, 98.9); vline(s, 0); vline(s, 99.8);
@@ -476,12 +501,7 @@
     const s = e.target.closest(".strip"); if (!s) return;
     const r = s.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 100;
-    const map = s.classList.contains("enr") ? ENR_NOTE : TERM_NOTE;
-    let best = null, bd = 1e9;
-    for (const [blk, p] of Object.entries(map)) {
-      const dd = Math.hypot((p[0] - x) / 1.0, (p[1] - y) / 6.1);
-      if (dd < bd) { bd = dd; best = blk; }
-    }
+    const best = noteBlockAt(!s.classList.contains("enr"), x, y, r.width, r.height);
     if (!best) return;
     const box = $("note"), inp = $("noteIn");
     box.hidden = false; box.style.left = e.clientX + "px"; box.style.top = e.clientY + "px";

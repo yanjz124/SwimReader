@@ -5774,10 +5774,10 @@ which carries a one-line body so a hand `curl` reads as a gate rather than as a 
 Cleaned up 2026-12-20 at the user's request ("so much stuff and duplicate things"). Groups:
 SCOPES (ERAM, STARS, ASDE-X, TMU WORKSTATION), FLIGHTS, AIRPORTS & WEATHER, RESEARCH, and the
 operator-only SYSTEM group. **The TMU workstation is the one card for every TFM tool**: TSD,
-FSM/demand, NAS Monitor, TBFM, TFDM, EDST, FDIO, advisories, RT-FSA, metering report, PRD, POET
+FSM/demand, NAS Monitor, TBFM, TFDM, EDST, advisories, RT-FSA, metering report, PRD, POET
 and diversion recovery all open from its menus, so they have no home card (the user's call). Pages
 whose data a realistic tool already shows (`/sectors`, `/tfm`, `/tfm/flow`, `/tfm/aptc`, `/edct`)
-are hidden too. Every route still answers; the list is a comment in `home/index.html`. A new TFM
+are hidden too. FDIO has its own card under AIRPORTS & WEATHER as well (user, 2026-12-21). Every route still answers; the list is a comment in `home/index.html`. A new TFM
 tool goes in the workstation's `apps` and Applications menu (`tfmws/ws.js`), not on the home page.
 
 **Each card shows when its page last changed.** `data-src` names the page's files relative to

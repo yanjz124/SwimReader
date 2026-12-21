@@ -12,6 +12,7 @@ Sources:
 | Feature | Source | Status | Ours / reason |
 |---|---|---|---|
 | FDB lines 0-4, field E priority | 100 ch. 4; CRC | REAL | |
+| FDB leader: NE ends at line 1 (between lines 1 and 2), SE and SW the same; length 0-3; LDB east or west only | 100 §4.14, Figs 4-26 to 4-28 | REAL | N, E, W and NW have no manual figure and keep CRC's anchor. Not built: the short call sign rule for W/SW (leader to the end of line 1, Fig 4-28) |
 | CODE / SPEED / VRI toggles | 100 ch. 4 | REAL | VRI rate is a client Mode C slope (SFDPS publishes no rate) |
 | Non-RVSM box, non-ADS-B "A" | 100 ch. 4 | REAL | Null (never flagged) when the plan has no codes |
 | V symbol for 1200, H for holding | 100 ch. 4 | APPROX | Holding is radar-derived (ArrivalWatch), not ERAM hold data |

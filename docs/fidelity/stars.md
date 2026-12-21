@@ -16,6 +16,9 @@ features and points there; it does not repeat it.
 |---|---|---|---|
 | FDB / PDB / LDB / SDB layout and fields | 409 §2.11-2.13, Figs 2-20 to 2-23 (PR 85, 132) | REAL | G26-G28 |
 | Position and target symbols | 409 §2.11 | REAL | |
+| FDB time-share: field 3 altitude / scratchpad 1 / scratchpad 2 ("+" in field 4), field 5 ground speed / type / requested altitude; a field with nothing to alternate stays steady; LA/CA pin the altitude | 409 §2.12 "Alternating fields", Fig. 2-20 | REAL | Destination fallback (DGScope) removed; the cycle timing (2.0 / 1.5 / 2.0 / 1.5 s) is adaptation, not in the manual, kept from DGScope (G12) |
+| FDB line 3 as fields 6 and 7 side by side (reported code, ATPA, DA / blinking assigned code, A###) | 409 Fig. 2-20 | REAL | |
+| Leader length 0-7 (eight lengths, about 0 to 1.5 in) and eight directions | 409 §4.14.1-4.14.3, Fig. 4-20 | REAL | Length 0 still draws a short stub, as in CRC Fig. 33 (CRC) |
 | SSA content | 409 Fig 2-24 | REAL | |
 | Ownership colors (white owned, green other, cyan, yellow PO, red CA) | CRC | CRC | 409 is silent on exact shades |
 | Emergency SPC colors only its own two characters | CRC | CRC | DGScope reddened the block; dropped |

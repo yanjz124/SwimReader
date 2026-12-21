@@ -1616,26 +1616,24 @@ function buildDataBlock(t, fp) {
   if (fp?.PendingHandoff) handoffchar = fp.PendingHandoff.slice(-1);
   else if (pilotAlt != null && !coasting) handoffchar = "*";
 
-  // ── destination — Aircraft.cs:387-406 ───────────────────────────────────
-  let destination;
-  if (!fp?.Destination) destination = altstring;
-  else if (fp.Destination.trim() !== "" && fp.Destination !== "unassigned")
-    destination = fp.Destination.padEnd(3);
-  else destination = String((dbAlt / 100) | 0).padStart(3, "0");
+  // ── FDB line 2 time-share (TI 6191.409 Rev 30 §2.12 "Alternating fields", Fig. 2-20) ──
+  // Field 3 cycles Mode C altitude with scratchpad 1 and scratchpad 2; field 5 cycles ground speed
+  // (with flight rules and category) with aircraft type and requested altitude. "A field's
+  // displayed data may cycle among two or three items", so a field with nothing to alternate
+  // stays put: no scratchpad, the altitude is steady. DGScope filled the empty slot with the
+  // destination airport, which is in no field of Fig. 2-20 (field 3's exit fix/gate is an
+  // adapted fix, not the airport), so it is gone. While scratchpad 2 shows, "+" is in field 4
+  // ("+ = Second scratchpad displayed in field 3"); a pending handoff keeps field 4.
+  // LA/CA pin the altitude (altPinned).
+  const sp1 = (!altPinned && fp?.Scratchpad1) ? fp.Scratchpad1.padEnd(3) : null;
+  const sp2 = (!altPinned && fp?.Scratchpad2) ? fp.Scratchpad2.padEnd(3) : null;
+  const yscratch = sp1 ?? altstring;
+  const yscratch2 = sp2 ?? sp1 ?? altstring;
+  const f4sp2 = (sp2 && handoffchar === " ") ? "+" : handoffchar;
 
-  // ── yscratch / yscratch2 — Aircraft.cs:407-428 ──────────────────────────
-  const yscratch = altPinned ? altstring : (fp?.Scratchpad1 ? fp.Scratchpad1.padEnd(3) : destination);
-  let yscratch2;
-  if (altPinned) yscratch2 = altstring;
-  else if (fp?.Scratchpad2) yscratch2 = fp.Scratchpad2.padEnd(3) + "+";
-  else if (fp?.Scratchpad1) yscratch2 = fp.Scratchpad1.padEnd(3);
-  else yscratch2 = destination;
-
-  // ── type / reqalt — Aircraft.cs:430-450 ─────────────────────────────────
-  let type;
-  if (!fp?.AircraftType) type = `${String((dbSpeed / 10) | 0).padStart(2, "0")}${vfrchar}${catchar}`;
-  else if (fp.AircraftType.trim() !== "") type = fp.AircraftType.padEnd(4);
-  else type = `${String((dbSpeed / 10) | 0).padStart(2, "0")}${vfrchar}${catchar}`;
+  // ── type / reqalt (field 5) ─────────────────────────────────────────────
+  const speedField = `${String((dbSpeed / 10) | 0).padStart(2, "0")}${vfrchar}${catchar}`;
+  const type = (fp?.AircraftType && fp.AircraftType.trim() !== "") ? fp.AircraftType.padEnd(4) : speedField;
   // Requested altitude takes the type field's place while shown. F R A [E|I] Enter sets it for every
   // FDB at this position, F R A [E|I] + slew for one track (TI 6191.409 §6.13.23-24); a per-track
   // choice wins over the position-wide one.
@@ -1647,22 +1645,16 @@ function buildDataBlock(t, fp) {
     : type;
 
   // ── FDB line-2 variants — character columns ─────────────────────────────
-  //   0-2  left field  (altitude / scratchpad / destination)
-  //   3    handoff recipient, directly after the left field     "027Q08VI"
-  //   speed phase:  speed 4-5, flight rules 6 (V/E), category 7  "090 29 H", "100 30V"
-  //   type phase:   type (or R###) right after the handoff letter  "BOS E145", "BOSQB738"
+  //   0-2  field 3 (altitude / scratchpad 1 / scratchpad 2)
+  //   3    field 4: handoff recipient, "*" pilot-reported altitude, "+" scratchpad 2
+  //   4-   field 5: speed 4-5, flight rules 6 (V/E), category 7; or type; or R###
   // A real STARS handoff ("027Q08VI", N157MR) has the handoff letter right after the
   // altitude and the speed right after it, as do the older CRC figures ("090 29 H",
-  // "140*16"). Some newer CRC screenshots ("072 D28", "089  02 F^") shift the speed a
-  // column right; the real scope wins. The CRC figures also put the type in column 5
-  // ("BOS  E145"); it follows the same rule as the speed here instead.
+  // "140*16"). Field 4 is one column because CRC adapts one-character TCPs.
   const speed10 = String((dbSpeed / 10) | 0).padStart(2, "0");
   const fdb1line2 = `${altstring}${handoffchar}${speed10}${vfrchar}${catchar}`;
-  const fdb2line2 = `${yscratch}${handoffchar}${reqalt}`;
-  let fdb3line2;
-  if (!yscratch2)                  fdb3line2 = `${yscratch}${handoffchar}${type}`;
-  else if (yscratch2.length === 4) fdb3line2 = `${yscratch2}${handoffchar}${type}`;   // "+" pushes it one column right
-  else                              fdb3line2 = `${yscratch2}${handoffchar}${type}`;
+  const fdb2line2 = `${yscratch}${handoffchar}${type}`;
+  const fdb3line2 = `${yscratch2}${sp2 ? f4sp2 : handoffchar}${reqalt}`;
 
   // ── Mode (FDB / LDB) — Aircraft.cs:464 ─────────────────────────────────
   // DGScope: `if (FDB || ShowCallsignWithNoSquawk)` else LDB. We compute
@@ -1694,19 +1686,22 @@ function buildDataBlock(t, fp) {
       lines.push(variants[ClockPhase.phase] ?? fdb1line2);
 
       // ── FDB line 3 — Aircraft.cs:516-537 ─────────────────────────────
-      //   AssignedSquawk mismatch → "{squawk} {assigned}"
-      //   else if ATPAMileageNow → mileage.toFixed(2)
-      //   else                   → " "
       const assigned = fp?.AssignedSquawk ? String(fp.AssignedSquawk).padStart(4, "0") : "";
-      // Field 6 conditions timeshare when more than one applies (Rev 30 Fig. 2-20); "DA" is the
-      // ADS-B duplicate target address condition.
-      const f6 = [];
-      if (assigned && t.Squawk !== assigned) f6.push(`${t.Squawk ?? ""} ${assigned}`);
-      else if (t.ATPAMileageNow != null)     f6.push(Number(t.ATPAMileageNow).toFixed(2));
+      // Line 3 is two fields side by side (Rev 30 Fig. 2-20, "66666 7777"), each time-sharing
+      // when more than one of its conditions applies. Field 6: reported beacon code in a
+      // mismatch, ATPA in-trail distance, DA (ADS-B duplicate target address). Field 7: the
+      // assigned beacon code in a mismatch (blinking), assigned altitude "A###" (entered as
+      // "+ddd" + slew, §5.6.3).
+      const mismatch = !!(assigned && t.Squawk !== assigned);
+      const f6 = [], f7 = [];
+      if (mismatch) f6.push(t.Squawk ?? "");
+      if (t.ATPAMileageNow != null) f6.push(Number(t.ATPAMileageNow).toFixed(2));
       if (daShown(t)) f6.push("DA");
-      // Assigned altitude, "A" + 3 digits, entered as "+ddd" + slew (§5.6.3; field 7 of Fig. 2-20).
-      if (t._assignedAlt != null) f6.push("A" + String((t._assignedAlt / 100) | 0).padStart(3, "0"));
-      lines.push(f6.length ? f6[ClockPhase.phase % f6.length] : " ");
+      if (mismatch) f7.push(Math.floor(Date.now() / 500) % 2 === 0 ? assigned : "    ");
+      if (t._assignedAlt != null) f7.push("A" + String((t._assignedAlt / 100) | 0).padStart(3, "0"));
+      const f6s = f6.length ? f6[ClockPhase.phase % f6.length] : "";
+      const f7s = f7.length ? f7[ClockPhase.phase % f7.length] : "";
+      lines.push(f7s ? `${f6s.padEnd(5)} ${f7s}` : (f6s || " "));
     } else {
       // ShowCallsignWithNoSquawk but not FDB — Aircraft.cs:541-554.
       // Line 2 is the altstring + handoff + vfr + cat triplet (no time-share).
@@ -3669,7 +3664,7 @@ function handleNumAdjust(id, dir) {
       break;
     case "LDR_LEN":
       // RadarWindow.cs:4178-4199 dcbLdrLenButton — ±1 step, clamp 0..8.
-      prefSet.LeaderLength = clamp(prefSet.LeaderLength + dir, 0, 8);
+      prefSet.LeaderLength = clamp(prefSet.LeaderLength + dir, 0, 7);   // eight lengths, 0-7 (409 §4.14.3)
       break;
     case "LDR_DIR": {
       // RadarWindow.cs:3694-3722 (DcbLdrDirButton_Down) + 3725-3753 (_Up).
@@ -3997,7 +3992,7 @@ function applyUrlState() {
   const n = (k) => { const v = q.get(k); return v != null ? +v : null; };
   if (n("r")  != null) prefSet.Range = n("r");
   if (n("rr") != null) prefSet.RangeRingSpacing = n("rr");
-  if (n("ll") != null) prefSet.LeaderLength = n("ll");
+  if (n("ll") != null) prefSet.LeaderLength = Math.max(0, Math.min(7, n("ll")));
   if (n("ptl") != null) prefSet.PTLLength = n("ptl");
   const maps = q.get("maps");
   if (maps != null) _urlMapIds = maps === "" ? [] : maps.split(",").map(Number).filter(Number.isFinite);

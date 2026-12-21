@@ -160,19 +160,12 @@ shape.
   overlap points when brightness > 70%.
 - **Test:** Side-by-side comparison of crossed map lines.
 
-### G12 — 3-line FDB timeshare not yet rotating (Phase 3b)
-- **What:** WPF cycles between 3 FDB variants on a 1.5s timeshare
-  (altitude+speed, scratchpad+reqalt, scratchpad2+type). Phase 3b shows
-  variant 1 (altitude+speed+flight-rule+category) only.
-- **Why:** The variant content + cycle-state lives in
-  `Aircraft.RedrawDataBlock` between three `TransparentLabel` instances;
-  porting the full state machine fits better in a Phase 3 polish pass.
-- **Workaround:** Static variant 1. All other variant data still rendered
-  in the data block (just not as a cycle).
-- **Closeness:** ≥80% of information visible at any instant. Misses the
-  scratchpad+reqalt and scratchpad2+type variants.
-- **Test:** Polish commit before Phase 4 will turn the cycle on; existing
-  unit test in PHASE-NOTES gets re-verified.
+### G12 — FDB time-share timing is DGScope's
+- **What:** The FDB cycles altitude+speed, scratchpad 1+type, altitude+speed, scratchpad 2 (or 1)+
+  requested altitude, on DGScope's ONE_TWO_ONE_THREE clock (2.0 / 1.5 / 2.0 / 1.5 s).
+- **Why:** TI 6191.409 §2.12 says which fields alternate (Fig. 2-20) but not how long each item
+  shows or which field 3 item pairs with which field 5 item; both are site adaptation.
+- **Closeness:** contents per the manual; only the timing and pairing are ours.
 
 ### G13 — Leader start point uses circle approximation (Phase 3b)
 - **What:** WPF reads `PositionIndicator.BoundsF` (the rendered glyph's

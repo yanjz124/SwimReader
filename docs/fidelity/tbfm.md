@@ -31,7 +31,7 @@ horizons, PGUI); **NY** = real TGUI screenshot (TMA New York). None in the repo.
 | Reference points | 6480.10 2.3.25 | APPROX | This airport's runways (THD), meter fixes and arcs from the schedules; no adapted reference point list on the feed |
 | Super category | 6480.10 2.3.39 | APPROX | Derived from the aircraft type; TBFM MIS carries no wake class |
 | Past side of a graph | none | APPROX | Undercounts: TBFM stops scheduling a flight once it lands, and the window footer says so |
-| Reader lines | 6480.10 2.3.26 | OPEN | Not built |
+| Reader lines: vertical while the middle button is held, horizontal while the right is, both together | 6480.10G 2.3.26 | REAL | White, following the pointer; the manual gives no color or readout, so none is drawn |
 | Timeline offset | 6480.10 2.3.37, 2.3.60 | APPROX | Timeline Setup "Offset (min below now)", 0-30 min, URL `off=`; the real offset is adapted per timeline, the choices are ours |
 
 ## PGUI

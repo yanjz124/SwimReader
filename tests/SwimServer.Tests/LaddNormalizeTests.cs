@@ -9,6 +9,9 @@ namespace SwimServer.Tests;
 /// that ever stops being true, a lower-case Mode S hex (which is how SFDPS publishes them) stops
 /// matching the list and a blocked aircraft is published. Nothing would error.</para>
 /// </summary>
+// LaddService holds the blocked list in static state, so every class that sets it runs in one
+// collection: in parallel one class clears the list while another is asserting on it.
+[Collection("LaddState")]
 public class LaddNormalizeTests
 {
     private static void WithList(IEnumerable<string> ids, Action body)

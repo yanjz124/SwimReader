@@ -4374,7 +4374,8 @@ mode, range and which side is ETA live in the URL (`?mode=pt&win=90&tl=27L,28`).
   `tbfm/tgui-graph.js` (IIFE, `window.TguiGraph`, reads the page through `window.TguiHost`).
   `TguiModel.loadSeries` follows Tables 2-8/2-9: a line graph counts a centered window each
   minute, a bar graph counts blocks fixed to the hour or sliding from now. Up to 4 graphs of
-  4 plots, settings in `localStorage['tgui.graph.v1']`. The past side undercounts, since TBFM
+  4 plots, settings in `localStorage['tgui.graph.v1']`. Reader lines (2.3.26): hold the middle
+  button for a vertical line, the right for a horizontal one. The past side undercounts, since TBFM
   drops a flight once it lands. **Timeline offset** (`off=`, 0-30 min) moves the reference line
   up so recent past stays on screen.
 - **Type parsing**: TBFM's `typ` is `A321/L`, sometimes wake-prefixed `H/B763/L`; taking the

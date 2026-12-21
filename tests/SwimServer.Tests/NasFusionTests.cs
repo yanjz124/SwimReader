@@ -8,6 +8,7 @@ namespace SwimServer.Tests;
 /// landing in fields nothing read (every counter healthy, scope correctly blank) and the
 /// cache-busting no-op (every clean-browser check passing regardless).
 /// </summary>
+[Collection("LaddState")] // shares LaddService static state with LaddNormalizeTests
 public class NasFusionTests
 {
     private static NasFusion Fuse(

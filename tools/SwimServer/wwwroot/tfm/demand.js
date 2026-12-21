@@ -254,7 +254,7 @@ function drawGraph(host, opts) {
         // FSM draws a vertical grid line at every hour.
         if (i > 0 && new Date(b.start).getUTCMinutes() === 0)
             svg.appendChild(el('line', { x1: x, x2: x, y1: padT, y2: H - padB, class: 'grid' }));
-        const g = el('g', { class: 'bar' + (opts.pickable && picked && picked.side === opts.side && picked.start === b.start ? ' pick' : ''),
+        const g = el('g', { class: 'bar' + (opts.pickable && picked && picked.side === opts.side && b.start >= Math.min(picked.start, picked.end ?? picked.start) && b.start <= Math.max(picked.start, picked.end ?? picked.start) ? ' pick' : ''),
                             'data-i': i, 'data-side': opts.side });
         g.appendChild(el('rect', { x, y: padT, width: bw, height: H - padT - padB, class: 'hit' }));
         let acc = 0;
@@ -373,31 +373,16 @@ function fsmTable(cols, rows) {
 // ── flight list for a clicked bar ───────────────────────────────────────────
 
 function renderList() {
-    const box = $('list');
-    if (!picked || !data) { box.hidden = true; return; }
+    if (!picked || !data) { FsmFlightList.hide(); return; }
     const bins = picked.side === 'a' ? window._binsA : window._binsD;
     const b = bins && bins.find(x => x.start === picked.start);
-    if (!b) { box.hidden = true; return; }
-    const arr = picked.side === 'a';
-    const st = k => STATUS.find(x => x.k === k) || STATUS[STATUS.length - 1];
-    const rows = b.flights.slice().sort((x, y) => Date.parse(x.t) - Date.parse(y.t));
-    box.hidden = false;
-    // Drawn as FSM's Flight List window: title bar, the element/time heading, a Current Info box
-    // naming the data and the filter, and the list itself.
-    const t1 = b.start + b.min * 60000 - 60000;
-    const cols = ['ACID', arr ? 'ORIG' : 'DEST', 'TYPE', 'ETD', 'ETA', 'EDCT', arr ? 'AFIX' : 'DFIX', 'CENTER', 'CARRIER', 'STATUS'];
-    box.innerHTML = `<div class="fsm-wt">Flight List: ${esc(data.apt)} ${fsmStamp(data.ts)}<button type="button" class="fsm-x" id="lclose" title="Close">&times;</button></div>
-        <div class="fsm-title"><b>${esc(data.apt)}</b><span>${new Date(data.ts).toISOString().slice(5, 10).replace('-', '/')}/${new Date(data.ts).getUTCFullYear()}</span><span>${hhmm(data.ts)}Z</span></div>
-        <fieldset class="fl-info"><legend>Current Info</legend>
-            <div><b>Data:</b> ${arr ? 'Arrivals' : 'Departures'}</div>
-            <div><b>Filter(s):</b> ${arr ? 'ETA' : 'ETD'} between ${ddhm(b.start)} and ${ddhm(t1)}</div>
-        </fieldset>
-        <div class="fl-scroll">${fsmTable(cols, rows.map(f => `<td>${f.cs ? `<a href="/track/${encodeURIComponent(f.cs)}">${esc(f.cs)}</a>` : ''}</td>
-            <td>${esc(f.other || '')}</td><td>${esc(f.type || '')}</td><td>${f.etd ? preTime(f.etdPre, f.etdFed, f.etd) : '-'}</td><td>${f.eta ? preTime(f.etaPre, f.etaFed, f.eta) : '-'}</td>
-            <td>${f.edct ? ddhm(f.edct) : '-'}</td><td>${esc((arr ? f.afix : f.dfix) || '-')}</td><td>${esc(f.ctr || '')}</td><td>${esc(f.car || '')}</td>
-            <td><i style="background:${st(f.st).col}"></i>${esc(st(f.st).arr)}</td>`))}</div>
-        <div class="fl-foot">Total Flights: ${rows.length}</div>`;
-    $('lclose').onclick = () => { picked = null; render(); };
+    if (!b) { FsmFlightList.hide(); return; }
+    // Shift-click on a second bar extends the list over every bin between the two.
+    const lo = Math.min(picked.start, picked.end ?? picked.start), hi = Math.max(picked.start, picked.end ?? picked.start);
+    const span = bins.filter(x => x.start >= lo && x.start <= hi);
+    const last = span[span.length - 1];
+    FsmFlightList.show({ apt: data.apt, ts: data.ts, arr: picked.side === 'a',
+        start: lo, end: last.start + last.min * 60000 - 60000, flights: span.flatMap(x => x.flights) });
 }
 
 for (const id of ['arrChart', 'depChart']) {
@@ -406,7 +391,8 @@ for (const id of ['arrChart', 'depChart']) {
         if (!g) return;
         const bins = g.dataset.side === 'a' ? window._binsA : window._binsD;
         const b = bins[+g.dataset.i];
-        picked = { side: g.dataset.side, start: b.start };
+        if (e.shiftKey && picked && picked.side === g.dataset.side) picked = { side: picked.side, start: picked.start, end: b.start };
+        else picked = { side: g.dataset.side, start: b.start };
         render();
         if (!$('list')._ws) $('list').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
@@ -778,6 +764,11 @@ function renderStripSafe() { if (data) renderStrip(); }
 // the Bar Graph is this window, and GDT Setup, the Flight List and the dialogs open their own
 // (unless the user keeps dialogs inside the tool: System > Preferences > Tool Dialogs).
 // Each opens when the page shows it and closes when the page hides it.
+FsmFlightList.init($('list'), {
+    status: k => STATUS.find(x => x.k === k) || STATUS[STATUS.length - 1],
+    preTime,
+    onClose: () => { picked = null; render(); },
+});
 const WS_WINDOWS = !!(window.WsDetach && WsDetach.enabled());
 if (window.WsDetach) {
     for (const id of ['dlgOpen', 'dlgRates', 'dlgHelp']) WsDetach.watch($(id), { bar: '.fsm-wt' });
@@ -812,7 +803,7 @@ function openMenu(btn) {
     btn.classList.add('on');
     menuOpen = btn;
 }
-document.querySelectorAll('.fsm-mb').forEach(mb => {
+document.querySelectorAll('.fsm-mb[data-menus]').forEach(mb => {
     for (const k of mb.dataset.menus.split(' ')) {
         const key = (k === 'file' && mb.closest('.gdt-win')) ? 'gdtfile' : k;
         const b = document.createElement('button');

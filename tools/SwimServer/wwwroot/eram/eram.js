@@ -2866,7 +2866,7 @@ function getLeaderOffset(gufi, posOverride) {
 
 // Position data block so the leader line endpoint aligns with the correct edge/line.
 // FDB anchor varies by direction:
-//   N:  left edge, between lines 3-4    NE: left edge, between lines 2-3
+//   N:  left edge, between lines 3-4    NE: left edge, between lines 1-2 (manual Fig 4-26)
 //   E:  left edge, between lines 2-3    SE: left edge, between lines 1-2
 //   S:  left edge, between lines 1-2    SW: right edge, between lines 1-2
 //   W:  right edge, between lines 2-3   NW: right edge, between lines 2-3
@@ -2883,7 +2883,7 @@ function getDbAnchor(gufi, numLines, posOverride) {
     // FDB (4 lines): direction-specific anchor
     switch (pos) {
         case 8: return { xShift: 0,  yShift: -3 * LINE_H };  // N:  left edge, between 3-4
-        case 9: return { xShift: 0,  yShift: -2 * LINE_H };  // NE: left edge, between 2-3
+        case 9: return { xShift: 0,  yShift: -LINE_H };       // NE: left edge, between 1-2 (TI 6110.100 Fig 4-26; CRC draws it at 2-3)
         case 5:
         case 6: return { xShift: 0,  yShift: -2 * LINE_H };  // E:  left edge, between 2-3
         case 3: return { xShift: 0,  yShift: -LINE_H };       // SE: left edge, between 1-2

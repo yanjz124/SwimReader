@@ -32,8 +32,12 @@ public class StarsDataBlockContractTests
     {
         var src = ScopeJs();
         Assert.Contains("const fdb1line2 = `${altstring}${handoffchar}${speed10}${vfrchar}${catchar}`;", src);
-        Assert.Contains("const fdb2line2 = `${yscratch}${handoffchar}${reqalt}`;", src);
-        Assert.Contains("fdb3line2 = `${yscratch}${handoffchar}${type}`;", src);
+        // TI 6191.409 §2.12 / Fig. 2-20: field 3 cycles altitude, scratchpad 1, scratchpad 2 ("+" in
+        // field 4); field 5 cycles speed, type, requested altitude. No destination fallback.
+        Assert.Contains("const fdb2line2 = `${yscratch}${handoffchar}${type}`;", src);
+        Assert.Contains("const fdb3line2 = `${yscratch2}${sp2 ? f4sp2 : handoffchar}${reqalt}`;", src);
+        Assert.Contains("const yscratch = sp1 ?? altstring;", src);
+        Assert.DoesNotContain("destination = fp.Destination", src);
     }
 
     [Fact]
@@ -169,7 +173,7 @@ public class StarsDataBlockContractTests
         var src = ScopeJs();
         Assert.Contains("> 24000;", src);                                  // coast after 24 s
         Assert.Contains("coasting ? \"CST\" : (adbShown(t) ? \"ADB\" : (pilotAlt ?? modeCAlt));", src);  // field 3: CST, then ADB, then a pilot-reported altitude (409 Table 5-15)
-        Assert.Contains("const yscratch = altPinned ? altstring", src);  // LA/CA pin the altitude
+        Assert.Contains("const sp1 = (!altPinned && fp?.Scratchpad1)", src);  // LA/CA pin the altitude
         // field 2: "*" MSAW inhibited, "Δ" CA or MCI inhibited, "+" both
         Assert.Contains("line1 += t._msawInhibited ? (caInh ? \"+\" : \"*\") : \"Δ\";", src);
     }

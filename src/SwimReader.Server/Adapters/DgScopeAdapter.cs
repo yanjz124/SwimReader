@@ -542,7 +542,7 @@ public sealed class DgScopeAdapter : BackgroundService
                             if (a.Location is not null && a.Altitude.AltitudeType != Ca.AltitudeType.Unknown)
                                 areaOf[a.Guid] = areaMap.Classify(a.Location, a.TrueAltitude);
                         _ca.LateralFor = a => areaOf.TryGetValue(a.Guid, out var ar)
-                            ? Ca.CaAreaMap.LateralNm(ar.Type) : _ca.HorizontalSeparation;
+                            ? Ca.CaAreaMap.LateralNm(ar) : _ca.HorizontalSeparation;
                         _ca.SuppressionVolumes = profile is { ConflictAlertSuppressionVolumes.Count: > 0 }
                             ? profile.ConflictAlertSuppressionVolumes : new List<Ca.CASuppressionVolume>();
                         _ca.Calculate(list, _caRadar);

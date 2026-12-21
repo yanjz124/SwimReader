@@ -118,11 +118,12 @@
         <button type="submit">Model</button>
         <button type="button" id="gClear">Clear Model</button>
         <label class="gdt-pt" for="gType">Program Type
-            <select id="gType"><option value="gdp">GDP - DAS</option><option value="gs">GS</option></select></label>
+            <select id="gType"><option value="gdp">GDP - DAS</option><option value="gs">GS</option><option value="afp">AFP - DAS</option></select></label>
         <span class="gdt-sub" id="gSub" hidden></span>
     </div>
     <div class="gdt-body">
       <fieldset><legend>Parameters</legend>
+        <label for="gFca" class="afp-only" hidden title="The FEA or FCA the program controls: TFMS areas whose window has not ended">FCA <select id="gFca"></select></label>
         <label for="gStart">Program Start <input id="gStart" placeholder="HHMM" maxlength="5" size="5"></label>
         <label for="gEnd">Program End <input id="gEnd" placeholder="HHMM" maxlength="5" size="5"></label>
         <label for="gStmts" class="gs-only" hidden title="Late start or variable release: up to four HHMM-HHMM statements; a flight in several is released at the latest end">Statements <input id="gStmts" placeholder="1400-1500,1400-1530" size="20"></label>
@@ -136,17 +137,18 @@
             <select id="gScope">
                 <option value="all">All</option>
                 <option value="ctr">Centers</option>
-                <option value="dist" class="gdp-only">Distance</option>
+                <option value="dist" class="gdp-only no-afp">Distance</option>
             </select>
         </label>
         <label id="gCtrL" hidden title="For a ground stop, departure airports may be listed too">Centers - Origin, Non-Exempt <input id="gCtr" placeholder="ZNY ZDC ZBW" size="18" spellcheck="false"></label>
+        <label for="gExArr" class="afp-only" hidden title="Arrival airports whose flights are exempt (FSM C.4 input m)">Exempt Arr Airports <input id="gExArr" placeholder="none" size="14" spellcheck="false"></label>
         <label id="gDistL" hidden>Distance <input id="gDist" type="number" min="50" max="3000" step="50" value="1000"> nm</label>
         <label for="gPlus" title="Flights departing before now plus this many minutes are exempt">Exempt All Flights Departing Within <input id="gPlus" type="number" min="0" max="240" value="45"> Minutes</label>
       </fieldset>
       <!-- FSM 2012 refresher p. 10: "Include Only Options", Arrival Fix and Aircraft Type lists
            and a Carrier (Major) field, each ALL by default. -->
       <fieldset><legend>Include Only Options</legend>
-        <label for="gAfix">Arrival Fix <select id="gAfix"><option>ALL</option></select></label>
+        <label for="gAfix" class="no-afp">Arrival Fix <select id="gAfix"><option>ALL</option></select></label>
         <label for="gAcType">Aircraft Type <select id="gAcType"><option value="ALL">ALL</option><option value="JET">Jet Only</option><option value="PROP">Prop Only</option></select></label>
         <label for="gCarrier">Carrier (Major) <input id="gCarrier" value="ALL" size="6" spellcheck="false" title="Three-letter ICAO carrier, or ALL"></label>
       </fieldset>

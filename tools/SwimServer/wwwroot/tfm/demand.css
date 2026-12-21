@@ -158,6 +158,7 @@ body.dm-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
 .gdt-sub { font: 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #333; }
 .gdt-body { padding: 8px 0 0; }
 .gdt-body fieldset { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.gdt-body label[hidden], .gdt-body fieldset[hidden], .gdt-body option[hidden] { display: none; }
 .gdt-body label { display: inline-flex; gap: 6px; align-items: center; color: #000; letter-spacing: 0; }
 .gdt-body input, .gdt-body select { background: #fff; color: #000; border: 1px solid #7a8a99; font: 11px Dialog, 'DejaVu Sans', Arial, sans-serif; padding: 2px 3px; }
 .gdt-body select { background: linear-gradient(#fff, #ddd); border-color: #666; }

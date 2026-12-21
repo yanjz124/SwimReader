@@ -92,6 +92,7 @@
             as: { x: 1200, y: 260, w: 0, h: 0, hidden: true },
             sig: { x: 120, y: 60, w: 0, h: 0, hidden: true },
             gi: { x: 160, y: 100, w: 0, h: 0, hidden: true },
+            saa: { x: 220, y: 80, w: 0, h: 0, hidden: true },
             wind: { x: 300, y: 60, w: 760, h: 600, hidden: true },
             mca: { x: 8, y: 800, w: 0, h: 0, hidden: false },
             tmpl: { x: 300, y: 110, w: 0, h: 0, hidden: true },
@@ -109,6 +110,7 @@
         sig: { lines: 21, font: 2, bright: 80, viewSupp: true, ack: {}, supp: {}, open: {} },
         // GI Messages View (ch. 9): LINES 3-21, FONT 1-3, BRIGHT 0-100 (Fig 9-3 nominal 10/2/80).
         gi: { lines: 10, font: 2, bright: 80, ack: {}, del: {} },
+        saa: { adj: false },
         wind: { alt: 290, range: 400, lat: null, lon: null, temp: false, altMenu: false },
         // MCA and RA View Menus (TI 6110.101 Figs 1-16, 1-18).
         mcaV: { paLines: 2, width: 50, font: 2, bright: 80 },
@@ -119,7 +121,7 @@
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
     S = Object.assign(structuredClone(DEF), S || {});
-    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'gi', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'gi', 'saa', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
     for (const k of ['feat', 'ac']) S.gpd[k] = Object.assign(structuredClone(DEF.gpd[k]), S.gpd[k] || {});
     // SIG and WIND data (TI 6110.101 ch. 10 and 7), declared here because the toolbar reads it.
@@ -340,7 +342,7 @@
     // adapted data SWIM does not carry. The GPD's copy adds Save GPD Map / Saved Map.
     function toolsMenu(anchor, extra) {
         openMenu(anchor, 'Tools Menu', [
-            { label: 'Airspace Status...', off: true },
+            { label: 'Airspace Status...', act: () => openSaa() },
             { label: 'Airport Stream Filter Status...', off: true },
             { label: 'Options...', act: () => optionsMenu(anchor) },
             { label: 'Restrictions...', off: true },
@@ -2794,8 +2796,8 @@
     // it acknowledges). Header DELETE deletes several: left picks, middle picks the last.
     const giV = makeView('gi', 'GENERAL INFORMATION MESSAGES', 'small giv');
     giV.querySelector('.vtitle .min').insertAdjacentHTML('beforebegin',
-        '<span class="sprint" data-h="delete" title="Delete several: left-click entries, middle-click the last">DELETE</span>' +
-        '<span class="sprint" data-h="print" title="No printer here: acknowledges every entry">PRINT</span>');
+        '<span class="sprint" data-nodrag data-h="delete" title="Delete several: left-click entries, middle-click the last">DELETE</span>' +
+        '<span class="sprint" data-nodrag data-h="print" title="No printer here: acknowledges every entry">PRINT</span>');
     let giMulti = null;     // Set of keys while header DELETE is active
     const giWords = (t) => new Set(String(t || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean));
     function giList() {
@@ -2941,6 +2943,85 @@
     renderGi();
     pollGi();
     SwimLive.every(pollGi, 120000);
+
+    // ── Airspace Status View (TI 6110.101 3.2.5.1, Figs 3-36/3-37) ─────────
+    // The SAAs inside this center from the FAA's special use airspace layer (the TSD's source):
+    // name, bottom, top and the published times of use. Live status (ON / OFF / PEND) is not on
+    // any feed we have, so STATUS is blank and the REQ / ON / OFF / SCH buttons are grayed; SCH is
+    // filled where the SAA has published times. FACILITIES adds the SAAs just outside the center
+    // (gray, as the figure shows other facilities' SAAs). The view stays EXPANDED: COMPRESSED
+    // would list only active and pending SAAs, which we cannot know.
+    const saaV = makeView('saa', 'AIRSPACE STATUS - EXPANDED', 'small saav');
+    saaV.hidden = true; S.views.saa.hidden = true;
+    {
+        const t = saaV.querySelector('.vtitle');
+        t.querySelector('.mm').insertAdjacentHTML('afterend',
+            '<span class="sprint on" data-nodrag data-h="fw" title="Every SAA in the facility (no operational-interest list here)">FACILITY-WIDE</span>' +
+            '<span class="sprint" data-nodrag data-h="fac" title="Add the SAAs of adjacent facilities">FACILITIES</span>');
+        t.querySelector('.min').outerHTML = '<span class="sx" data-nodrag title="Close">X</span>';
+    }
+    let saaAreas = null;
+    function saaAlt(v) {
+        const t = String(v || '').toUpperCase().trim();
+        if (!t) return '';
+        if (t === 'SFC') return '000';
+        if (t === 'UNL') return '999';
+        const fl = /^FL\s*(\d+)/.exec(t);
+        if (fl) return fl[1].padStart(3, '0');
+        const n = /^(\d+)/.exec(t);
+        return n ? String(Math.round(+n[1] / 100)).padStart(3, '0') : t;
+    }
+    async function openSaa() {
+        saaV.hidden = false; S.views.saa.hidden = false; saaV.style.zIndex = ++zTop; save();
+        if (!saaAreas) {
+            saaV.querySelector('.vbody').innerHTML = '<div class="sempty">LOADING</div>';
+            try {
+                const r = await fetch('/api/airspace/sua');
+                const j = await r.json();
+                saaAreas = (j.areas || []).map((a) => ({ ...a, pts: (a.ring || []).map((q) => [q[1], q[0]]) }));
+            } catch (e) { saaAreas = []; }
+        }
+        renderSaa();
+    }
+    function renderSaa() {
+        if (!saaAreas) return;
+        const rings = centerRings();
+        const near = nearCenter();
+        const rows = [];
+        for (const a of saaAreas) {
+            if (a.pts.length < 3) continue;
+            const inside = rings ? touches(a.pts, rings) : false;
+            if (!inside && !(S.saa.adj && a.pts.some((p) => near(p[0], p[1])))) continue;
+            rows.push({ a, inside });
+        }
+        rows.sort((x, y) => (y.inside - x.inside) || String(x.a.name).localeCompare(String(y.a.name)));
+        const rb = (on) => `<span class="rb${on ? ' on' : ''}"></span>`;
+        saaV.querySelector('[data-h="fac"]').classList.toggle('on', !!S.saa.adj);
+        const b = saaV.querySelector('.vbody');
+        b.innerHTML = '<div class="saah"><span>REQ</span><span>ON</span><span>OFF</span><span>SCH</span><span>NAME</span>' +
+            '<span>STATUS</span><span>BOTTOM</span><span>TOP</span><span>SCHEDULE</span></div>' +
+            (rows.map(({ a, inside }) => `<div class="saar${inside ? '' : ' adj'}">${rb(false)}${rb(false)}${rb(false)}${rb(!!a.times)}` +
+                `<span class="nm">${esc(String(a.name || '').toUpperCase())}</span><span></span>` +
+                `<span>${esc(saaAlt(a.lo))}</span><span>${esc(saaAlt(a.hi))}</span><span class="sch">${esc(String(a.times || '').toUpperCase())}</span></div>`).join('')
+                || `<div class="sempty">${saaAreas.length ? 'NO SAA IN THIS FACILITY' : 'NO SAA DATA'}</div>`);
+    }
+    saaV.querySelector('.vtitle').addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('.sx')) { e.stopPropagation(); saaV.hidden = true; S.views.saa.hidden = true; save(); return; }
+        const h = e.target.closest('[data-h="fac"]');
+        if (h) { e.stopPropagation(); S.saa.adj = !S.saa.adj; save(); renderSaa(); }
+    });
+    saaV.querySelector('.mm').addEventListener('mousedown', (e) => {
+        if (e.button > 1) return;
+        e.stopPropagation();
+        saaV.querySelector('.smenu')?.remove();
+        const m = document.createElement('div');
+        m.className = 'smenu';
+        m.innerHTML = '<div class="smt"><span>AIRSPACE STATUS</span><span class="x" title="Close">X</span></div>' +
+            '<div class="si on">EXPANDED</div><div class="si off" title="Active and pending SAAs only: their live status is not on our feeds">COMPRESSED</div>';
+        m.addEventListener('mousedown', (ev) => { ev.stopPropagation(); if (ev.target.closest('.x')) m.remove(); });
+        saaV.appendChild(m);
+    });
 
     // ── Wind Grid Display (TI 6110.101 ch. 7) ─────────────────────────────
     // ERAM draws a regular grid from its weather model. Here the points are the stations of the

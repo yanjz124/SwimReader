@@ -1918,51 +1918,76 @@ function dbLayout(screen, lines, dir, m) {
   };
 }
 
-// Auto-offset (F7 O E) — RadarWindow.cs:6311-6385. For each FDB track with no explicit leader
-// direction, try the 8 directions and pick the one with the fewest conflicts (data-block overlaps
-// with other FDBs +2, target-symbol overlaps +1); store it on t._autoLeaderDir. Runs once per frame
-// before the draw pass. When off, clears the assignments so blocks return to their base direction.
+// Auto-offset (F7 O E). DGScope (RadarWindow.cs:6311-6385) re-picked every block's direction
+// each frame by a conflict count, so blocks jumped around; the real STARS rule is not published.
+// Since 2026-12-21 (owner's ask) it runs the shared engine used by ERAM and ASDE-X
+// (shared/auto-offset.js): a block keeps its preferred leader direction until it conflicts,
+// then takes the first free direction and holds it AUTO_OFF_HOLD_MS; it avoids every target
+// symbol and history dot when any direction can; the margin grows as the range shrinks and
+// shrinks as the blocks fill the screen. Blocks with an explicit leader direction never move
+// and the others work around them. Off: assignments clear and blocks return to their base.
+const AUTO_OFF_HOLD_MS = 10000;
+const autoOffState = { pos: new Map(), movedAt: new Map() };
 function autoOffsetPass(suppressed) {
   if (!window.starsState?.AutoOffset) {
     for (const t of tracks.values()) t._autoLeaderDir = null;
+    autoOffState.pos.clear(); autoOffState.movedAt.clear();
     return;
   }
+  const A = window.SwimAutoOffset;
   const m = dbMetrics();
   const sr = prefSet.CharSize.Position * 0.5;
-  const items = [];
+  const now = performance.now();
+  const movable = [], fixed = [];
   for (const t of tracks.values()) {
-    if (!t.Location || suppressed.has(t.Guid) || t.IsOnGround) continue;
-    const fp = trackToFp.get(t.Guid);
-    if (dataBlockMode(t, fp) !== "FDB") continue;
+    if (!t.Location || suppressed.has(t.Guid)) continue;
     const pos = displayPos(t); if (!pos) continue;
     const screen = geoToScreen(pos);
+    // Every target symbol and history dot is an obstacle, whatever its block.
+    fixed.push({ x: screen.x - sr, y: screen.y - sr, w: sr * 2, h: sr * 2, wt: A.W_TARGET });
+    for (const hr of t.History || []) {
+      if (!hr || !hr.GeoLocation) continue;
+      const p = geoToScreen(hr.GeoLocation);
+      fixed.push({ x: p.x - 3, y: p.y - 3, w: 6, h: 6, wt: A.W_HIST });
+    }
+    if (t.IsOnGround) continue;
+    const fp = trackToFp.get(t.Guid);
+    if (dataBlockMode(t, fp) !== "FDB") { t._autoLeaderDir = null; continue; }
     const lines = buildDataBlock(t, fp);
     if (!lines.length) continue;
     const base = effectiveLeaderDir(t, fp);
-    const explicit = !!(t._leaderOverride || fp?.LDRDirection);
-    items.push({ t, fp, screen, lines, base, explicit,
-      target: { x: screen.x - sr, y: screen.y - sr, w: sr * 2, h: sr * 2 },
-      rect: dbLayout(screen, lines, base, m).rect });
-  }
-  const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-  const order = [2, 6, 8, 4, 3, 9, 1, 7];   // N,E,S,W,NE,SE,NW,SW
-  for (const it of items) {
-    if (it.explicit) { it.t._autoLeaderDir = null; continue; }
-    let best = it.base, bestC = Infinity;
-    const dirs = [it.base, ...order.filter(d => d !== it.base)];
-    for (const dir of dirs) {
-      const r = dbLayout(it.screen, it.lines, dir, m).rect;
-      let c = 0;
-      for (const o of items) {
-        if (o === it) continue;
-        if (overlap(r, o.rect)) c += 2;
-        if (overlap(r, o.target)) c += 1;
-      }
-      if (c < bestC) { bestC = c; best = dir; }
-      if (c === 0) break;
+    if (t._leaderOverride || fp?.LDRDirection) {
+      t._autoLeaderDir = null;
+      autoOffState.pos.delete(String(t.Guid));
+      fixed.push(dbLayout(screen, lines, base, m).rect);
+      continue;
     }
-    it.t._autoLeaderDir = best;
-    it.rect = dbLayout(it.screen, it.lines, best, m).rect;   // subsequent tracks avoid the chosen slot
+    movable.push({ id: String(t.Guid), t, screen, lines, base });
+  }
+  let blocksArea = 0;
+  const rects = new Map();
+  const rectFor = (e, dir) => {
+    const k = e.id + ':' + dir;
+    let r = rects.get(k);
+    if (!r) rects.set(k, (r = dbLayout(e.screen, e.lines, dir, m).rect));
+    return r;
+  };
+  for (const e of movable) { const r = rectFor(e, e.base); blocksArea += r.w * r.h; }
+  // Range 64 NM is the wide end of the margin; each halving of the range adds 1 px.
+  const room = A.roomForZoom(Math.log2(512 / Math.max(1, prefSet.Range)), 3);
+  const order = [2, 6, 8, 4, 3, 9, 1, 7];   // N,E,S,W,NE,SE,NW,SW (DGScope's order after the base)
+  A.place({
+    entries: movable, obstacles: fixed, rectFor,
+    order: (e) => [e.base, ...order.filter((d) => d !== e.base)],
+    initial: (e) => e.base,
+    state: autoOffState, now, holdMs: AUTO_OFF_HOLD_MS,
+    pad: A.pad(room, blocksArea, view.W * view.H),
+  });
+  const seen = new Set(movable.map((e) => e.id));
+  for (const id of [...autoOffState.pos.keys()]) if (!seen.has(id)) { autoOffState.pos.delete(id); autoOffState.movedAt.delete(id); }
+  for (const e of movable) {
+    const d = autoOffState.pos.get(e.id);
+    e.t._autoLeaderDir = d != null && d !== e.base ? d : null;
   }
 }
 

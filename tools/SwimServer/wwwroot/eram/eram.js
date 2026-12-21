@@ -90,7 +90,9 @@ let autoOffset = false;
 const autoDbPositions = new Map();     // gufi → auto-assigned numpad position
 const autoDbMovedAt = new Map();       // gufi → ms of last auto move (thrash guard)
 const AUTO_OFF_HOLD_MS = 10000;        // min time a block stays put once placed
-const AUTO_OFF_PAD = 3;                // px of clearance required around a block
+// Clearance around a block: set each pass by SwimAutoOffset.pad from the zoom and how much of
+// the screen the blocks cover (shared/auto-offset.js).
+let AUTO_OFF_PAD = 3;
 const AUTO_OFF_MAX = 250;              // give up above this many on-screen FDBs
 // Numpad octant → unit vector in screen space (x right, y down).
 const OCTANT_VEC = {
@@ -4132,20 +4134,6 @@ function dbRectFor(gufi, pos, pt, w, h) {
     return { x: pt.x + left, y: pt.y + ldr.dy + anchor.yShift, w, h };
 }
 
-function rectsOverlap(a, b) {
-    return a.x - AUTO_OFF_PAD < b.x + b.w && a.x + a.w + AUTO_OFF_PAD > b.x &&
-           a.y - AUTO_OFF_PAD < b.y + b.h && a.y + a.h + AUTO_OFF_PAD > b.y;
-}
-
-// Overlapping area in px², using the same padding convention as rectsOverlap
-// (`a` inflated by AUTO_OFF_PAD on all sides). Used to rank slots when the
-// screen is saturated and no slot is actually free.
-function overlapArea(a, b) {
-    const w = Math.min(a.x + a.w + AUTO_OFF_PAD, b.x + b.w) - Math.max(a.x - AUTO_OFF_PAD, b.x);
-    const h = Math.min(a.y + a.h + AUTO_OFF_PAD, b.y + b.h) - Math.max(a.y - AUTO_OFF_PAD, b.y);
-    return (w > 0 && h > 0) ? w * h : 0;
-}
-
 // Candidate octants ranked by how close they are to abeam the aircraft's own
 // direction of travel — its left/right, not the screen's. Blocks parked off a
 // wingtip read much better than ones sitting ahead of or behind the target.
@@ -4173,85 +4161,22 @@ function autoOffsetCandidates(f) {
 // then the other corners, then the cardinals.
 const AUTO_OFF_NO_VECTOR = [9, 3, 7, 1, 6, 4, 8, 2];
 
-// One placement pass over the on-screen FDBs. `entries` is [{gufi, f, pt, w, h}]
-// and `fixed` is the rects that auto-placed blocks must avoid but can't move
-// (manually positioned blocks and every target symbol).
+// One placement pass over the on-screen FDBs, by the shared engine (shared/auto-offset.js):
+// least movement, hold after a move, never cover a target or history dot when a slot avoids
+// it. `entries` is [{gufi, f, pt, w, h}]; `fixed` is the obstacles auto blocks must avoid but
+// can't move (hand-placed blocks, every target symbol, every history dot).
 function autoOffsetPass(entries, fixed, now) {
-    const placed = fixed.slice();
-    // Deterministic order — otherwise Map iteration order changes who yields to
-    // whom as flights come and go, and blocks shuffle for no reason.
-    entries.sort((a, b) => (a.gufi < b.gufi ? -1 : a.gufi > b.gufi ? 1 : 0));
-    // First free slot in preference order, or null if every one is taken.
-    const firstFree = (e, order) => {
-        for (const pos of order) {
-            const r = dbRectFor(e.gufi, pos, e.pt, e.w, e.h);
-            if (!placed.some(o => rectsOverlap(r, o))) return { pos, r };
-        }
-        return null;
-    };
-    // Saturation fallback: when nothing is free (zoomed out far, tiny screen,
-    // heavy traffic — overlap is then physically unavoidable), take the slot
-    // that overlaps least rather than dumping the block on its preferred side
-    // regardless. Ties go to the earlier slot, so this still favors abeam.
-    // Only walked when firstFree fails, so the common case pays nothing.
-    const leastOverlap = (e, order) => {
-        let best = null;
-        for (const pos of order) {
-            const r = dbRectFor(e.gufi, pos, e.pt, e.w, e.h);
-            let area = 0;
-            for (const o of placed) area += overlapArea(r, o);
-            if (!best || area < best.area) best = { pos, r, area };
-        }
-        return best;
-    };
-    const areaAt = (rect) => {
-        let area = 0;
-        for (const o of placed) area += overlapArea(rect, o);
-        return area;
-    };
-    for (const e of entries) {
-        const cands = autoOffsetCandidates(e.f);
-        const cur = autoDbPositions.get(e.gufi) ?? 9;
-        const curRect = dbRectFor(e.gufi, cur, e.pt, e.w, e.h);
-
-        // First sight of a track with a usable vector: park it abeam right away,
-        // so the standing arrangement is wingtip blocks rather than everything
-        // stacked at the NE default. Tracks with no vector yet are left at the
-        // default and get placed once they're moving.
-        if (!autoDbPositions.has(e.gufi) && cands) {
-            const pick = firstFree(e, cands) ?? leastOverlap(e, cands);
-            autoDbPositions.set(e.gufi, pick.pos);
-            autoDbMovedAt.set(e.gufi, now);
-            placed.push(pick.r);
-            invalidateMarker(e.gufi);
-            continue;
-        }
-
-        if (!placed.some(r => rectsOverlap(curRect, r))) {
-            placed.push(curRect);           // still clear — leave it exactly where it is
-            continue;
-        }
-        // In conflict. Hold anything placed recently so blocks don't chase each
-        // other around the target every render.
-        if (now - (autoDbMovedAt.get(e.gufi) ?? 0) < AUTO_OFF_HOLD_MS) {
-            placed.push(curRect);
-            continue;
-        }
-        const order = cands ?? AUTO_OFF_NO_VECTOR;
-        let best = firstFree(e, order);
-        if (!best) {
-            // Saturated: relocating is only worth it if it measurably reduces
-            // the overlap. Otherwise stay put — moving a block from one bad
-            // slot to an equally bad one is pure churn.
-            const alt = leastOverlap(e, order);
-            if (!alt || alt.area >= areaAt(curRect)) { placed.push(curRect); continue; }
-            best = alt;
-        }
-        autoDbPositions.set(e.gufi, best.pos);
-        autoDbMovedAt.set(e.gufi, now);
-        placed.push(best.r);
-        invalidateMarker(e.gufi);
-    }
+    const moved = SwimAutoOffset.place({
+        entries: entries.map((e) => Object.assign({ id: e.gufi }, e)),
+        obstacles: fixed,
+        rectFor: (e, pos) => dbRectFor(e.gufi, pos, e.pt, e.w, e.h),
+        // Abeam the track; tracks with no vector stay at the default until they move.
+        order: (e) => autoOffsetCandidates(e.f) || AUTO_OFF_NO_VECTOR,
+        initial: (e) => (autoOffsetCandidates(e.f) ? null : 9),
+        state: { pos: autoDbPositions, movedAt: autoDbMovedAt },
+        now, holdMs: AUTO_OFF_HOLD_MS, pad: AUTO_OFF_PAD,
+    });
+    for (const [gufi] of moved) invalidateMarker(gufi);
 }
 
 // Restore every data block to its live SWIM ("IRL") state: drop all local edits
@@ -4911,11 +4836,21 @@ function doRender() {
         // All measurement first, then all writes — keeps this to one reflow.
         const estW = Math.ceil(CHAR_W * 10), estH = 4 * LINE_H;
         const movable = [], fixed = [];
+        const histCut = performance.now() - (MAX_HISTORY * SCAN_INTERVAL);
+        const hw = Math.max(4, CHAR_W * 0.8), hh = Math.max(4, LINE_H * 0.6);
         for (const t of autoOffsetTracks) {
             const pt = map.latLngToContainerPoint(t.ll);
             // Target symbols are obstacles for every track, FDB or not — an
             // offset block should never be parked on top of another return.
-            fixed.push({ x: pt.x - CHAR_W, y: pt.y - LINE_H / 2, w: CHAR_W * 2, h: LINE_H });
+            fixed.push({ x: pt.x - CHAR_W, y: pt.y - LINE_H / 2, w: CHAR_W * 2, h: LINE_H, wt: SwimAutoOffset.W_TARGET });
+            // So are the history dots, its own and everyone else's, while history is shown.
+            if (showHistory && !tmuMode) {
+                for (const h of flightHistory.get(t.gufi) || []) {
+                    if (h.time && h.time < histCut) continue;
+                    const hp = map.latLngToContainerPoint([h.lat, h.lon]);
+                    fixed.push({ x: hp.x - hw / 2, y: hp.y - hh / 2, w: hw, h: hh, wt: SwimAutoOffset.W_HIST });
+                }
+            }
             if (!t.fdb) continue;
             const el = markers.get(t.gufi)?.getElement();
             const db = el && el.querySelector('.ac-db');
@@ -4925,6 +4860,11 @@ function doRender() {
             if (dbPositions.has(t.gufi)) fixed.push(dbRectFor(t.gufi, dbPositions.get(t.gufi), pt, w, h));
             else movable.push({ gufi: t.gufi, f: t.f, pt, w, h });
         }
+        const sz = map.getSize();
+        let blocksArea = 0;
+        for (const m of movable) blocksArea += m.w * m.h;
+        // Zoom 6 (a whole center) is the wide end: 2 px there, +1 px per level in.
+        AUTO_OFF_PAD = SwimAutoOffset.pad(SwimAutoOffset.roomForZoom(map.getZoom(), 6), blocksArea, sz.x * sz.y);
         autoOffsetPass(movable, fixed, now);
     }
 

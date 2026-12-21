@@ -1,0 +1,132 @@
+# Deployment (Raspberry Pi)
+
+## Host
+- **Pi**: `JY@JY5` (Debian 12 bookworm, ARM64, 4 cores, 8GB RAM)
+- **Co-tenant services**: the Pi also runs unrelated user services that compete for the 4 cores — `vncrcc.service` (uvicorn web app), `larperdetectorv3.service` (bot), and `vatsim2m.service` (VATSIM→JSON; disabled 2026-06-21 as it burned ~⅔ of a core). RAM is ample (8GB); **CPU is the scarce resource** — when diagnosing "high load", check per-process CPU (`ps -eo pid,pcpu,comm --sort=-pcpu`), not memory.
+- **SSH**: `ssh JY@JY5` (no password needed). If SSH hangs/`Permission denied`, it's almost always a **local Tailscale problem, not the Pi** — e.g. the PIA VPN kill-switch blocking tailscaled's control-plane traffic. Disable PIA + `tailscale up --reset`. The Pi stays reachable via Cloudflare (`https://swim.vncrcc.org`) regardless.
+- **.NET 8**: installed at `/home/JY/.dotnet`
+- **Repo**: `/home/JY/SwimReader`
+- **Credentials**: `/home/JY/SwimReader/.env` (same format as local `.env`)
+
+## Systemd Services
+| Service | Unit | Port | Working Directory |
+|---------|------|------|-------------------|
+| SwimServer | `sfdps-eram.service` | 5001 | `tools/SwimServer` |
+| SwimReader.Server (STDDS) | `swimreader-stdds.service` | 5000 | `src/SwimReader.Server` |
+
+```bash
+# Check status
+sudo systemctl status sfdps-eram
+sudo systemctl status swimreader-stdds
+
+# Restart
+sudo systemctl restart sfdps-eram
+sudo systemctl restart swimreader-stdds
+
+# Logs
+journalctl -u sfdps-eram -f
+journalctl -u swimreader-stdds -f
+```
+
+## Auto-Deploy (Smart)
+- **Timer**: `swimreader-deploy.timer` polls `origin/master` every 60 seconds
+- **Scripts**: `deploy/check-deploy.sh` (git poll) and `deploy/deploy.sh` (smart deploy) — in repo, auto-updated via git
+- **Smart restart**: Only restarts services when `.cs`/`.csproj` files change. Frontend-only changes (`wwwroot/`) take effect immediately without restart (ASP.NET serves static files from disk).
+- **CI**: GitHub Actions workflow (`.github/workflows/ci.yml`) runs build + test on push/PR to master
+- **The Pi installs CI's build instead of compiling (2026-12-21).** On a push to master, after build and
+  tests pass, ci.yml's `publish-pi` job uploads `swimserver-<sha>.tar.gz` and `stdds-<sha>.tar.gz` (the
+  contents of `bin/Release/<tfm>/`, the same output the local build wrote) plus `.sha256` files to the
+  rolling **`pi-builds`** prerelease (newest 15 commits kept). `deploy.sh` downloads, verifies, and swaps
+  the directory in (`deploy/deploy-artifacts.sh`), keeping the old one as `<dir>.prev`;
+  `deploy/rollback.sh swimserver|stdds` puts it back. While CI is still running it waits
+  (`DEPLOY_ARTIFACT_WAIT_MIN`, 20); after that, or when a unit does not run the built dll, or with
+  `DEPLOY_ARTIFACTS=0`, it builds locally as before. Not `dotnet publish`: that copies wwwroot beside the
+  dll, and Program.cs then moves its working directory into bin/.
+
+**Reboot-safe (2026-12-18).** `deploy.sh` used to pull first and build second, and
+`check-deploy.sh` compared HEAD with `origin/master`. A reboot mid-build (2026-12-17, ~20:05Z)
+left HEAD at the new commit with nothing built, every later poll read "up to date", and the Pi
+ran the old binaries until someone rebuilt by hand. The last **completed** deploy is now recorded
+apart from the checkout, in `~/.local/state/swimreader-deploy/` (`deploy/deploy-state.sh`):
+`deployed` (build and restart both finished), `pending` (a deploy in progress; a reboot leaves it
+behind and the next tick resumes with `--no-incremental`, because a killed compiler can leave a
+truncated assembly in `obj/` that is newer than every source), and `failed` (a real compile error,
+retried after 30 min rather than every minute). What to build is the diff from `deployed`, not
+from the pre-pull HEAD. Builds run under `nice -n 15 ionice -c 3`, and `dotnet build-server
+shutdown` frees the resident compiler afterwards.
+
+**The timer was not running these scripts.** Found the same day: `swimreader-deploy.service` ran an
+untracked `/home/JY/SwimReader/check-deploy.sh` (dated Feb 13) that called an untracked root-level
+`deploy.sh`, so every change to `deploy/` in this repo had never reached the deploy that actually
+ran. `deploy/systemd/` holds the reference units; ExecStart must be `deploy/check-deploy.sh`.
+
+**The watchdog's `min-memory` is in pages, and this kernel's pages are 64 KB** (the daemon logs
+"65536 byte pages" at startup). `min-memory = 10000` is therefore **~625 MB**, not ~40 MB, and the
+2026-12-17 23:01 EST reboot was that check firing with 606 MB still available. The 15:08 EST reset
+had no shutdown record and no watchdog error: the box stalled (Kestrel logged 51 s of thread-pool
+starvation, swap nearly full) while the deploy compiled SwimServer, and the hardware timer reset it.
+
+```bash
+# What is deployed vs checked out
+cat ~/.local/state/swimreader-deploy/{deployed,pending,failed} 2>/dev/null; git -C ~/SwimReader rev-parse HEAD
+
+# Check deploy timer
+systemctl list-timers swimreader-deploy.timer
+
+# View deploy logs
+journalctl -u swimreader-deploy.service --no-pager -n 30
+
+# Manual deploy
+/home/JY/SwimReader/deploy/deploy.sh
+```
+
+## Logging volume (don't let it eat the journal)
+
+The Pi's journal is capped at 500 MB. Left unchecked the two services were writing **~340 lines/s**
+between them (`swimreader-stdds` ~400/s on its own), which rotated the journal away every **~33
+minutes** — so after any incident, reboot or feed anomaly there was no history left to diagnose it,
+and the SD card was taking constant writes.
+
+Two causes, both fixed:
+- `src/SwimReader.Server/appsettings.json` had `"SwimReader": "Debug"`, so production ran at debug
+  level (TrackStateManager / ParserPipeline / CallsignEnrichmentService per-message lines). It is now
+  `Information`, with `Debug` moved to `appsettings.Development.json` where it belongs.
+- SwimServer's `[CLR]`, `[INTERIM]` and `[HOLDBAR]` per-message traces — investigation output from
+  working out how SFDPS signals clearance/interim changes — now go through `Trace.Write` and are
+  **opt-in**: `SWIM_TRACE=CLR,INTERIM,HOLDBAR` (or `all`).
+
+If you need that detail back on the Pi, set `SWIM_TRACE` in the unit file briefly rather than
+re-enabling it permanently.
+
+## Flight State Cache
+On shutdown (SIGTERM) and every 5 minutes, all flight data is serialized to `flight-cache/flights.json`. On startup, the cache is loaded before Solace connects, so flights survive restarts with no data loss. Cache older than 60 minutes is discarded (matches purge timer).
+
+## Cloudflare Tunnel
+- **Tunnel ID**: `07b88be3-c0eb-423b-97d4-57bde0bb21da`
+- **Config**: `~/.cloudflared/config.yml`
+- **Service**: `cloudflared.service`
+- **Route**: `swim.vncrcc.org` → `http://127.0.0.1:5001` (SwimServer)
+
+**DNS (manual step in Cloudflare dashboard):**
+- CNAME `swim` → `07b88be3-c0eb-423b-97d4-57bde0bb21da.cfargotunnel.com` (proxied)
+
+**Public URLs (once DNS is configured):**
+- ERAM scope: `https://swim.vncrcc.org/eram.html`
+- Flight table: `https://swim.vncrcc.org/index.html`
+- Stats API: `https://swim.vncrcc.org/api/stats`
+- ASDE-X directory: `https://swim.vncrcc.org/asdex`
+- ASDE-X scope: `https://swim.vncrcc.org/asdex/{airport}` (e.g., `/asdex/kdca`)
+- ASDE-X API: `https://swim.vncrcc.org/api/asdex`
+- TDLS directory: `https://swim.vncrcc.org/tdls`
+- TDLS airport: `https://swim.vncrcc.org/tdls/{airport}` (e.g., `/tdls/kord`)
+- TDLS API: `https://swim.vncrcc.org/api/tdls`
+
+**Not yet exposed externally:**
+- STDDS/DGScope on port 5000 — needs either a reverse proxy or separate tunnel hostname to expose `/dstars` paths
+
+## Sudoers
+JY can restart swim services without password (`/etc/sudoers.d/swimreader`):
+```
+JY ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart sfdps-eram
+JY ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart swimreader-stdds
+```

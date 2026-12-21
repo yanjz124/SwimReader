@@ -1,0 +1,98 @@
+# EDST lists (`/eram/edst`)
+
+The ERAM D-side (RA position) Aircraft List and Departure List, laid out after FAA TI 6110.101
+(ERAM RA-Position User Manual, Jan 2017): toolbar, movable views with the cyan focus title bar,
+the ACL and DL menu bars, bookkeeping/alert/hotbox columns, PO column, normal/special/manual
+posting areas, gray removal entries and Clean Up, Plans Display flight plan readouts.
+`GET /api/edst/acl?fac=&sec=&ahead=&add=` and `/api/edst/dep?fac=&apts=&add=`,
+`Routes/EdstRoutes.cs` (joins the feeds), `Services/EdstLists.cs` (the rules, pure, pinned by
+`EdstListsTests`), `TfmsEdst.cs` (TFMS sector entries), page `wwwroot/edst/`. Per-sector UI
+state (checkmarks, free text, scratchpad HDG/SPD, kept entries, view positions) lives in
+`localStorage['edst.v1.{FAC}.{SEC}']`; nothing is written back to the server.
+
+**What posts to the ACL is our rule, not ERAM's.** Real ERAM posts from its own trajectory
+model, which SWIM does not publish. Here a flight posts when SFDPS says the sector controls it,
+a handoff to it is pending (not retracted), a point out names it, or TFMS predicts entry within
+the posting horizon (default 20 min); plus anything added by hand. With live AIXM data the
+position's combined sectors count as ours. The TFMS entry time is also the BOUNDARY TIME sort.
+Alert boxes carry our own conflict probe (below), not ERAM's.
+
+**The DL** is proposed SFDPS flights (no actual departure, no position in the last 10 min)
+from airports NASR puts in that center, posted 30 min before TFMS's estimated departure and
+kept 120 min past it. The real removal interval is site adaptation and unknown here.
+
+**Conflict probe, APR and GPD (2026-12-20).** ERAM's probe is not on SWIM, so the red and
+yellow alert boxes come from `ConflictProbe` (pure, pinned by `ConflictProbeTests`): every
+positioned IFR SFDPS track (one per callsign, radar under 60 s, Mode C and track velocity) is
+projected straight along its velocity for 20 minutes in 10 s steps, its altitude moving to the
+cleared altitude (interim, else assigned) at 2,000 fpm. Red under 5 NM, yellow 5-12 NM (TI
+6110.101 3.1.3.2), inside 1,000 ft, or 2,000 ft above FL410 or for a non-RVSM aircraft at FL290
+and up; nothing below 3,000 ft, no VFR. A flight that cannot be probed shows the brown X with the
+reason. Straight lines are fair for a few minutes and wrong past a turn, and only cleared
+altitudes are flown, so muted alerts never occur. Acknowledgement (right-click an alert box) is
+local. **APR**: the blue departure fix and the Route Menu's "Apply ATC Preferred Route"
+(Eligible / All) use `PrdCheck` over the National Preferred Routes in place of facility APRs;
+picking one draws it on the GPD as a trial plan and amends nothing. **GPD** (ch. 5): a canvas
+view with the center boundary (bold), the position's sectors from the FAVs, ERAM-style data
+blocks (line 0 alert counts, `290T242` interim, `350C` conforming, destination and speed),
+Show / Show All (route from `/api/route/{gufi}` and each conflict's start points), Clean Up,
+Recenter, Range, Suppress, and the 20 minute Future Time Bar, which projects with the probe's
+own model. Not run against live traffic when written.
+
+Choices not verified against a live ERAM: the interim altitude written `110T240`; `J/` for a
+super; the Facilities field built from the centers flights are coming from rather than
+adapted neighbors; RVSM read as `W` in SFDPS's communication+navigation codes and ADS-B as
+B1/B2/U1/U2/V1/V2 in its surveillance code (both null, never flagged, when the plan has none).
+**Not run against live data when written** (no .NET in the container that wrote it): check the
+ACL for a busy ZDC sector after deploy and compare its count with the sector's traffic.
+
+**Plan Options, trial plans, hold data (TI 6110.101 ch. 3, 6).** Plan Options (ACL and DEP sets)
+opens the Altitude, Speed, Route, Previous Route, Stop Probe and Hold Data menus in a movable `pm`
+view; Tools > Options holds IAFDOF Manual and Non-RVSM Indicator. Everything that would amend ERAM
+is grayed (Amend, INT, Procedure, Apply Previous Route, Send AM...): nothing is written back.
+A trial (`ACID.T<n>`, listed under Trial Plans in the Plans Display) runs
+`GET /api/edst/trial?gufi=&alt=&spd=&fix=&ias=` (`Services/EdstTrial.cs`, `EdstTrialTests`): the
+conflict probe re-run with that flight's altitude, speed (wind kept, IAS to TAS by +2% per
+1,000 ft) or a direct-to applied, plus the current plan's counts. Direct-to-Fix lists the route
+fixes still ahead (`GET /api/edst/fixes?gufi=`, NASR-resolved, with ETAs). Stop Probe, hold data,
+Delete, IAFDOF are local to the browser. Rows also carry `prevRoute` (SFDPS first route),
+coordination fix/time, ICAO fields for the readout, `tfm` (an ATCSCC ROUTE advisory in force whose
+traffic includes the flight: the T column and the TMI id in remarks) and `holding` (ArrivalWatch).
+Not built: the coordination column, Trial Restrictions/Departure, SIG and WIND views.
+
+**Toolbar and the WX / ALTIM SET views (TI 6110.101 2.1, ch. 11-12).** The toolbar is the
+manual's two rows in its order: arrow, MORE, ACL, DEP, GPD, PLANS (gray text when empty), WX
+REPORT, SIG, NOT, GI, UA, KEEP ALL, then STATUS, OUTAGE, the clock, NON-ADSB and MSG WAIT; MORE
+adds WIND, ALTIM SET, MCA, RA and FEL. NOT, GI, UA, STATUS, OUTAGE, MCA, RA and FEL are
+grayed: no feed carries their data, and this page has no MCA. The position id and SIGN OFF are
+ours (dashed border) at the end of the MORE row. WX REPORT and ALTIM SET are fed from
+`/api/metars` every 2 min: WX shows the station, the time underlined and the METAR body wrapped
+at 25 characters (ERAM's own report format is not on any feed), ALTIM SET the station, time and
+the last three altimeter digits (Q groups converted), `-M-` when there is no report. Stations are
+typed into the view menu (the WR/AR commands need an MCA); WX adds to the top and compacts on
+delete, ALTIM SET fills the first blank slot (lines, then columns) and leaves a hole. LINES, COL,
+FONT, BRIGHT per the manual's ranges; left click decreases, middle (or Shift) increases.
+
+**SIGMETS view and Wind Grid Display (TI 6110.101 ch. 10 and 7).** Neither is on SWIM, so
+`Routes/WxRoutes.cs` fetches them from the Aviation Weather Center (the Pi can reach it, the cloud
+container cannot): `/api/wx/sigmets` (airsigmet + cwa JSON, cached 2 min) and `/api/wx/winds`
+(the FD winds and temperatures aloft text, low and high levels, cached 30 min, stations placed by
+NASR). `Services/WxAloft.cs` holds the parsers, pinned by `WxAloftTests`; AWC field names are read
+defensively (several spellings, epoch or ISO times, GeoJSON or plain lists) because they were not
+checked against a live response from here. SIG lists SIGMETs whose outline touches the center's
+boundary and CWAs from its own CWSU; PRINT only acknowledges (no printer). The Wind Grid Display
+draws the FD stations, interpolated between FD levels, rather than ERAM's regular model grid.
+
+**One station in two windows (`shared/eram-link.js`, `window.EramLink`).** The scope (R-side) and
+the EDST (D-side) open in two windows of one browser talk over a BroadcastChannel
+(`eram-station`): each announces its position (`position {fac, sec}`; the scope sends its lowest
+selected sector, and saveSettingsToLocalStorage is the hook, so every way of changing sectors
+announces), and the other follows; an EDST at the sign-on form sends `hello` and signs on to the
+scope's answer. The on-frequency state crosses both ways (`vci`, plus `vcistate` on hello), because
+TI 6110.101 3.1.3.1 says the ACL shows the icon the radar controller sets on the FDB. Nothing else
+crosses: per both manuals selections, QU / Show routes, highlights, the scratchpad and free text
+belong to one position. Following each other's sector is ours (real positions sign on one by one).
+"Open D-side (EDST)" in the scope's YOUR POSITION and R-SIDE / FULL SCREEN in the EDST MORE row
+open the partner window. Off in replay. Shared with the scope as well: `shared/metar.js`
+(`SwimMetar`: METAR time, body, altimeter), `shared/eram-fmt.js` (`EramFmt.altLine`: FDB line 2,
+used by the GPD) and `shared/eram-style.css` (ERAM font face and colors). The EDST keeps DejaVu.

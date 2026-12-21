@@ -1725,7 +1725,6 @@ function applyImpliedEntry(r, t, fp) {
     window.sendFpUpdate?.(t.Guid, { AircraftType: r.type.type });
   }
 }
-if (typeof module !== "undefined") module.exports = { parseImpliedEntry, parseAcType };
 
 // Aircraft click → set as "clicked plane" + handle implicit commands.
 // scope.js binds clicks; we expose this entry point.

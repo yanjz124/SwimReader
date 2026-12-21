@@ -61,6 +61,7 @@ body.dm-page { background: #000; color: #ccc; font-family: 'Consolas', 'Courier 
 .fsm-tb { display: flex; gap: 10px; padding: 4px 6px; border-bottom: 1px solid #999; background: #cccccc; }
 .fsm-tb button, .fsm-tabs button { font: bold 11px Dialog, 'DejaVu Sans', Arial, sans-serif; color: #000; cursor: pointer; }
 .fsm-tb button { background: linear-gradient(#ffffff, #dddddd); border: 1px solid #666; padding: 3px 6px; min-width: 30px; margin-right: 2px; }
+.fsm-tb button.fsm-ic { min-width: 0; padding: 2px 4px; line-height: 0; }
 .fsm-tb button.on { background: #fff; box-shadow: inset 1px 1px 0 #999; border-color: #333; }
 .fsm-tabs { display: flex; flex-wrap: wrap; gap: 0; padding: 4px 6px 0; border-bottom: 1px solid #666; background: #cccccc; }
 .fsm-tabs button { background: #999999; border: 1px solid #666; border-bottom: none; margin-right: -1px;

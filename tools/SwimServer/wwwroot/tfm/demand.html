@@ -57,10 +57,12 @@
     <div class="fsm-wt" id="fsmWt">Bar Graph</div>
     <div class="fsm-mb" data-menus="file view bargraph display help"></div>
     <div class="fsm-tb">
+        <button type="button" class="fsm-ic" id="tbSave" title="Save" aria-label="Save"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 1h10l2 2v10H1z" fill="#2a3a8a"/><rect x="3" y="1" width="7" height="4" fill="#ddd"/><rect x="3" y="8" width="8" height="5" fill="#fff"/></svg></button><button type="button" class="fsm-ic" id="tbPrint" title="Print" aria-label="Print"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="1" width="8" height="4" fill="#fff" stroke="#333"/><rect x="1" y="5" width="12" height="5" fill="#777" stroke="#333"/><rect x="3" y="8" width="8" height="5" fill="#fff" stroke="#333"/></svg></button>
         <span class="fsm-bins" id="bins">
             <button type="button" data-min="15">15</button><button type="button" data-min="30">30</button><button type="button" data-min="60">60</button>
         </span>
-        <span class="fsm-dirs" id="dirs">
+        <!-- Arrivals / departures is ours (the real toolbar has no such control): View menu only. -->
+        <span class="fsm-dirs" id="dirs" hidden>
             <button type="button" data-dir="a">ARR</button><button type="button" data-dir="d">DEP</button><button type="button" data-dir="ad">BOTH</button>
         </span>
     </div>

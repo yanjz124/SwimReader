@@ -1512,7 +1512,9 @@
 
     async function loadMaps() {
         try {
-            const r = await fetch('/api/airspace/artcc-boundaries');
+            // The FAA's ARTCC boundary file, the one the ERAM scope draws, so both positions show
+            // the same lines. It holds a high (ARTCC_H) and a low (ARTCC_L) outline per center.
+            const r = await fetch('/ARTCC_BOUND.geojson');
             if (r.ok) gpd.bnd = await r.json();
         } catch (e) { /* the GPD still works without the map */ }
         drawGpd();
@@ -1534,6 +1536,14 @@
         drawGpd(); drawWind();
     }
 
+    // A boundary feature's center: IDENT in the FAA file.
+    const bndId = (f) => String((f.properties || {}).IDENT || (f.properties || {}).id || '').toUpperCase().replace(/^K/, '');
+    // This center's outline: the high-stratum pieces (ZNY has two), else whatever the file has.
+    function myBnd() {
+        const all = gpd.bnd ? (gpd.bnd.features || []).filter((f) => bndId(f) === FAC && f.geometry) : [];
+        const high = all.filter((f) => (f.properties || {}).LOCAL_TYPE === 'ARTCC_H');
+        return high.length ? high : all;
+    }
     // Center boundaries (ours bold) and this position's sectors, for the GPD and the Wind Grid.
     function drawMap(g, P, c) {
         const ringPath = (ring) => {
@@ -1542,7 +1552,7 @@
             g.stroke();
         };
         if (gpd.bnd) for (const f of gpd.bnd.features || []) {
-            const mine = String((f.properties || {}).id || '').toUpperCase().replace(/^K/, '') === FAC;
+            const mine = bndId(f) === FAC;
             g.strokeStyle = mine ? c.mine : c.other; g.lineWidth = mine ? c.mineW : 1;
             for (const r of SwimGeo.rings(f.geometry)) ringPath(r);
         }
@@ -1589,7 +1599,7 @@
                 lat0 = rows.reduce((a, r) => a + r.lat, 0) / rows.length;
                 lon0 = rows.reduce((a, r) => a + r.lon, 0) / rows.length;
             } else {
-                const f = gpd.bnd && (gpd.bnd.features || []).find((x) => String((x.properties || {}).id || '').toUpperCase().replace(/^K/, '') === FAC);
+                const f = myBnd()[0];
                 const ring = f && f.geometry && (f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : (f.geometry.coordinates[0] || [])[0]);
                 if (ring && ring.length) { lat0 = ring.reduce((a, p) => a + p[1], 0) / ring.length; lon0 = ring.reduce((a, p) => a + p[0], 0) / ring.length; }
                 else { lat0 = 39; lon0 = -77; }
@@ -2141,12 +2151,10 @@
         return p(d.getUTCDate()) + p(d.getUTCHours()) + p(d.getUTCMinutes());
     };
     function centerRings() {
-        const f = gpd.bnd && (gpd.bnd.features || []).find((x) =>
-            String((x.properties || {}).id || '').toUpperCase().replace(/^K/, '') === FAC);
-        const geom = f && f.geometry;
-        if (!geom) return null;
+        const fs = myBnd();
+        if (!fs.length) return null;
         // [lon, lat] -> [lat, lon]
-        return SwimGeo.rings(geom).map((r) => r.map((p) => [p[1], p[0]]));
+        return fs.flatMap((f) => SwimGeo.rings(f.geometry).map((r) => r.map((p) => [p[1], p[0]])));
     }
     const inPoly = SwimGeo.inPoly;
     function segX(p1, p2, p3, p4) {

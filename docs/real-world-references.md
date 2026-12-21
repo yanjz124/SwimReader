@@ -8,13 +8,15 @@ disagree, the manual wins unless a known deviation says otherwise (see
 
 ## Where the library lives
 
-The owner keeps the source folder and a searchable copy of it on their own PC:
+The searchable library is kept in the project's private files folder, so a session can read it
+without the owner's PC. The owner's PC holds the original and the source folder:
 
 | What | Where |
 |---|---|
-| Source folder (PDFs, decks, spreadsheets, screenshots) | `D:\Downloads\TMU` |
-| Searchable library (Markdown text of every document, page-anchored) | `D:\Downloads\TMU\_Reference Library` |
-| Figures extracted from the manuals and decks (`i-PAGE-N.png`) | `D:\Downloads\TMU\_claude_tmp\shots2\<file>_\` |
+| Searchable library (Markdown text of every document, page-anchored) | `/mnt/project-files/reference-library` (project files, private, not in the repo) |
+| Same library, original copy | `D:\Downloads\TMU\_Reference Library` (owner's PC) |
+| Source folder (PDFs, decks, spreadsheets, screenshots) | `D:\Downloads\TMU` (owner's PC only) |
+| Figures extracted from the manuals and decks (`i-PAGE-N.png`) | `D:\Downloads\TMU\_claude_tmp\shots2\<file>_\` (owner's PC only) |
 
 Inside the library:
 

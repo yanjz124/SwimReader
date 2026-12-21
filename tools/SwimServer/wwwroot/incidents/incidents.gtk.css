@@ -1,0 +1,20 @@
+/* Incident archive in the GTK look of the home desktop (see shared/gtk.css, Data pages). */
+html.gtk { --y: var(--g-fg); --bg: var(--g-bg); --card: var(--g-base); --line: var(--g-edge); --dim: var(--g-fg2); }
+html.gtk body { line-height: 1.45; }
+html.gtk header { align-items: center; }
+html.gtk .panel { border-color: var(--g-dark); }
+html.gtk .panel h2 { font-weight: bold; letter-spacing: 0; }
+html.gtk label { color: var(--g-fg); }
+html.gtk .inc { background: var(--g-alt); border-color: var(--g-line); }
+html.gtk .inc .t { font-weight: bold; }
+html.gtk button.go { font-weight: bold !important; }
+html.gtk button.danger { color: var(--g-bad) !important; }
+html.gtk .tag { border-color: var(--g-ok-edge); color: var(--g-ok); background: var(--g-ok-bg); }
+html.gtk .tag.no-data { border-color: var(--g-warn-edge); color: var(--g-warn); background: var(--g-warn-bg); }
+html.gtk .empty-warn { background: var(--g-bad-bg); border-color: var(--g-bad-edge); color: var(--g-bad); }
+html.gtk pre.fp { background: var(--g-base); border-color: var(--g-line); color: var(--g-fg); }
+html.gtk table.fpr td { border-color: var(--g-line); color: var(--g-fg); }
+html.gtk table.fpr td.fpr-k { color: var(--g-fg2); background: var(--g-alt); }
+/* setStatus() colors #status inline for the dark page */
+html.gtk #status { filter: brightness(.55) saturate(1.6); }
+html.gtk .panel .row { background: none !important; padding: 0 !important; margin: 6px 0; }

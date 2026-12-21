@@ -103,8 +103,8 @@ function render(list) {
     }
     countEl.innerHTML = `${list.length}/${allFlights.length}`
         + ` &nbsp;·&nbsp; ${ground} on ground`
-        + (soon ? ` &nbsp;·&nbsp; <span style="color:#ffb454">${soon} soon</span>` : '')
-        + (overdue ? ` &nbsp;·&nbsp; <span style="color:#ff6b6b">${overdue} overdue</span>` : '');
+        + (soon ? ` &nbsp;·&nbsp; <span class="cnt-soon">${soon} soon</span>` : '')
+        + (overdue ? ` &nbsp;·&nbsp; <span class="cnt-overdue">${overdue} overdue</span>` : '');
     if (list.length === 0) {
         rowsEl.innerHTML = '';
         emptyEl.style.display = '';

@@ -1,0 +1,71 @@
+/* Track a Flight in the GTK look of the home desktop (desktop/). Only under html.gtk, which
+   shared/gtk.js sets off mobile: on a phone this page keeps its dark look, which is what the
+   Telegram/inflight use of it was built for. The ERAM and STARS data block mock-ups stay dark:
+   they show what the scope shows. */
+html.gtk {
+    --yel: var(--g-fg); --dim: var(--g-fg2); --bg: var(--g-bg); --card: var(--g-base); --line: var(--g-edge); --accent: var(--g-link);
+    --ok: var(--g-ok); --warn: var(--g-warn); --red: var(--g-bad);
+}
+html.gtk, html.gtk body { font-family: 'DejaVu Sans', 'Bitstream Vera Sans', Verdana, sans-serif; font-size: 13px; }
+html.gtk .wrap { max-width: 760px; }
+
+/* Search bar: a GTK toolbar with an entry and a push button */
+html.gtk header { background: var(--g-hdr); border-bottom: 1px solid var(--line); padding: 6px 10px; }
+html.gtk header .home { color: var(--g-link); }
+html.gtk header input { background: var(--g-base); color: var(--g-fg); border: 1px solid var(--g-entry-edge); border-radius: 0; padding: 5px 8px; letter-spacing: 0; }
+html.gtk header input::placeholder { color: var(--g-fg3); }
+html.gtk header button { background: var(--g-btn); color: var(--g-fg); border: 1px solid var(--g-dark); border-radius: 3px; padding: 0 14px; }
+html.gtk header button:hover { background: var(--g-btn-hi); }
+html.gtk .dot { background: var(--g-fg4); }
+html.gtk .dot.live { box-shadow: none; }
+html.gtk .msg b, html.gtk .hero .cs { color: var(--g-fg); }
+
+/* Chips and toggle buttons */
+html.gtk .chip, html.gtk .exlinks a, html.gtk .depchip, html.gtk .facbtn {
+    background: var(--g-btn); border: 1px solid var(--g-dark); border-radius: 3px; color: var(--g-fg); }
+html.gtk .chip.on, html.gtk .depchip.on, html.gtk .facbtn.on {
+    background: var(--g-btn-on); border-color: var(--g-sel-edge); color: var(--g-fg); box-shadow: inset 1px 1px 2px rgba(0,0,0,.2); }
+html.gtk .exlinks a { color: var(--g-link); }
+html.gtk .phase { background: var(--g-ok-bg); color: var(--g-ok); border-color: var(--g-ok-edge); border-radius: 3px; }
+html.gtk .freq b, html.gtk .hobar b { color: var(--g-fg); }
+html.gtk .freq.term b { color: var(--g-ok); }
+html.gtk .hobar { background: var(--g-warn-bg); border-color: var(--g-warn-edge); color: var(--g-warn); border-radius: 3px; }
+html.gtk .hobar .hol { background: var(--g-warn); color: var(--g-sel-fg); }
+@keyframes hopulse-gtk { 50% { background: var(--g-warn-bg2); } }
+html.gtk .hobar.pend { animation-name: hopulse-gtk; }
+
+html.gtk .stars-strip { background: var(--g-ok-bg); border-color: var(--g-ok-edge); border-radius: 3px; }
+html.gtk .stars-strip .ss-hd { color: var(--g-ok); }
+html.gtk .stars-strip .ss-route { color: var(--g-ok); }
+html.gtk .stars-strip .ss-route .arw { color: var(--g-ok); }
+html.gtk .stars-strip .ss-sp { background: var(--g-ok); color: var(--g-sel-fg); }
+html.gtk .stars-strip .ss-own { color: var(--g-ok); }
+
+/* Source cards: GTK frames with a labeled header */
+html.gtk .grphdr { color: var(--g-fg2); font-weight: bold; letter-spacing: 1px; }
+html.gtk .card { border: 1px solid var(--g-dark); border-radius: 0; box-shadow: none; }
+html.gtk .card > h2 { background: var(--g-hdr); color: var(--g-fg); border-bottom: 1px solid var(--line); letter-spacing: 0; font-size: 12px; }
+html.gtk .card > h2 .tag { color: var(--g-fg2); }
+html.gtk .grid .v.hl { color: var(--g-fg); }
+html.gtk .route, html.gtk .path .pf b, html.gtk .tmsg .body { color: var(--g-fg); }
+html.gtk .subhdr, html.gtk .tmsg { border-top-color: var(--g-line); }
+html.gtk .path .sep { color: var(--g-fg4); }
+html.gtk .path .pf.past b, html.gtk .path.ctr .pf.past b { color: var(--g-fg3); }
+html.gtk .path .pf.past i { color: var(--g-fg4); }
+html.gtk .path .pf.next b { color: var(--g-link); }
+html.gtk .path .pf.next i { color: var(--g-link); }
+html.gtk .tmsg .depline { color: var(--g-warn); }
+html.gtk .badge { background: var(--g-btn-flat); color: var(--g-fg); border-radius: 3px; }
+html.gtk .badge.dep { background: var(--g-warn-bg); color: var(--g-warn); }
+
+/* The data block mock-ups keep the scope's own colors on black */
+html.gtk .eram-db { color: #cccc44; }
+
+html.gtk .tgnote { background: var(--g-note-bg); border-color: var(--g-note-edge); color: var(--g-fg); border-radius: 3px; }
+html.gtk .tgnote a { color: var(--g-link); }
+html.gtk .tgnote code { background: var(--g-base); color: var(--g-fg); border: 1px solid var(--g-line); }
+
+/* Set inline by track.js: the phase pill keeps its status color on a dark pill (the colors were
+   picked for black), and the ERAM scope link reads as a link. */
+html.gtk .phase { background: var(--g-pill) !important; }
+html.gtk a[href^="/eram/scope"] { color: var(--g-link) !important; border-color: var(--g-dark) !important; }

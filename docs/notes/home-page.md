@@ -5,7 +5,8 @@
 The user moved the site off the old dark card theme to the look of the TMU workstation's GNOME
 desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
 
-- **Login screen first.** It is the real operator sign-in (the "backdoor", `LaddService`): Other...
+- **No login screen on arrival** (user, 12-21): a visitor lands on the desktop as guest; the
+  login screen opens from System > Log In... or the "guest" label on the panel. It is the real operator sign-in (the "backdoor", `LaddService`): Other...
   posts `{user, pass}` to `POST /api/session`, the same check as `/login`, which sets the same
   `laddKey`/`sv` cookies. Guest enters the public desktop. Build line and the AI/not-for-operational
   footnote sit under it and in System > About. No FAA, Oracle or Red Hat logos. No feed/status
@@ -22,6 +23,15 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   viewport (≤760 px wide or ≤480 px high) to `/cards`, the old card page, unchanged
   (`?desktop` overrides). `shared/gtk.js` adds `html.gtk` only off mobile, and `shared/gtk.css`
   restyles only under that class, so the old theme CSS stays and must not be deleted.
+- **Dark theme** (user, 12-21): System > Dark Theme, kept per browser in localStorage
+  `swim.gtkDark`. `shared/gtk.js` sets `html.gtk-dark`; the palette lives in
+  `shared/gtk-theme.css` (light and dark variables). Every GTK rule (`shared/gtk.css`, each
+  `<page>.gtk.css`) uses those variables, never a literal color, so a rebuilt page gets both
+  themes. The desktop's own dark rules are at the end of `desktop/desktop.css`; the TMU
+  workstation (`tfmws/ws.css`) keeps its real light look.
+- Rebuilt data pages carry `<html data-gtk-page>` and load `gtk.js`, `gtk-theme.css`,
+  `gtk.css` and their own `<page>.gtk.css` (Track loads only the theme and its own file).
+  Done: Track, EDCT, Incident Archive, Route Finder, Scratchpads.
 - `/preview/webtop` (the prototype) redirects to `/`. Pages are being moved to the GTK look group
   by group (Flights, maps, airport boards, research, TFM web pages, setup/API docs). Replicas keep
   their real-world looks.

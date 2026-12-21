@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-gtk-page>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -40,6 +40,11 @@
   .fpr-note { color:var(--dim); font-size:11px; margin:4px 0 0; }
 </style>
 <script defer src="/shared/pwa.js"></script>
+<!-- GTK look on the home desktop; phones keep the dark look (shared/gtk.js) -->
+<script src="/shared/gtk.js"></script>
+<link rel="stylesheet" href="/shared/gtk-theme.css">
+<link rel="stylesheet" href="/shared/gtk.css">
+<link rel="stylesheet" href="/incidents/incidents.gtk.css">
 </head>
 <body>
 <header>

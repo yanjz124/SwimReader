@@ -1,0 +1,20 @@
+/* EDCT list in the GTK look of the home desktop (see shared/gtk.css, Data pages). */
+html.gtk .filter-row { background: var(--g-bg); border-bottom: 1px solid var(--g-edge); }
+html.gtk .filter-row label { color: var(--g-fg); }
+html.gtk .status-bar, html.gtk .status-bar #count { color: var(--g-fg2); }
+html.gtk .col-cs a { color: var(--g-link); }
+html.gtk td.col-edct { color: var(--g-link); }
+html.gtk td.col-off, html.gtk td.col-eta, html.gtk .col-tp, html.gtk .col-fac, html.gtk .col-tu { color: var(--g-fg2); }
+html.gtk tr.st-overdue td.col-tu { color: var(--g-bad); }
+html.gtk tr.st-soon td.col-tu { color: var(--g-warn); }
+html.gtk tr.st-pending td.col-tu { color: var(--g-ok); }
+html.gtk tr.st-airborne td:not(.col-st), html.gtk tr.st-airborne td.col-cs a,
+html.gtk tr.st-cancelled td, html.gtk tr.st-dropped td, html.gtk tr.st-cancelled td.col-cs a { color: var(--g-fg3); }
+html.gtk .chip.overdue { background: var(--g-bad-bg); color: var(--g-bad); border-color: var(--g-bad-edge); }
+html.gtk .chip.soon { background: var(--g-warn-bg); color: var(--g-warn); border-color: var(--g-warn-edge); }
+html.gtk .chip.pending { background: var(--g-ok-bg); color: var(--g-ok); border-color: var(--g-ok-edge); }
+html.gtk .chip.airborne, html.gtk .chip.departed { background: var(--g-info-bg); color: var(--g-link); border-color: var(--g-info-edge); }
+html.gtk .chip.cancelled, html.gtk .chip.dropped { background: var(--g-btn-flat); color: var(--g-fg3); border-color: var(--g-line); }
+html.gtk .empty { color: var(--g-fg2); }
+html.gtk .status-bar .cnt-soon { color: var(--g-warn); }
+html.gtk .status-bar .cnt-overdue { color: var(--g-bad); }

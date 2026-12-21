@@ -1277,6 +1277,9 @@ function isCoasting(t) {
 }
 
 
+// Fused target symbol opacity (TI 6191.409 p. 2-53, "adapted opacity"). Ours; see drawPosition.
+const FUSED_SYMBOL_OPACITY = 0.7;
+
 // ── HistoryColors — RadarWindow.cs:235 default array ───────────────────────
 // PrefSet HistoryColors palette indexed by slot age. RadarWindow.cs:5547-5566
 // (when HistoryFade=false, default cs:296): newest goes to slot 0, every other
@@ -2269,23 +2272,9 @@ function drawPosition(t, posNow) {
   const p = geoToScreen(posNow);
   const px = p.x | 0, py = p.y | 0;
 
-  // ── Primary target return — RadarWindow.cs:6134-6175 (RadarType.FUSED) ──
-  // Draw current TargetReturn with its assigned color and fade (from C# sweep logic)
-  const now = scopeNow();
-  let brightness = prefSet.Brightness.PrimaryTargets;
-  if (t.TargetReturn?.Fading && t.TargetReturn?.FadeTime) {
-    const ageMs = now - (t.TargetReturn._createdAt ?? now);
-    const fadeMs = t.TargetReturn.FadeTime * 1000;
-    if (ageMs < fadeMs) {
-      const fadeRatio = 1 - (ageMs / fadeMs);
-      brightness = Math.round(brightness * fadeRatio);
-    }
-  }
-  const targetColor = t.TargetReturn?.ForeColor || COLORS.Return;
-  ctx.fillStyle = adjusted(targetColor, brightness);
-  ctx.beginPath();
-  ctx.arc(px, py, 3, 0, Math.PI * 2);
-  ctx.fill();
+  // DGScope (RadarWindow.cs:6134-6175) also drew a 3 px TargetReturn dot here, under the fused
+  // circle. The opaque circle used to hide it; with the circle's opacity it showed as a brighter
+  // center, and Fused mode shows only the one filled circle (TI 6191.409 Table 2-10), so it's gone.
 
   // ── PositionIndicator label — DGScope draws for ALL tracks via TWO loops:
   //   cs:6277-6285 (!FDB && acSet.Contains)  → drawn BEFORE data blocks
@@ -2303,24 +2292,26 @@ function drawPosition(t, posNow) {
   // held that same blue until slot 0 was corrected to History 1 (30,80,200). History brightness.
   const circleColor = COLORS.Return;
   ctx.fillStyle = adjusted(circleColor, prefSet.Brightness.History);
-  
+
   // Draw position indicator circle (filled circle around the letter)
-  // Radius scaled to fit the character size with padding
+  // Radius scaled to fit the character size with padding.
+  // TI 6191.409 p. 2-53: the fused symbol is "a filled circle (with adapted opacity)". The
+  // adapted value isn't published; FUSED_SYMBOL_OPACITY is ours, chosen so video map lines
+  // under a target stay visible while the circle still reads as solid blue.
   const circleRadius = (prefSet.CharSize.Position * 0.5) | 0;
+  const alpha0 = ctx.globalAlpha;
+  ctx.globalAlpha = alpha0 * FUSED_SYMBOL_OPACITY;
   ctx.beginPath();
   ctx.arc(px, py, circleRadius, 0, Math.PI * 2);
   ctx.fill();
-  
-  // Draw position letter text on top of the circle (white text with border, scaled down)
+  ctx.globalAlpha = alpha0;
+
+  // Position letter on top of the circle. No outline: Table 2-10 draws the letter plain (we
+  // used to stroke it in black).
   ctx.font = `${prefSet.CharSize.Position * 0.75}px FixedDemiBold, ui-monospace, monospace`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
-  
-  // Draw text border/stroke in black
-  ctx.strokeStyle = adjusted([0, 0, 0], prefSet.Brightness.PositionSymbols);
-  ctx.lineWidth = 1.5;
-  ctx.strokeText(positionSymbolText(t, fp), px, py);
-  
+
   // Letter color per TI 6191.409 Table B-1 (p. B-2) and the tier in the comment above: highlight
   // cyan, handoff attention blinking white, owned white, otherwise the unowned data block green
   // (CRC: after a handoff the symbol "converts to green"). It used to be light gray for every track.

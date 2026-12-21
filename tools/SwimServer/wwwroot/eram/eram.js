@@ -5387,7 +5387,9 @@ function updateCursorBrightness() {
         }
 
         // Generate new SVG cursor with interpolated color
-        const cursorSvg = `url("${eramCursorUri(cursorColor)}") 8 8, default`;
+        // CURSOR SIZE 1-5 (TI 6110.100 5.4): 16 px at 1, 4 px more per step, to 32 px at 5.
+        const px = 16 + 4 * (Math.max(1, Math.min(5, tbState.cursorSize || 1)) - 1);
+        const cursorSvg = `url("${eramCursorUri(cursorColor, px)}") ${px / 2} ${px / 2}, default`;
 
         styleEl.textContent = `
             :root { --eram-cursor: ${cursorSvg}; }
@@ -5405,9 +5407,10 @@ function updateCursorBrightness() {
 // cursor is used, so normal movement has no drawn-cursor lag.
 const CURSOR_EDGE_PX = 9;
 
-function eramCursorUri(color) {
+function eramCursorUri(color, px) {
     const c = encodeURIComponent(color);
-    return `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cline x1='8' y1='1' x2='8' y2='4' stroke='${c}' stroke-width='4.5'/%3E%3Cline x1='8' y1='12' x2='8' y2='15' stroke='${c}' stroke-width='4.5'/%3E%3Cline x1='1' y1='8' x2='4' y2='8' stroke='${c}' stroke-width='4.5'/%3E%3Cline x1='12' y1='8' x2='15' y2='8' stroke='${c}' stroke-width='4.5'/%3E%3Crect x='4' y='4' width='8' height='8' fill='none' stroke='${c}' stroke-width='1.3'/%3E%3C/svg%3E`;
+    px = px || 16;
+    return `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${px}' height='${px}' viewBox='0 0 16 16'%3E%3Cline x1='8' y1='1' x2='8' y2='4' stroke='${c}' stroke-width='4.5'/%3E%3Cline x1='8' y1='12' x2='8' y2='15' stroke='${c}' stroke-width='4.5'/%3E%3Cline x1='1' y1='8' x2='4' y2='8' stroke='${c}' stroke-width='4.5'/%3E%3Cline x1='12' y1='8' x2='15' y2='8' stroke='${c}' stroke-width='4.5'/%3E%3Crect x='4' y='4' width='8' height='8' fill='none' stroke='${c}' stroke-width='1.3'/%3E%3C/svg%3E`;
 }
 
 // The native cursor is rasterized at 16x16 and then scaled for the display's DPI, which
@@ -6484,7 +6487,8 @@ function loadSettingsFromLocalStorage() {
         if (settings.crrRdbOffset !== undefined) crrRdbOffset = settings.crrRdbOffset;
         if (settings.staRdbEnabled !== undefined) staRdbEnabled = settings.staRdbEnabled;
         if (settings.delayRdbEnabled !== undefined) delayRdbEnabled = settings.delayRdbEnabled;
-        if (settings.delayFormatMinutes !== undefined) delayFormatMinutes = settings.delayFormatMinutes;
+        // DELAY FORMAT is a hold-down button now (TI 6110.100 4.9), so a saved state is not restored.
+        if (settings.cursorSize >= 1 && settings.cursorSize <= 5) tbState.cursorSize = settings.cursorSize;
         if (settings.artccBoundShow !== undefined) artccBoundShow = settings.artccBoundShow;
         if (settings.artccBoundBrightness !== undefined) artccBoundBrightness = settings.artccBoundBrightness;
         if (settings.stateBoundShow !== undefined) stateBoundShow = settings.stateBoundShow;
@@ -6604,7 +6608,7 @@ function saveSettingsToLocalStorage() {
         crrRdbOffset,
         staRdbEnabled,
         delayRdbEnabled,
-        delayFormatMinutes,
+        cursorSize: tbState.cursorSize,
         artccBoundShow,
         artccBoundBrightness,
         stateBoundShow,
@@ -10562,7 +10566,7 @@ const TB_VIEWS = {
                 isOn: () => !!window.EramViews?.isOpen('mrp'),
                 onToggle: () => window.EramViews?.toggle('mrp'),
             }),
-            nosim('SSA\nFILTER'),
+            nosim('SAA\nFILTER'),   // TI 6110.100 Table 2-4 (CRC spells it SSA)
             nosim('UA'),
             toggle('WX\nREPORT', {
                 cls: 'tb-toggle-gray',
@@ -10621,27 +10625,18 @@ const TB_CURSOR = {
     id: 'cursor',
     rows: [
         [
-            incdec('SPEED', {
-                cls: 'tb-green',
-                getValue: () => 0,
-                formatValue: v => v,
-                onDec: () => {},
-                onInc: () => {},
-            }),
+            // TI 6110.100 5.4: trackball speed 1-3. A browser cannot change the pointer speed.
+            nosim('SPEED'),
             incdec('SIZE', {
                 cls: 'tb-green',
                 getValue: () => tbState.cursorSize,
                 formatValue: v => String(v),
-                onDec: () => { tbState.cursorSize = Math.max(1, tbState.cursorSize - 1); },
-                onInc: () => { tbState.cursorSize = Math.min(5, tbState.cursorSize + 1); },
+                // TI 6110.100 5.4: 1 (smallest) to 5 (largest), visibly resizing the cursor.
+                onDec: () => { tbState.cursorSize = Math.max(1, tbState.cursorSize - 1); updateCursorBrightness(); saveSettingsToLocalStorage(); },
+                onInc: () => { tbState.cursorSize = Math.min(5, tbState.cursorSize + 1); updateCursorBrightness(); saveSettingsToLocalStorage(); },
             }),
-            incdec('VOLUME', {
-                cls: 'tb-green',
-                getValue: () => 0,
-                formatValue: v => v,
-                onDec: () => {},
-                onInc: () => {},
-            }),
+            // TI 6110.100 5.4: alarm tone volume 0-5. The scope plays no tones; CRC: not simulated.
+            nosim('VOLUME'),
         ],
     ],
 };
@@ -10712,19 +10707,19 @@ const TB_BRIGHT = {
         [
             menu('MAP\nBRIGHT', 'map-bright', { cls: 'tb-blue' }),
             nosim('CPDLC', { cls: 'tb-blue' }),
-            incdec('BCKGRD', { cls: 'tb-green', getValue: () => tbState.bright.bckgrd, formatValue: v => v, onDec: () => { scopeBckgrd = Math.max(0, scopeBckgrd - 1); tbState.bright.bckgrd = scopeBckgrd; updateScopeBackground(); saveSettingsToLocalStorage(); }, onInc: () => { scopeBckgrd = Math.min(100, scopeBckgrd + 1); tbState.bright.bckgrd = scopeBckgrd; updateScopeBackground(); saveSettingsToLocalStorage(); } }),
-            incdec('CURSOR', { cls: 'tb-green', getValue: () => tbState.bright.cursor, formatValue: v => v, onDec: () => { tbState.bright.cursor = Math.max(0, tbState.bright.cursor - 1); updateCursorBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.cursor = Math.min(100, tbState.bright.cursor + 1); updateCursorBrightness(); saveSettingsToLocalStorage(); } }),
-            incdec('TEXT', { cls: 'tb-green', getValue: () => tbState.bright.text, formatValue: v => v, onDec: () => { tbState.bright.text = Math.max(0, tbState.bright.text - 1); updateTextBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.text = Math.min(100, tbState.bright.text + 1); updateTextBrightness(); saveSettingsToLocalStorage(); } }),
-            incdec('PR TGT', { cls: 'tb-green', getValue: () => tbState.bright.prTgtr, formatValue: v => v, onDec: () => { tbState.bright.prTgtr = Math.max(0, tbState.bright.prTgtr - 1); updatePrTgtBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.prTgtr = Math.min(100, tbState.bright.prTgtr + 1); updatePrTgtBrightness(); saveSettingsToLocalStorage(); } }),
-            incdec('UNP TGT', { cls: 'tb-green', getValue: () => tbState.bright.unpTgt, formatValue: v => v, onDec: () => { tbState.bright.unpTgt = Math.max(0, tbState.bright.unpTgt - 1); updateUnpTgtBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.unpTgt = Math.min(100, tbState.bright.unpTgt + 1); updateUnpTgtBrightness(); saveSettingsToLocalStorage(); } }),
-            incdec('PR HST', { cls: 'tb-green', getValue: () => tbState.bright.prHist, formatValue: v => v, onDec: () => { tbState.bright.prHist = Math.max(0, tbState.bright.prHist - 1); updatePrHistBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.prHist = Math.min(100, tbState.bright.prHist + 1); updatePrHistBrightness(); saveSettingsToLocalStorage(); } }),
-            incdec('UNP HST', { cls: 'tb-green', getValue: () => tbState.bright.unpHist, formatValue: v => v, onDec: () => { tbState.bright.unpHist = Math.max(0, tbState.bright.unpHist - 1); updateUnpHistBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.unpHist = Math.min(100, tbState.bright.unpHist + 1); updateUnpHistBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('BCKGRD', { cls: 'tb-green', getValue: () => tbState.bright.bckgrd, formatValue: v => v, onDec: () => { scopeBckgrd = Math.max(0, scopeBckgrd - 2); tbState.bright.bckgrd = scopeBckgrd; updateScopeBackground(); saveSettingsToLocalStorage(); }, onInc: () => { scopeBckgrd = Math.min(100, scopeBckgrd + 2); tbState.bright.bckgrd = scopeBckgrd; updateScopeBackground(); saveSettingsToLocalStorage(); } }),
+            incdec('CURSOR', { cls: 'tb-green', getValue: () => tbState.bright.cursor, formatValue: v => v, onDec: () => { tbState.bright.cursor = Math.max(0, tbState.bright.cursor - 2); updateCursorBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.cursor = Math.min(100, tbState.bright.cursor + 2); updateCursorBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('TEXT', { cls: 'tb-green', getValue: () => tbState.bright.text, formatValue: v => v, onDec: () => { tbState.bright.text = Math.max(0, tbState.bright.text - 2); updateTextBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.text = Math.min(100, tbState.bright.text + 2); updateTextBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('PR TGT', { cls: 'tb-green', getValue: () => tbState.bright.prTgtr, formatValue: v => v, onDec: () => { tbState.bright.prTgtr = Math.max(0, tbState.bright.prTgtr - 2); updatePrTgtBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.prTgtr = Math.min(100, tbState.bright.prTgtr + 2); updatePrTgtBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('UNP TGT', { cls: 'tb-green', getValue: () => tbState.bright.unpTgt, formatValue: v => v, onDec: () => { tbState.bright.unpTgt = Math.max(0, tbState.bright.unpTgt - 2); updateUnpTgtBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.unpTgt = Math.min(100, tbState.bright.unpTgt + 2); updateUnpTgtBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('PR HST', { cls: 'tb-green', getValue: () => tbState.bright.prHist, formatValue: v => v, onDec: () => { tbState.bright.prHist = Math.max(0, tbState.bright.prHist - 2); updatePrHistBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.prHist = Math.min(100, tbState.bright.prHist + 2); updatePrHistBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('UNP HST', { cls: 'tb-green', getValue: () => tbState.bright.unpHist, formatValue: v => v, onDec: () => { tbState.bright.unpHist = Math.max(0, tbState.bright.unpHist - 2); updateUnpHistBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.unpHist = Math.min(100, tbState.bright.unpHist + 2); updateUnpHistBrightness(); saveSettingsToLocalStorage(); } }),
             incdec('LDB', {
                 cls: 'tb-green',
                 getValue: () => tbState.bright.ldb,
                 formatValue: v => v,
-                onDec: () => { tbState.bright.ldb = Math.max(0, tbState.bright.ldb - 1); updateLdbBrightness(); saveSettingsToLocalStorage(); },
-                onInc: () => { tbState.bright.ldb = Math.min(100, tbState.bright.ldb + 1); updateLdbBrightness(); saveSettingsToLocalStorage(); },
+                onDec: () => { tbState.bright.ldb = Math.max(0, tbState.bright.ldb - 2); updateLdbBrightness(); saveSettingsToLocalStorage(); },
+                onInc: () => { tbState.bright.ldb = Math.min(100, tbState.bright.ldb + 2); updateLdbBrightness(); saveSettingsToLocalStorage(); },
             }),
             nosim('SLDB'),
             nosim('WX'),
@@ -10732,24 +10727,24 @@ const TB_BRIGHT = {
                 cls: 'tb-green',
                 getValue: () => getRangeVal('rng-nx'),
                 formatValue: v => v,
-                onDec: () => setRangeVal('rng-nx', Math.max(0, getRangeVal('rng-nx') - 1)),
-                onInc: () => setRangeVal('rng-nx', Math.min(100, getRangeVal('rng-nx') + 1)),
+                onDec: () => setRangeVal('rng-nx', Math.max(0, getRangeVal('rng-nx') - 2)),
+                onInc: () => setRangeVal('rng-nx', Math.min(100, getRangeVal('rng-nx') + 2)),
             }),
         ],
         [
-            incdec('BCKLGHT', { cls: 'tb-green', getValue: () => tbState.bright.bcklght, formatValue: v => v, onDec: () => { scopeBcklght = Math.max(0, scopeBcklght - 1); tbState.bright.bcklght = scopeBcklght; updateScopeBackground(); saveSettingsToLocalStorage(); }, onInc: () => { scopeBcklght = Math.min(100, scopeBcklght + 1); tbState.bright.bcklght = scopeBcklght; updateScopeBackground(); saveSettingsToLocalStorage(); } }),
-            incdec('BUTTON', { cls: 'tb-green', getValue: () => tbState.bright.button, formatValue: v => v, onDec: () => { tbState.bright.button = Math.max(0, tbState.bright.button - 1); updateButtonBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.button = Math.min(100, tbState.bright.button + 1); updateButtonBrightness(); saveSettingsToLocalStorage(); } }),
-            incdec('BORDER', { cls: 'tb-green', getValue: () => tbState.bright.border, formatValue: v => v, onDec: () => { tbState.bright.border = Math.max(0, tbState.bright.border - 1); updateBorderBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.border = Math.min(100, tbState.bright.border + 1); updateBorderBrightness(); saveSettingsToLocalStorage(); } }),
-            incdec('TOOLBAR', { cls: 'tb-green', getValue: () => tbState.bright.toolbar, formatValue: v => v, onDec: () => { tbState.bright.toolbar = Math.max(0, tbState.bright.toolbar - 1); updateToolbarBackgroundBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.toolbar = Math.min(100, tbState.bright.toolbar + 1); updateToolbarBackgroundBrightness(); saveSettingsToLocalStorage(); } }),
-            incdec('TB BRDR', { cls: 'tb-green', getValue: () => tbState.bright.tbBrdr, formatValue: v => v, onDec: () => { tbState.bright.tbBrdr = Math.max(0, tbState.bright.tbBrdr - 1); updateToolbarBorderColor(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.tbBrdr = Math.min(100, tbState.bright.tbBrdr + 1); updateToolbarBorderColor(); saveSettingsToLocalStorage(); } }),
+            incdec('BCKLGHT', { cls: 'tb-green', getValue: () => tbState.bright.bcklght, formatValue: v => v, onDec: () => { scopeBcklght = Math.max(0, scopeBcklght - 2); tbState.bright.bcklght = scopeBcklght; updateScopeBackground(); saveSettingsToLocalStorage(); }, onInc: () => { scopeBcklght = Math.min(100, scopeBcklght + 2); tbState.bright.bcklght = scopeBcklght; updateScopeBackground(); saveSettingsToLocalStorage(); } }),
+            incdec('BUTTON', { cls: 'tb-green', getValue: () => tbState.bright.button, formatValue: v => v, onDec: () => { tbState.bright.button = Math.max(0, tbState.bright.button - 2); updateButtonBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.button = Math.min(100, tbState.bright.button + 2); updateButtonBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('BORDER', { cls: 'tb-green', getValue: () => tbState.bright.border, formatValue: v => v, onDec: () => { tbState.bright.border = Math.max(0, tbState.bright.border - 2); updateBorderBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.border = Math.min(100, tbState.bright.border + 2); updateBorderBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('TOOLBAR', { cls: 'tb-green', getValue: () => tbState.bright.toolbar, formatValue: v => v, onDec: () => { tbState.bright.toolbar = Math.max(0, tbState.bright.toolbar - 2); updateToolbarBackgroundBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.toolbar = Math.min(100, tbState.bright.toolbar + 2); updateToolbarBackgroundBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('TB BRDR', { cls: 'tb-green', getValue: () => tbState.bright.tbBrdr, formatValue: v => v, onDec: () => { tbState.bright.tbBrdr = Math.max(0, tbState.bright.tbBrdr - 2); updateToolbarBorderColor(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.tbBrdr = Math.min(100, tbState.bright.tbBrdr + 2); updateToolbarBorderColor(); saveSettingsToLocalStorage(); } }),
             nosim('AB BRDR'),
-            incdec('FDB', { cls: 'tb-green', getValue: () => tbState.bright.fdb, formatValue: v => v, onDec: () => { tbState.bright.fdb = Math.max(0, tbState.bright.fdb - 1); updateFdbBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.fdb = Math.min(100, tbState.bright.fdb + 1); updateFdbBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('FDB', { cls: 'tb-green', getValue: () => tbState.bright.fdb, formatValue: v => v, onDec: () => { tbState.bright.fdb = Math.max(0, tbState.bright.fdb - 2); updateFdbBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.fdb = Math.min(100, tbState.bright.fdb + 2); updateFdbBrightness(); saveSettingsToLocalStorage(); } }),
             nosim('PORTAL'),
             nosim('SATCOMM'),
-            incdec('ON-FREQ', { cls: 'tb-green', getValue: () => tbState.bright.onFreq, formatValue: v => v, onDec: () => { tbState.bright.onFreq = Math.max(0, tbState.bright.onFreq - 1); updateOnFreqBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.onFreq = Math.min(100, tbState.bright.onFreq + 1); updateOnFreqBrightness(); saveSettingsToLocalStorage(); } }),
-            incdec('LINE 4', { cls: 'tb-green', getValue: () => tbState.bright.line4b, formatValue: v => v, onDec: () => { tbState.bright.line4b = Math.max(0, tbState.bright.line4b - 1); updateLine4Brightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.line4b = Math.min(100, tbState.bright.line4b + 1); updateLine4Brightness(); saveSettingsToLocalStorage(); } }),
-            incdec('DWELL', { cls: 'tb-green', getValue: () => tbState.bright.dwell, formatValue: v => v, onDec: () => { tbState.bright.dwell = Math.max(0, tbState.bright.dwell - 1); updateDwellBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.dwell = Math.min(100, tbState.bright.dwell + 1); updateDwellBrightness(); saveSettingsToLocalStorage(); } }),
-            incdec('FENCE', { cls: 'tb-green', getValue: () => tbState.bright.fence, formatValue: v => v, onDec: () => { tbState.bright.fence = Math.max(0, tbState.bright.fence - 10); invalidateAllMarkers(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.fence = Math.min(100, tbState.bright.fence + 10); invalidateAllMarkers(); saveSettingsToLocalStorage(); } }),
+            incdec('ON-FREQ', { cls: 'tb-green', getValue: () => tbState.bright.onFreq, formatValue: v => v, onDec: () => { tbState.bright.onFreq = Math.max(0, tbState.bright.onFreq - 2); updateOnFreqBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.onFreq = Math.min(100, tbState.bright.onFreq + 2); updateOnFreqBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('LINE 4', { cls: 'tb-green', getValue: () => tbState.bright.line4b, formatValue: v => v, onDec: () => { tbState.bright.line4b = Math.max(0, tbState.bright.line4b - 2); updateLine4Brightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.line4b = Math.min(100, tbState.bright.line4b + 2); updateLine4Brightness(); saveSettingsToLocalStorage(); } }),
+            incdec('DWELL', { cls: 'tb-green', getValue: () => tbState.bright.dwell, formatValue: v => v, onDec: () => { tbState.bright.dwell = Math.max(0, tbState.bright.dwell - 2); updateDwellBrightness(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.dwell = Math.min(100, tbState.bright.dwell + 2); updateDwellBrightness(); saveSettingsToLocalStorage(); } }),
+            incdec('FENCE', { cls: 'tb-green', getValue: () => tbState.bright.fence, formatValue: v => v, onDec: () => { tbState.bright.fence = Math.max(0, tbState.bright.fence - 2); invalidateAllMarkers(); saveSettingsToLocalStorage(); }, onInc: () => { tbState.bright.fence = Math.min(100, tbState.bright.fence + 2); invalidateAllMarkers(); saveSettingsToLocalStorage(); } }),
             nosim('DBFEL'),
             nosim('OUTAGE'),
         ],
@@ -10760,62 +10755,63 @@ const TB_MAP_BRIGHT = {
     id: 'map-bright',
     parentMenu: 'bright',
     rows: [
+        // Map brightness steps by 2, 0-100 (TI 6110.100 3.2).
         [
             incdec('UHI', {
                 cls: 'tb-green',
                 getValue: () => getRangeVal('rng-bnd-uhi'),
                 formatValue: v => v,
-                onDec: () => setRangeVal('rng-bnd-uhi', Math.max(0, getRangeVal('rng-bnd-uhi') - 10)),
-                onInc: () => setRangeVal('rng-bnd-uhi', Math.min(100, getRangeVal('rng-bnd-uhi') + 10)),
+                onDec: () => setRangeVal('rng-bnd-uhi', Math.max(0, getRangeVal('rng-bnd-uhi') - 2)),
+                onInc: () => setRangeVal('rng-bnd-uhi', Math.min(100, getRangeVal('rng-bnd-uhi') + 2)),
             }),
             incdec('HI', {
                 cls: 'tb-green',
                 getValue: () => getRangeVal('rng-bnd-hi'),
                 formatValue: v => v,
-                onDec: () => setRangeVal('rng-bnd-hi', Math.max(0, getRangeVal('rng-bnd-hi') - 10)),
-                onInc: () => setRangeVal('rng-bnd-hi', Math.min(100, getRangeVal('rng-bnd-hi') + 10)),
+                onDec: () => setRangeVal('rng-bnd-hi', Math.max(0, getRangeVal('rng-bnd-hi') - 2)),
+                onInc: () => setRangeVal('rng-bnd-hi', Math.min(100, getRangeVal('rng-bnd-hi') + 2)),
             }),
             incdec('LO', {
                 cls: 'tb-green',
                 getValue: () => getRangeVal('rng-bnd-lo'),
                 formatValue: v => v,
-                onDec: () => setRangeVal('rng-bnd-lo', Math.max(0, getRangeVal('rng-bnd-lo') - 10)),
-                onInc: () => setRangeVal('rng-bnd-lo', Math.min(100, getRangeVal('rng-bnd-lo') + 10)),
+                onDec: () => setRangeVal('rng-bnd-lo', Math.max(0, getRangeVal('rng-bnd-lo') - 2)),
+                onInc: () => setRangeVal('rng-bnd-lo', Math.min(100, getRangeVal('rng-bnd-lo') + 2)),
             }),
             incdec('APP', {
                 cls: 'tb-green',
                 getValue: () => getRangeVal('rng-bnd-app'),
                 formatValue: v => v,
-                onDec: () => setRangeVal('rng-bnd-app', Math.max(0, getRangeVal('rng-bnd-app') - 10)),
-                onInc: () => setRangeVal('rng-bnd-app', Math.min(100, getRangeVal('rng-bnd-app') + 10)),
+                onDec: () => setRangeVal('rng-bnd-app', Math.max(0, getRangeVal('rng-bnd-app') - 2)),
+                onInc: () => setRangeVal('rng-bnd-app', Math.min(100, getRangeVal('rng-bnd-app') + 2)),
             }),
             incdec('HI AWY', {
                 cls: 'tb-green',
                 getValue: () => getRangeVal('rng-jroutes'),
                 formatValue: v => v,
-                onDec: () => setRangeVal('rng-jroutes', Math.max(0, getRangeVal('rng-jroutes') - 10)),
-                onInc: () => setRangeVal('rng-jroutes', Math.min(100, getRangeVal('rng-jroutes') + 10)),
+                onDec: () => setRangeVal('rng-jroutes', Math.max(0, getRangeVal('rng-jroutes') - 2)),
+                onInc: () => setRangeVal('rng-jroutes', Math.min(100, getRangeVal('rng-jroutes') + 2)),
             }),
             incdec('LO AWY', {
                 cls: 'tb-green',
                 getValue: () => getRangeVal('rng-vroutes'),
                 formatValue: v => v,
-                onDec: () => setRangeVal('rng-vroutes', Math.max(0, getRangeVal('rng-vroutes') - 10)),
-                onInc: () => setRangeVal('rng-vroutes', Math.min(100, getRangeVal('rng-vroutes') + 10)),
+                onDec: () => setRangeVal('rng-vroutes', Math.max(0, getRangeVal('rng-vroutes') - 2)),
+                onInc: () => setRangeVal('rng-vroutes', Math.min(100, getRangeVal('rng-vroutes') + 2)),
             }),
             incdec('VORS', {
                 cls: 'tb-green',
                 getValue: () => getRangeVal('rng-vors'),
                 formatValue: v => v,
-                onDec: () => setRangeVal('rng-vors', Math.max(0, getRangeVal('rng-vors') - 10)),
-                onInc: () => setRangeVal('rng-vors', Math.min(100, getRangeVal('rng-vors') + 10)),
+                onDec: () => setRangeVal('rng-vors', Math.max(0, getRangeVal('rng-vors') - 2)),
+                onInc: () => setRangeVal('rng-vors', Math.min(100, getRangeVal('rng-vors') + 2)),
             }),
             incdec('APTS', {
                 cls: 'tb-green',
                 getValue: () => getRangeVal('rng-airports'),
                 formatValue: v => v,
-                onDec: () => setRangeVal('rng-airports', Math.max(0, getRangeVal('rng-airports') - 10)),
-                onInc: () => setRangeVal('rng-airports', Math.min(100, getRangeVal('rng-airports') + 10)),
+                onDec: () => setRangeVal('rng-airports', Math.max(0, getRangeVal('rng-airports') - 2)),
+                onInc: () => setRangeVal('rng-airports', Math.min(100, getRangeVal('rng-airports') + 2)),
             }),
             incdec('ARTCC\nBND', {
                 cls: 'tb-green',
@@ -10823,13 +10819,13 @@ const TB_MAP_BRIGHT = {
                 formatValue: v => v,
                 onDec: () => {
                     if (artccBoundShow) {
-                        setArtccBoundBrightness(Math.max(0, artccBoundBrightness - 10));
+                        setArtccBoundBrightness(Math.max(0, artccBoundBrightness - 2));
                         setRangeVal('rng-artcc-bnd', artccBoundBrightness);
                     }
                 },
                 onInc: () => {
                     if (artccBoundShow) {
-                        setArtccBoundBrightness(Math.min(100, artccBoundBrightness + 10));
+                        setArtccBoundBrightness(Math.min(100, artccBoundBrightness + 2));
                         setRangeVal('rng-artcc-bnd', artccBoundBrightness);
                     }
                 },
@@ -10840,13 +10836,13 @@ const TB_MAP_BRIGHT = {
                 formatValue: v => v,
                 onDec: () => {
                     if (stateBoundShow) {
-                        setStateBoundBrightness(Math.max(0, stateBoundBrightness - 10));
+                        setStateBoundBrightness(Math.max(0, stateBoundBrightness - 2));
                         setRangeVal('rng-state-bnd', stateBoundBrightness);
                     }
                 },
                 onInc: () => {
                     if (stateBoundShow) {
-                        setStateBoundBrightness(Math.min(100, stateBoundBrightness + 10));
+                        setStateBoundBrightness(Math.min(100, stateBoundBrightness + 2));
                         setRangeVal('rng-state-bnd', stateBoundBrightness);
                     }
                 },
@@ -10943,11 +10939,8 @@ const TB_DB_FIELDS = {
                 onDec: () => { if (fdbLdrDefault > 0) { fdbLdrDefault--; invalidateAllMarkers(); saveSettingsToLocalStorage(); } },
                 onInc: () => { if (fdbLdrDefault < 3) { fdbLdrDefault++; invalidateAllMarkers(); saveSettingsToLocalStorage(); } },
             }),
-            toggle('BCAST\nFLID', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            // Broadcast (ADS-B) FLID shows in unpaired E-LDBs (CRC); SFDPS carries no unpaired targets.
+            nosim('BCAST\nFLID'),
             toggle('PORTAL\nFENCE', {
                 cls: 'tb-toggle-gray',
                 isOn: () => showPortalFence,
@@ -10959,28 +10952,17 @@ const TB_DB_FIELDS = {
             }),
         ],
         [
-            incdec('NON-\nADS-B', {
-                cls: 'tb-green',
-                getValue: () => 1,
-                formatValue: v => v,
-                onDec: () => {},
-                onInc: () => {},
-            }),
+            // Not described in TI 6110.100; CRC: not simulated.
+            nosim('NON-\nADS-B'),
             toggle('NONADSB', {
                 cls: 'tb-toggle-gray',
                 isOn: () => nonAdsbShow,
                 onToggle: (on) => { nonAdsbShow = on; invalidateAllMarkers(); saveSettingsToLocalStorage(); },
             }),
-            toggle('SAT\nCOMM', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
-            toggle('TFM\nREROUTE', {
-                cls: 'tb-toggle-gray',
-                isOn: () => false,
-                onToggle: () => {},
-            }),
+            // SatComm indicator (CRC): SFDPS gives no SatComm capability we can trust.
+            nosim('SAT\nCOMM'),
+            // Not described in TI 6110.100; CRC: not simulated.
+            nosim('TFM\nREROUTE'),
             toggle('CRR\nRDB', {
                 cls: 'tb-toggle-gray',
                 isOn: () => crrRdbEnabled,
@@ -11011,14 +10993,13 @@ const TB_DB_FIELDS = {
                     saveSettingsToLocalStorage();
                 },
             }),
+            // TI 6110.100 4.9 note: VRI, CODE, SPEED and DELAY FORMAT are held down for display.
             toggle('DELAY\nFORMAT', {
                 cls: 'tb-toggle-gray',
-                isOn: () => delayFormatMinutes,
-                onToggle: (on) => {
-                    delayFormatMinutes = on;
-                    invalidateAllMarkers();
-                    saveSettingsToLocalStorage();
-                },
+                isOn: () => false,
+                onToggle: () => {},
+                isMomentary: true,
+                onHold: (down) => { delayFormatMinutes = down; invalidateAllMarkers(); },
             }),
         ],
     ],
@@ -11066,7 +11047,7 @@ const TB_RADAR_FILTER = {
                 },
                 onInc: () => {
                     const cur = parseInt(getSelectVal('sel-histcount'));
-                    if (cur < 10) setSelectVal('sel-histcount', cur + 1);
+                    if (cur < 5) setSelectVal('sel-histcount', cur + 1);   // range 0-5 (TI 6110.100 4.19)
                 },
             }),
         ],
@@ -11205,6 +11186,7 @@ function createFloatingTearoff(btnKey, spec) {
                         vriButtonPressed = true;
                         invalidateAllMarkers();
                     }
+                    if (spec.onHold) spec.onHold(true);
                     return;
                 }
 
@@ -11359,6 +11341,7 @@ function createFloatingTearoff(btnKey, spec) {
                         vriButtonPressed = false;
                         invalidateAllMarkers();
                     }
+                    if (spec.onHold) spec.onHold(false);
                 }
 
                 // Stop incdec repeating
@@ -11385,6 +11368,7 @@ function createFloatingTearoff(btnKey, spec) {
                         vriButtonPressed = false;
                         invalidateAllMarkers();
                     }
+                    if (spec.onHold) spec.onHold(false);
                 }
 
                 // Stop incdec repeating
@@ -11709,6 +11693,7 @@ function createButton(spec, panelId, rowIdx, colIdx) {
                     vriButtonPressed = true;
                     invalidateAllMarkers();
                 }
+                if (spec.onHold) spec.onHold(true);
                 return;
             }
 
@@ -11810,6 +11795,7 @@ function createButton(spec, panelId, rowIdx, colIdx) {
                     vriButtonPressed = false;
                     invalidateAllMarkers();
                 }
+                if (spec.onHold) spec.onHold(false);
             }
 
             // Stop incdec repeating
@@ -11836,6 +11822,7 @@ function createButton(spec, panelId, rowIdx, colIdx) {
                     vriButtonPressed = false;
                     invalidateAllMarkers();
                 }
+                if (spec.onHold) spec.onHold(false);
             }
 
             // Stop incdec repeating

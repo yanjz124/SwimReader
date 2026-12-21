@@ -2687,13 +2687,11 @@
         mcaV.querySelector('.mca-fb').innerHTML = EramMca.feedbackHtml(mca.feedback);
     }
     function mcaRaStyle() {
-        const fpx = FONT_PX[S.mcaV.font] || 14, rpx = FONT_PX[S.raV.font] || 14;
-        // BRIGHT 80 and up is full white, the same as the ERAM scope's boxes (the defaults are 80
-        // and 76); lower values dim. The real step-to-intensity curve is not published.
-        const bright = (b) => `brightness(${Math.min(1, 0.2 + b / 100)})`;
-        Object.assign(mcaV.style, { fontSize: fpx + 'px', width: `calc(${S.mcaV.width}ch + 14px)`, filter: bright(S.mcaV.bright) });
-        mcaV.querySelector('.mca-pa').style.minHeight = `calc(${S.mcaV.paLines * 1.3}em + 8px)`;
-        Object.assign(raV.style, { fontSize: rpx + 'px', width: `calc(${S.raV.width}ch + 14px)`, filter: bright(S.raV.bright) });
+        // Same sizes and brightness curve as the ERAM scope's MCA/RA (EramMca.viewStyle).
+        const ms = EramMca.viewStyle(S.mcaV), rs = EramMca.viewStyle(S.raV);
+        Object.assign(mcaV.style, { fontSize: ms.fontSize, width: ms.width, filter: ms.filter });
+        mcaV.querySelector('.mca-pa').style.minHeight = ms.paMinHeight;
+        Object.assign(raV.style, { fontSize: rs.fontSize, width: rs.width, filter: rs.filter });
     }
     function showRaise(id) {
         const v = views[id], g = S.views[id];

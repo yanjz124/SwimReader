@@ -317,3 +317,13 @@ Data cached in `nasr-data/{AIRAC-date}/`, auto-refreshed every 24 hours.
 
 ## Destination Airport Codes
 Per-ARTCC single-letter destination codes in `destination-codes.json`. When a facility is selected, normal Field E shows `{letter}{groundspeed}` (e.g., `W420` where W=DCA). Add more ARTCCs by adding entries to the JSON file.
+
+
+### Redraw cost: isVisible is cached per visibility epoch (2026-12-21)
+Profiled live on a full feed (~9,800 flights, ZDC): isVisible ran ~29,000 times per 2-second
+redraw (callsign map, marker loop, overlay history and vectors, STCA), about 50 ms of each redraw.
+`isVisible` now keeps its answer on the flight (`f._visE`/`f._vis`) for one `_visEpoch`. doRender
+starts an epoch right after rebuilding `activeCallsignSet`; `invalidateAllMarkers` starts one for
+any display change. Between redraws every caller (overlay, STCA, commands) sees the answer the
+markers were drawn from. A new visibility input must either be read after the epoch starts or
+call `invalidateAllMarkers()` when it changes.

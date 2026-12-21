@@ -1261,3 +1261,15 @@ body.stca-dim .ac-group.stca > * { opacity: 0.4; }
 
 /* D-side trial plan label (station link, ours: EDST Options Menu). */
 .dside-trial-lbl { color: #d0d0d0; font-family: var(--eram-font); font-size: 12px; white-space: nowrap; background: none; border: 0; }
+
+/* MCA / RA view menus (TI 6110.100 Figs 6-2, 6-6), drawn like the scope's other view menus */
+.mcara-vmenu {
+    position: fixed; z-index: 1200; background: #000; border: 1px solid #666;
+    font-family: var(--eram-font); font-size: 13px; line-height: 18px; color: #BBBBBB;
+    user-select: none; min-width: 120px;
+}
+.mcara-vmenu, .mcara-vmenu * { cursor: var(--eram-cursor) !important; }
+.mcara-vmenu-title { display: flex; justify-content: space-between; padding: 2px 4px 2px 8px; border-bottom: 1px solid #666; }
+.mcara-vmenu-x { padding: 0 6px; font-weight: bold; }
+.mcara-vmenu-x:hover, .mcara-vmenu-row:hover { color: #fff; }
+.mcara-vmenu-row { padding: 2px 8px; border-bottom: 1px solid #333; }

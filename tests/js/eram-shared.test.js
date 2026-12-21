@@ -87,3 +87,14 @@ test('EramMca: typing, targets, execute with echo on reject, recall, busy lock',
     done({ feedback: [{ type: 'ok', text: 'ACCEPT' }] }); await new Promise((r) => setTimeout(r));
     assert.equal(slow.busy, false);
 });
+
+test('EramMca.viewStyle: manual FONT 1-3, WIDTH in characters, BRIGHT curve, PA lines', () => {
+    const s = Mca.viewStyle(Mca.VIEW_DEFAULTS.mca);
+    assert.equal(s.fontSize, '14px');
+    assert.equal(s.width, 'calc(50ch + 14px)');
+    assert.equal(s.filter, 'brightness(0.840)');
+    assert.equal(s.paMinHeight, 'calc(2.60em + 8px)');
+    assert.equal(Mca.viewStyle({ width: 25, font: 3, bright: 100 }).filter, 'brightness(1.000)');
+    assert.equal(Mca.viewStyle({ width: 25, font: 3, bright: 100 }).paMinHeight, '');
+    assert.equal(Mca.VIEW_DEFAULTS.ra.bright, 76);
+});

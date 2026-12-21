@@ -380,8 +380,11 @@ function renderLaCaMciList(ssaEl) {
   if (!rows.length) { el.style.display = "none"; return null; }
   el.style.display = "";
   const title = window.starsState?.MSAWActive !== false ? "LA/CA/MCI" : "CA/MCI";
-  el.innerHTML = [title, ...rows.map(r => r.text)].map(escapeHtml).join("<br>");
+  // TI 6191.409 Table B-1 (p. B-5): "List Title" green, "Alert List Text" red. Every row used to
+  // be green.
   const b = prefSet.Brightness.Lists / 100;
+  const red = `rgb(${(255 * b) | 0}, 0, 0)`;
+  el.innerHTML = [escapeHtml(title), ...rows.map(r => `<span style="color:${red}">${escapeHtml(r.text)}</span>`)].join("<br>");
   el.style.color = `rgb(0, ${(255 * b) | 0}, 0)`;
   el.style.fontSize = (prefSet.CharSize?.Lists ?? 12) + "px";
   return placeList(el, "LaCaMciListLocation", ssaEl) ? null : el;

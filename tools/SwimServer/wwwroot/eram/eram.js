@@ -6546,6 +6546,12 @@ document.addEventListener('mouseup', e => {
 
 // Map click: when MCA has content, left-clicking empty map inserts a ▽ location placeholder
 map.on('click', (e) => {
+    // With nothing being typed, a click is offered to the D-side, which may use it to pick a
+    // direct-to fix (ours, EDST Options Menu). Tolerance: 12 px at this zoom.
+    if (!mca.text.trim() && window.EramLink && !REPLAY_PAGE) {
+        const a = map.containerPointToLatLng([0, 0]), b = map.containerPointToLatLng([12, 0]);
+        EramLink.send('mapclick', { lat: e.latlng.lat, lon: e.latlng.lng, tolNm: Math.abs(b.lng - a.lng) * 60 * Math.cos(e.latlng.lat * Math.PI / 180) });
+    }
     if (mca.text.trim().length > 0) {
         // Format lat/lon as DDMMN/DDDMMW for ERAM-style location entry
         const lat = e.latlng.lat;
@@ -6718,6 +6724,7 @@ function invalidateMarker(gufi) {
     const m = markers.get(gufi);
     if (m) { const el = m.getElement(); if (el) el._lastHash = ''; }
     lastRenderTime = 0;
+    stationFlightData(gufi);
 }
 
 function processCommand(cmd) {
@@ -8314,6 +8321,7 @@ function processCommand(cmd) {
 }
 
 function showFlightInRA(f) {
+    if (window.EramLink && !REPLAY_PAGE) EramLink.send('select', { gufi: f.gufi, callsign: f.callsign });
     // FP readout in the layout of TI 6110.100 Figure 6-5 (Response Area View):
     //   0020
     //   A 049 AWE965 A321/Q 2477 467 KPHL E0025 340 T
@@ -9996,7 +10004,34 @@ if (window.EramLink && !REPLAY_PAGE) {
         saveSettingsToLocalStorage();
         stationSendVci();
     });
-    EramLink.on('hello', () => { stationAnnounce(true); stationSendVci(); });
+    EramLink.on('hello', () => { stationAnnounce(true); stationSendVci(); stationSendFlightData(); });
+    // Heading/speed and point-out acknowledgment entered at the D-side (shared flight data).
+    EramLink.on('fdata', (m) => {
+        const f = stationFind(m);
+        if (!f) return;
+        const hsf = hsfData.get(f.gufi) || { heading: null, speed: null, freeText: null };
+        hsf.heading = m.h || null; hsf.speed = m.s || null;
+        if (hsf.heading || hsf.speed || hsf.freeText) { hsfData.set(f.gufi, hsf); hsfShowMap.add(f.gufi); }
+        else { hsfData.delete(f.gufi); hsfShowMap.delete(f.gufi); }
+        if (m.poAck) pointoutAcked.add(f.gufi);
+        stationSent.set(f.gufi, stationSig(f.gufi));
+        invalidateMarker(f.gufi);
+    });
+    // Optional links (ours; switched on in EDST's Options Menu): a D-side trial plan drawn
+    // dashed on the scope, and a flight picked at the D-side flashed with the find marker.
+    EramLink.on('trial', (m) => {
+        if (stationTrialLayer) { map.removeLayer(stationTrialLayer); stationTrialLayer = null; }
+        const pts = (m.pts || []).filter(p => p && p[0] != null && p[1] != null);
+        if (pts.length < 2) return;
+        stationTrialLayer = L.layerGroup([
+            L.polyline(pts.map(p => [p[0], p[1]]), { color: '#d0d0d0', weight: 1, dashArray: '6 6', interactive: false }),
+            L.marker(pts[pts.length - 1].slice(0, 2), { interactive: false, icon: L.divIcon({ className: 'dside-trial-lbl', html: esc(m.id || ''), iconSize: null }) }),
+        ]).addTo(map);
+    });
+    EramLink.on('select', (m) => {
+        const f = stationFind(m);
+        if (f && f.latitude != null) setFindMarker(f.callsign || '', f.latitude, f.longitude);
+    });
     EramLink.on('vci', (m) => {
         const f = stationFind(m);
         if (!f) return;
@@ -10006,6 +10041,29 @@ if (window.EramLink && !REPLAY_PAGE) {
         lastRenderTime = 0;
     });
     stationAnnounce();
+}
+// Shared flight data (TI 6110.101 / 6110.100: the R and D positions share heading/speed and
+// point-out acknowledgment): sent when a flight's entry changes. invalidateMarker() runs after
+// every such change, so it is the one hook; the signature keeps unchanged flights quiet.
+const stationSent = new Map();   // gufi -> last signature sent or received
+let stationTrialLayer = null;
+const stationHs = v => v ? String(v).replace(/^[HS](?=\d)/, '') : null;
+function stationSig(gufi) {
+    const h = hsfData.get(gufi);
+    return `${stationHs(h && h.heading) || ''}/${stationHs(h && h.speed) || ''}/${pointoutAcked.has(gufi) ? 1 : 0}`;
+}
+function stationFlightData(gufi, force) {
+    if (!window.EramLink || REPLAY_PAGE || !gufi) return;
+    const sig = stationSig(gufi);
+    if (!force && (stationSent.get(gufi) || '//0') === sig) return;
+    stationSent.set(gufi, sig);
+    const f = flights.get(gufi);
+    const h = hsfData.get(gufi);
+    EramLink.send('fdata', { gufi, callsign: f ? f.callsign : null,
+        h: stationHs(h && h.heading), s: stationHs(h && h.speed), poAck: pointoutAcked.has(gufi) });
+}
+function stationSendFlightData() {
+    for (const g of new Set([...hsfData.keys(), ...pointoutAcked])) stationFlightData(g, true);
 }
 // The whole on-frequency list, for a D-side that has just signed on.
 function stationSendVci() {

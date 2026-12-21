@@ -11,6 +11,12 @@
 //   hello     {}                  a window opened; the others answer with their position
 //   vci       { gufi, callsign, on }  on-frequency set or cleared at one position
 //   vcistate  { list: [{ gufi, callsign }] }  the R-side's whole on-frequency list
+//   fdata     { gufi, callsign, h, s, poAck }  heading/speed and point-out acknowledgment
+//             (shared flight data) entered at either position; h and s carry no H/S prefix
+//   trial     { id, gufi, pts: [[lat, lon, label]] }  the D-side's trial plan (empty clears)
+//   mapclick  { lat, lon, tolNm }  a plain click on the scope's map (D-side direct-to pick)
+//   select    { gufi, callsign }  a flight picked at one position
+// trial, mapclick and select are the optional links, gated in EDST's Options Menu.
 //
 // Classic script: sets window.EramLink.
 (function () {

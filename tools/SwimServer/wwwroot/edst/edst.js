@@ -3380,8 +3380,9 @@
         });
         document.addEventListener('mousemove', (e) => {
             if (!carry) return;
-            v.style.left = Math.max(0, Math.min(desk.clientWidth - 40, e.clientX - carry.dx)) + 'px';
-            v.style.top = Math.max(0, Math.min(desk.clientHeight - 20, e.clientY - carry.dy)) + 'px';
+            // The whole view stays on the desk (it may cover other views; the stack decides).
+            v.style.left = Math.max(0, Math.min(desk.clientWidth - v.offsetWidth, e.clientX - carry.dx)) + 'px';
+            v.style.top = Math.max(0, Math.min(desk.clientHeight - v.offsetHeight, e.clientY - carry.dy)) + 'px';
         });
         v.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); mcaRaMenu(id, e); } });
         document.addEventListener('keydown', (e) => { if (carry && e.key === 'Escape') { carry = null; v.classList.remove('carry'); } }, true);

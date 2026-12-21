@@ -352,14 +352,13 @@
     </div>
     <div id="map-container">
         <div id="map"></div>
-        <!-- RA + MCA are independent draggable boxes; positions clamped to
-             #map-container on resize so they can't fall off-screen. The
-             data-no-overlap-with pairing makes them push each other apart
-             when dragged into the same space. -->
-        <div id="ra" class="eram-ra" data-no-overlap-with="mca">
+        <!-- RA + MCA are independent draggable views; positions clamped to
+             #map-container so they can't fall off-screen. Like every ERAM view they
+             may overlap; the view stack (raiseView in eram.js) decides which is on top. -->
+        <div id="ra" class="eram-ra">
             <div id="ra-content" class="eram-ra-body"></div>
         </div>
-        <div id="mca" class="eram-mca" data-no-overlap-with="ra">
+        <div id="mca" class="eram-mca">
             <div id="mca-preview" class="eram-mca-pa"><span class="mca-cursor">_</span></div>
             <div id="mca-feedback" class="eram-mca-fb"></div>
             <button id="mca-kb-btn" title="Open on-screen keyboard (for touchscreen MCA input)" aria-label="Open keyboard">&#9000;&#xFE0E;</button>

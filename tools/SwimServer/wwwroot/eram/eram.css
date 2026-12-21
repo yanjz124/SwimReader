@@ -1208,7 +1208,6 @@ body.tb-active #sidebar-wrapper { top: 70px; }
     user-select: none; background: #000; border: 1px solid #666; color: #cccc44;
 }
 .ev-view, .ev-view * { cursor: var(--eram-cursor) !important; }
-.ev-view.ev-top { z-index: 1101; }
 .ev-view.box-dragging { outline: 2px solid #fff; }
 .ev-head { display: flex; align-items: center; background: #5a5a5a; color: #fff; height: 18px; }
 .ev-m, .ev-min { width: 16px; text-align: center; border: 1px solid #888; margin: 0 2px; line-height: 14px; }

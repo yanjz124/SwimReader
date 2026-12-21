@@ -8589,6 +8589,10 @@ document.addEventListener('keydown', e => {
     const tag = ae?.tagName;
     if ((tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') && ae !== mcaMobileInput) return;
 
+    // Typing goes to the MCA, which comes to the top of the view stack (101 1.3.3).
+    if (!e.ctrlKey && !e.altKey && !e.metaKey && (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace'))
+        raiseView(document.getElementById('mca'));
+
     // Escape → clear MCA
     if (e.key === 'Escape') { clearFindMarker(); mcaClear(); closeFieldMenu(); e.preventDefault(); return; }
 
@@ -8843,7 +8847,7 @@ function layoutMcaRa() {
         if (ra.dataset.homePos) {
             try { applyStoredAnchor(ra, JSON.parse(ra.dataset.homePos)); } catch (e) {}
         }
-        clampBox(ra);               // bounds + push away from the MCA
+        clampBox(ra);               // keep it inside the display
         return;
     }
     // Undragged default: right-aligned with the MCA and sitting directly on
@@ -8974,6 +8978,32 @@ window.addEventListener('resize', () => {
 setupBoxDrag(document.getElementById('mca'));
 setupBoxDrag(document.getElementById('ra'));
 
+// ── View stack (TI 6110.101 2.3, 1.2.6.3; TI 6110.100 6.2) ──────────────
+// ERAM views overlap freely and sit in one stack: a click in a view raises it, the RA is
+// raised when a message is written to it, and the MCA when a key is typed into it. Nothing is
+// pinned on top. Views stay inside the situation display (clampBox) but may cover toolbars.
+// z-index runs 1000 + stack position, below pop-up menus (1100).
+const _viewStack = [];
+function raiseView(el) {
+    if (!el) return;
+    const i = _viewStack.indexOf(el);
+    if (i >= 0) _viewStack.splice(i, 1);
+    _viewStack.push(el);
+    _viewStack.forEach((v, k) => { v.style.zIndex = String(1000 + k); });
+}
+function stackView(el) {
+    if (!el || _viewStack.includes(el)) return;
+    _viewStack.unshift(el);
+    _viewStack.forEach((v, k) => { v.style.zIndex = String(1000 + k); });
+    el.addEventListener('mousedown', () => raiseView(el), true);
+}
+stackView(document.getElementById('mca'));
+stackView(document.getElementById('ra'));
+new MutationObserver(() => {
+    const rc = document.getElementById('ra-content');
+    if (rc && rc.textContent.trim()) raiseView(document.getElementById('ra'));
+}).observe(document.getElementById('ra-content'), { childList: true, characterData: true, subtree: true });
+
 // ── MCA and RA view menus (TI 6110.100 6.1.1, Fig 6-2; 6.2, Fig 6-6) ──
 // Middle-click either view for its menu. WIDTH switches 30/50 (MCA) or 25/50 (RA); FONT 1-3 and
 // BRIGHT 0-100 (steps of 2) go down on a left click and up on a middle click; PA LINES (MCA) the
@@ -9058,6 +9088,7 @@ setupBoxDrag(document.getElementById('altim-menu'), document.getElementById('alt
 setupBoxDrag(document.getElementById('wx-menu'), document.getElementById('wx-menu-title'));
 setupBoxDrag(document.getElementById('beacon-menu'), document.getElementById('beacon-menu-title'));
 setupBoxDrag(document.getElementById('crr-menu'), document.getElementById('crr-menu-title'));
+['altim-menu', 'wx-menu', 'crr-menu'].forEach((id) => stackView(document.getElementById(id)));
 
 // Point-out menu: close button (left + middle click)
 document.getElementById('po-menu-close').addEventListener('click', (e) => {
@@ -9645,6 +9676,7 @@ document.getElementById('checklist-menu-body').addEventListener('click', (e) => 
 });
 
 setupBoxDrag(document.getElementById('checklist-menu'), document.getElementById('checklist-menu-title'));
+stackView(document.getElementById('checklist-menu'));
 
 // Close checklist when clicking outside
 document.addEventListener('mousedown', e => {
@@ -9656,6 +9688,7 @@ document.addEventListener('mousedown', e => {
 // Zulu Time View
 // ════════════════════════════════════════════════════════════════════════════
 setupBoxDrag(document.getElementById('time-view'));
+stackView(document.getElementById('time-view'));
 // During replay the clock shows the REPLAY time (Zulu), so it matches what's on the scope;
 // it tracks replayCurrentTime (which freezes when paused). Live shows wall-clock Zulu.
 function clockNow() {

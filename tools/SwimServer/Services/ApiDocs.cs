@@ -224,6 +224,7 @@ static class ApiDocs
         ["/api/metars"] = "Returns raw METAR text, one per line, for up to 120 stations from aviationweather.gov, cached 2 minutes per station set. Query: ids (comma-separated).",
         ["/api/nasr/airports"] = "Returns the NASR airport overlay list (FAA LID, ICAO, lat/lon, airspace class). 503 if NASR data is not loaded.",
         ["/api/nasr/airways"] = "Returns NASR airways resolved to lat/lon polylines. Query: type (HI/HIGH for J/Q/T, LO/LOW for V, or an id prefix). 503 if NASR is not loaded.",
+        ["/api/nasr/runways/{id}"] = "One airport's runways from NASR for the TSD Runway Layout (FAA LID or ICAO): name, site type, city, state, reference point, and each runway with length, width, surface code and the lat/lon of both thresholds. 404 if unknown, 503 if NASR is not loaded.",
         ["/api/nasr/centerlines"] = "Returns NASR ILS/LOC/LDA approach centerline data. 503 if NASR data is not loaded.",
         ["/api/stars/emergency"] = "STARS emergency airport / heliport readout (TI 6191.409 §7.1-7.2): NASR fields meeting cat=0-4 (&lit=1), closest first, each with its two readout lines; cat=any&maxNm=1 finds the field near a slewed point.",
         ["/api/stars/hospitals"] = "STARS Hospital list (TI 6191.409 §7.5-7.6): NASR hospital heliports near lat/lon, closest first.",

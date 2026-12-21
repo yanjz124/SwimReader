@@ -2508,7 +2508,19 @@ function staleHidden(f) {
     return !!(f.callsign && activeCallsignSet.has(f.callsign));
 }
 
+// isVisible is asked ~3 times per flight per redraw (callsign map, the marker loop, the overlay,
+// STCA), ~30,000 calls on a full feed: measured live 2026-12-21 at ~50 ms of each 2-second
+// redraw. The answer is kept per flight for one visibility epoch. doRender starts a new epoch
+// once activeCallsignSet is rebuilt, and invalidateAllMarkers starts one on any display change,
+// so between redraws every caller sees the same answer the drawn markers were built from.
+let _visEpoch = 1;
 function isVisible(f) {
+    if (f._visE === _visEpoch) return f._vis;
+    const v = _isVisibleNow(f);
+    f._visE = _visEpoch; f._vis = v;
+    return v;
+}
+function _isVisibleNow(f) {
     if (f.latitude == null || f.longitude == null) return false;
     // Allow DROPPED flights briefly — 1 minute grace for handoff transitions where
     // old center drops the track but new center hasn't sent position yet.
@@ -4378,6 +4390,7 @@ function invalidateAllMarkers() {
         const el = m.getElement();
         if (el) el._lastHash = '';
     }
+    _visEpoch++;
     lastRenderTime = 0; // trigger immediate render on next frame
 }
 
@@ -4436,6 +4449,7 @@ function doRender() {
         if (f.callsign && f.flightStatus === 'ACTIVE' && f.latitude != null && f.longitude != null && effAgeSec(f) <= 60)
             activeCallsignSet.add(f.callsign);
     }
+    _visEpoch++;   // fresh visibility for this redraw (see isVisible)
     // Build a fast lookup of visible flights by callsign (for validation pass)
     // Structure: callsign → {set: Set<gufi>, first: gufi} for O(1) lookup and iteration
     const visibleByCallsign = new Map();  // callsign → {set, first}
@@ -8877,6 +8891,78 @@ window.addEventListener('resize', () => {
 
 setupBoxDrag(document.getElementById('mca'));
 setupBoxDrag(document.getElementById('ra'));
+
+// ── MCA and RA view menus (TI 6110.100 6.1.1, Fig 6-2; 6.2, Fig 6-6) ──
+// Middle-click either view for its menu. WIDTH switches 30/50 (MCA) or 25/50 (RA); FONT 1-3 and
+// BRIGHT 0-100 (steps of 2) go down on a left click and up on a middle click; PA LINES (MCA) the
+// same; CLEAR (RA) empties the RA. Sizes and defaults are shared with the EDST (EramMca.viewStyle).
+const _mcaRaView = (() => {
+    const KEY = 'eram-mcara-view';
+    let cfg;
+    try { cfg = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { cfg = null; }
+    cfg = {
+        mca: Object.assign({}, EramMca.VIEW_DEFAULTS.mca, cfg && cfg.mca),
+        ra: Object.assign({}, EramMca.VIEW_DEFAULTS.ra, cfg && cfg.ra),
+    };
+    const mcaEl = document.getElementById('mca'), raEl = document.getElementById('ra');
+    function apply() {
+        const ms = EramMca.viewStyle(cfg.mca), rs = EramMca.viewStyle(cfg.ra);
+        Object.assign(mcaEl.style, { fontSize: ms.fontSize, width: ms.width, filter: ms.filter });
+        document.getElementById('mca-preview').style.minHeight = ms.paMinHeight;
+        Object.assign(raEl.style, { fontSize: rs.fontSize, width: rs.width, maxWidth: 'calc(100vw - 60px)', filter: rs.filter });
+        scheduleBoxLayout();
+    }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* private mode */ } }
+    let menu = null, menuFor = null;
+    function close() { if (menu) menu.remove(); menu = null; menuFor = null; }
+    function rows(id) {
+        const c = cfg[id];
+        const out = [];
+        if (id === 'mca') out.push({ label: `PA LINES ${c.paLines}`, step: (d) => { c.paLines = Math.max(2, Math.min(30, c.paLines + d)); } });
+        const ws = id === 'mca' ? [30, 50] : [25, 50];
+        out.push({ label: `WIDTH ${c.width}`, step: () => { c.width = c.width === ws[0] ? ws[1] : ws[0]; } });
+        out.push({ label: `FONT ${c.font}`, step: (d) => { c.font = Math.max(1, Math.min(3, c.font + d)); } });
+        out.push({ label: `BRIGHT ${c.bright}`, step: (d) => { c.bright = Math.max(0, Math.min(100, c.bright + 2 * d)); } });
+        if (id === 'ra') out.push({ label: 'CLEAR', step: () => { document.getElementById('ra-content').textContent = ''; } });
+        return out;
+    }
+    function open(id, x, y) {
+        close();
+        menuFor = id;
+        menu = document.createElement('div');
+        menu.className = 'mcara-vmenu';
+        const draw = () => {
+            menu.innerHTML = `<div class="mcara-vmenu-title"><span>${id === 'mca' ? 'MCA' : 'RA'}</span><span class="mcara-vmenu-x">X</span></div>`
+                + rows(id).map((r, i) => `<div class="mcara-vmenu-row" data-i="${i}">${r.label}</div>`).join('');
+        };
+        draw();
+        const act = (e, d) => {
+            if (e.target.closest('.mcara-vmenu-x')) { close(); return; }
+            const row = e.target.closest('.mcara-vmenu-row');
+            if (!row) return;
+            rows(id)[+row.dataset.i].step(d);
+            save(); apply(); draw();
+        };
+        menu.addEventListener('mousedown', (e) => { e.stopPropagation(); if (e.button === 1) e.preventDefault(); });
+        menu.addEventListener('click', (e) => { e.stopPropagation(); act(e, -1); });
+        menu.addEventListener('auxclick', (e) => { if (e.button !== 1) return; e.preventDefault(); e.stopPropagation(); act(e, 1); });
+        document.body.appendChild(menu);
+        const r = menu.getBoundingClientRect();
+        menu.style.left = Math.max(0, Math.min(innerWidth - r.width, x)) + 'px';
+        menu.style.top = Math.max(0, Math.min(innerHeight - r.height, y)) + 'px';
+    }
+    for (const [id, el] of [['mca', mcaEl], ['ra', raEl]]) {
+        el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+        el.addEventListener('auxclick', (e) => {
+            if (e.button !== 1) return;
+            e.preventDefault(); e.stopPropagation();
+            if (menuFor === id) close(); else open(id, e.clientX, e.clientY);
+        });
+    }
+    document.addEventListener('mousedown', (e) => { if (menu && !menu.contains(e.target)) close(); });
+    apply();
+    return { apply, close, cfg };
+})();
 // Either box changing size (new RA readout, wrapped MCA feedback, UI scale
 // change, box hidden/shown) re-runs the layout.
 if (window.ResizeObserver) {

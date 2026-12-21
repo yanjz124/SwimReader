@@ -180,6 +180,26 @@ var EramMca = (function () {
         return before + '<span class="mca-cursor">|</span>' + disp(m.text.substring(m.cursor));
     }
 
-    return { create, feedbackLines, feedbackHtml, previewHtml, withEcho, TGT };
+    // MCA and RA view settings (TI 6110.100 6.1.1, 6.2; TI 6110.101 Figs 1-16, 1-18): WIDTH in
+    // characters (MCA 30 or 50, RA 25 or 50), FONT 1-3, BRIGHT 0-100 in steps of 2, PA LINES (MCA).
+    // The defaults are the manuals' menu figures (BRIGHT 80 MCA, 76 RA; FONT 2) except WIDTH,
+    // where 50 is ours. The pixel sizes and the brightness curve are not published: FONT 1-3 is
+    // 12/14/17 px and BRIGHT maps linearly from 20% at 0 to 100% at 100.
+    const FONT_PX = [0, 12, 14, 17];
+    const VIEW_DEFAULTS = {
+        mca: { paLines: 2, width: 50, font: 2, bright: 80 },
+        ra: { width: 50, font: 2, bright: 76 },
+    };
+    function viewStyle(cfg) {
+        const px = FONT_PX[cfg.font] || 14;
+        return {
+            fontSize: px + 'px',
+            width: `calc(${cfg.width}ch + 14px)`,
+            filter: `brightness(${(0.2 + (cfg.bright || 0) / 125).toFixed(3)})`,
+            paMinHeight: cfg.paLines ? `calc(${(cfg.paLines * 1.3).toFixed(2)}em + 8px)` : '',
+        };
+    }
+
+    return { create, feedbackLines, feedbackHtml, previewHtml, withEcho, TGT, FONT_PX, VIEW_DEFAULTS, viewStyle };
 })();
 globalThis.EramMca = EramMca;

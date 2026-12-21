@@ -11,6 +11,12 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   `laddKey`/`sv` cookies. Guest enters the public desktop. Build line and the AI/not-for-operational
   footnote sit under it and in System > About. No FAA, Oracle or Red Hat logos. No feed/status
   indicator on the panel (user: useless; Server Status is under System > Administration, operator only).
+- **Desktop icons** (`ON_DESKTOP`, `ON_DESKTOP_RIGHT`, `FOLDERS` in `desktop.js`): the products and
+  main pages down the left edge. On the right (user, 12-21: misc tools and research as icons too,
+  "the more random ones" in a folder) the research pages (report-sheet icon `.img.doc`), Route
+  Finder, and the **Other Tools** folder: a file-manager window (`openFolder`, one per folder) of
+  launchers for Scratchpads, Incident Archive, Sectors, Heatmap, TDLS Clearances, ITWS and the API
+  Reference. `'|'` in an icon list starts a new column.
 - "NOT FOR OPERATIONAL USE" in red caps sits centered on the top panel of the desktop and of the login screen (user, 12-21).
 - Each virtual Firefox window has an **Open in New Tab** button after the location bar (user, 12-21): the page moves to a real tab and the window closes.
 - **Products open in a new browser tab** (`window.open(path, name)`, no features string), one tab

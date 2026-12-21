@@ -71,6 +71,7 @@ date hold the same material.)
 | ITWS: only PHL has the alerting products (queue subscription, not a bug) | [`itws.md`](docs/notes/itws.md) |
 | Airline intel: per-fleet utilization, destinations and routes | [`airline-intel.md`](docs/notes/airline-intel.md) |
 | Airport research (`/airports`) | [`airport-research.md`](docs/notes/airport-research.md) |
+| POET Map flown tracks, from the ERAM replay recording | [`poet-map.md`](docs/notes/poet-map.md) |
 | Flight history search — what's indexed decides what's findable | [`flight-history-search.md`](docs/notes/flight-history-search.md) |
 | Airport Operations board (`/airport/{id}`) | [`airport-ops-board.md`](docs/notes/airport-ops-board.md) |
 | The ERAM scope's opening snapshot (why it used to take forever) | [`eram-snapshot-size.md`](docs/notes/eram-snapshot-size.md) |
@@ -381,7 +382,7 @@ Frontend module tests (node 20+, no dependencies): `npm run test:js` runs `tests
 with node's own runner, also in CI. They cover the pure modules that load in node
 (`eram/stca.js`, `tbfm/tgui-model.js`, `tfdm/taxi-seq.js`, `shared/datis-parse.js`,
 `tdls/pdc-parse.js`, `ids/ids-model.js`, `asdex/targets.js`, `stars/emergency.js`, `tsd/tcf.js`,
-`tsd/runway-layout.js`);
+`tsd/runway-layout.js`, `tfm/poet-map.js`);
 `tests/js/load.js` loads one the way a page does and returns its global. A new pure module
 gets a test file there.
 

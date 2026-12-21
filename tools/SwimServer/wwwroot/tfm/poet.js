@@ -106,19 +106,24 @@
         w.remove();
         delete wins[id];
         if (id === 'chart') chartCanvas = null;
+        if (id === 'map') mapObj = null;
     }
     const visible = () => Object.keys(wins).filter(k => !wins[k].hidden);
 
     // Window menu arrangements (guide "Arranging Windows", Figures 8-11).
     function arrange(how) {
         const ids = visible().filter(k => k !== 'home');
+        // Figure 8: the Table across the top half, the Charts under it on the left and the Map
+        // beside them on the right.
         if (how === 'default') {
             if (wins.home) place(wins.home, [0, 0, 1, 1]);
-            if (wins.chart) place(wins.chart, [0, 0, 1, 0.42]);
-            if (wins.table) place(wins.table, [0, wins.chart ? 0.42 : 0, 1, wins.chart ? 0.58 : 1]);
+            const low = wins.chart || wins.map;
+            if (wins.table) place(wins.table, [0, 0, 1, low ? 0.5 : 1]);
+            if (wins.chart) place(wins.chart, [0, 0.5, wins.map ? 0.4 : 1, 0.5]);
+            if (wins.map) place(wins.map, [wins.chart ? 0.4 : 0, 0.5, wins.chart ? 0.6 : 1, 0.5]);
             let i = 0;
-            for (const k of ids) if (k !== 'chart' && k !== 'table') place(wins[k], [0.25 + 0.03 * i, 0.12 + 0.04 * i++, 0.55, 0.62]);
-            for (const k of ['home', 'chart', 'table']) if (wins[k]) focusWin(k);
+            for (const k of ids) if (!['chart', 'table', 'map'].includes(k)) place(wins[k], [0.25 + 0.03 * i, 0.12 + 0.04 * i++, 0.55, 0.62]);
+            for (const k of ['home', 'chart', 'map', 'table']) if (wins[k]) focusWin(k);
             return;
         }
         const all = visible();
@@ -416,8 +421,8 @@
     // ---- Search Results Table (Figures 85-88) ----
     let sortKey = null;
     function drawResults(first) {
-        const body = win('table', `Search${S.n}: Results - Table`, { rect: [0, 0.42, 1, 0.58] });
-        if (first) { drawChart(); arrange('default'); focusWin('table'); }
+        const body = win('table', `Search${S.n}: Results - Table`, { rect: [0, 0, 1, 0.5] });
+        if (first) { drawChart(); drawMap(); arrange('default'); focusWin('table'); }
         const ms = S.metrics;
         const line = cells => cells.map(c => `<div>${esc(c) || '&nbsp;'}</div>`).join('');
         const metricCells = arr => {
@@ -451,6 +456,7 @@
             <div class="search"><b>Search:</b><div class="box">${esc('Search' + S.n + ': ' + S.desc)}</div></div></div>`;
         body.querySelector('.tw').scrollTop = st;
         wireTable(body);
+        updateMap();
     }
     function sortGroups(groups) {
         const m = S.metrics[0], idx = { plan: 0, act: 1, diff: 2 }[sortKey.k];
@@ -462,6 +468,7 @@
         });
     }
     function wireTable(body) {
+        body.querySelector('.tw').addEventListener('contextmenu', e => { e.preventDefault(); popup([['Routes...', routesDialog]], e.clientX, e.clientY); });
         body.querySelectorAll('th[data-s]').forEach(th => th.addEventListener('dblclick', () => {
             const k = th.dataset.s;
             sortKey = sortKey && sortKey.k === k ? { k, d: -sortKey.d } : { k, d: 1 };
@@ -523,6 +530,7 @@
         const f = findFlight(k);
         if (!f) return;
         const id = 'fl:' + k;
+        if (!S.sel.has('f:' + k)) { S.sel.add('f:' + k); drawResults(); }
         const body = win(id, `${mdy(f.off || f.on)} ${f.aid}`, { rect: [0.2, 0.15, 0.6, 0.55] });
         const carrier = /^[A-Z]{3}\d/.test(f.aid) ? f.aid.slice(0, 3) : '';
         const dow = t => t ? new Date(t).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) : '<null>';
@@ -643,11 +651,132 @@
         }
     }
 
+    // ---- Search Results Map (guide pp. 120-146; drawing in poet-map.js) ----
+    // Tracks shown: every flight listed under an opened group, plus selected flight rows (guide
+    // p. 120), less deleted flights (p. 81). Flown tracks come from the ERAM replay recording.
+    let mapObj = null;
+    S.trk = new Map();          // fKey -> { state, p } from /api/tfm/postops/tracks
+    S.trkHist = null;
+    let trkTimer = null, trkBusy = false;
+    function drawMap() {
+        if (!window.PoetMap) return;
+        const body = win('map', `Search${S.n}: Results - Map`, { rect: [0.4, 0.5, 0.6, 0.5] });
+        if (!mapObj || !body.contains(mapObj.el)) {
+            mapObj = window.PoetMap.create(body, {
+                popup, close: closeWin, pick: pickFromMap,
+                dialog: (id, title, rect) => win(id, title, { rect }),
+            });
+            mapObj.el = body.firstChild;
+        }
+        updateMap();
+    }
+    function mapFlights() {
+        if (!S.res) return [];
+        const out = new Map();
+        for (const r of S.open) if (r.startsWith('g:') && S.groupFlights[r.slice(2)]) for (const f of S.groupFlights[r.slice(2)]) out.set(fKey(f), f);
+        for (const r of S.sel) if (r.startsWith('f:')) { const f = findFlight(r.slice(2)); if (f) out.set(r.slice(2), f); }
+        return [...out.values()].filter(f => !isDel(f));
+    }
+    function updateMap() {
+        if (!mapObj) return;
+        const fl = mapFlights();
+        const now = Date.now();
+        const want = fl.filter(f => { const t = S.trk.get(fKey(f)); return !t || (t.next && now >= t.next); });
+        if (want.length && !trkBusy) fetchTracks(want);
+        const shown = [], none = { before: 0, none: 0, wait: 0 };
+        for (const f of fl) {
+            const t = S.trk.get(fKey(f));
+            if (t && t.p) shown.push({ key: fKey(f), label: `${mdy(f.off || f.on)} ${f.aid}`, p: t.p, sel: S.sel.has('f:' + fKey(f)) });
+            if (!t || t.state === 'pending') none.wait++;
+            else if (t.state === 'before') none.before++;
+            else if (!t.p) none.none++;
+        }
+        mapObj.setTracks(shown);
+        mapObj.setHistory(histText(fl.length, shown.length, none));
+    }
+    // Where the recorded history ends, said on the map (the real tool has years of ETMS tracks).
+    function histText(n, shown, none) {
+        const h = S.trkHist;
+        const at = t => t ? `${mdy(t)} ${hm(t)}Z` : '';
+        let t = h ? `Flown tracks recorded ${at(h.first)} to ${at(h.last)}` : (S.trkHistKnown ? 'No flown tracks recorded' : '');
+        if (n) {
+            t += ` | ${shown} of ${n} flights drawn`;
+            if (none.wait) t += `, ${none.wait} loading`;
+            if (none.before) t += `, ${none.before} before the recording starts`;
+            if (none.none) t += `, ${none.none} with no recorded track`;
+        }
+        return t;
+    }
+    // A leg whose hours are recorded but not yet indexed comes back pending (the server indexes a
+    // couple of hours per request), or partial while its last hour is still being recorded; both
+    // are asked for again later, a pending one up to 40 times.
+    async function fetchTracks(list) {
+        trkBusy = true;
+        const batch = list.slice(0, 300);
+        let soonest = list.length > batch.length ? 500 : Infinity;
+        try {
+            const r = await fetch('/api/tfm/postops/tracks', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ flights: batch.map(f => ({ aid: f.aid, dep: f.dep, arr: f.arr, off: f.off, on: f.on })) }),
+            });
+            const d = await r.json();
+            S.trkHistKnown = true;
+            S.trkHist = d.history || null;
+            for (const t of d.tracks || []) {
+                const k = fKey(batch[t.i]), old = S.trk.get(k), tries = (old && old.tries || 0) + 1;
+                let wait = 0;
+                if (t.state === 'pending' && tries < 40) wait = d.pendingHours > 0 ? 1000 : 30000;
+                else if (t.state === 'partial' && tries < 40) wait = 120000;
+                S.trk.set(k, { state: t.state === 'pending' && !wait ? 'none' : t.state, p: t.p, tries, next: wait ? Date.now() + wait : 0 });
+                if (wait) soonest = Math.min(soonest, wait);
+            }
+        } catch {
+            for (const f of batch) if (!S.trk.has(fKey(f))) S.trk.set(fKey(f), { state: 'none', p: null });
+        }
+        trkBusy = false;
+        if (isFinite(soonest)) { clearTimeout(trkTimer); trkTimer = setTimeout(updateMap, soonest + 50); }
+        updateMap();
+    }
+    function pickFromMap(key, additive) {
+        if (!additive) S.sel.clear();
+        S.sel.add('f:' + key);
+        drawResults();
+        const tr = wins.table && wins.table.querySelector(`tr[data-r="${CSS.escape('f:' + key)}"]`);
+        if (tr) tr.scrollIntoView({ block: 'nearest' });
+    }
+
+    // ---- Routes window (Figure 128; colors Figure 130) ----
+    const ROUTE_COLORS = [['#000000', 'Black'], ['#048204', 'Green'], ['#ff00ff', 'Magenta'], ['#0000ff', 'Blue'], ['#ff0000', 'Red'],
+        ['#800080', 'Purple'], ['#ff8000', 'Orange'], ['#008080', 'Teal'], ['#ffffff', 'White'], ['rainbow', 'Rainbow']];
+    function routesDialog() {
+        if (!mapObj) { if (S.res) drawMap(); else return alertBox('Routes', 'Routes apply to the Search Results Map. Run a search first.'); }
+        const M = mapObj.M, sel = mapFlights().filter(f => S.sel.has('f:' + fKey(f)));
+        const b = win('routes', 'Routes...', { rect: [0.36, 0.18, 0.26, 0.3] });
+        const opts = cur => ROUTE_COLORS.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`).join('');
+        const sw = (c, w) => c === 'rainbow' ? 'background:linear-gradient(90deg,red,orange,yellow,green,blue,violet);height:' + Math.max(1, w) + 'px'
+            : `border-top:${Math.max(1, w)}px solid ${c}`;
+        const box = (k, label, r, off) => `<fieldset class="pm-rt${off ? ' off' : ''}"><label><input type="checkbox" id="rt_${k}_s"${r.show ? ' checked' : ''}${off ? ' disabled' : ''}>${label}</label>
+            <div class="r">Width: <input id="rt_${k}_w" type="number" min="1" max="8" value="${r.width}"${off ? ' disabled' : ''}>
+            Color: <select id="rt_${k}_c"${off ? ' disabled' : ''}>${opts(r.color)}</select></div>
+            <div class="r">Preview: <i id="rt_${k}_p" style="${sw(r.color, r.width)}"></i></div></fieldset>`;
+        b.innerHTML = `<div class="pt-dlg"><div>${esc(sel.length === 1 ? `${mdy(sel[0].off || sel[0].on)} ${sel[0].aid}` : `${mapFlights().length} flights`)}</div>
+            ${box('filed', 'Show Filed Route', M.route.filed, true)}${box('flown', 'Show Flown Route', M.route.flown, false)}
+            <div class="btns"><button class="pt-btn" data-b="def" style="margin-right:auto">Defaults</button><button class="pt-btn def" data-b="ok">OK</button><button class="pt-btn" data-b="cancel">Cancel</button></div></div>`;
+        const pv = () => { const c = b.querySelector('#rt_flown_c').value, w = +b.querySelector('#rt_flown_w').value || 1; b.querySelector('#rt_flown_p').setAttribute('style', sw(c, w)); };
+        b.querySelector('#rt_flown_c').onchange = pv; b.querySelector('#rt_flown_w').oninput = pv;
+        b.querySelector('[data-b=def]').onclick = () => { b.querySelector('#rt_flown_s').checked = true; b.querySelector('#rt_flown_w').value = 1; b.querySelector('#rt_flown_c').value = '#000000'; pv(); };
+        b.querySelector('[data-b=ok]').onclick = () => {
+            M.route.flown = { show: b.querySelector('#rt_flown_s').checked, width: Math.max(1, Math.min(8, +b.querySelector('#rt_flown_w').value || 1)), color: b.querySelector('#rt_flown_c').value };
+            closeWin('routes'); mapObj.draw();
+        };
+        b.querySelector('[data-b=cancel]').onclick = () => closeWin('routes');
+    }
+
     // ---- Menus ----
     const MENUS = {
         file: () => [['New Search', () => newSearch()], ['Open...', null], ['Save', null], ['Save As...', null], '-', ['Print...', () => print()], '-', ['Exit POET', exitPoet]],
         edit: () => [['Delete', S.res && S.sel.size ? deleteSelected : null]],
-        view: () => [['Toolbar', () => toggleBar('toolbar'), S.toolbar], ['Status Bar', () => toggleBar('statusbar'), S.statusbar], '-', ['Performance Metrics...', metricsDialog]],
+        view: () => [['Toolbar', () => toggleBar('toolbar'), S.toolbar], ['Status Bar', () => toggleBar('statusbar'), S.statusbar], '-', ['Performance Metrics...', metricsDialog], ['Routes...', routesDialog]],
         go: () => [['Back', S.histAt > 0 ? back : null], ['Forward', S.histAt < S.hist.length - 1 ? fwd : null], '-', ['Home', () => showPage('home')]],
         report: () => [['Summary Reports...', () => showPage('summary')]],
         tools: () => [['Data Viewers', null, false, true]],
@@ -659,24 +788,34 @@
     const menuEl = $('menu');
     let menuOpen = null;
     function openMenu(name, anchor) {
-        closeMenu();
+        const r = anchor.getBoundingClientRect();
+        popup(MENUS[name](), r.left, r.bottom, anchor);
         menuOpen = name;
-        anchor.classList.add('open');
-        menuEl.innerHTML = MENUS[name]().map((it, i) => it === '-' ? '<div class="sep"></div>'
-            : `<div data-i="${i}" class="${it[1] ? '' : 'dis'} ${it[2] ? 'chk' : ''} ${it[3] ? 'sub' : ''}">${esc(it[0])}</div>`).join('');
-        const items = MENUS[name]();
+    }
+    // A drop-down or pop-up menu of [label (a tab before the shortcut), action or null when grayed,
+    // checked, has submenu] items and '-' separators. The Map window's own menu uses it too.
+    function popup(items, x, y, anchor) {
+        closeMenu();
+        if (anchor) anchor.classList.add('open');
+        menuEl.innerHTML = items.map((it, i) => {
+            if (it === '-') return '<div class="sep"></div>';
+            const [t, key] = String(it[0]).split('\t');
+            return `<div data-i="${i}" class="${it[1] ? '' : 'dis'} ${it[2] ? 'chk' : ''} ${it[3] ? 'sub' : ''}">${esc(t)}${key ? `<span class="key">${esc(key)}</span>` : ''}</div>`;
+        }).join('');
         menuEl.querySelectorAll('[data-i]').forEach(d => d.addEventListener('click', () => {
             const it = items[+d.dataset.i];
             if (!it[1]) return;
             closeMenu(); it[1]();
         }));
-        const r = anchor.getBoundingClientRect();
-        menuEl.style.left = r.left + 'px'; menuEl.style.top = r.bottom + 'px';
+        menuEl.style.left = x + 'px'; menuEl.style.top = y + 'px';
         menuEl.hidden = false;
+        const mr = menuEl.getBoundingClientRect();
+        if (mr.right > innerWidth) menuEl.style.left = Math.max(0, innerWidth - mr.width - 2) + 'px';
+        if (mr.bottom > innerHeight) menuEl.style.top = Math.max(0, y - mr.height) + 'px';
     }
     function closeMenu() {
         menuEl.hidden = true; menuOpen = null;
-        document.querySelectorAll('#menubar span').forEach(s => s.classList.remove('open'));
+        document.querySelectorAll('#menubar span, .pm-menubar span').forEach(s => s.classList.remove('open'));
     }
     document.querySelectorAll('#menubar span').forEach(s => {
         s.addEventListener('mousedown', e => { e.stopPropagation(); if (menuOpen === s.dataset.m) closeMenu(); else openMenu(s.dataset.m, s); });
@@ -706,6 +845,7 @@
         else if (t === 'new') newSearch();
         else if (t === 'print') print();
         else if (t === 'metrics') metricsDialog();
+        else if (t === 'routes') routesDialog();
     }));
     addEventListener('keydown', e => {
         if (e.key === 'Delete' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); deleteSelected(); }

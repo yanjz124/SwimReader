@@ -13,7 +13,8 @@ in the country, so each **closed** hour is reduced once to per-track points (one
 `heatmap-cache/{source}/{fac}/{hour}.json.gz`. One ERAM pass writes all 24 ARTCCs. Builds run
 one at a time below normal priority, at most 6 per request; the response reports
 `pendingHours` and the page re-requests until it is zero. The hour still being written is built
-but never cached. Cache files older than 45 days are deleted at startup.
+but never cached. Cache files older than 45 days are deleted at startup. The ERAM pass also writes the POET Map's flown-track index
+(`flown-tracks/`, see [`poet-map.md`](poet-map.md)); an ERAM hour without it counts as unbuilt.
 
 **Classification happens in the page, not the server.** Each cached track keeps its raw identity
 (callsign, type, origin, dest, wake, rules; `Trk`), and the response is a track table plus points

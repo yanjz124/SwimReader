@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.WebSockets;
+using System.Text.Json;
 
 namespace SwimServer;
 
@@ -842,6 +843,76 @@ static class TfmsRoutes
             return Results.Json(hit.Body, ctx.JsonOpts);
         });
 
+        // POET Map flown tracks (FlownTracks): the recorded ERAM positions of each listed leg, read
+        // from the per-hour index the heatmap's ERAM reduction writes. Up to two closed hours that
+        // are recorded but not yet indexed are built per request; the rest come back as
+        // pendingHours so the page asks again. LADD callsigns get no track unless revealed.
+        app.MapPost("/api/tfm/postops/tracks", async (HttpContext c) =>
+        {
+            List<TrackAsk>? asks;
+            try { asks = (await JsonSerializer.DeserializeAsync<TrackReq>(c.Request.Body, TrackReqJson))?.Flights; }
+            catch { return Results.BadRequest(new { error = "bad request" }); }
+            if (asks == null || asks.Count == 0 || asks.Count > 300) return Results.BadRequest(new { error = "1 to 300 flights" });
+            bool reveal = LaddService.Reveal(c);
+
+            var recorded = HeatmapRoutes.EramHours();
+            var indexed = FlownTracks.Hours();
+            DateTime? oldestRec = recorded.Count > 0 ? recorded.Keys.Min() : null;
+            FlownTracks.PruneTo(oldestRec);
+            var current = FlownTracks.Floor(DateTime.UtcNow);
+            var have = new HashSet<DateTime>(indexed.Where(h => oldestRec == null || h >= oldestRec));
+            var span = have.Concat(recorded.Keys.Where(h => h < current)).ToList();
+            DateTime? first = span.Count > 0 ? span.Min() : null, last = span.Count > 0 ? span.Max().AddHours(1) : null;
+
+            var windows = asks.Select(a => FlownTracks.Window(a.Off, a.On)).ToList();
+            var need = new SortedSet<DateTime>();
+            for (int i = 0; i < asks.Count; i++)
+                if (windows[i] is { } w)
+                    for (var h = FlownTracks.Floor(w.from); h <= w.to; h = h.AddHours(1)) need.Add(h);
+
+            int built = 0, pending = 0;
+            foreach (var h in need.Reverse())
+            {
+                if (have.Contains(h) || h >= current || !recorded.TryGetValue(h, out var files)) continue;
+                if (built >= 2) { pending++; continue; }
+                await HeatmapRoutes.EnsureFlownHour(h, files);
+                built++;
+                if (FlownTracks.Has(h)) have.Add(h);
+            }
+
+            var hours = new Dictionary<DateTime, Dictionary<string, List<FlownTracks.Seg>>?>();
+            var tracks = new List<object>();
+            for (int i = 0; i < asks.Count; i++)
+            {
+                var a = asks[i];
+                string state;
+                List<int>? pts = null;
+                if (windows[i] is not { } w || string.IsNullOrWhiteSpace(a.Aid)) state = "notime";
+                else if (!reveal && LaddService.IsBlocked(a.Aid, null)) state = "ladd";
+                else if (first == null || w.to < first) state = "before";
+                else
+                {
+                    var pieces = new List<FlownTracks.Seg>();
+                    bool waiting = false;
+                    for (var h = FlownTracks.Floor(w.from); h <= w.to; h = h.AddHours(1))
+                    {
+                        if (!have.Contains(h)) { if (recorded.ContainsKey(h) || h >= current) waiting = true; continue; }
+                        if (!hours.TryGetValue(h, out var idx)) hours[h] = idx = FlownTracks.Read(h);
+                        if (idx != null && idx.TryGetValue(a.Aid.Trim(), out var segs)) pieces.AddRange(segs);
+                    }
+                    pts = FlownTracks.Stitch(pieces, a.Dep, a.Arr, w.from, w.to);
+                    state = pts.Count >= 6 ? (waiting ? "partial" : "ok") : waiting ? "pending" : "none";
+                    if (pts.Count < 6) pts = null;
+                }
+                tracks.Add(new { i, state, p = pts });
+            }
+            return Results.Json(new
+            {
+                history = first == null ? null : new { first, last },
+                stepSec = FlownTracks.StepSec, pendingHours = pending, tracks,
+            }, ctx.JsonOpts);
+        });
+
         // Diversion recovery list (Diversions): SFDPS flights filed with DVRSN in the remarks, plus
         // TFMS's diversion indicator wherever it is not NO_DIVERSION. LADD flights are left out.
         app.MapGet("/api/tfm/diversions", (HttpContext c) =>
@@ -1017,6 +1088,17 @@ static class TfmsRoutes
         title = a.Title, text = a.Text, asIssued = a.AsIssued, issuedKey = a.IssuedKey,
         lastSeen = a.LastSeen, seen = a.Seen,
     };
+
+    sealed class TrackAsk
+    {
+        public string Aid { get; set; } = "";
+        public string? Dep { get; set; }
+        public string? Arr { get; set; }
+        public DateTime? Off { get; set; }
+        public DateTime? On { get; set; }
+    }
+    sealed class TrackReq { public List<TrackAsk>? Flights { get; set; } }
+    private static readonly System.Text.Json.JsonSerializerOptions TrackReqJson = new() { PropertyNameCaseInsensitive = true };
 }
 
 /// <summary>Body of <c>POST /api/tfm/compliance/reason</c>.</summary>

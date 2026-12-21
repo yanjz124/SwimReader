@@ -12,7 +12,7 @@
 <!-- POET is a Windows MDI application (POET v2.2 User Guide, Figures 2, 3, 8, 20, 38, 54, 85,
      89, 90, 93): the POET main window with File/Edit/View/Go/Report/Tools/Window/Help menus,
      the toolbar and the status bar under it, and child windows inside: POET Home with its
-     blue function list, the Search Builder, and the Search Results Table and Charts. Every
+     blue function list, the Search Builder, and the Search Results Table, Charts and Map. Every
      feature's source or deviation is in docs/fidelity/postops.md. -->
 <div class="pt-app" id="app">
     <div class="pt-title"><span class="pt-ico"></span><span id="appTitle">POET [POET 2.2]</span>
@@ -34,12 +34,13 @@
         <button data-t="metrics"><i class="ic-metrics"></i>Metrics</button>
         <button data-t="mining" disabled><i class="ic-mining"></i>Data Mining</button>
         <button data-t="combine" disabled><i class="ic-combine"></i>Combine</button>
-        <button data-t="routes" disabled><i class="ic-routes"></i>Routes</button>
+        <button data-t="routes"><i class="ic-routes"></i>Routes</button>
     </div>
     <div class="pt-status" id="statusbar"><span class="pt-led" id="led"></span><span id="status">Ready</span></div>
     <div class="pt-mdi" id="mdi"></div>
 </div>
 <div class="pt-menu" id="menu" hidden></div>
+<script src="/tfm/poet-map.js"></script>
 <script src="/tfm/poet.js"></script>
 <script src="/idle-timer.js?v=3"></script>
 <script src="/shared/frame.js"></script>

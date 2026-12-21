@@ -267,6 +267,29 @@
     return a ? { ...d, ...a.f, rev: (d.baseRev ?? d.rev) + a.n } : d;
   }
 
+  // ── Bay order: by event time (proposed time, coordination fix or posted fix time) ─────────
+  // SORT BY TIME (ours): a strip posted to a bay goes in at its time, earliest at the top; strips
+  // with no time (blank, advisory) stay where they are. A strip dropped on another goes there.
+  const FLIGHT_KINDS = ["dep", "arr", "enr", "edep"];
+  const tOf = (d) => { const t = d.eventAt ? Date.parse(d.eventAt) : NaN; return Number.isFinite(t) ? t : null; };
+  function placeInBay(name, d) {
+    const arr = (st.bays[name] ||= []);
+    const t = tOf(d);
+    if (setup.sort === false || t == null) { arr.push(d); return; }
+    const i = arr.findIndex((x) => { const u = tOf(x); return u != null && u > t; });
+    if (i < 0) arr.push(d); else arr.splice(i, 0, d);
+  }
+  // Sort every bay now: timed strips take the timed slots in time order; the rest stay put.
+  function sortBays() {
+    for (const l of Object.values(st.bays)) {
+      const slots = [], timed = [];
+      l.forEach((d, i) => { if (tOf(d) != null) { slots.push(i); timed.push(d); } });
+      timed.sort((a, b) => tOf(a) - tOf(b));
+      slots.forEach((i, k) => { l[i] = timed[k]; });
+    }
+    persist(); renderBays();
+  }
+
   // ── Printing ───────────────────────────────────────────────────────────────────────────────
   function print(d, opts = {}) {
     const p = { ...d, id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: utc() };
@@ -277,6 +300,7 @@
     }
     if (!st.online && !opts.force) { st.queue.push(p); persist(); renderStatus(); return; }
     supersede(p);
+    if (setup.autoPost && FLIGHT_KINDS.includes(p.kind)) { placeInBay(bayFor(p), p); persist(); renderBays(); return; }
     st.tray.unshift(p);
     if (st.tray.length > TRAY_MAX) st.tray.length = TRAY_MAX;
     persist();
@@ -326,9 +350,21 @@
     return changed;
   }
 
-  function ingest(strips) {
+  // A cancelled flight's strips leave the tray and the bays (DELETE CANCELLED STRIPS, ours).
+  function pullCancelled(keys) {
+    if (!keys.size) return false;
+    let n = 0;
+    const drop = (l) => l.filter((d) => { const x = d.key && keys.has(d.key) && !["blank", "test", "diag", "advzy"].includes(d.kind); if (x) { delete st.notes[d.id]; n++; } return !x; });
+    st.tray = drop(st.tray); st.queue = drop(st.queue);
+    for (const b of Object.keys(st.bays)) st.bays[b] = drop(st.bays[b]);
+    if (n && selected && !where(selected)) selected = null;
+    return n > 0;
+  }
+
+  function ingest(strips, cancelled = []) {
     last = strips;
     let redraw = false;
+    if (setup.autoDel !== false && pullCancelled(new Set(cancelled))) redraw = true;
     for (const s of strips) {
       if (!s.due) continue;
       if ((s.kind === "dep" && setup.pDep === false) || (s.kind === "arr" && setup.pArr === false)) continue;
@@ -360,7 +396,7 @@
       const r = await fetch(url, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
       const j = await r.json();
-      ingest(j.strips || []);
+      ingest(j.strips || [], j.cancelled || []);
     } catch {
       $("pending").textContent = "NO DATA";
     }
@@ -526,7 +562,7 @@
   function post(id) {
     const i = st.tray.findIndex((d) => d.id === id); if (i < 0) return;
     const [d] = st.tray.splice(i, 1);
-    (st.bays[bayFor(d)] ||= []).push(d);
+    placeInBay(bayFor(d), d);
     persist(); renderTray(); renderBays();
   }
   // Put a strip in bay `to`, before strip `beforeId` (or at the end).
@@ -536,7 +572,7 @@
     const [d] = w.list.splice(w.i, 1);
     const arr = (st.bays[to] ||= []);
     const at = beforeId ? arr.findIndex((x) => x.id === beforeId) : -1;
-    if (at >= 0) arr.splice(at, 0, d); else arr.push(d);
+    if (at >= 0) arr.splice(at, 0, d); else placeInBay(to, d);
     persist(); if (w.tray) renderTray(); renderBays();
   }
 
@@ -767,6 +803,7 @@
     $("btnClear").textContent = cleared ? "UNDO CLEAR" : "CLEAR ALL";
     persist(); renderTray(); renderBays();
   });
+  $("btnSort").addEventListener("click", sortBays);
   $("btnBlank").addEventListener("click", () => print({ kind: "blank", lines: st.online }, { force: true }));
   $("btnDiag").addEventListener("click", () => print({ kind: "diag" }, { force: true }));
   $("btnSmaller").addEventListener("click", () => setScale(-10));
@@ -911,6 +948,9 @@
     $("suPDep").checked = s.pDep !== false; $("suPArr").checked = s.pArr !== false;
     $("suBc").checked = s.bc === true;
     $("suXo").checked = s.xo !== false;
+    $("suAutoPost").checked = s.autoPost === true;
+    $("suAutoDel").checked = s.autoDel !== false;
+    $("suSort").checked = s.sort !== false;
     $("setup").hidden = false;
   }
   $("btnSetup").addEventListener("click", showSetup);
@@ -930,6 +970,7 @@
       pDep: $("suPDep").checked, pArr: $("suPArr").checked,
       bc: $("suBc").checked,
       xo: $("suXo").checked,
+      autoPost: $("suAutoPost").checked, autoDel: $("suAutoDel").checked, sort: $("suSort").checked,
     };
     if (mode === "terminal" && !s.apts.length) return;
     if (mode === "enroute" && (s.fac.length !== 3 || !s.sec)) return;

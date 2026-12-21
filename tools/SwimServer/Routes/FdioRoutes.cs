@@ -37,10 +37,16 @@ static class FdioRoutes
             var arrLead = Math.Clamp(arr ?? FdioStrips.ArrLeadMin, 0, FdioStrips.MaxLeadMin);
             var nasr = ctx.GetNasr();
             var strips = new Dictionary<string, (FdioStrips.Strip S, DateTime Seen)>();
+            var cancelled = new HashSet<string>();
 
             foreach (var fl in ctx.Flights.Values)
             {
                 if (string.IsNullOrEmpty(fl.Callsign)) continue;
+                if (Cancelled(fl))
+                {
+                    if (want.Contains(FdioStrips.Lid(fl.Origin))) cancelled.Add(FdioStrips.KeyOf("dep", fl.Callsign, fl.Origin, fl.Destination));
+                    if (want.Contains(FdioStrips.Lid(fl.Destination))) cancelled.Add(FdioStrips.KeyOf("arr", fl.Callsign, fl.Origin, fl.Destination));
+                }
                 if (Closed(fl)) continue;
                 FdioStrips.Strip? s = null;
                 if (want.Contains(FdioStrips.Lid(fl.Origin)))
@@ -54,6 +60,8 @@ static class FdioRoutes
             {
                 ts = now, mode = "terminal", apts = want.OrderBy(a => a).ToArray(), dep = depLead, arr = arrLead,
                 strips = strips.Values.Select(x => x.S).OrderBy(x => x.PrintAt),
+                // Strip keys of flights SFDPS has cancelled (a refiled copy still listed is not).
+                cancelled = cancelled.Where(k => !strips.ContainsKey(k)).ToArray(),
             }, ctx.JsonOpts);
         });
 
@@ -88,10 +96,18 @@ static class FdioRoutes
                 var strip = EnrStrip(ctx, nasr, fl, f, s, e.In, e.Out, reveal, now, leadMin);
                 if (strip is not null) outp[strip.Key] = strip;
             }
+            // Cancelled flights, keyed as this sector's strips would be. The client only acts on
+            // keys it printed, so listing every cancelled flight costs a few hundred short ids.
+            var cancelled = new HashSet<string>();
+            foreach (var fl in ctx.Flights.Values)
+                if (!string.IsNullOrEmpty(fl.Callsign) && Cancelled(fl))
+                    foreach (var k in new[] { "enr", "edep" })
+                        cancelled.Add(FdioStrips.KeyOf(k, fl.Callsign, fl.Origin, fl.Destination));
             return Results.Json(new
             {
                 ts = now, mode = "enroute", fac = f, sec = s, lead = leadMin,
                 strips = outp.Values.OrderBy(x => x.PrintAt),
+                cancelled = cancelled.Where(k => !outp.ContainsKey(k)).ToArray(),
             }, ctx.JsonOpts);
         });
 
@@ -146,6 +162,9 @@ static class FdioRoutes
         var st = (fl.FlightStatus ?? "").ToUpperInvariant();
         return st is "CANCELLED" or "COMPLETED";
     }
+
+    private static bool Cancelled(FlightState fl) =>
+        string.Equals(fl.FlightStatus, "CANCELLED", StringComparison.OrdinalIgnoreCase);
 
     private static bool Departed(FlightState fl, DateTime now) =>
         !string.IsNullOrEmpty(fl.ActualDepartureTime)

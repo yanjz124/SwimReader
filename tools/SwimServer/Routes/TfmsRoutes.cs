@@ -26,6 +26,16 @@ static class TfmsRoutes
         return idx;
     }
 
+    /// <summary>The Include Only Options as sent back to the page (null when all).</summary>
+    static object? IncludeJson(ProgramFilter? f) => f is null ? null : new { afix = f.Afix, actype = f.AcType, carrier = f.Carrier };
+
+    /// <summary>Arrival fixes of the arrivals due in [from, to), busiest first: the GDT Setup's
+    /// Arrival Fix list.</summary>
+    static object AfixesIn(IEnumerable<TfmsBridge.DemandFlight> arrivals, DateTime from, DateTime to) =>
+        arrivals.Where(f => f.Afix is not null && f.Eta >= from && f.Eta < to)
+            .GroupBy(f => f.Afix!.ToUpperInvariant()).Select(g => new { id = g.Key, n = g.Count() })
+            .OrderByDescending(g => g.n).ThenBy(g => g.id, StringComparer.Ordinal).ToList();
+
     /// <summary>The EDCT for one TFMS flight (same callsign, origin and destination) and the
     /// control type to show for it: SFDPS's TMI id if it named one, else "EDCT".</summary>
     static (DateTime? Edct, string? Ctl) EdctFor(Dictionary<string, List<FlightState>> idx, TfmsBridge.DemandFlight f)
@@ -294,10 +304,14 @@ static class TfmsRoutes
         // start/end are HHMM (UTC) or ISO; rates "30,30,36" per hour; centers "ZNY,ZDC" or dist (nm)
         // set the departure scope; plus is the exempt-by-departure-time buffer; ceiling caps delay;
         // popup "2,2,1" is the pop-up factor per hour, subtracted from the rate (FSM Step 6a).
+        // afix / actype (JET, PROP) / carrier are the Include Only Options. A flight that already
+        // holds an EDCT is modeled as previously controlled, so a run over a live GDP is a revision.
         app.MapGet("/api/tfms/gdp/{apt}", (HttpContext http, string apt, string? start, string? end,
                                             string? rates, int? after, int? plus, int? ceiling,
-                                            string? centers, double? dist, string? popup) =>
+                                            string? centers, double? dist, string? popup,
+                                            string? afix, string? actype, string? carrier) =>
         {
+            var include = ProgramFilter.From(afix, actype, carrier);
             var lid = NasRoutes.Lid(apt);
             var now = DateTime.UtcNow;
             var t0 = GdpModel.ParseTime(start, now) ?? DemandChart.BinStart(now, 60).AddHours(1);
@@ -340,14 +354,19 @@ static class TfmsRoutes
                 return distCache[orig] = o is null ? null : NasrService.HaversineNm(o.Lat, o.Lon, here.Lat, here.Lon);
             }
 
+            var edcts = EdctIndex(ctx);
             var keyed = arrivals.Select((f, i) => (key: i.ToString(), f)).ToList();
             var model = GdpModel.Run(keyed.Select(k => new GdpModel.Flight(
                     k.key, k.f.Eta!.Value, k.f.Etd, k.f.OrigArr, k.f.Airborne, k.f.DepCenter,
-                    dist is not null ? DistFrom(k.f.DepArpt) : null)),
+                    dist is not null ? DistFrom(k.f.DepArpt) : null)
+            {
+                Ctd = EdctFor(edcts, k.f).Edct, BaseEtd = k.f.OrigDep,
+                Afix = k.f.Afix, Carrier = k.f.Carrier, AcCat = k.f.AcCat,
+                OtherElement = k.f.RawCallsign is { } rc && ctx.Tfms.FcaFor(rc) is not null,
+            }),
                 new GdpModel.Params(t0, t1, rateList, afterRate, now, Math.Clamp(plus ?? 45, 0, 240),
-                    ceiling is > 0 ? ceiling : null, scope, dist is > 0 ? dist : null, popupList));
+                    ceiling is > 0 ? ceiling : null, scope, dist is > 0 ? dist : null, popupList, include));
             var byKey = keyed.ToDictionary(k => k.key, k => k.f);
-            var edcts = EdctIndex(ctx);
 
             // The departure centers in the program, busiest first, to help pick a scope.
             var depCenters = arrivals.Where(f => f.Eta >= t0 && f.Eta < t1 && f.DepCenter is not null)
@@ -363,14 +382,16 @@ static class TfmsRoutes
                 apt = lid, center = home, ts = now, start = t0, end = t1, rates = rateList, popup = popupList, after = afterRate, aar,
                 plus = Math.Clamp(plus ?? 45, 0, 240), ceiling, centers = scope?.OrderBy(c => c).ToArray(), dist,
                 distUnplaced = dist is not null && here is null,
+                include = IncludeJson(include),
                 summary = new
                 {
                     included = model.Included, controlled = model.Controlled, delayed = model.Delayed,
                     totalDelayMin = model.TotalDelayMin, maxDelayMin = model.MaxDelayMin,
                     avgDelayMin = model.AvgDelayMin, exempt = model.Exempt, pastEnd = model.PastEnd,
-                    lastCta = model.LastCta,
+                    lastCta = model.LastCta, prevControlled = model.PrevControlled, excluded = model.Excluded,
                 },
                 depCenters,
+                afixes = AfixesIn(arrivals, t0, t1),
                 flights = model.Flights.Select(a =>
                 {
                     var f = byKey[a.Key];
@@ -382,6 +403,7 @@ static class TfmsRoutes
                         st = DemandChart.FsmStatus(f.Status, f.Airborne, f.RwyArr, f.Diverted, edctNow, f.Etd, now),
                         inc = a.Included, ex = a.Exempt, eta = a.Eta, etd = a.Etd, origArr = f.OrigArr,
                         cta = a.Cta, edct = a.Edct, delay = a.DelayMin, capped = a.Capped, edctNow,
+                        prevEdct = a.PrevEdct,
                     };
                 }).OrderBy(f => f.cta),
             }, ctx.JsonOpts);
@@ -392,8 +414,10 @@ static class TfmsRoutes
         // release); facilities "ZNY ZDC BOS" (departure centers or airports; empty = all); plus is
         // the exempt-by-departure-time buffer in minutes.
         app.MapGet("/api/tfms/gs/{apt}", (HttpContext http, string apt, string? start, string? end,
-                                           string? stmts, string? facilities, int? plus) =>
+                                           string? stmts, string? facilities, int? plus,
+                                           string? afix, string? actype, string? carrier) =>
         {
+            var include = ProgramFilter.From(afix, actype, carrier);
             var lid = NasRoutes.Lid(apt);
             var now = DateTime.UtcNow;
             var list = GsModel.ParseStatements(stmts, now);
@@ -423,8 +447,9 @@ static class TfmsRoutes
             var keyed = arrivals.Select((f, i) => (key: i.ToString(), f, edct: EdctFor(edcts, f).Edct)).ToList();
             var pl = Math.Clamp(plus ?? 0, 0, 240);
             var model = GsModel.Run(keyed.Select(k => new GsModel.Flight(k.key, k.f.Eta!.Value, k.f.Etd, k.edct,
-                    k.f.OrigArr, k.f.Airborne, k.f.DepCenter, k.f.DepArpt)),
-                new GsModel.Params(list, now, pl, scope));
+                    k.f.OrigArr, k.f.Airborne, k.f.DepCenter, k.f.DepArpt)
+            { Afix = k.f.Afix, Carrier = k.f.Carrier, AcCat = k.f.AcCat }),
+                new GsModel.Params(list, now, pl, scope, include));
             var byKey = keyed.ToDictionary(k => k.key);
             var depCenters = arrivals.Where(f => f.Etd >= gsStart && f.Etd <= gsEnd && f.DepCenter is not null)
                 .GroupBy(f => f.DepCenter!).Select(g => new { id = g.Key, n = g.Count() })
@@ -437,6 +462,7 @@ static class TfmsRoutes
                 type = "GS", apt = lid, center = home, ts = now, start = gsStart, end = gsEnd,
                 statements = list.Select(x => new { start = x.Start, end = x.End }),
                 aar, after = aar, rates = Array.Empty<int>(), plus = pl, centers = scope?.OrderBy(c => c).ToArray(),
+                include = IncludeJson(include), afixes = AfixesIn(arrivals, gsStart, gsEnd.AddHours(6)),
                 summary = new
                 {
                     included = model.Included, controlled = model.Affected,

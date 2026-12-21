@@ -520,7 +520,7 @@ function gdpTypeUi() {
     $('gPlus').value = gs ? '0' : ($('gPlus').value === '0' ? '45' : $('gPlus').value);
 }
 $('gType').addEventListener('change', () => { gdp = null; $('gdpOut').hidden = true; gdpTypeUi(); });
-const EX_LABEL = { active: 'airborne', departing: 'departs before now+plus', scope: 'outside scope', after: 'after program end', sched: 'scheduled before start, delayed in' };
+const EX_LABEL = { active: 'airborne', departing: 'departs before now+plus', scope: 'outside scope', after: 'after program end', sched: 'scheduled before start, delayed in', excl: 'not included, holds its slot' };
 
 function gdpScopeUi() {
     const s = $('gScope').value;
@@ -539,12 +539,35 @@ function gdpDefaults() {
     if (!$('gRates').value && r.aar) $('gRates').placeholder = String(r.aar);
 }
 
+/** The Arrival Fix list: ALL, then the fixes of the arrivals in the data set, busiest first. */
+function fillAfixes() {
+    const sel = $('gAfix'), keep = sel.value;
+    const n = {};
+    for (const f of (data && data.flights) || []) if (f.dir === 'a' && f.afix) n[f.afix.toUpperCase()] = (n[f.afix.toUpperCase()] || 0) + 1;
+    if (keep && keep !== 'ALL' && !n[keep]) n[keep] = 0;
+    const ids = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+    const want = ['ALL', ...ids].join(',');
+    if (sel.dataset.ids === want) return;
+    sel.dataset.ids = want;
+    sel.innerHTML = ['ALL', ...ids].map(id => `<option>${esc(id)}</option>`).join('');
+    sel.value = keep || 'ALL';
+}
+
+/** Include Only Options into the query (FSM C.3 inputs d-f; ALL sends nothing). */
+function setInclude(p) {
+    if ($('gAfix').value && $('gAfix').value !== 'ALL') p.set('afix', $('gAfix').value);
+    if ($('gAcType').value !== 'ALL') p.set('actype', $('gAcType').value);
+    const c = $('gCarrier').value.trim().toUpperCase();
+    if (c && c !== 'ALL') p.set('carrier', c);
+}
+
 async function runGdp() {
     const apt = $('apt').value.trim().toUpperCase();
     if (!apt) return;
     const p = new URLSearchParams();
     if ($('gStart').value) p.set('start', $('gStart').value.trim());
     if ($('gEnd').value) p.set('end', $('gEnd').value.trim());
+    setInclude(p);
     if (isGs()) return runGs(apt, p);
     const rates = $('gRates').value.trim() || $('gRates').placeholder;
     if (rates && /\d/.test(rates)) p.set('rates', rates);
@@ -618,7 +641,8 @@ function renderGdp() {
         + (gdp.type === 'GS'
             ? cell('RELEASE', (gdp.statements || []).map(x => `${hhmm(x.start)}-${hhmm(x.end)}`).join(', '), 'sm')
             : cell('RATE', gdp.rates.join('/') + (gdp.popup ? `<small> less pop-up ${gdp.popup.join('/')}</small>` : ''), 'sm'))
-        + cell('FLIGHTS', s.included)
+        + cell('FLIGHTS', s.included + (s.excluded ? `<small> ${s.excluded} not included</small>` : ''))
+        + (s.prevControlled ? cell('REVISION', `${s.prevControlled}<small> already had EDCTs</small>`) : '')
         + cell('CONTROLLED', s.controlled)
         + cell('EXEMPT', `${exTot}<small> ${Object.entries(ex).map(([k, v]) => `${v} ${EX_LABEL[k] || k}`).join(', ')}</small>`)
         + cell('DELAYED', s.delayed)
@@ -667,9 +691,24 @@ function renderGdpFlights() {
         <td>${esc(f.orig || '')}</td><td>${esc(f.ctr || '')}</td><td>${f.etd ? ddhm(f.etd) : '-'}</td><td>${ddhm(f.eta)}</td>
         <td class="edct">${f.edct ? ddhm(f.edct) : '-'}</td><td>${ddhm(f.cta)}</td>
         <td class="${f.delay >= 60 ? 'bad' : ''}">${f.ex ? '' : f.delay}</td>
-        <td class="dim">${f.ex ? esc(EX_LABEL[f.ex] || f.ex) : f.capped ? 'at delay limit' : f.edctNow ? 'has EDCT ' + hhmm(f.edctNow) : ''}</td>`));
+        <td class="dim">${f.ex ? esc(EX_LABEL[f.ex] || f.ex) + (f.edctNow ? ', keeps EDCT ' + hhmm(f.edctNow) : '') : f.capped ? 'at delay limit' : f.prevEdct ? 'revised from EDCT ' + hhmm(f.prevEdct) : f.edctNow ? 'has EDCT ' + hhmm(f.edctNow) : ''}</td>`));
 }
 $('gFltFilter').addEventListener('change', () => gdp && renderGdpFlights());
+
+/**
+ * FLT INCL lines (Advisories and General Messages v1.3, GDP lines 10a-d and GS lines 7a-c): one
+ * per Include Only Option, joined by AND. The spec prints "FLI INCL" on 10c/10d and 7b, which
+ * reads as a typo for FLT INCL; we write FLT INCL throughout.
+ */
+function fltIncl(inc, us) {
+    if (!inc) return [`FLT INCL: ALL ${us}`.trim()];
+    const pre = us ? us + ' ' : '';
+    const l = [];
+    if (inc.carrier) l.push(`${pre}DEP CARRIER ${inc.carrier} ONLY`);
+    if (inc.actype) l.push(us ? `CONTIGUOUS US ${inc.actype} DEP ONLY` : `${inc.actype} DEP ONLY`);
+    if (inc.afix) l.push(us ? `${pre}DEP OVER ARR FIX ${inc.afix} ONLY` : `OVER ARR FIX ${inc.afix} ONLY`);
+    return l.map((t, i) => `FLT INCL: ${us ? t : t.replace(/^DEP CARRIER/, 'CARRIER')}${i < l.length - 1 ? ' AND' : ''}`);
+}
 
 /** The GDP proposed advisory in the ATCSCC format (68-column, upper case). */
 function advisory() {
@@ -688,7 +727,7 @@ function advisory() {
         `ARRIVALS ESTIMATED FOR: ${dd(g.start)}/${hhmm(g.start)}Z - ${dd(lastMin)}/${hhmm(lastMin)}Z`,
         `ANTICIPATED CUMULATIVE PROGRAM PERIOD: ${dd(g.start)}/${hhmm(g.start)}Z - ${dd(lastMin)}/${hhmm(lastMin)}Z`,
         `ANTICIPATED PROGRAM RATE: ${g.rates.every(r => r === g.rates[0]) ? g.rates[0] : g.rates.join('/')}`,
-        `FLT INCL: ALL CONTIGUOUS US DEP`,
+        ...fltIncl(g.include, 'CONTIGUOUS US DEP'),
         `DEP SCOPE: ${scope}`,
     ];
     if (g.ceiling) lines.push(`DELAY LIMIT: ${g.ceiling}`);
@@ -711,6 +750,7 @@ function gsAdvisory() {
         `ELEMENT TYPE: APT`,
         `ADL TIME: ${hhmm(g.ts)}Z`,
         `ANTICIPATED GROUND STOP PERIOD: ${dh(g.start)} - ${dh(g.end)}`,
+        ...(g.include ? fltIncl(g.include, '') : []),
         `DEP FACILITIES INCLUDED: ${g.centers && g.centers.length ? g.centers.join(' ') : 'ALL'}`,
         `ANTICIPATED TOTAL, MAXIMUM, AVERAGE DELAYS: ${s.totalDelayMin} / ${s.maxDelayMin} / ${Math.round(s.avgDelayMin)}`,
         `PROBABILITY OF EXTENSION: `,
@@ -748,6 +788,7 @@ async function load() {
         const r = await fetch(`/api/tfms/demand/${encodeURIComponent(apt)}?hours=${$('hours').value}&back=${$('back').value}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(r.status);
         data = await r.json();
+        fillAfixes();
         const now = new Date(data.ts || Date.now());
         if (!gdp) $('gdtWt').textContent = `GDT Setup: ${data.apt}`;
         document.title = `Bar Graph: ${data.apt}`;

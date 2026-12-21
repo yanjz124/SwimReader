@@ -210,6 +210,8 @@ partial class TfmsBridge
         public DateTime? Eta { get; init; }
         public DateTime? Etd { get; init; }
         public DateTime? OrigArr { get; init; }
+        /// <summary>TFMS original departure: the departure before any control moved it.</summary>
+        public DateTime? OrigDep { get; init; }
         public DateTime? RwyArr { get; init; }
         public bool Airborne { get; init; }
         public bool Diverted { get; init; }
@@ -259,6 +261,7 @@ partial class TfmsBridge
                     Eta = f.Eta,
                     Etd = f.Etd,
                     OrigArr = f.OriginalArrival,
+                    OrigDep = f.OriginalDeparture,
                     RwyArr = f.RunwayArrival,
                     Airborne = !f.RunwayArrival.HasValue && st != "COMPLETED"
                                && (st == "ACTIVE" || f.RunwayDeparture.HasValue

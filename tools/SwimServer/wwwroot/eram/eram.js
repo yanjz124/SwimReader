@@ -1115,16 +1115,7 @@ function deleteCrrAircraft(label, gufi, event) {
     lastRenderTime = 0;  // Force immediate render
 }
 
-function calculateNmDistance(lat1, lon1, lat2, lon2) {
-    const R = 3440.065;
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-              Math.sin(dLon/2) * Math.sin(dLon/2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-    return R * c;
-}
+function calculateNmDistance(lat1, lon1, lat2, lon2) { return SwimGeo.distNm(lat1, lon1, lat2, lon2); }
 
 function getCrrRdbDistance(f) {
     // Find the closest CRR group this aircraft is in, return distance
@@ -1200,36 +1191,15 @@ function isDedupHidden(gufi, f) {
     return myFacility && f.callsign && bestGufiByCallsign.get(f.callsign) !== gufi;
 }
 
-// Facility handoff codes — loaded from handoff-codes.json
-// Structure: { default: { FAC: code }, ZDC: { PCT: code }, ... }
-let handoffCodesConfig = { default: {} };
-
-async function loadHandoffCodes() {
-    try {
-        // /api/handoff-codes always re-reads the on-disk file (no static
-        // caching). Static /handoff-codes.json is also fine but can be
-        // cached by the browser / CDN, so this avoids edits in the
-        // landing-page HO CODES editor going stale across reloads.
-        const resp = await fetch('/api/handoff-codes', { cache: 'no-store' });
-        if (!resp.ok) return;
-        handoffCodesConfig = await resp.json();
-        console.log('[HO-Codes] Loaded', Object.keys(handoffCodesConfig.default || {}).length, 'default codes');
-    } catch (e) { console.warn('[HO-Codes]', e); }
-}
-loadHandoffCodes();
+// Facility handoff codes (handoff-codes.json, re-read on each page load) live in
+// shared/eram-codes.js, shared with the EDST.
+EramCodes.load();
 
 // Look up handoff code for a facility, respecting per-scope overrides
 function getHandoffCode(facility) {
-    // Per-scope override first (e.g. ZDC scope sees PCT as "E")
-    if (myFacility && handoffCodesConfig[myFacility]) {
-        const code = handoffCodesConfig[myFacility][facility];
-        if (code) return code;
-    }
-    // Default codes
-    const code = handoffCodesConfig.default?.[facility];
-    if (code) return code;
-    // Fallback: first character of facility ID
-    return facility.charAt(0);
+    // Per-scope override first (e.g. ZDC scope sees PCT as "E"), then the default,
+    // then the first character of the facility id.
+    return EramCodes.handoff(myFacility, facility) || facility.charAt(0);
 }
 
 // Destination airport single-letter codes — loaded from destination-codes.json
@@ -6125,24 +6095,11 @@ function closeFd() {
 // ── Route line display ──
 // ── QU route display system ──────────────────────────────────────────────
 // Great-circle distance in nautical miles between two lat/lon points
-function gcDistNm(lat1, lon1, lat2, lon2) {
-    const toRad = Math.PI / 180;
-    const dLat = (lat2 - lat1) * toRad;
-    const dLon = (lon2 - lon1) * toRad;
-    const a = Math.sin(dLat / 2) ** 2 +
-        Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
-    return 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 3440.065;  // Earth radius in nm
-}
+// Great-circle math is shared with the EDST (shared/geo.js).
+function gcDistNm(lat1, lon1, lat2, lon2) { return SwimGeo.distNm(lat1, lon1, lat2, lon2); }
 
 // Initial true bearing (degrees 0-360) from point 1 to point 2
-function gcBearing(lat1, lon1, lat2, lon2) {
-    const toRad = Math.PI / 180;
-    const dLon = (lon2 - lon1) * toRad;
-    const y = Math.sin(dLon) * Math.cos(lat2 * toRad);
-    const x = Math.cos(lat1 * toRad) * Math.sin(lat2 * toRad) -
-              Math.sin(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.cos(dLon);
-    return (Math.atan2(y, x) / toRad + 360) % 360;
-}
+function gcBearing(lat1, lon1, lat2, lon2) { return SwimGeo.bearing(lat1, lon1, lat2, lon2); }
 
 // Magnetic declination for CONUS (2025 epoch, bilinear interpolation)
 // Returns degrees (positive = east, negative = west)

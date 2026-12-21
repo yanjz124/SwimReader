@@ -116,7 +116,7 @@
     let aclLoaded = false, depLoaded = false;
     let aclMeta = null;
     let selected = null;            // { list: 'acl'|'dep', gufi }
-    let letters = {};
+    const letter = (f) => EramCodes.handoff(FAC, f);
     const readouts = [];            // FP readouts in the Plans Display, newest first
     const trials = [];              // trial plans, newest first; ACID.T<n> per flight (3.2.1, 6.1)
     const trialN = {};
@@ -652,7 +652,7 @@
         const facs = new Set();
         for (const r of rows) for (const u of [r.ctl, r.ho]) {
             const f = (u || '').split('/')[0];
-            if (f && f !== FAC && /^Z[A-Z]{2}$/.test(f)) facs.add(letters[f] || f);
+            if (f && f !== FAC && /^Z[A-Z]{2}$/.test(f)) facs.add(letter(f) || f);
         }
         const fe = $('aclFac');
         if (fe) fe.innerHTML = facs.size ? 'Facilities: ' + [...facs].sort().map((x) => `<b>${esc(x)}</b>`).join('') : '';
@@ -974,7 +974,7 @@
     }
     function readoutText(ro) {
         const r = ro.r;
-        const sec = r.ctl ? (r.ctl.startsWith(FAC + '/') ? r.ctl.slice(4) : (letters[r.ctl.split('/')[0]] || r.ctl.split('/')[0]) + (r.ctl.split('/')[1] || '')) : '';
+        const sec = r.ctl ? (r.ctl.startsWith(FAC + '/') ? r.ctl.slice(4) : (letter(r.ctl.split('/')[0]) || r.ctl.split('/')[0]) + (r.ctl.split('/')[1] || '')) : '';
         const spd = r.reqSpd != null ? String(r.reqSpd) : r.gs != null ? String(r.gs) : '';
         const fix = r.coordFix || r.orig || '';
         const tim = r.pTime ? 'P' + hhmm(r.pTime) : r.coordTime ? 'E' + r.coordTime : '';
@@ -1539,6 +1539,24 @@
         drawGpd(); drawWind();
     }
 
+    // Center boundaries (ours bold) and this position's sectors, for the GPD and the Wind Grid.
+    function drawMap(g, P, c) {
+        const ringPath = (ring) => {
+            g.beginPath();
+            ring.forEach((p, i) => { const [x, y] = P(p[1], p[0]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+            g.stroke();
+        };
+        if (gpd.bnd) for (const f of gpd.bnd.features || []) {
+            const mine = String((f.properties || {}).id || '').toUpperCase().replace(/^K/, '') === FAC;
+            g.strokeStyle = mine ? c.mine : c.other; g.lineWidth = mine ? c.mineW : 1;
+            for (const r of SwimGeo.rings(f.geometry)) ringPath(r);
+        }
+        if (gpd.sectors) {
+            g.strokeStyle = c.sector; g.lineWidth = 1;
+            for (const f of gpd.sectors) for (const r of SwimGeo.rings(f.geometry)) ringPath(r);
+        }
+    }
+
     // Straight-line projection along the track velocity, altitude toward the cleared altitude at
     // the probe's rate. The same model the server's probe uses (ConflictProbe.At).
     function project(t, sec) {
@@ -1585,27 +1603,12 @@
         gpd.view = { lat0, lon0 };
         const scale = Math.min(w, h) / 2 / S.gpd.range;   // px per NM
         const cosL = Math.cos(lat0 * Math.PI / 180);
-        const P = (lat, lon) => [w / 2 + (lon - lon0) * 60 * cosL * scale, h / 2 - (lat - lat0) * 60 * scale];
+        const P = SwimGeo.flat(lat0, lon0, scale, w, h).P;
         gpd.P = P; gpd.scale = scale;
 
         // Map: center boundaries (bold white for ours), sector boundaries (white).
         g.lineJoin = 'round';
-        const ringPath = (ring) => {
-            g.beginPath();
-            ring.forEach((p, i) => { const [x, y] = P(p[1], p[0]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
-            g.stroke();
-        };
-        const rings = (geom) => !geom ? [] : geom.type === 'Polygon' ? geom.coordinates
-            : geom.type === 'MultiPolygon' ? geom.coordinates.flat() : [];
-        if (gpd.bnd) for (const f of gpd.bnd.features || []) {
-            const mine = String((f.properties || {}).id || '').toUpperCase().replace(/^K/, '') === FAC;
-            g.strokeStyle = mine ? '#fff' : '#777'; g.lineWidth = mine ? 2.2 : 1;
-            for (const r of rings(f.geometry)) ringPath(r);
-        }
-        if (gpd.sectors) {
-            g.strokeStyle = '#cfcfcf'; g.lineWidth = 1;
-            for (const f of gpd.sectors) for (const r of rings(f.geometry)) ringPath(r);
-        }
+        drawMap(g, P, { mine: '#fff', mineW: 2.2, other: '#777', sector: '#cfcfcf' });
 
         const t = gpd.future * 60;
         const ackOf = (r) => (S.ent[r.gufi] || {}).ack || {};
@@ -2154,17 +2157,9 @@
         const geom = f && f.geometry;
         if (!geom) return null;
         // [lon, lat] -> [lat, lon]
-        const rs = geom.type === 'Polygon' ? geom.coordinates : geom.type === 'MultiPolygon' ? geom.coordinates.flat() : [];
-        return rs.map((r) => r.map((p) => [p[1], p[0]]));
+        return SwimGeo.rings(geom).map((r) => r.map((p) => [p[1], p[0]]));
     }
-    function inPoly(pt, ring) {
-        let c = false;
-        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-            const a = ring[i], b = ring[j];
-            if ((a[0] > pt[0]) !== (b[0] > pt[0]) && pt[1] < (b[1] - a[1]) * (pt[0] - a[0]) / (b[0] - a[0]) + a[1]) c = !c;
-        }
-        return c;
-    }
+    const inPoly = SwimGeo.inPoly;
     function segX(p1, p2, p3, p4) {
         const d = (a, b, c) => (c[1] - a[1]) * (b[0] - a[0]) - (b[1] - a[1]) * (c[0] - a[0]);
         const d1 = d(p3, p4, p1), d2 = d(p3, p4, p2), d3 = d(p1, p2, p3), d4 = d(p1, p2, p4);
@@ -2480,28 +2475,12 @@
             else { lat0 = 39; lon0 = -77; }
         }
         const scale = Math.min(w, h) / 2 / S.wind.range;
-        const cosL = Math.cos(lat0 * Math.PI / 180);
-        const P = (lat, lon) => [w / 2 + (lon - lon0) * 60 * cosL * scale, h / 2 - (lat - lat0) * 60 * scale];
-        wind.inv = (x, y) => [lat0 - (y - h / 2) / 60 / scale, lon0 + (x - w / 2) / 60 / cosL / scale];
+        const proj = SwimGeo.flat(lat0, lon0, scale, w, h), P = proj.P;
+        wind.inv = proj.inv;
         const fam = getComputedStyle(document.body).fontFamily;
 
         // Map: center boundaries (ours bold) and this position's sectors, as on the GPD.
-        const ringPath = (ring) => {
-            g.beginPath();
-            ring.forEach((p, i) => { const [x, y] = P(p[1], p[0]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
-            g.stroke();
-        };
-        const rings = (geom) => !geom ? [] : geom.type === 'Polygon' ? geom.coordinates
-            : geom.type === 'MultiPolygon' ? geom.coordinates.flat() : [];
-        if (gpd.bnd) for (const f of gpd.bnd.features || []) {
-            const mine = String((f.properties || {}).id || '').toUpperCase().replace(/^K/, '') === FAC;
-            g.strokeStyle = mine ? '#bbb' : '#555'; g.lineWidth = mine ? 2 : 1;
-            for (const r of rings(f.geometry)) ringPath(r);
-        }
-        if (gpd.sectors) {
-            g.strokeStyle = '#8a8a8a'; g.lineWidth = 1;
-            for (const f of gpd.sectors) for (const r of rings(f.geometry)) ringPath(r);
-        }
+        drawMap(g, P, { mine: '#bbb', mineW: 2, other: '#555', sector: '#8a8a8a' });
 
         const data = WXS.wind;
         let drawn = 0;
@@ -2575,10 +2554,9 @@
     if (!S.views.wind.hidden) openWind();
     SwimLive.every(() => { if (!S.views.wind.hidden) pollWind(false); }, 5 * 60000);
 
-    fetch('/api/handoff-codes').then((r) => r.json()).then((j) => {
-        letters = Object.assign({}, j.default || {}, j[FAC] || {});
-        renderAcl();
-    }).catch(() => { /* letters stay empty; facility ids are shown instead */ });
+    // Facility letters are shared with the ERAM scope (shared/eram-codes.js); without them the
+    // facility ids are shown.
+    EramCodes.load().then(renderAcl);
 
     applyTbPos();
     aclAddFind(); depAddFind();

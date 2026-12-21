@@ -299,12 +299,7 @@
     // ── Formatting helpers ─────────────────────────────────────────────────
     const SORT_NAMES = { acid: 'ACID', boundary: 'Boundary Time', dest: 'Destination', sector: 'Sector-by-Sector',
         origin: 'Origin', ptime: 'P-Time', cstat: 'Conflict Status', ctime: 'Conflict Time' };
-    const hhmm = (iso) => {
-        if (!iso) return '';
-        const d = new Date(iso);
-        if (isNaN(d)) return '';
-        return String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0');
-    };
+    const hhmm = SwimUtil.hhmm;
     const pad3 = (s) => (s == null || s === '') ? '   ' : String(s).padStart(3, '0');
     const ownCtl = (r) => !!r.ctl && aclMeta && aclMeta.sectors &&
         r.ctl.startsWith(FAC + '/') && aclMeta.sectors.includes(r.ctl.slice(4).replace(/^0+(?=\d)/, ''));
@@ -1929,22 +1924,16 @@
     const metars = new Map();       // typed id -> { t: 'HHMM', body, alt: '994' | null }
     const FONT_PX = [0, 12, 14, 17];
     const validId = (s) => /^[A-Z0-9]{2,5}$/.test(s);
-    // METAR reading is shared with the ERAM scope (shared/metar.js).
-    const icaoMatches = SwimMetar.matchId;
-    const parseMetar = (line) => SwimMetar.parse(line, { dropMod: true });
+    // METAR reading and the batched fetch are shared with the ERAM scope (shared/metar.js).
     let wxBusy = false;
     async function pollWx() {
         const ids = [...new Set([...S.wx.ids, ...S.as.slots.filter(Boolean)])].filter((x) => /^[A-Z0-9]{3,4}$/.test(x));
         if (wxBusy || !ids.length || (S.views.wx.hidden && S.views.as.hidden)) { renderWx(); renderAs(); return; }
         wxBusy = true;
         try {
-            const res = await fetch('/api/metars?ids=' + encodeURIComponent(ids.join(',')), { cache: 'no-store' });
-            if (res.ok) {
-                const parsed = (await res.text()).split('\n').filter((l) => l.trim()).map(parseMetar);
-                for (const id of ids) {
-                    const m = parsed.find((p) => icaoMatches(id, p.icao));
-                    if (m) metars.set(id, m); else metars.delete(id);
-                }
+            const got = await SwimMetar.fetchMany(ids, { dropMod: true });
+            for (const id of ids) {
+                if (got.has(id)) metars.set(id, got.get(id)); else metars.delete(id);
             }
         } catch (e) { /* keep the last reports; ERAM keeps showing old data too */ }
         finally { wxBusy = false; renderWx(); renderAs(); }

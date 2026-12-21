@@ -202,12 +202,12 @@ const pointoutBlocked = new Set();  // GUFIs that had a point-out — FLID toggl
 let pointoutMenuGufi = null;       // GUFI of flight whose point-out menu is open
 
 // Altimeter settings state
-const altimeterStations = new Map();  // station → { airport, code, altimeter, time, updatedAt }
+const altimeterStations = new Map();  // station → metarEntry(): { metar, parsed, time, altimeter }
 let altimeterMenuOpen = false;
 let altimeterSelectedStation = null;  // currently selected station for deletion
 
 // Weather report state
-const weatherStations = new Map();  // station → { airport, metar, time, updatedAt }
+const weatherStations = new Map();  // station → metarEntry(): { metar, parsed, time, altimeter }
 let weatherMenuOpen = false;
 let weatherSelectedStation = null;  // currently selected station for deletion
 
@@ -427,40 +427,10 @@ function closePointoutMenu() {
     document.getElementById('po-menu').style.display = 'none';
 }
 
-function getAltimeterObsAgeMinutes(updatedAt) {
-    if (!updatedAt) return null;
-    try {
-        const obsTime = new Date(updatedAt);
-        const now = new Date();
-        const ageMs = now - obsTime;
-        return Math.floor(ageMs / 1000 / 60);  // age in minutes
-    } catch {
-        return null;
-    }
-}
-
-function formatAltimeterValue(altimStr) {
-    // Input: "29.89" or "30.12" etc.
-    // Output: "989" (remove 2 and decimal) or "012" (remove 3 and decimal)
-    // Returns 3 digits without first digit and decimal point
-    if (!altimStr || altimStr === 'N/A') return null;
-
-    const clean = altimStr.replace(/[^\d]/g, '');  // Remove non-digits
-    if (clean.length < 3) return null;
-
-    // Remove first digit, keep last 3 digits (the decimal part without point)
-    return clean.substring(1);  // e.g., "2989" → "989", "3012" → "012"
-}
-
-function isAltimeterBelowStandard(altimStr) {
-    // Standard is 29.92 inHg
-    if (!altimStr || altimStr === 'N/A') return false;
-    try {
-        const val = parseFloat(altimStr);
-        return val < 29.92;
-    } catch {
-        return false;
-    }
+// Age, altimeter digits and below-standard all come from the parsed report (shared/metar.js),
+// so the 65 and 120 minute rules count from the observation, not from when we fetched it.
+function metarEntry(m) {
+    return { metar: m.raw, parsed: m, time: m.t || '????', altimeter: m.inHg || 'N/A' };
 }
 
 function updateAltimeterMenuBody() {
@@ -472,7 +442,7 @@ function updateAltimeterMenuBody() {
     let html = '';
     for (const [station, data] of altimeterStations) {
         const timeStr = (data.time || '????Z').padEnd(6);
-        const ageMin = getAltimeterObsAgeMinutes(data.updatedAt);
+        const ageMin = SwimMetar.ageMin(data.parsed);
 
         // Determine altimeter display and styling
         let altimHtml;
@@ -484,9 +454,9 @@ function updateAltimeterMenuBody() {
             altimHtml = '<span class="altim-value-digits">-M-</span>';
         } else {
             // Format as 3-digit code (e.g., "989" for 29.89)
-            const formatted = formatAltimeterValue(data.altimeter);
+            const formatted = data.parsed.alt;
             if (formatted) {
-                const belowStandard = isAltimeterBelowStandard(data.altimeter);
+                const belowStandard = data.parsed.below;
                 const underlineClass = belowStandard ? 'below-standard' : '';
                 altimHtml = `<span class="altim-value-digits ${underlineClass}">${formatted}</span>`;
             } else {
@@ -531,29 +501,11 @@ let altimeterUpdateInterval = null;
 let altimeterRefreshInterval = null;
 
 async function refreshAllAltimeterStations() {
-    for (const station of altimeterStations.keys()) {
-        try {
-            const resp = await fetch(`/api/metar/${encodeURIComponent(station)}`);
-            if (!resp.ok) continue;
-            const metarText = (await resp.text()).trim();
-            if (!metarText) continue;
-
-            // Parse altimeter and time from METAR
-            const altimValue = extractAltimeterFromMetar(metarText);
-            const obsTime = extractTimeFromMetar(metarText);
-
-            // Update the station data
-            altimeterStations.set(station, {
-                airport: station,
-                code: '?',
-                altimeter: altimValue || 'N/A',
-                time: obsTime,
-                updatedAt: new Date().toISOString(),
-                metar: metarText
-            });
-        } catch (e) {
-            console.warn('[ALTIM] Refresh error for', station, ':', e);
-        }
+    try {
+        const got = await SwimMetar.fetchMany([...altimeterStations.keys()]);
+        for (const [station, m] of got) altimeterStations.set(station, metarEntry(m));
+    } catch (e) {
+        console.warn('[ALTIM] Refresh error:', e);
     }
     if (altimeterMenuOpen) updateAltimeterMenuBody();
 }
@@ -649,33 +601,16 @@ async function addAltimeterStation(station) {
     }
 
     try {
-        const resp = await fetch(`/api/metar/${encodeURIComponent(stationCode)}`);
-        if (!resp.ok) {
+        const m = (await SwimMetar.fetchMany([stationCode])).get(stationCode);
+        if (!m) {
             return { feedback: [{ type: 'err', text: `NO METAR FOR ${stationCode}` }] };
         }
-        const metarText = (await resp.text()).trim();
-        if (!metarText) {
-            return { feedback: [{ type: 'err', text: `NO METAR FOR ${stationCode}` }] };
-        }
-
-        // Parse altimeter and time from METAR
-        const altimValue = extractAltimeterFromMetar(metarText);
-        const obsTime = extractTimeFromMetar(metarText);
-
-        altimeterStations.set(stationCode, {
-            airport: stationCode,
-            code: '?',
-            altimeter: altimValue || 'N/A',
-            time: obsTime,
-            updatedAt: new Date().toISOString(),
-            metar: metarText
-        });
-
+        altimeterStations.set(stationCode, metarEntry(m));
         updateAltimeterMenuBody();
         return { feedback: [
             { type: 'ok', text: 'ACCEPT' },
             { type: 'info', text: `ALTIMETER ${stationCode}` },
-            { type: 'info', text: `${altimValue || 'N/A'}` }
+            { type: 'info', text: `${m.inHg || 'N/A'}` }
         ]};
     } catch (e) {
         console.warn('[ALTIM] Error:', e);
@@ -684,33 +619,7 @@ async function addAltimeterStation(station) {
 }
 
 // ── Weather Report Panel ──
-function getWeatherObsAgeMinutes(updatedAt) {
-    if (!updatedAt) return null;
-    try {
-        const now = new Date();
-        const obs = new Date(updatedAt);
-        return (now - obs) / (1000 * 60);
-    } catch {
-        return null;
-    }
-}
-
-// METAR reading lives in shared/metar.js (window.SwimMetar), shared with the EDST.
-function extractTimeFromMetar(metar) {
-    if (!metar) return '????';
-    return SwimMetar.parse(metar).t || '????';
-}
-
-function extractAltimeterFromMetar(metar) {
-    if (!metar) return null;
-    return SwimMetar.parse(metar).inHg;   // '29.89'; a Q (hPa) report is converted
-}
-
-function cleanMetarText(metar) {
-    // Station and observation time have their own columns (CRC ERAM Fig. 17), so drop them.
-    if (!metar) return '';
-    return SwimMetar.parse(metar).body;
-}
+// METAR reading and fetching live in shared/metar.js (window.SwimMetar), shared with the EDST.
 
 function updateWeatherMenuBody() {
     const body = document.getElementById('wx-menu-body');
@@ -726,7 +635,7 @@ function updateWeatherMenuBody() {
     const escHtml = SwimUtil.esc;
     for (const [station, data] of weatherStations) {
         const timeStr = data.time || '????';
-        const ageMin = getWeatherObsAgeMinutes(data.updatedAt);
+        const ageMin = SwimMetar.ageMin(data.parsed);
         const staleClass = ageMin !== null && ageMin > 65 ? 'stale' : '';
 
         // METAR body — per CRC ERAM Fig. 17, the station ID + observation
@@ -739,7 +648,8 @@ function updateWeatherMenuBody() {
             metarText = '-M-';
             metarClass += ' missing';
         } else {
-            metarText = cleanMetarText(data.metar);
+            // Station and observation time have their own columns (CRC ERAM Fig. 17).
+            metarText = data.parsed.body;
         }
 
         const isSelected = weatherSelectedStation === station;
@@ -774,26 +684,11 @@ let weatherUpdateInterval = null;
 let weatherRefreshInterval = null;
 
 async function refreshAllWeatherStations() {
-    for (const station of weatherStations.keys()) {
-        try {
-            const resp = await fetch(`/api/metar/${encodeURIComponent(station)}`);
-            if (!resp.ok) continue;
-            const metarText = (await resp.text()).trim();
-            if (!metarText) continue;
-
-            // Extract time from METAR
-            const obsTime = extractTimeFromMetar(metarText);
-
-            // Update the station data
-            weatherStations.set(station, {
-                airport: station,
-                metar: metarText,
-                time: obsTime,
-                updatedAt: new Date().toISOString()
-            });
-        } catch (e) {
-            console.warn('[WX] Refresh error for', station, ':', e);
-        }
+    try {
+        const got = await SwimMetar.fetchMany([...weatherStations.keys()]);
+        for (const [station, m] of got) weatherStations.set(station, metarEntry(m));
+    } catch (e) {
+        console.warn('[WX] Refresh error:', e);
     }
     if (weatherMenuOpen) updateWeatherMenuBody();
 }
@@ -889,30 +784,16 @@ async function addWeatherStation(station) {
     }
 
     try {
-        const resp = await fetch(`/api/metar/${encodeURIComponent(stationCode)}`);
-        if (!resp.ok) {
+        const m = (await SwimMetar.fetchMany([stationCode])).get(stationCode);
+        if (!m) {
             return { feedback: [{ type: 'err', text: `NO METAR FOR ${stationCode}` }] };
         }
-        const metarText = (await resp.text()).trim();
-        if (!metarText) {
-            return { feedback: [{ type: 'err', text: `NO METAR FOR ${stationCode}` }] };
-        }
-
-        // Extract time from METAR
-        const obsTime = extractTimeFromMetar(metarText);
-
-        weatherStations.set(stationCode, {
-            airport: stationCode,
-            metar: metarText,
-            time: obsTime,
-            updatedAt: new Date().toISOString()
-        });
-
+        weatherStations.set(stationCode, metarEntry(m));
         updateWeatherMenuBody();
         return { feedback: [
             { type: 'ok', text: 'ACCEPT' },
             { type: 'info', text: `WEATHER ${stationCode}` },
-            { type: 'info', text: `${obsTime + 'Z'}` }
+            { type: 'info', text: `${(m.t || '????') + 'Z'}` }
         ]};
     } catch (e) {
         console.warn('[WX] Error:', e);

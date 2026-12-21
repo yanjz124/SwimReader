@@ -24,6 +24,10 @@ features and points there; it does not repeat it.
 | Emergency SPC colors only its own two characters | CRC | CRC | DGScope reddened the block; dropped |
 | F1-F11 key layout | CRC | CRC | Owner's choice 2026-12-20 (G25). F12 = AR and Insert = SIGN ON per 409 |
 | CA key Ctrl+F11 | 409 keyboard has CA on F11 | APPROX | F11 kept for the browser and CRC layout (G29) |
+| Table D-3 keys: Shift+F2 SITE, Shift+F3 WX, Shift+F6 LDR, Shift+F10 RR, Page Up MAP, Page Down RANGE | 409 App. D Table D-3 p. D-4; §4.2.1, §4.6, §4.14.3, §6.1.1, §4.5.1, §4.4.1 | REAL | The key puts its label in the Preview area and the value runs on Enter, with the manual's error messages. LDR takes the length straight after the key instead of going through the DCB button (G25). Map numbers above 749 are accepted because vNAS adapts them. SITE accepts + (the feed is already fused) and answers RDR UNAVAIL for single sensors and Multi-sensor |
+| Table D-3 keys: Shift+F1 CORE, Shift+F5 BRITE, Shift+F8 CHAR SIZE, Home CNTR, Delete CLEAR | 409 App. D Table D-3; §4.9.2, §4.10, §4.9.1, §4.4.3, §2.5 | REAL | CORE clears the Preview area like F I *; BRITE and CHAR SIZE open their submenus; CNTR toggles the default center (OFF CNTR); CLEAR does what Esc does |
+| Table D-3 keys: Shift+F4 MODE, Shift+F9 PREF, Pause TGT GEN, Print Screen F13 (RD) | 409 App. D Table D-3; Table 2-4 | GRAYED | The keys work and show their labels, but the functions answer ILL FNCT: no modes, preference sets, target generator or coordination messages here. Print Screen is read on key release, since Windows does not pass its key press to the page |
+| Typed range ring spacing values | 409 §6.1.1 p. 6-8 | REAL | 2, 5, 10 or 20 only; ILL VALUE or FORMAT otherwise (was any number, from DGScope). Also applies to Ctrl+F9 |
 | CA inhibits, MCI suppression | 409 §7.9-7.19, §8.1-8.2 | APPROX | Local to this scope, the manual makes them system-wide (G29) |
 | CA area types 1-4 and suppression zones | 409 §2.16.3, §8.4-8.5 | APPROX | Manual gives no numbers; separations from JO 7110.65 5-5-4; type 2 reaches 20 NM so parallel finals are covered (G30) |
 | Coast/Suspend list | 409 | REAL | G21 |

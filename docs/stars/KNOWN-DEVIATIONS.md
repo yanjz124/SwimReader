@@ -348,8 +348,13 @@ shape.
   (`F I H S`, `F I N C`, `F I N H`) answer ILL FNCT, since a mouse has no home position.
 - **Key layout:** the manual's PC key table (Appendix D) is the RPO keyboard, which differs
   from CRC's F-key layout on nearly every key (F1 IC, F2 RP, F3 SU, F5 HD, F6 DA, F9 VP,
-  F11 CA, Page Up MAP, Page Down RANGE...). Only F12 (AR) and Insert (SIGN ON) follow it
-  so far; F1-F11 keep the CRC / DGScope layout.
+  F11 CA, Page Up MAP, Page Down RANGE...). F12 (AR) and Insert (SIGN ON) follow it, and so
+  (2026-12-21) do the Table D-3 keys that do not clash with CRC: Shift+F1-F10 (CORE, SITE, WX,
+  MODE, BRITE, LDR, CHAR SIZE, PREF, RNG RING), Page Up MAP, Page Down RANGE, Home CNTR, Delete
+  CLEAR, Pause TGT GEN and Print Screen F13. MODE, PREF, TGT GEN and F13 answer ILL FNCT, since
+  those functions are not built. LDR takes the length straight after the key; the manual goes
+  through the DCB LDR button (§4.14.3). F1-F11 keep the CRC / DGScope layout, and End stays MIN
+  (CRC) rather than the manual's DCB key.
 
 ### Which manual: TI 6191.409 Rev 30 (2026-12-20)
 G21-G25 were written against Rev 25 (2016). They were rechecked against **Rev 30** (20 Aug

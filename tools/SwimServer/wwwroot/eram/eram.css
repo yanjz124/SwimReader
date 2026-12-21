@@ -1273,3 +1273,41 @@ body.stca-dim .ac-group.stca > * { opacity: 0.4; }
 .mcara-vmenu-x { padding: 0 6px; font-weight: bold; }
 .mcara-vmenu-x:hover, .mcara-vmenu-row:hover { color: #fff; }
 .mcara-vmenu-row { padding: 2px 8px; border-bottom: 1px solid #333; }
+
+/* Toolbar widgets: Range View slider and presets (TI 6110.100 3.1, Fig 3-1), Altitude Limits
+   boxes (CRC), Draw menu circle location box (5.5). Drawn on the toolbar's black cells. */
+.tb-btn.tb-widget { background: #000; color: #fff; font-family: var(--eram-font); font-size: 11px; cursor: var(--eram-cursor); }
+.tb-btn.tb-widget .tbw-cell { flex: 1; display: flex; align-items: center; justify-content: center; border: 1px solid #333; }
+.tb-btn.tb-widget .tbw-cell:hover { border-color: #fff; }
+.tb-btn.tbw-preset { width: 56px; }
+.tb-btn.tbw-preset.tbw-grayed .tbw-cell { color: #777; }
+.tb-btn.tbw-slider { width: 264px; align-items: center; padding: 0 6px; gap: 8px; }
+.tbw-range-read { min-width: 4ch; text-align: right; }
+.tbw-track { position: relative; flex: 1; height: 10px; background: #333; border: 1px solid #777; }
+.tbw-thumb { position: absolute; top: -4px; width: 8px; height: 16px; background: #C7C7C7; }
+.tbw-slider.tbw-dragging .tbw-thumb { background: #fff; outline: 1px solid #fff; }
+.tbw-input { background: #000; color: #fff; border: 1px solid #fff; font: inherit; padding: 0 2px; text-transform: uppercase; outline: none; }
+.tb-btn.tbw-altlim { width: 176px; }
+.tb-btn.tbw-altlim .tbw-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid #333; }
+.tb-btn.tbw-altlim .tbw-box:hover { border-color: #fff; }
+.tb-btn.tbw-altlim .tbw-lbl, .tb-btn.tbw-circleloc .tbw-lbl { font-size: 9px; color: #ccc; }
+.tb-btn.tbw-circleloc { width: 120px; flex-direction: column; align-items: center; justify-content: center; }
+.tb-btn.tbw-circleloc .tbw-val { min-height: 12px; color: #f08070; }
+
+/* Draw annotations (TI 6110.100 5.2-5.3). Handles take clicks only while the Draw toolbar is up. */
+.eram-draw-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 450; pointer-events: none; overflow: visible; }
+.eram-draw-svg .eram-draw-text { font-family: var(--eram-font); white-space: pre; }
+.eram-draw-svg.menu-open .eram-draw-handle { pointer-events: all; cursor: var(--eram-cursor); }
+.eram-draw-capture { position: absolute; inset: 0; z-index: 460; display: none; cursor: crosshair; }
+.eram-draw-input { position: absolute; z-index: 470; background: #000; color: #fff; border: 1px solid #fff; font-family: var(--eram-font); text-transform: uppercase; resize: none; outline: none; padding: 0 2px; width: 22ch; }
+
+/* PREF SET menu (TI 6110.100 5.1, Fig 5-1) */
+.eram-prefset { position: fixed; z-index: 1300; background: #000; border: 1px solid #777; min-width: 110px; font-family: var(--eram-font); font-size: 12px; color: #fff; user-select: none; }
+.eram-prefset, .eram-prefset * { cursor: var(--eram-cursor) !important; }
+.eram-prefset .ps-item { padding: 2px 8px; border-bottom: 1px solid #333; }
+.eram-prefset .ps-item:hover { outline: 1px solid #fff; }
+.eram-prefset .ps-cmd { background: #0000D4; }
+.eram-prefset .ps-on, .eram-prefset .ps-marked { background: #C7C7C7; color: #000; }
+.eram-prefset .ps-empty { padding: 2px 8px; color: #777; }
+.eram-prefset .ps-input { width: calc(100% - 4px); margin: 2px; background: #000; color: #fff; border: 1px solid #fff; font: inherit; text-transform: uppercase; outline: none; }
+.eram-prefset .ps-msg { padding: 2px 8px; color: #ccc; font-size: 11px; }

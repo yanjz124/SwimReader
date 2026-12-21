@@ -1586,7 +1586,12 @@ function buildDataBlock(t, fp) {
   // last position report rather than isCoasting()'s last *movement*, so a target parked on the
   // ground (frozen position, still reporting) doesn't read CST.
   const coasting = (scopeNow() - (t.lastPosUpdate ?? t.lastUpdate ?? scopeNow())) > 24000;
-  const altstring = coasting ? "CST" : (adbShown(t) ? "ADB" : modeCAlt);
+  // A pilot-reported altitude (implied "ddd" + slew, TI 6191.409 §5.6.3) shows in place of a
+  // missing Mode C, with "*" in the handoff column (Fig. 2-20/2-22 field 2: "An asterisk (*) is
+  // shown indicating Pilot reported altitude").
+  const pilotAlt = (modeCAlt === "RDR" && t._pilotAlt != null)
+    ? String((t._pilotAlt / 100) | 0).padStart(3, "0") : null;
+  const altstring = coasting ? "CST" : (adbShown(t) ? "ADB" : (pilotAlt ?? modeCAlt));
   // "If a track is in a low altitude or conflict situation, the Mode-C altitude is displayed
   // instead of any controller-entered or flight plan data" (§2.12, Alternating fields): the
   // altitude stops time-sharing with the scratchpads while LA or CA is up.
@@ -1609,6 +1614,7 @@ function buildDataBlock(t, fp) {
   // Last char of PendingHandoff (or " " when none).
   let handoffchar = " ";
   if (fp?.PendingHandoff) handoffchar = fp.PendingHandoff.slice(-1);
+  else if (pilotAlt != null && !coasting) handoffchar = "*";
 
   // ── destination — Aircraft.cs:387-406 ───────────────────────────────────
   let destination;
@@ -1634,8 +1640,10 @@ function buildDataBlock(t, fp) {
   // FDB at this position, F R A [E|I] + slew for one track (TI 6191.409 §6.13.23-24); a per-track
   // choice wins over the position-wide one.
   const showReqAlt = t._showReqAlt ?? (window.prefSet?.ShowRequestedAltitude !== false);
-  const reqalt = (fp?.RequestedAltitude > 0 && showReqAlt)
-    ? "R" + String((fp.RequestedAltitude / 100) | 0).padStart(3, "0")
+  // "++ddd" + slew sets it at this scope (§5.6.3; "++000" removes it), over the flight plan's.
+  const reqAltFt = t._reqAltOverride ?? fp?.RequestedAltitude;
+  const reqalt = (reqAltFt > 0 && showReqAlt)
+    ? "R" + String((reqAltFt / 100) | 0).padStart(3, "0")
     : type;
 
   // ── FDB line-2 variants — character columns ─────────────────────────────
@@ -1696,6 +1704,8 @@ function buildDataBlock(t, fp) {
       if (assigned && t.Squawk !== assigned) f6.push(`${t.Squawk ?? ""} ${assigned}`);
       else if (t.ATPAMileageNow != null)     f6.push(Number(t.ATPAMileageNow).toFixed(2));
       if (daShown(t)) f6.push("DA");
+      // Assigned altitude, "A" + 3 digits, entered as "+ddd" + slew (§5.6.3; field 7 of Fig. 2-20).
+      if (t._assignedAlt != null) f6.push("A" + String((t._assignedAlt / 100) | 0).padStart(3, "0"));
       lines.push(f6.length ? f6[ClockPhase.phase % f6.length] : " ");
     } else {
       // ShowCallsignWithNoSquawk but not FDB — Aircraft.cs:541-554.

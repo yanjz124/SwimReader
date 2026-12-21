@@ -8749,60 +8749,54 @@ function processCommand(cmd) {
 }
 
 function showFlightInRA(f) {
+    // FP readout in the layout of TI 6110.100 Figure 6-5 (Response Area View):
+    //   0020
+    //   A 049 AWE965 A321/Q 2477 467 KPHL E0025 340 T
+    //   KPHL..PTW.PTW320.SARAA.J64.HLC.J80.OAL.MOD3.KSFO
+    // i.e. time; [coral A non-ADS-B] CID ACID type/equip beacon filed-TAS coordination fix,
+    // coordination time, altitude, [cyan T pending reroute]; then the route and remarks.
+    // The figure carries no owning sector (CRC adds one in parentheses; the manual wins).
     const ra = document.getElementById('ra-content');
     const now = new Date();
     const zulu = String(now.getUTCHours()).padStart(2, '0') + String(now.getUTCMinutes()).padStart(2, '0');
-    // getCid() already returns a normalized 3-char CID — pad to 3 (not 4, which re-added a leading 0).
+    const pad3 = v => String(Math.round(v / 100)).padStart(3, '0');
     const cidVal = getCid(f);
     const cid = cidVal ? String(cidVal).padStart(3, '0') : '???';
-    // Sector display: prefix with ARTCC handoff code if different facility
-    const ctrlFac = f.controllingFacility || '';
-    const ctrlSec = f.controllingSector || '??';
-    const sector = (ctrlFac && myFacility && ctrlFac !== myFacility)
-        ? getHandoffCode(ctrlFac) + ctrlSec
-        : ctrlSec;
     const cs = f.callsign || '???';
-    const type = f.aircraftType || '????';
-    const equip = f.equipmentQualifier ? '/' + f.equipmentQualifier : '';
-    const bcn = f.squawk || '????';
-    const spd = f.groundSpeed != null ? String(Math.round(f.groundSpeed)).padStart(4, ' ') : '    ';
-    const aalt = f.blockFloor != null && f.blockCeiling != null
-        ? `${String(Math.round(f.blockFloor / 100)).padStart(3, '0')}B${String(Math.round(f.blockCeiling / 100)).padStart(3, '0')}`
-        : f.assignedVfr
-            ? (f.assignedAltitude != null ? `VFR/${String(Math.round(f.assignedAltitude / 100)).padStart(3, '0')}` : 'VFR')
-            : f.assignedAltitude != null ? String(Math.round(f.assignedAltitude / 100)).padStart(3, '0') : '???';
-    const origin = f.origin || '????';
-    const dest = f.destination || '????';
-    const route = f.route || '';
-    const star = f.star || '';
-    const remarks = f.remarks || '';
+    const type = (f.aircraftType || '????') + (f.equipmentQualifier ? '/' + f.equipmentQualifier : '');
+    const bcn = f.assignedSquawk || f.squawk || '';
+    // Filed true airspeed (FIXM requested speed), not the radar ground speed.
+    const tas = f.requestedSpeed != null ? String(Math.round(f.requestedSpeed)).padStart(3, '0') : '';
+    const alt = f.blockFloor != null && f.blockCeiling != null ? `${pad3(f.blockFloor)}B${pad3(f.blockCeiling)}`
+        : f.assignedVfr ? (f.assignedAltitude != null ? `VFR/${pad3(f.assignedAltitude)}` : 'VFR')
+        : f.assignedAltitude != null ? pad3(f.assignedAltitude) : '';
+    // Coordination fix and time. SFDPS gives the time as ISO; ERAM prints HHMM after a letter.
+    // The figure shows E (estimated). P for a proposed flight is our reading of the convention.
+    const ct = f.coordinationTime ? new Date(f.coordinationTime) : null;
+    const ctStr = ct && !isNaN(ct) ? String(ct.getUTCHours()).padStart(2, '0') + String(ct.getUTCMinutes()).padStart(2, '0') : '';
+    const prefix = (f.flightStatus || '').toUpperCase() === 'PROPOSED' ? 'P' : 'E';
+    const coordFix = f.coordinationFix || f.origin || '';
+    const coord = coordFix ? (ctStr ? `${coordFix} ${prefix}${ctStr}` : coordFix) : '';
+    const dest = f.destination || '';
 
-    // Build route line: route + STAR, append destination if not already present
-    let routeStr = route;
-    if (star) routeStr += (routeStr ? '.' : '') + star;
-    const destUp = dest.toUpperCase();
-    // Check if route already contains destination near the end
-    // Handles: ...KCHO, ...KCHO/2025, ..KCHO (with time/ETA suffixes)
-    const routeUp = routeStr.toUpperCase();
-    const lastToken = routeUp.split(/[.\s]/).filter(Boolean).pop() || '';
-    const containsDest = lastToken === destUp || lastToken.startsWith(destUp + '/');
-    if (routeStr && !containsDest) {
-        routeStr += '.' + dest;
-    } else if (!routeStr) {
-        routeStr = dest;
-    }
+    let routeStr = f.route || '';
+    if (f.star && !routeStr.toUpperCase().includes(f.star.toUpperCase())) routeStr += (routeStr ? '.' : '') + f.star;
+    const lastToken = routeStr.toUpperCase().split(/[.\s]/).filter(Boolean).pop() || '';
+    if (dest && lastToken !== dest.toUpperCase() && !lastToken.startsWith(dest.toUpperCase() + '/')) routeStr += (routeStr ? '.' : '') + dest;
+    // The route has no spaces, so allow a wrap after each separator (zero-width space).
+    const routeWrapped = routeStr.replace(/([./])/g, '$1\u200b');
 
-    // The route is one long, space-less string (fixes joined by . and /), which the RA
-    // box can't wrap on. Insert zero-width spaces after each separator so it wraps at fix
-    // boundaries instead of overflowing; the ZWSPs are invisible and don't shift alignment.
-    const routeWrapped = routeStr.replace(/([./])/g, '$1​');
-
-    let text = `${zulu}\n`;
-    text += `${cid} ${cs}(${sector}) ${type}${equip}\n`;
-    text += `${bcn} ${spd} ${aalt} ${origin}..\n`;
-    text += `${routeWrapped}\n`;
-    if (remarks) text += `${remarks}`;
-    ra.textContent = text;
+    ra.textContent = '';
+    const line = (...parts) => { const d = document.createElement('div'); d.append(...parts); ra.append(d); };
+    const span = (cls, text) => { const e = document.createElement('span'); e.className = cls; e.textContent = text; return e; };
+    line(zulu);
+    const head = [];
+    if (f.adsb === false) head.push(span('ra-nonadsb', 'A'), ' ');   // shown in the RA whatever NONADSB says (6.2)
+    head.push([cid, cs, type, bcn, tas, coord, alt].filter(Boolean).join(' '));
+    // The cyan T (pending TFM reroute) is not drawn: the scope has no reroute data per flight.
+    line(...head);
+    line(routeWrapped);
+    if (f.remarks) line(f.remarks);
 }
 
 // ════════════════════════════════════════════════════════════════════════════

@@ -651,61 +651,34 @@ function executeCommand(line, opts = {}) {
   if (enter && /^WX/.test(parts[0])) return cmdWeather(parts.join("")); // TI 6191.409 §4.6
   if (parts[0] === "RECENTER") return cmdRecenter(parts);         // 2558-2577
 
-  // ── Y[+][text]  scratchpad clear/set on clicked plane — RadarWindow.cs:2420-2480 ──
-  // Same shape as F Y, but typed without the F prefix.
-  //   Y        clear Scratchpad1
-  //   Y+       clear Scratchpad2
-  //   Y<text>  set Scratchpad1 (3-6 chars total incl. Y)
-  //   Y+<text> set Scratchpad2 (4-7 chars total incl. Y+)
-  if (first === "Y" && clickedplane) {
-    const fp = trackToFp.get(clicked.Guid);
-    if (illTrk(clicked, fp)) { setResponse("ILL TRK"); return; }
-    const k = keys[0];
-    if (k.length === 1) { if (fp) fp.Scratchpad1 = ""; window.sendFpUpdate?.(clicked.Guid, { Scratchpad1: "" }); return; }
-    if (k.length === 2 && k[1] === "+") { if (fp) fp.Scratchpad2 = ""; window.sendFpUpdate?.(clicked.Guid, { Scratchpad2: "" }); return; }
-    if (k.length >= 2 && k.length <= 5 && k[1] !== "+") {
-      const v = k.slice(1).join("");
-      if (fp) fp.Scratchpad1 = v;
-      window.sendFpUpdate?.(clicked.Guid, { Scratchpad1: v });
-      return;
-    }
-    if (k.length >= 3 && k.length <= 6 && k[1] === "+") {
-      const v = k.slice(2).join("");
-      if (fp) fp.Scratchpad2 = v;
-      window.sendFpUpdate?.(clicked.Guid, { Scratchpad2: v });
-      return;
-    }
-    setResponse("FORMAT");
-    return;
-  }
-
-  // ── Q<pos>[+]  QuickLook toggle — RadarWindow.cs:2342-2376 ──────────────
-  // Q<pos>   → toggle pos in QuickLookList (also clears any pos+ if set)
-  // Q<pos>+  → toggle pos+ (clears plain pos if set)
-  // Length range from cs:2343: keys[0].Length >= 4 || keys[0].Length <= 6
-  // (i.e. Q + 3-5 char pos string). Fires on Enter.
-  if (first === "Q" && enter && keys[0].length >= 4 && keys[0].length <= 6) {
-    // keys[0] is a char array; join into a string before strip/endsWith.
-    const qlstring = keys[0].slice(1).join("");        // strip leading Q
-    const qlplus = qlstring.endsWith("+");
-    const qlpos = qlplus ? qlstring.slice(0, -1) : qlstring;
-    if (!qlpos) { setResponse("ILL POS"); return; }
+  // ── Implied quick look: owner's TCP [+] Enter (TI 6191.410 p. 9; 409 §6.13.11-12) ─────────
+  // Another owner's TCP toggles quick look of its tracks (with + they show as FDBs); this
+  // position's own TCP lists what is quick looked. There is no bare "Q" form: DGScope's
+  // Q<pos> is MULTI FUNC Q on a real keyboard, which processMultifunction handles.
+  if (enter && !clickedplane && parts.length === 1 && /^\d[A-Z]\+?$/.test(parts[0])) {
+    const plus = parts[0].endsWith("+");
+    const pos = plus ? parts[0].slice(0, -1) : parts[0];
     const ql = (prefSet.QuickLookedTCPs ||= []);
-    const idx = (s) => ql.indexOf(s);
-    if (qlplus) {
-      if (idx(qlpos) >= 0)        ql.splice(idx(qlpos), 1);
-      if (idx(qlpos + "+") >= 0)  ql.splice(idx(qlpos + "+"), 1);
-      else                        ql.push(qlpos + "+");
-    } else {
-      if (idx(qlpos) >= 0)             ql.splice(idx(qlpos), 1);
-      else if (idx(qlpos + "+") >= 0)  ql.splice(idx(qlpos + "+"), 1);
-      else                             ql.push(qlpos);
+    if (pos === (window.ownTcp?.() || "").trim().toUpperCase()) {
+      if (plus) { setResponse("FORMAT"); return; }
+      setResponse(ql.length ? "QL " + ql.join(" ") : "QL");
+      return;
     }
+    const i = ql.indexOf(pos), ip = ql.indexOf(pos + "+");
+    if (plus) {
+      if (i >= 0) ql.splice(i, 1);
+      if (ip >= 0) ql.splice(ql.indexOf(pos + "+"), 1); else ql.push(pos + "+");
+    } else {
+      if (i >= 0) ql.splice(i, 1);
+      else if (ip >= 0) ql.splice(ip, 1);
+      else ql.push(pos);
+    }
+    window.refreshSsa?.();
     return;
   }
 
   // ── Default catchall on clicked plane (cs:2606-2683) ───────────────────
-  if (clickedplane && keys[0].length >= 2 && keys[0].length <= 4) {
+  if (clickedplane && keys[0].length >= 2 && keys[0].length <= 9 && parts.length <= 2) {
     return cmdDefaultClickedPlane(line, clicked);
   }
 
@@ -1668,32 +1641,88 @@ function cmdDefaultClickedPlane(line, clicked) {
     return;
   }
   const fp = trackToFp.get(clicked.Guid);
+  const parts = token.toUpperCase().split(/\s+/);
+  // Two characters in TCP form (digit, letter) are the handoff (§5.1.1); Table 5-15 forbids a
+  // 2-character scratchpad that matches a TCP, so that reading wins, as in DGScope.
+  if (parts.length === 1 && /^\d[A-Z]$/.test(parts[0])) {
+    if (illTrk(clicked, fp)) { setResponse("ILL TRK"); return; }
+    if (!fp) return;
+    fp.PendingHandoff = parts[0];
+    fp._updatedAt = Date.now();
+    window.sendFpUpdate?.(clicked.Guid, { PendingHandoff: parts[0] });
+    return;
+  }
+  const r = parseImpliedEntry(parts);
+  if (r.err) { setResponse(r.err); return; }
   if (illTrk(clicked, fp)) { setResponse("ILL TRK"); return; }
   if (!fp) return;
-  // RadarWindow.cs:2646-2702 default catchall on clicked plane. Length-based
-  // routing: 3 → scratchpad, 4+'+' → scratchpad2, 4 → aircraft type, 2 →
-  // PendingHandoff. STATE-field mutations (PendingHandoff) bump _updatedAt
-  // so mergedFp's freshest-wins rule doesn't shadow them with stale siblings.
-  if (token.length === 3) {
-    fp.Scratchpad1 = token;
-    window.sendFpUpdate?.(clicked.Guid, { Scratchpad1: token });
-    return;
+  applyImpliedEntry(r, clicked, fp);
+}
+
+// The implied entry of TI 6191.409 §5.6.2 (aircraft type) and §5.6.3 (scratchpad or altitude,
+// and aircraft type), Table 5-15. Pure: returns what to change, or { err } with the manual's
+// message. Forms, followed by a slew:
+//   ab[cd] [type]   scratchpad #1, 2-4 characters (4 only with a type, else it is a type)
+//   ddd [type]      pilot-reported altitude (000 removes it)
+//   +text [type]    scratchpad #2, 1-4 characters
+//   +ddd [type]     assigned altitude          ++ddd [type]  requested altitude
+//   [n/]type[/s]    aircraft type alone: 4 chars, or 3 + "*", or 2 + "**"; first a letter
+const SCR_RESERVED = ["NAT", "CST", "AMB", "RDR", "ADB", "XXX"];
+function parseAcType(s) {
+  const m = /^(?:(\d{1,2})\/)?([A-Z0-9*]{4})(?:\/([A-Z0-9]))?$/.exec(s);
+  if (!m) return null;
+  let t = m[2];
+  if (/^[A-Z0-9]{3}\*$/.test(t)) t = t.slice(0, 3);
+  else if (/^[A-Z0-9]{2}\*\*$/.test(t)) t = t.slice(0, 2);
+  else if (t.includes("*")) return null;
+  if (!/^[A-Z]/.test(t) || (m[3] && !/^[A-Z]$/.test(m[3]))) return { err: "FORMAT" };
+  if (m[1] != null && +m[1] < 2) return { err: "ILL NUM" };
+  return { type: t, num: m[1] != null ? +m[1] : null, suffix: m[3] || null };
+}
+function parseImpliedEntry(parts) {
+  if (parts.length > 2) return { err: "FORMAT" };
+  const [a, b] = parts;
+  let type = null;
+  if (b != null) { type = parseAcType(b); if (!type) return { err: "FORMAT" }; if (type.err) return type; }
+  const out = { type };
+  let m;
+  if ((m = /^\+\+(\d{3})$/.exec(a))) out.reqAlt = +m[1];
+  else if ((m = /^\+(\d{3})$/.exec(a))) out.asgAlt = +m[1];
+  else if (a.startsWith("+")) {
+    const t = a.slice(1);
+    if (!/^[A-Z0-9/.*^+]{1,4}$/.test(t) || t.startsWith("+")) return { err: "FORMAT" };
+    if (SCR_RESERVED.some(x => t.startsWith(x)) || /^\d{3}/.test(t)) return { err: "ILL SCR" };
+    out.sp2 = t;
+  } else if (/^\d{3}$/.test(a)) out.pilotAlt = +a;
+  else if (b == null && (a.length === 4 || /[*/]/.test(a))) {
+    // Four characters with no type after them are a type (Table 5-15 note).
+    const t = parseAcType(a);
+    if (!t) return { err: "FORMAT" };
+    if (t.err) return t;
+    out.type = t;
+  } else {
+    if (!/^[A-Z0-9/.*^]{2,4}$/.test(a)) return { err: "FORMAT" };
+    if (SCR_RESERVED.some(x => a.startsWith(x)) || /^C\d{2}/.test(a)) return { err: "ILL SCR" };
+    out.sp1 = a;
   }
-  if (token.length === 4 && token.endsWith("+")) {
-    fp.Scratchpad2 = token.slice(0, 3);
-    window.sendFpUpdate?.(clicked.Guid, { Scratchpad2: token.slice(0, 3) });
-    return;
+  return out;
+}
+function applyImpliedEntry(r, t, fp) {
+  if (r.sp1 != null) { fp.Scratchpad1 = r.sp1; window.sendFpUpdate?.(t.Guid, { Scratchpad1: r.sp1 }); }
+  if (r.sp2 != null) { fp.Scratchpad2 = r.sp2; window.sendFpUpdate?.(t.Guid, { Scratchpad2: r.sp2 }); }
+  // The altitudes live on the track, in this browser only: the shared update channel carries
+  // scratchpads, type, owner and handoff, nothing else.
+  if (r.reqAlt != null) t._reqAltOverride = r.reqAlt === 0 ? 0 : r.reqAlt * 100;
+  if (r.asgAlt != null) t._assignedAlt = r.asgAlt === 0 ? null : r.asgAlt * 100;
+  if (r.pilotAlt != null) {
+    // "Pilot-reported altitude cannot be entered if Mode-C is available" (§5.6.3, ILL FNCT).
+    const hasModeC = t.Altitude?.Value != null && t.Altitude.AltitudeType !== 2;
+    if (hasModeC && !t._modeCOff) { setResponse("ILL FNCT"); return; }
+    t._pilotAlt = r.pilotAlt === 0 ? null : r.pilotAlt * 100;
   }
-  if (token.length === 4) {
-    fp.AircraftType = token;
-    window.sendFpUpdate?.(clicked.Guid, { AircraftType: token });
-    return;
-  }
-  if (token.length === 2) {
-    fp.PendingHandoff = token;
-    fp._updatedAt = Date.now();
-    window.sendFpUpdate?.(clicked.Guid, { PendingHandoff: token });
-    return;
+  if (r.type) {
+    fp.AircraftType = r.type.type;
+    window.sendFpUpdate?.(t.Guid, { AircraftType: r.type.type });
   }
 }
 

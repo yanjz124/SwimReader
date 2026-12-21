@@ -202,8 +202,9 @@ static class EdstRoutes
 
         // Trial plan probe (TI 6110.101 3.2.1, Trial Plan mode): change one thing, probe it,
         // amend nothing. alt = FL (hundreds of feet), spd = knots or Mach (M78, .78), fix = a
-        // route fix or any NASR point to fly direct to; ias=true reads a knots entry as indicated. See EdstTrial for what is modeled.
-        app.MapGet("/api/edst/trial", (HttpContext http, string? gufi, int? alt, string? spd, string? fix, bool? ias) =>
+        // route fix or any NASR point to fly direct to; ias=true reads a knots entry as indicated;
+        // path = "lat,lon;lat,lon;..." a route to join and fly (APR and graphic trials). See EdstTrial for what is modeled.
+        app.MapGet("/api/edst/trial", (HttpContext http, string? gufi, int? alt, string? spd, string? fix, bool? ias, string? path) =>
         {
             var reveal = LaddService.Reveal(http);
             var now = DateTime.UtcNow;
@@ -235,10 +236,19 @@ static class EdstRoutes
                 t = EdstTrial.DirectTo(t, p.Lat, p.Lon);
                 fixName = p.Ident; fixAt = [Math.Round(p.Lat, 4), Math.Round(p.Lon, 4)];
             }
+            int? pathPts = null;
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                var pts = EdstTrial.ParsePath(path);
+                if (pts is null) return Results.Json(new { ok = false, reason = "bad path" }, ctx.JsonOpts);
+                var via = EdstTrial.ViaPath(t, pts);
+                if (via is null) return Results.Json(new { ok = false, reason = "route is behind the aircraft" }, ctx.JsonOpts);
+                t = via; pathPts = via.Path!.Count;
+            }
             var conf = ConflictProbe.Probe(t, tracks.Values);
             return Results.Json(new
             {
-                ok = true, ts = now,
+                ok = true, ts = now, path = pathPts,
                 trial = new { alt, spd = string.IsNullOrWhiteSpace(spd) ? null : spd.Trim().ToUpperInvariant(), fix = fixName, fixAt },
                 gs = (int)Math.Round(Math.Sqrt(t.Vx * t.Vx + t.Vy * t.Vy)),
                 vx = Math.Round(t.Vx), vy = Math.Round(t.Vy), cleared = t.ClearedFt,

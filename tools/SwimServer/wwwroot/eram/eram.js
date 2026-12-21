@@ -10207,7 +10207,7 @@ if (window.EramLink && !REPLAY_PAGE) {
         invalidateMarker(f.gufi);
     });
     // Optional links (ours; switched on in EDST's Options Menu): a D-side trial plan drawn
-    // dashed on the scope, and a flight picked at the D-side flashed with the find marker.
+    // dashed on the scope, and a flight picked at the D-side dwell-locked here.
     EramLink.on('trial', (m) => {
         if (stationTrialLayer) { map.removeLayer(stationTrialLayer); stationTrialLayer = null; }
         const pts = (m.pts || []).filter(p => p && p[0] != null && p[1] != null);
@@ -10217,9 +10217,22 @@ if (window.EramLink && !REPLAY_PAGE) {
             L.marker(pts[pts.length - 1].slice(0, 2), { interactive: false, icon: L.divIcon({ className: 'dside-trial-lbl', html: esc(m.id || ''), iconSize: null }) }),
         ]).addTo(map);
     });
+    // A flight picked at the D-side gets the scope's own dwell-lock emphasis (TI 6110.100 DWELL,
+    // the box a Field A click locks on), not CRC's .find marker (owner's ask 2026-12-21). The
+    // previous D-side pick is released unless the controller has since locked it here.
+    let stationDwell = null;
     EramLink.on('select', (m) => {
         const f = stationFind(m);
-        if (f && f.latitude != null) setFindMarker(f.callsign || '', f.latitude, f.longitude);
+        if (stationDwell && stationDwell !== (f && f.gufi) && dwellLocked.delete(stationDwell)) {
+            const old = markers.get(stationDwell)?.getElement();
+            if (old && !old._isHovering) removeDwell(old, stationDwell);
+        }
+        stationDwell = null;
+        if (!f || dwellLocked.has(f.gufi)) return;
+        dwellLocked.add(f.gufi);
+        stationDwell = f.gufi;
+        const el = markers.get(f.gufi)?.getElement();
+        if (el) applyDwell(el, f.gufi);
     });
     EramLink.on('vci', (m) => {
         const f = stationFind(m);

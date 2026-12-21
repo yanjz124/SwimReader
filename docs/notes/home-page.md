@@ -38,6 +38,13 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
 - Rebuilt data pages carry `<html data-gtk-page>` and load `gtk.js`, `gtk-theme.css`,
   `gtk.css` and their own `<page>.gtk.css` (Track loads only the theme and its own file).
   Done: Track, EDCT, Incident Archive, Route Finder, Scratchpads, Sectors, Flight Table. Maps (`/nas`, `/heatmap`) keep their dark map and take GTK panes from their own `*.gtk.css` without `data-gtk-page`.
+  Boards (step 4): TAIS directory and facility, TDLS airport, TFDM directory, TBFM directory,
+  arrival board and metering report (one shared `tbfm/tbfm.gtk.css`), the dSTARS feed directory,
+  ITWS and Airport Ops. Airport Ops follows System > Dark Theme instead of its own DAY/NIGHT
+  button (`ops.js` sets `data-theme` day or night and hides the button); its rose and trend keep
+  the board's own palette. The TFDM airport board (`/tfdm/{apt}`) is not converted: it wears the
+  real Surface Manager palette, so it counts as a replica. `shared/gtk.css` styles the airport tab
+  strip (`shared/aptnav.js`) as a GTK notebook for every page that has one.
 - **Server Monitor** (`/sysmon`, user 12-21: a real task manager instead of the old card link):
   System > Administration on the desktop (operator only), an X window with Processes, Resources
   (CPU and memory sampled every 3 s since the window opened; feed throughput from `/api/feed`'s

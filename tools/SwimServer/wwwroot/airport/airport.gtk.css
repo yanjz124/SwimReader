@@ -1,0 +1,15 @@
+/* GTK look for the Airport Operations board. ops.js sets the day palette under the light GTK
+   theme and night under the dark one; here the page furniture takes the GTK palette, while the
+   rose, runways and trend keep the board's own day/night colors. */
+html.gtk:root[data-theme] {
+    --bg: var(--g-bg); --panel: var(--g-base); --panel-2: var(--g-alt); --line: var(--g-edge);
+    --ink: var(--g-fg); --ink-2: var(--g-fg2); --accent: var(--g-fg); --value: var(--g-fg);
+    --good: var(--g-ok); --warn: var(--g-warn); --bad: var(--g-bad); --shadow: none;
+}
+html.gtk body { font: var(--g-ui); }
+html.gtk header.bhead { background: var(--g-hdr) !important; border-bottom: 1px solid var(--g-edge) !important; padding: 6px 12px 6px 100px !important; }
+html.gtk .panel { border: 1px solid var(--g-dark) !important; border-radius: 3px !important; }
+html.gtk .panel h3 { color: var(--g-fg) !important; font: bold 12px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .panel h3 .src { font: 10px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .quick a { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-dark) !important; border-radius: 3px; font: var(--g-ui) !important; }
+html.gtk .quick a:hover { background: var(--g-btn-hi) !important; }

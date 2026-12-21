@@ -1,0 +1,81 @@
+/* GTK look for the TBFM directory, arrival board and metering report (not the TGUI/PGUI
+   replicas). Loaded after shared/gtk.css; only under html.gtk, so phones keep tbfm.css. */
+html.gtk { --tb-mono: 'DejaVu Sans Mono', Consolas, monospace; }
+html.gtk body { font: var(--g-ui); }
+html.gtk a { color: var(--g-link); }
+
+/* Totals strip: a row of GTK frames */
+html.gtk .strip { background: var(--g-bg) !important; border-bottom: 1px solid var(--g-edge) !important; padding: 6px 12px; gap: 6px !important; }
+html.gtk .strip .cell { background: var(--g-base); border: 1px solid var(--g-dark) !important; border-radius: 3px; padding: 4px 10px !important; }
+html.gtk .strip .k { color: var(--g-fg2) !important; font: 10px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .strip .v { color: var(--g-fg) !important; font: bold 15px 'DejaVu Sans', Verdana, sans-serif !important; }
+html.gtk .strip .v.sm { color: var(--g-fg2) !important; font-size: 12px !important; }
+html.gtk .strip .v.warn { color: var(--g-warn) !important; }
+html.gtk .strip .v.bad { color: var(--g-bad) !important; }
+html.gtk .strip .v.good { color: var(--g-ok) !important; }
+
+/* Tabs and sort buttons: GTK notebook tabs and toggle buttons */
+html.gtk .tabs { border-bottom: 1px solid var(--g-dark) !important; padding: 6px 12px 0 !important; }
+html.gtk .tabs button { border-radius: 3px 3px 0 0 !important; border-bottom: 0 !important; margin-top: 2px; }
+html.gtk .tabs button.on { background: var(--g-base) !important; color: var(--g-fg) !important; font-weight: bold !important; margin-top: 0; position: relative; top: 1px; padding-bottom: 8px !important; }
+html.gtk .sortbar { color: var(--g-fg2) !important; font: var(--g-ui) !important; letter-spacing: 0 !important; }
+html.gtk .sortbar .sortbtn.on, html.gtk .mapbtn.on { background: var(--g-btn-on) !important; border-color: var(--g-sel-edge) !important; }
+html.gtk .mapbtn { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-dark) !important; border-radius: 3px;
+    font: var(--g-ui) !important; letter-spacing: 0 !important; padding: 3px 10px !important; text-decoration: none; }
+html.gtk .mapbtn:hover { background: var(--g-btn-hi) !important; }
+
+/* Airport and center cards */
+html.gtk .grid { background: var(--g-base); border: 1px solid var(--g-dark); margin: 8px 12px; padding: 10px !important; }
+html.gtk a.card { background: var(--g-alt) !important; border: 1px solid var(--g-edge) !important; border-radius: 3px !important; color: var(--g-fg) !important; }
+html.gtk a.card:hover { background: var(--g-hover) !important; border-color: var(--g-sel-edge) !important; }
+html.gtk a.card.hot { border-color: var(--g-warn-edge) !important; }
+html.gtk .card .big { color: var(--g-fg) !important; font: bold 16px 'DejaVu Sans', Verdana, sans-serif !important; }
+html.gtk .card .big small, html.gtk .card .line { color: var(--g-fg2) !important; font: 11px 'DejaVu Sans', Verdana, sans-serif !important; }
+html.gtk .chip { color: var(--g-fg2) !important; border-color: var(--g-edge) !important; background: var(--g-base); font: 10px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk .chip.dly { color: var(--g-warn) !important; border-color: var(--g-warn-edge) !important; background: var(--g-warn-bg); }
+html.gtk .chip.rate { color: var(--g-link) !important; border-color: var(--g-info-edge) !important; background: var(--g-info-bg); }
+html.gtk .chip.frz { color: var(--g-violet) !important; }
+html.gtk .chip.off { color: var(--g-bad) !important; border-color: var(--g-bad-edge) !important; background: var(--g-bad-bg); }
+html.gtk .note, html.gtk .maplegend, html.gtk .empty { color: var(--g-fg2) !important; font: 11px 'DejaVu Sans', Verdana, sans-serif !important; }
+
+/* Section headings and the filter bar */
+html.gtk h2.sec { color: var(--g-fg) !important; font: bold 12px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; border-top: 1px solid var(--g-edge) !important; }
+html.gtk .filterbar { background: var(--g-bg) !important; border-bottom: 1px solid var(--g-edge) !important; }
+html.gtk .filterbar label, html.gtk .filterbar .count, html.gtk .mapbar { color: var(--g-fg2) !important; font: var(--g-ui) !important; letter-spacing: 0 !important; }
+html.gtk .mapbar label:hover { color: var(--g-fg) !important; }
+html.gtk .mapbar input { accent-color: var(--g-sel); }
+
+/* The arrivals table: a GTK tree view */
+html.gtk .tablewrap { margin: 0 12px; }
+html.gtk table.rows { background: var(--g-base); border: 1px solid var(--g-dark); font: 12px var(--tb-mono) !important; }
+html.gtk table.rows th { background: var(--g-hdr) !important; color: var(--g-fg) !important; border-bottom: 1px solid var(--g-edge) !important; border-right: 1px solid var(--g-line);
+    font: bold 11px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
+html.gtk table.rows th.sortable:hover { background: var(--g-hover) !important; }
+html.gtk table.rows th .arr { color: var(--g-fg2) !important; }
+html.gtk table.rows td { border-bottom: 1px solid var(--g-line) !important; color: var(--g-fg); }
+html.gtk table.rows tbody tr:hover { background: var(--g-hover) !important; }
+html.gtk table.rows tbody tr.open { background: var(--g-sel) !important; color: var(--g-sel-fg); }
+html.gtk tr.chain > td { background: var(--g-alt) !important; }
+html.gtk table.sub th { color: var(--g-fg2) !important; }
+html.gtk table.sub td { color: var(--g-fg2) !important; }
+html.gtk table.sub tr.last td { color: var(--g-fg) !important; font-weight: bold; }
+html.gtk .cs { color: var(--g-link) !important; }
+html.gtk .dim, html.gtk .neg { color: var(--g-fg3) !important; }
+html.gtk .pos { color: var(--g-warn) !important; }
+html.gtk .pos.big { color: var(--g-bad) !important; }
+html.gtk .ok { color: var(--g-ok) !important; }
+html.gtk .flags { color: var(--g-violet) !important; }
+
+/* Holding and landings boxes */
+html.gtk .arrw .k { color: var(--g-fg2) !important; }
+html.gtk .aw-box { background: var(--g-base) !important; border: 1px solid var(--g-dark) !important; border-radius: 3px; }
+html.gtk .aw-box b { color: var(--g-fg) !important; }
+html.gtk .aw-box b.warn { color: var(--g-warn) !important; }
+html.gtk .aw-slot { color: var(--g-fg2) !important; }
+html.gtk .aw-slot i { background: var(--g-ok) !important; }
+html.gtk .aw-slot.part i { background: var(--g-ok-edge) !important; }
+html.gtk .aw-past { color: var(--g-fg2) !important; }
+
+/* The map frame (the map itself stays dark) */
+html.gtk #map { border: 1px solid var(--g-dark) !important; margin: 0 12px; }
+html.gtk .mapwrap:fullscreen { background: var(--g-bg); }

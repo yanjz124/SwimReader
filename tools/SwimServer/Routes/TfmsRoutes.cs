@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.WebSockets;
 
 namespace SwimServer;
@@ -653,29 +654,47 @@ static class TfmsRoutes
             if (ctx.PostOps is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
             var qs = c.Request.Query;
             int days = int.TryParse(qs["days"], out var dd) ? Math.Clamp(dd, 1, PostOpsRecorder.KeepDays) : 1;
-            string by = qs["by"].ToString().ToLowerInvariant() is var b && PostOpsReport.GroupBys.Contains(b) ? b : "arr";
+            string by = PostOpsReport.ParseBy(qs["by"]);
+            // Each field may list several values (POET: any of them), comma-separated.
             static string? Id(string? v)
             {
-                v = (v ?? "").Trim().ToUpperInvariant();
-                return v.Length is > 0 and <= 10 && v.All(char.IsLetterOrDigit) ? v : null;
+                var parts = (v ?? "").ToUpperInvariant().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                return parts.Length is > 0 and <= 20 && parts.All(p => p.Length <= 10 && p.All(char.IsLetterOrDigit))
+                    ? string.Join(',', parts) : null;
             }
             var q = new PostOpsReport.Query(Id(qs["dep"]), Id(qs["arr"]), Id(qs["carrier"]), Id(qs["type"]), Id(qs["aid"]));
+            // group= narrows the legs to one group of the grouping (drilling into it); limit= caps them.
+            string? group = qs["group"].ToString() is { Length: > 0 and <= 80 } g0 ? g0 : null;
+            int limit = int.TryParse(qs["limit"], out var lim) ? Math.Clamp(lim, 1, 2000) : 500;
+            static string? Day(string? v) =>
+                DateTime.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)
+                    ? t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+            string? from = Day(qs["from"]), to = Day(qs["to"]);
             bool reveal = LaddService.Reveal(c);
-            var key = $"{days}|{by}|{q}|{reveal}";
+            var key = $"{days}|{from}|{to}|{by}|{q}|{group}|{limit}|{reveal}";
             var now = DateTime.UtcNow;
             if (!_postOpsCache.TryGetValue(key, out var hit) || now - hit.At > TimeSpan.FromMinutes(5))
             {
-                var d = ctx.PostOps.Days(days);
+                // from=/to= (yyyy-MM-dd, UTC day of arrival) pick a date range; else the newest `days`.
+                var d = from != null || to != null
+                    ? ctx.PostOps.Days(PostOpsRecorder.KeepDays)
+                        .Where(x => (from == null || string.CompareOrdinal(x, from) >= 0) && (to == null || string.CompareOrdinal(x, to) <= 0))
+                        .ToList()
+                    : ctx.PostOps.Days(days);
                 var legs = ctx.PostOps.Read(d)
                     .Where(f => PostOpsReport.Matches(f, q) && (reveal || !LaddService.IsBlocked(f.Aid, null)))
+                    .Where(f => group == null || PostOpsReport.KeyOf(f, by) == group)
                     .ToList();
-                var list = legs.OrderByDescending(f => f.On ?? f.Off ?? f.Last).Take(500).Select(f =>
+                var list = legs.OrderByDescending(f => f.On ?? f.Off ?? f.Last).Take(limit).Select(f =>
                 {
                     var m = PostOpsReport.Of(f);
+                    var air = PostOpsReport.AirTimes(f, m);
                     return new
                     {
+                        key = PostOpsReport.KeyOf(f, by),
                         aid = f.Aid, dep = f.Dep, arr = f.Arr, type = f.Type, off = f.Off, on = f.On,
                         planOff = f.PlanOff, planOn = f.PlanOn, offMin = m.OffMin, onMin = m.OnMin, airMin = m.AirMin,
+                        planAir = air.Plan, actAir = air.Act,
                         fixFirst = f.FixFirst, fixLast = f.FixLast, fixChanged = m.FixChanged,
                         hold = f.Hold, nrp = f.Nrp, edct = f.Edct, edctOk = m.EdctOk,
                     };
@@ -684,7 +703,10 @@ static class TfmsRoutes
                 hit = (now, new
                 {
                     enabled = true, ts = now.ToString("o"), days = d, dayCount = days, by,
-                    open = ctx.PostOps.OpenCount, total = legs.Count,
+                    open = ctx.PostOps.OpenCount, total = legs.Count, group,
+                    available = ctx.PostOps.Days(PostOpsRecorder.KeepDays) is { Count: > 0 } all
+                        ? new { first = all[^1], last = all[0] } : null,
+                    overall = PostOpsReport.Summarize(legs, "all").FirstOrDefault(),
                     groups = PostOpsReport.Summarize(legs, by), flights = list,
                 });
                 _postOpsCache[key] = hit;

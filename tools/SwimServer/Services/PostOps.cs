@@ -255,11 +255,16 @@ static class PostOpsReport
         aid.Length >= 4 && char.IsLetter(aid[0]) && char.IsLetter(aid[1]) && char.IsLetter(aid[2]) && char.IsDigit(aid[3])
             ? aid[..3].ToUpperInvariant() : null;
 
+    /// <summary>Each field may hold a comma-separated list, matched as "any of" (POET's search logic:
+    /// several values in one field are OR, separate fields are AND).</summary>
     public static bool Matches(PostOpsFlight f, Query q) =>
-        (q.Dep == null || Eq(f.Dep, q.Dep)) && (q.Arr == null || Eq(f.Arr, q.Arr))
-        && (q.Carrier == null || string.Equals(Carrier(f.Aid), q.Carrier, StringComparison.OrdinalIgnoreCase))
-        && (q.Type == null || string.Equals(f.Type, q.Type, StringComparison.OrdinalIgnoreCase))
-        && (q.Aid == null || string.Equals(f.Aid, q.Aid, StringComparison.OrdinalIgnoreCase));
+        Any(q.Dep, v => Eq(f.Dep, v)) && Any(q.Arr, v => Eq(f.Arr, v))
+        && Any(q.Carrier, v => string.Equals(Carrier(f.Aid), v, StringComparison.OrdinalIgnoreCase))
+        && Any(q.Type, v => string.Equals(f.Type, v, StringComparison.OrdinalIgnoreCase))
+        && Any(q.Aid, v => string.Equals(f.Aid, v, StringComparison.OrdinalIgnoreCase));
+
+    static bool Any(string? list, Func<string, bool> match) =>
+        list == null || list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Any(match);
 
     static bool Eq(string a, string b) => string.Equals(Lid(a), Lid(b), StringComparison.OrdinalIgnoreCase);
 
@@ -269,10 +274,18 @@ static class PostOpsReport
         return a.Length == 4 && a[0] == 'K' ? a[1..] : a;
     }
 
-    public static readonly string[] GroupBys = { "arr", "dep", "carrier", "type", "pair", "hour" };
+    public static readonly string[] GroupBys = { "arr", "dep", "carrier", "type", "pair", "hour", "day", "fix", "all" };
 
-    public static string KeyOf(PostOpsFlight f, string by) => by switch
+    /// <summary>A grouping may name several fields, comma-separated (POET's Selected flight
+    /// groupings, in order); the key is their values joined by ", ".</summary>
+    public static string KeyOf(PostOpsFlight f, string by) =>
+        by.Contains(',') ? string.Join(", ", by.Split(',').Select(b => KeyOf1(f, b))) : KeyOf1(f, by);
+
+    static string KeyOf1(PostOpsFlight f, string by) => by switch
     {
+        "all" => "Flights",
+        "day" => (f.On ?? f.Off ?? f.Last).ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
+        "fix" => f.FixLast ?? "(none)",
         "dep" => Lid(f.Dep),
         "carrier" => Carrier(f.Aid) ?? "(none)",
         "type" => f.Type ?? "(none)",
@@ -282,7 +295,20 @@ static class PostOpsReport
     };
 
     public sealed record Group(string Key, int Flights, double? AvgOff, double? AvgOn, double? AvgAir,
-        int Hold, int FixChanged, int Nrp, int Edct, int EdctOk);
+        int Hold, int FixChanged, int Nrp, int Edct, int EdctOk, double? AvgPlanAir = null, double? AvgActAir = null,
+        int NOff = 0, int NOn = 0, int NAir = 0);
+
+    /// <summary>Planned and flown air time in minutes, for legs whose air time difference is usable.</summary>
+    public static (double? Plan, double? Act) AirTimes(PostOpsFlight f, Metrics m) =>
+        m.AirMin != null && f.On is { } n && f.Off is { } o && f.PlanOn is { } pn && f.PlanOff is { } po
+            ? (Math.Round((pn - po).TotalMinutes, 1), Math.Round((n - o).TotalMinutes, 1)) : (null, null);
+
+    /// <summary>Validates a grouping: one to three known fields, comma-separated; else "arr".</summary>
+    public static string ParseBy(string? by)
+    {
+        var parts = (by ?? "").ToLowerInvariant().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length is > 0 and <= 3 && parts.All(GroupBys.Contains) ? string.Join(',', parts) : "arr";
+    }
 
     public static List<Group> Summarize(IEnumerable<PostOpsFlight> flights, string by)
     {
@@ -301,7 +327,9 @@ static class PostOpsReport
         return groups.Select(g => new Group(g.Key, g.Value.Count,
                 Avg(g.Value.Select(x => x.M.OffMin)), Avg(g.Value.Select(x => x.M.OnMin)), Avg(g.Value.Select(x => x.M.AirMin)),
                 g.Value.Count(x => x.F.Hold), g.Value.Count(x => x.M.FixChanged), g.Value.Count(x => x.F.Nrp),
-                g.Value.Count(x => x.F.Edct != null), g.Value.Count(x => x.M.EdctOk == true)))
+                g.Value.Count(x => x.F.Edct != null), g.Value.Count(x => x.M.EdctOk == true),
+                Avg(g.Value.Select(x => AirTimes(x.F, x.M).Plan)), Avg(g.Value.Select(x => AirTimes(x.F, x.M).Act)),
+                g.Value.Count(x => x.M.OffMin != null), g.Value.Count(x => x.M.OnMin != null), g.Value.Count(x => x.M.AirMin != null)))
             .OrderByDescending(g => g.Flights).ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
     }
 }

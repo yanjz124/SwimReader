@@ -140,4 +140,34 @@ public class PostOpsTests
         Assert.True(PostOpsReport.Matches(legs[1], new PostOpsReport.Query(null, "ATL", "DAL", null, null)));
         Assert.False(PostOpsReport.Matches(legs[2], new PostOpsReport.Query(null, "ATL", null, null, null)));
     }
+
+    [Fact]
+    public void SearchFieldsTakeListsAndGroupingsCombine()
+    {
+        var legs = new[]
+        {
+            new PostOpsFlight { Aid = "DAL1", Dep = "BOS", Arr = "ATL", Off = T0, On = T0.AddMinutes(130),
+                PlanOff = T0, PlanOn = T0.AddMinutes(120), FixLast = "CHPPR" },
+            new PostOpsFlight { Aid = "DAL2", Dep = "LGA", Arr = "KATL", FixLast = "CHPPR" },
+            new PostOpsFlight { Aid = "UAL3", Dep = "BOS", Arr = "ORD" },
+        };
+        // Several values in one field are OR; separate fields are AND.
+        var q = new PostOpsReport.Query("BOS,LGA", "ATL", null, null, null);
+        Assert.Equal(2, legs.Count(f => PostOpsReport.Matches(f, q)));
+        Assert.False(PostOpsReport.Matches(legs[2], q));
+
+        Assert.Equal("BOS, ATL", PostOpsReport.KeyOf(legs[0], "dep,arr"));
+        Assert.Equal("CHPPR", PostOpsReport.KeyOf(legs[1], "fix"));
+        Assert.Equal("Flights", PostOpsReport.KeyOf(legs[2], "all"));
+        Assert.Equal(3, PostOpsReport.Summarize(legs, "dep,arr").Count);
+
+        var g = PostOpsReport.Summarize(legs.Take(1), "all").Single();
+        Assert.Equal(120, g.AvgPlanAir);
+        Assert.Equal(130, g.AvgActAir);
+        Assert.Equal(10, g.AvgAir);
+
+        Assert.Equal("dep,arr", PostOpsReport.ParseBy("DEP, arr"));
+        Assert.Equal("arr", PostOpsReport.ParseBy("dep,bogus"));
+        Assert.Equal("arr", PostOpsReport.ParseBy("dep,arr,type,day"));
+    }
 }

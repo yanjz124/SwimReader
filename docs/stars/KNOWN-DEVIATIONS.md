@@ -329,8 +329,9 @@ shape.
 - **Ours, not the manual's:** areas and notes live in this browser (localStorage, per
   facility) instead of being shared with every TCW/TDW at the site; there are no adapted
   areas (IDs 101-200) and no altitude restriction areas; graphics use the Map B brightness
-  and video map gray and text the list green, since the manual names brightness groups but
-  no colors; the list and notes default to the top right of the scope. A fix + bearing
+  and color 1, dim gray, and the text is yellow (TI 6191.409 Table B-1 "Geo. Rest. Text";
+  corrected 2026-12-21: it was list green, and this note wrongly said the manual gives no
+  colors). Area colors 2-8 are "for DoD sites only" (§6.6, p. 6-36), so an FAA TCW keeps color 1; the list and notes default to the top right of the scope. A fix + bearing
   location converts the magnetic bearing with the same CONUS declination grid the ERAM
   scope uses.
 - **Not built:** emergency airport display (*0-*4; the categories and runway criteria are

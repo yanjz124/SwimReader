@@ -2038,6 +2038,10 @@ function drawDataBlockAndLeader(t, fp, posNow) {
   // Brightness.DataBlock alias is only kept for renderers that haven't been
   // split yet.
   const dbMode = dataBlockMode(t, fp);
+  // ATPA (TI 6191.409 Table B-1, pp. B-2 and B-3): a full data block in caution is yellow, in alert
+  // orange, owned or not. The two colors were defined and never used; the block stayed green/white.
+  if (dbMode === "FDB" && t._atpaStatus === 3) baseColor = COLORS.ATPAAlert;
+  else if (dbMode === "FDB" && t._atpaStatus === 2) baseColor = COLORS.ATPACaution;
   const dbBrightBase = ownedSticky
     ? prefSet.Brightness.FullDataBlocks
     : (dbMode === "FDB" ? prefSet.Brightness.OtherFDBs
@@ -2317,8 +2321,17 @@ function drawPosition(t, posNow) {
   ctx.lineWidth = 1.5;
   ctx.strokeText(positionSymbolText(t, fp), px, py);
   
-  // Draw text fill in #CCCCCC (light gray)
-  ctx.fillStyle = adjusted([204, 204, 204], prefSet.Brightness.PositionSymbols);
+  // Letter color per TI 6191.409 Table B-1 (p. B-2) and the tier in the comment above: highlight
+  // cyan, handoff attention blinking white, owned white, otherwise the unowned data block green
+  // (CRC: after a handoff the symbol "converts to green"). It used to be light gray for every track.
+  const inbound = window.Handoff && (window.Handoff.isInboundHandoff(t, fp) || window.Handoff.justTransferred(t, fp));
+  let letterColor = COLORS.DataBlock, letterBright;
+  if (t._marked) letterColor = COLORS.Selected;
+  else if (t._owned || inbound) letterColor = COLORS.Owned;
+  if (t._owned || inbound) letterBright = prefSet.Brightness.PositionSymbols;
+  else letterBright = dataBlockMode(t, fp) === "FDB" ? prefSet.Brightness.OtherFDBs : prefSet.Brightness.LimitedDataBlocks;
+  if (inbound && window.Handoff.flashPhaseDim()) letterBright *= 0.5;   // blink, as the data block does
+  ctx.fillStyle = adjusted(letterColor, letterBright);
   ctx.fillText(positionSymbolText(t, fp), px, py);
 }
 
@@ -2413,8 +2426,8 @@ function drawCones() {
     // FAA tracks, so ATPA is shown for all in-trail traffic (matches the server computing it for all).
     if (window.STARSV2 && t._atpaRequired && t._atpaBearing != null) {
       const st = t._atpaStatus;
-      if (st === 3)      drawCone(t, t._atpaBearing, t._atpaRequired, "rgba(255,80,80,.95)", true);   // Alert
-      else if (st === 2) drawCone(t, t._atpaBearing, t._atpaRequired, "rgba(255,215,80,.95)", true);  // Caution
+      if (st === 3)      drawCone(t, t._atpaBearing, t._atpaRequired, "rgba(255,55,0,.95)", true);    // Alert, Table B-1 orange
+      else if (st === 2) drawCone(t, t._atpaBearing, t._atpaRequired, "rgba(255,255,0,.95)", true);   // Caution, Table B-1 yellow
       else if (st === 1 && showMonitor) drawCone(t, t._atpaBearing, t._atpaRequired, tpaCol, true);   // Monitor
     }
   }

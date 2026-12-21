@@ -24,8 +24,12 @@
 //
 // Ours, not the manual's: areas and notes are kept in this browser (localStorage, per facility)
 // rather than shared with every TCW/TDW at the site; there are no adapted areas (IDs 101-200);
-// graphics use the Map B brightness and the video map gray, text the list green, since the
-// manual gives brightness groups but no colors.
+// the list and notes default to the top right of the scope.
+//
+// Colors, TI 6191.409 Table B-1 (pp. B-4, B-5): border and fill "Geo. Rest. Border/Fill" color 1,
+// dim gray 140; text "Geo. Rest. Text" yellow, blinking yellow when blinking. Colors 2-8 exist
+// but "changing the color of a Restriction area is for DoD sites only" (§6.6, p. 6-36), so an FAA
+// TCW keeps color 1. Graphics use the Map B brightness (§6.6) and text the list brightness.
 (function () {
   "use strict";
 
@@ -356,7 +360,7 @@
     const listB = (b.Lists ?? 100) / 100;
     const gray = `rgb(${(140 * mapB) | 0},${(140 * mapB) | 0},${(140 * mapB) | 0})`;
     const shadeFill = `rgba(${(140 * mapB) | 0},${(140 * mapB) | 0},${(140 * mapB) | 0},0.25)`;
-    const green = `rgb(0,${(255 * listB) | 0},0)`;
+    const yellow = `rgb(${(255 * listB) | 0},${(255 * listB) | 0},0)`;   // Table B-1 "Geo. Rest. Text"
     const size = ps.CharSize?.Lists ?? 12;
     ctx.save();
     ctx.lineWidth = 1;
@@ -396,7 +400,7 @@
       const rows = lines.length ? [tag + lines[0], ...lines.slice(1).map(l => " ".repeat(tag.length) + l)] : [tag];
       const w = Math.max(...rows.map(r => ctx.measureText(r).width));
       const lh = size * 1.25;
-      ctx.fillStyle = green;
+      ctx.fillStyle = yellow;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       rows.forEach((r, i) => ctx.fillText(r, p.x - w / 2, p.y + (i - (rows.length - 1) / 2) * lh));

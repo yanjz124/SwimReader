@@ -109,7 +109,7 @@ stopped answering during it.
 What changed: the compactor, the airline index and the flight-log backfill demote their own thread
 to I/O class `idle` and nice 19 (`Services/BackgroundPriority.cs`; BFQ honors the idle class).
 `ThreadPriority.BelowNormal`, which they used before, is ignored by .NET on Linux. The deploy now
-fsyncs only its own files. Neither fixes the card itself: moving `replay/`, `flight-history/` and
+fsyncs only its own files. And `Console.Out`/`Console.Error` now go through a bounded queue drained by one thread (`Services/NonBlockingConsole.cs`): a log line is dropped and counted rather than blocking, because one writer stuck on a full journald pipe held the console lock for every thread that logs, the Solace receivers included (a follow-up measurement on 2026-12-22 saw six whole-process freezes of 2-66 s in 12 minutes, data unread in the sockets, almost no CPU, journald and jbd2 in D state). `SWIM_BLOCKING_CONSOLE=1` restores the old behavior. None of this fixes the card itself: moving `replay/`, `flight-history/` and
 `heatmap-cache/` (~70 GB) to an SSD is the real fix.
 
 ## Logging volume (don't let it eat the journal)

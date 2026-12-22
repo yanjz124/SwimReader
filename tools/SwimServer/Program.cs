@@ -10,6 +10,9 @@ using Microsoft.AspNetCore.ResponseCompression;
 using SolaceSystems.Solclient.Messaging;
 using SwimServer;
 
+// Before anything logs: a console write must never wait on journald (see NonBlockingConsole).
+NonBlockingConsole.Install();
+
 // ── Configuration ───────────────────────────────────────────────────────────
 
 // Desktop build: everything (wwwroot, swimreader.config.json, data dirs, .env) should

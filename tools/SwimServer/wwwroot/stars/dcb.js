@@ -80,7 +80,7 @@ function mainMenu(state, dcb) {
       label = `MAP\n${i + 1}`;
     }
     list.push(btn(`MAP_${i}`, label, {
-      active: !!(m && m.visible), half: true,                                            // 40
+      active: !!(m && window.StarsMaps.isShown(m)), half: true,                                            // 40
       mapStarsId: m ? m.starsId : null,
       disabled: !m,
     }));
@@ -184,38 +184,34 @@ function briteMenu(state) {
 }
 
 function mapsMenu(state) {
-  // MAPS submenu — verbatim heights from scope/RadarWindow.cs:3476-3477 +
-  // 3563-3567 (DONE = 40, CLR ALL = 40, every per-map toggle = 40).
-  //
-  // STARS DCB carries 32 map toggle buttons total: 6 inline on the main page
-  // and 26 in this submenu (.stars-reference/GUIDE_MultipleVideoMaps.md:7).
-  // The 26 submenu slots come from the active vNAS Mapgroup mapIds[6..31];
-  // unbound slots render an empty "MAP <n>" placeholder, matching DGScope's
-  // dcbMapButton.Text fallback when VideoMaps.Where(...).FirstOrDefault()
-  // returns null (RadarWindow.cs:3957-3963).
+  // MAPS submenu, CRC STARS docs Fig. 4 and TI 6191.409 §4.5.1 Fig. 4-4: DONE and CLR ALL, the 32
+  // map buttons of the position's vNAS map group (slots 7-38), then GEO MAPS and CURRENT. DGScope
+  // stops at slot 32, which hid the last six maps of a full group. An unbound slot is grayed.
   const list = [
     btn("MAPS_DONE", "DONE", { submenu: "MAIN", half: true }),
     btn("MAPS_CLEAR", "CLR ALL", { half: true }),
   ];
-  for (let i = 0; i < 26; i++) {
-    const slotNumber = i + 7;            // STARS button numbers 7..32
+  for (let i = 0; i < window.StarsMaps.SUBMENU_SLOTS; i++) {
+    const slotNumber = i + window.StarsMaps.INLINE_SLOTS + 1;
     const m = state.dcbSubmenuMapAt ? state.dcbSubmenuMapAt(i) : null;
     let label;
     if (m) {
-      // First row = map number, second row = mnemonic (RadarWindow.cs:3962:
-      //   dcbMapButton[i].Text = map.Number + "\r\n" + map.Mnemonic;
+      // First row = map number, second row = mnemonic (RadarWindow.cs:3962).
       const name = (m.shortName || m.name || "").slice(0, 8);
       label = m.starsId != null ? `${m.starsId}\n${name}` : (name || `MAP ${slotNumber}`);
     } else {
       label = `MAP\n${slotNumber}`;
     }
     list.push(btn(`MAP_SUB_${i}`, label, {
-      active: !!(m && m.visible),
+      active: !!(m && window.StarsMaps.isShown(m)),
       mapStarsId: m ? m.starsId : null,
       half: true,
       disabled: !m,                       // empty slots grayed (Enabled=false)
     }));
   }
+  const mode = state.prefSet.MapListMode;
+  list.push(btn("MAPS_GEO", "GEO\nMAPS", { half: true, active: mode === "GEO" }));
+  list.push(btn("MAPS_CURRENT", "CURRENT", { half: true, active: mode === "CURRENT" }));
   return list;
 }
 
@@ -356,6 +352,13 @@ class DCB {
     return [];
   }
 
+  // Open a submenu from the keyboard. Its button is on the Main DCB, so go there first.
+  openSubmenu(id) {
+    this.active = "MAIN";
+    this.popout = id; this.popoutAnchorId = id;
+    this.render();
+  }
+
   render() {
     const p = this.state.prefSet;
     const loc = p.DCBLocation;
@@ -383,6 +386,8 @@ class DCB {
       zIndex: 20,
       alignContent: "flex-start",
       boxSizing: "border-box",
+      // Clear the last location's edges and size, or DCB RIGHT after DCB LEFT stays on the left.
+      top: "", bottom: "", left: "", right: "", width: "", height: "",
       ...(vertical
           ? { top: 0, bottom: 0, width: sizeAxis + "px",
               [loc === "Left" ? "left" : "right"]: 0,
@@ -448,8 +453,11 @@ class DCB {
           user-select:none; -webkit-user-select:none; pointer-events:auto;
         ">${b.text}</div>`;
     }).join("");
-    // Only update DOM if content changed
-    if (this.root.innerHTML !== html) {
+    // Only touch the DOM when the markup changed. Compare with what we last wrote, not with
+    // innerHTML: the browser re-serializes that, so it never matched, every button was replaced
+    // once a second, and a press that straddled the swap was lost.
+    if (this._html !== html) {
+      this._html = html;
       this.root.innerHTML = html;
     }
     this._renderPopout();
@@ -470,38 +478,30 @@ class DCB {
     const halfAxis = 40;
     const items = this.popoutButtons();
     const vertical = (p.DCBLocation === "Left" || p.DCBLocation === "Right");
-    // Container size: row of buttons next to the anchor (horizontal DCB) or
-    // column of buttons (vertical DCB).
-    // We render the same flex-flow as base menu so two half-buttons stack.
+    // Explicit geometry (maps.js submenuLayout). This used to be a wrapping flex box that
+    // sized itself: on a screen too narrow for the 18 columns of MAPS the far buttons were cut
+    // off, and after the DCB had been on a side once, a leftover width kept every submenu at a
+    // single cell, so MAPS opened to nothing but DONE and CLR ALL.
+    const bar = this.root.getBoundingClientRect();
+    const a = anchor ? anchor.getBoundingClientRect() : { right: 0, bottom: 0 };
+    const layout = window.StarsMaps.submenuLayout(items,
+      vertical ? window.innerHeight : window.innerWidth, vertical ? a.bottom : a.right);
+    const across = layout.bands * sizeAxis;
+    const loc = p.DCBLocation;
+    // Extra bands grow toward the middle of the scope. With the DCB hidden the bar has no size.
+    const edge = !bar.width ? 0 : loc === "Bottom" ? bar.bottom - across
+      : loc === "Right" ? bar.right - across : loc === "Left" ? bar.left : bar.top;
     Object.assign(this.popoutEl.style, {
-      display: "flex",
-      flexFlow: vertical ? "row wrap" : "column wrap",
-      [vertical ? "width" : "height"]: sizeAxis + "px",
-      alignContent: "flex-start",
+      display: "block",
+      left:   (vertical ? edge : layout.start) + "px",
+      top:    (vertical ? layout.start : edge) + "px",
+      width:  (vertical ? across : layout.length) + "px",
+      height: (vertical ? layout.length : across) + "px",
       background: dcbAdjust(DCB_COLOR.FRAME_BG, p.Brightness.DCB),
       boxShadow: "0 0 12px #000",
     });
 
-    // Position next to anchor
-    if (anchor) {
-      const r = anchor.getBoundingClientRect();
-      if (vertical) {
-        // DCB at left/right: popout below/above the anchor
-        this.popoutEl.style.top = r.bottom + "px";
-        this.popoutEl.style.left = r.left + "px";
-      } else {
-        // DCB at top/bottom: popout to the right of the anchor
-        this.popoutEl.style.top = r.top + "px";
-        this.popoutEl.style.left = r.right + "px";
-        this.popoutEl.style.height = sizeAxis + "px";
-      }
-    } else {
-      // Fallback: anchor not found, position near top-left
-      this.popoutEl.style.top = "10px";
-      this.popoutEl.style.left = "10px";
-    }
-
-    const html = items.map(b => {
+    const html = items.map((b, i) => {
       let w, h;
       if (vertical) {
         h = b.narrow ? halfAxis : sizeAxis;
@@ -510,6 +510,10 @@ class DCB {
         w = b.narrow ? halfAxis : sizeAxis;
         h = b.half   ? halfAxis : sizeAxis;
       }
+      const c = layout.cells[i];
+      const alongPx = c.along, acrossPx = c.band * sizeAxis;
+      const x = vertical ? acrossPx + (c.second ? halfAxis : 0) : alongPx;
+      const y = vertical ? alongPx : acrossPx + (c.second ? halfAxis : 0);
       const fs = (p.CharSize?.DCB ?? 11);
       // Bevel — same as main DCB (DCBButton.cs:60-130).
       const bri = (p.Brightness?.DCB ?? 100) / 100;
@@ -533,7 +537,7 @@ class DCB {
         ${b.disabled ? `data-disabled="1"` : ""}
         ${(b.active || isSelected) ? `data-active="1"` : ""}
         ${isSelected ? `data-selected="1"` : ""}
-        style="
+        style="position:absolute; left:${x}px; top:${y}px;
           width:${w}px; height:${h}px;
           background:${finalBg};
           color:${fgColor};
@@ -548,19 +552,10 @@ class DCB {
           user-select:none; -webkit-user-select:none; pointer-events:auto;
         ">${b.text}</div>`;
     }).join("");
-    // Only update DOM if content changed
-    if (this.popoutEl.innerHTML !== html) {
+    if (this._popoutHtml !== html) {
+      this._popoutHtml = html;
       this.popoutEl.innerHTML = html;
     }
-
-    // Compute width (horizontal DCB) so we know the popout's pixel extent
-    // for clamping if it would go off-screen.
-    requestAnimationFrame(() => {
-      const r = this.popoutEl.getBoundingClientRect();
-      if (!vertical && r.right > window.innerWidth) {
-        this.popoutEl.style.left = (window.innerWidth - r.width) + "px";
-      }
-    });
 
     this.backdrop.style.display = "block";
   }
@@ -699,9 +694,6 @@ const el = this._btn(e.target);
     if (el.dataset.range) {
       if (this.selectedRange === el.dataset.range) {
         this.emit("rangeAdjust", el.dataset.range, dir);
-      } else {
-        // No range selected, scroll the popout horizontally
-        this.popoutEl.scrollLeft += e.deltaY > 0 ? 40 : -40;
       }
       return;
     }
@@ -709,15 +701,10 @@ const el = this._btn(e.target);
     if (el.dataset.brite) {
       if (this.selectedBrite === el.dataset.brite) {
         this.emit("briteAdjust", el.dataset.brite, dir * 5);
-      } else {
-        // No brightness selected, scroll the popout horizontally
-        this.popoutEl.scrollLeft += e.deltaY > 0 ? 40 : -40;
       }
       return;
     }
     if (el.dataset.csz)   { this.emit("cszAdjust",   el.dataset.csz,   dir);     return; }
-    // For other buttons, scroll popout horizontally
-    this.popoutEl.scrollLeft += e.deltaY > 0 ? 40 : -40;
   }
   _onRClick(e) {
     e.preventDefault();

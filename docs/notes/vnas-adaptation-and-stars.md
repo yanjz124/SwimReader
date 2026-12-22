@@ -201,6 +201,17 @@ The picker's live position chips launch with `?tcp=`, since you can't type `.SO`
 exists. Verified: PCT no-tcp → `[1,2,3,4,5,6]` (flagged `activeMapGroupIsDefault`), `?tcp=3M` →
 `[22,23,24,25,3,26]`, `?tcp=1K` → `[37,38,39,40,4,3]`, all matching vNAS exactly.
 
+**An area needs a group too (2026-12-22).** Opening `?area=` without `?tcp=` still bound group 0,
+so PCT's Mount Vernon showed Chesapeake's maps. vNAS links an area to a map group only through its
+positions (`position.areaId` + `tcpId`, then `mapGroup.tcps`), and a tower area's positions sit under the
+tower's own facility (DCA), so `StarsBridge.AreaPositions` collects them across the ARTCC and
+`stars/maps.js pickGroup` decides. Over all 213 facilities, 648 areas: 559 resolve this way (35
+have positions in more than one group, starred wins); 89 have no usable position. `?tcp=` alone
+now also picks that position's area, and saved maps/center are kept per area. The slot count was
+wrong as well: a group has 38 (6 + 32), and stopping at 32 hid 441 bound buttons (345 in
+slots 33-36 at 63 facilities, 96 in 37-38 at 40), such as PCT Mount Vernon's 702, 703 and
+705-708.
+
 **A dead alias sat behind this.** `mapButtonAssignments` was bound once at module load, but both
 `selectMapGroup` and `loadProfileMaps` **reassign** `activeMapIds` rather than mutating it — so
 the alias pointed at a dead array from the first rebind. `applyProfile()` wrote a vNAS JSON

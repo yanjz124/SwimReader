@@ -496,23 +496,16 @@ function selectMapGroup() {
   // binding instead (or ?dgmaps=1 forced it). In that case the profile IS the binding and
   // there is no vNAS mapGroup to re-derive from, so leave it alone on sign-on.
   if (_profileMapsActive) return starsState.activeMapGroup;
-  const groups = starsState.mapGroups || [];
-  const me = (window.ownTcp && window.ownTcp() || "").trim().toUpperCase();
-  let group = null;
-  if (me && groups.length) {
-    group = groups.find(g => Array.isArray(g.tcps)
-      && g.tcps.some(t => (t || "").trim().toUpperCase() === me)) || null;
-  }
-  starsState.activeMapGroupIsDefault = !group;
-  if (!group) group = groups[0] || null;
+  // The position's group, else the group of the area on screen, else the first one published.
+  // Area matters because the picker opens "PCT, Mount Vernon" without signing on: that used to
+  // bind Chesapeake's maps (vNAS's first group) to every area's buttons.
+  const { group, source } = window.StarsMaps.pickGroup({
+    groups: starsState.mapGroups, tcps: starsState.tcps, positions: starsState.areaPositions,
+    areaId: starsState.area?.id, tcp: window.ownTcp && window.ownTcp(),
+  });
+  starsState.activeMapGroupIsDefault = source === "default";
   starsState.activeMapGroup = group;
-  // Length-38 nullable starsId array (matches DGScope TCP.DCBMapList): slots 1-6 are the
-  // inline MAP buttons, 7-32 the MAPS submenu, 33-38 reserved.
-  activeMapIds = Array(38).fill(null);
-  if (group && Array.isArray(group.mapIds)) {
-    for (let i = 0; i < Math.min(38, group.mapIds.length); i++)
-      activeMapIds[i] = (group.mapIds[i] != null) ? group.mapIds[i] : null;
-  }
+  activeMapIds = window.StarsMaps.slotIds(group);   // slots 1-6 inline MAP buttons, 7-38 the MAPS submenu
   return group;
 }
 
@@ -521,9 +514,10 @@ async function loadVideoMapsCatalog(starsConfig, vnasMaps) {
   // starsConfig.videoMapIds is the ordered list this facility uses.
   if (!Array.isArray(vnasMaps)) return;
   for (const m of vnasMaps) {
-    // Drop starsAlwaysVisible maps entirely (airport diagrams / towers /
-    // runways) — we don't render them.
-    if (m.starsAlwaysVisible) continue;
+    // starsAlwaysVisible maps are part of the display whatever is selected (CRC adaptation: the
+    // base map of a small facility, Palm Beach's airspace). Most are also tdmOnly, airport
+    // diagrams that CRC draws only in Top-Down mode, which this scope does not have.
+    if (m.starsAlwaysVisible && m.tdmOnly !== false) continue;
     videoMaps.push({
       id: m.id,
       name: m.name || "",
@@ -531,6 +525,7 @@ async function loadVideoMapsCatalog(starsConfig, vnasMaps) {
       starsId: m.starsId ?? null,
       category: (m.starsBrightnessCategory === "B") ? "B" : "A",
       visible: false,
+      always: !!m.starsAlwaysVisible,
       lines: null,        // lazy
       _loading: false,
     });
@@ -539,9 +534,7 @@ async function loadVideoMapsCatalog(starsConfig, vnasMaps) {
   // table. Each Mapgroup (CRCARTCC.cs:171-176) has:
   //   mapIds[38] → STARS map numbers for DCB slots 1..38
   //                slots 1..6   = inline MAP buttons on the main DCB page
-  //                slots 7..32  = MAPS submenu (26 buttons, per
-  //                              .stars-reference/GUIDE_MultipleVideoMaps.md:7)
-  //                slots 33..38 = unused by DCB toolbar (reserved)
+  //                slots 7..38  = MAPS submenu (32 buttons, CRC docs Fig. 4)
   //   tcps[]    → controller positions (e.g. "1S","1B","3M") this group
   //               applies to. Different positions in the same TRACON can
   //               and do see different DCB map layouts.
@@ -688,7 +681,7 @@ function drawVideoMapLines() {
     ctx.beginPath();
     for (const m of videoMaps) {
       if (m.category !== cat) continue;
-      if (!m.visible) continue;
+      if (!window.StarsMaps.isShown(m)) continue;
       if (m.lines === null) { ensureMapLoaded(m); continue; }
       for (const ln of m.lines) {
         const p1 = geoToScreen({ Latitude: ln.lat1, Longitude: ln.lon1 });
@@ -711,8 +704,7 @@ function drawVideoMapLines() {
 
 // DCB state — DGScope TCP.DCBMapList[38] (RadarWindow.cs:812-814, 3909, 3959):
 //   activeMapIds[0..5]  = inline MAP buttons on the main DCB page
-//   activeMapIds[6..31] = MAPS submenu (26 buttons)
-//   activeMapIds[32..37] = reserved/unused by DCB
+//   activeMapIds[6..37] = MAPS submenu (32 buttons)
 // Sourced from the vNAS Mapgroup matching the active TCP (per area /
 // position selection). A DGScope profile XML can still overwrite this when
 // loaded.
@@ -727,7 +719,7 @@ function dcbMapAt(i) {
   return videoMaps.find(m => m.starsId === starsId) || null;
 }
 function dcbSubmenuMapAt(i) {
-  // i ∈ [0..25] for MAPS submenu (offsets into activeMapIds[6..31]).
+  // i ∈ [0..31] for MAPS submenu (offsets into activeMapIds[6..37]).
   const starsId = activeMapIds[i + 6];
   if (starsId == null) return null;
   return videoMaps.find(m => m.starsId === starsId) || null;
@@ -3316,12 +3308,16 @@ async function bootstrap() {
     if (fac && fac.feedFacilityId) feedFacilityId = fac.feedFacilityId;
     const sc = fac && fac.starsConfiguration;
     const areas = (sc && Array.isArray(sc.areas)) ? sc.areas : [];
-    const areaSel = new URLSearchParams(location.search).get("area");
+    starsState.tcps = sc?.tcps || [];
+    starsState.areaPositions = fac?.areaPositions || [];
+    // ?area= picks the area; signing on with ?tcp= alone lands on the area that position works.
+    const areaSel = new URLSearchParams(location.search).get("area")
+      || window.StarsMaps.areaIdForTcp(starsState.tcps, starsState.areaPositions, ownTcp());
     let area = areas[0] || null;
     if (areaSel && areas.length) {
       const m = areas.find(a => a.id === areaSel ||
         (a.name || "").toUpperCase() === areaSel.toUpperCase());
-      if (m) area = m;
+      if (m) { area = m; starsState.areaChosen = true; }
     }
     starsState.area = area;
 
@@ -3454,7 +3450,10 @@ const starsState = Object.assign(window.starsState, {
   dcbMapAt,
   dcbSubmenuMapAt,
   mapGroups: [],
-  activeMapGroupIsDefault: false,   // true = no group matches the signed-on position
+  tcps: [],                         // vNAS TCPs, and every position that works one of our areas
+  areaPositions: [],
+  areaChosen: false,                // the area came from ?area= or ?tcp=, not the first one listed
+  activeMapGroupIsDefault: false,   // true = no group matches the signed-on position or the area
   activeMapGroup: null,
 });
 
@@ -3472,8 +3471,9 @@ function mountDcb() {
   // Debug: ?menu=MAPS|BRITE|AUX|SITE pre-opens submenu so headless tests can
   // screenshot each one without scripted clicks.
   const qMenu = new URLSearchParams(location.search).get("menu");
-  if (qMenu && ["MAIN","MAPS","BRITE","AUX","SITE"].includes(qMenu.toUpperCase()))
-    dcb.active = qMenu.toUpperCase();
+  if (qMenu && qMenu.toUpperCase() === "AUX") dcb.active = "AUX";
+  else if (qMenu && ["MAPS","BRITE","SITE","CHARSIZE"].includes(qMenu.toUpperCase()))
+    dcb.popout = dcb.popoutAnchorId = qMenu.toUpperCase();
   dcb.on("numAdjust", (id, dir) => handleNumAdjust(id, dir));
   dcb.on("rangeAdjust", (id, dir) => handleNumAdjust(id, dir));
   dcb.on("briteAdjust", (which, d) => handleBriteAdjust(which, d));
@@ -3574,7 +3574,11 @@ const STARS_PREFS_KEY = "stars.prefs.v1";
 // URL params still win (?maps= is applied at map load and is never overridden here), and an
 // incident replay never reads or writes this — reviewing an archive must not move your live view.
 const STARS_FACILITY_KEY = "stars.facility.v1";
-function facilityStateKey() { return `${ARTCC}/${FACILITY}`.toUpperCase(); }
+// An area picked by ?area= or ?tcp= has its own entry: each area has its own center and maps, and
+// one entry per facility reopened Mount Vernon on Chesapeake's.
+function facilityStateKey() {
+  return `${ARTCC}/${FACILITY}`.toUpperCase() + (starsState.areaChosen ? `/${starsState.area.id}` : "");
+}
 function validGeo(g) {
   return g && Number.isFinite(g.Latitude) && Number.isFinite(g.Longitude)
     && !(g.Latitude === 0 && g.Longitude === 0);
@@ -3818,9 +3822,9 @@ function handleMapToggle(starsId) {
   _afterPrefChange();
 }
 
-// ── Ctrl+F2 video map selector ─────────────────────────────────────────────
-// DGScope VideoMapSelector.cs: Ctrl+F2 opens a checked list of EVERY loaded map, sorted by number,
-// each check flipping VideoMap.Visible; Ctrl+F2 again closes it. The DCB only reaches maps bound
+// ── Ctrl+Shift+F2 video map selector ─────────────────────────────────────────────
+// DGScope VideoMapSelector.cs: a checked list of EVERY loaded map, sorted by number, each check
+// flipping VideoMap.Visible. DGScope has it on Ctrl+F2, which here is CRC's MAPS key. The DCB only reaches maps bound
 // to a button slot, so this is the way to show the rest. Web port: a floating panel with a filter
 // box (facilities carry 100+ maps) and CLEAR ALL.
 let _mapSel = null;
@@ -3870,14 +3874,14 @@ function toggleMapSelector() {
   _mapSel = document.createElement("div");
   _mapSel.id = "map-selector";
   _mapSel.innerHTML = `<div class="msel-head"><span>VIDEO MAPS</span><span class="msel-count"></span>
-      <button type="button" class="msel-x" title="Close (Ctrl+F2 / Esc)">X</button></div>
+      <button type="button" class="msel-x" title="Close (Ctrl+Shift+F2 / Esc)">X</button></div>
     <div class="msel-tools"><input type="text" placeholder="FILTER" spellcheck="false" autocomplete="off">
       <button type="button" class="msel-clear">CLEAR ALL</button></div>
     <div class="msel-list"></div>`;
   document.body.append(_mapSel);
   const input = _mapSel.querySelector("input");
   input.addEventListener("input", renderMapSelector);
-  // Keys typed here must not reach the preview area; Ctrl+F2 / Esc still close.
+  // Keys typed here must not reach the preview area; Ctrl+Shift+F2 / Esc still close.
   _mapSel.addEventListener("keydown", (e) => {
     if (e.key === "Escape" || (e.key === "F2" && e.ctrlKey)) { e.preventDefault(); closeMapSelector(); }
     e.stopPropagation();
@@ -3911,6 +3915,8 @@ function handleDcbClick(id) {
       if (window.pushUrlState) window.pushUrlState();
       _afterPrefChange();
       break;
+    case "MAPS_GEO":     window.StarsMaps.toggleList("GEO"); break;
+    case "MAPS_CURRENT": window.StarsMaps.toggleList("CURRENT"); break;
     case "DCB_TOP":    prefSet.DCBLocation = "Top"; break;
     case "DCB_LEFT":   prefSet.DCBLocation = "Left"; break;
     case "DCB_RIGHT":  prefSet.DCBLocation = "Right"; break;

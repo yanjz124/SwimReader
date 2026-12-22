@@ -499,6 +499,7 @@ class StarsBridge
                     starsId = map.TryGetProperty("starsId", out var sid) ? (int?)sid.GetInt32() : null,
                     starsBrightnessCategory = map.TryGetProperty("starsBrightnessCategory", out var bc) ? bc.GetString() : null,
                     starsAlwaysVisible = map.TryGetProperty("starsAlwaysVisible", out var av) && av.ValueKind == JsonValueKind.True,
+                    tdmOnly = map.TryGetProperty("tdmOnly", out var tdm) && tdm.ValueKind == JsonValueKind.True,
                 });
             }
         }
@@ -517,6 +518,7 @@ class StarsBridge
             location,
             visibilityCenters,
             positions,
+            areaPositions = AreaPositions(doc.RootElement.GetProperty("facility"), starsConfig),
             starsConfiguration = starsConfig,
             // Explicit, so a caller never has to infer "displayable" from a null config. The scope
             // route blocks non-STARS facilities before they get here, but the API is public.
@@ -975,6 +977,41 @@ class StarsBridge
                  .Select(x => x!.Trim().ToUpperInvariant())
                  .Distinct(StringComparer.OrdinalIgnoreCase)
                  .ToArray();
+    }
+
+    public sealed record AreaPosition(string AreaId, string TcpId, bool Starred);
+
+    /// <summary>
+    /// Every position in the ARTCC that works one of this STARS facility's areas. A tower's
+    /// positions sit under the tower's own facility (DCA) while the area and TCP they use belong
+    /// to the TRACON (PCT), so the TRACON's own list has none for its tower areas. The scope reads
+    /// this to give each area its map group.
+    /// </summary>
+    internal static List<AreaPosition> AreaPositions(JsonElement root, JsonElement? starsConfig)
+    {
+        var found = new List<AreaPosition>();
+        if (starsConfig is not { ValueKind: JsonValueKind.Object } sc
+            || !sc.TryGetProperty("areas", out var areas) || areas.ValueKind != JsonValueKind.Array)
+            return found;
+        var ids = areas.EnumerateArray()
+            .Select(a => a.TryGetProperty("id", out var id) ? id.GetString() : null)
+            .OfType<string>().ToHashSet();
+        void Walk(JsonElement fac)
+        {
+            if (fac.TryGetProperty("positions", out var ps) && ps.ValueKind == JsonValueKind.Array)
+                foreach (var p in ps.EnumerateArray())
+                {
+                    if (!p.TryGetProperty("starsConfiguration", out var c) || c.ValueKind != JsonValueKind.Object) continue;
+                    if (!c.TryGetProperty("areaId", out var a) || a.GetString() is not { } areaId || !ids.Contains(areaId)) continue;
+                    if (!c.TryGetProperty("tcpId", out var t) || t.GetString() is not { } tcpId) continue;
+                    found.Add(new AreaPosition(areaId, tcpId,
+                        p.TryGetProperty("starred", out var s) && s.ValueKind == JsonValueKind.True));
+                }
+            if (fac.TryGetProperty("childFacilities", out var kids) && kids.ValueKind == JsonValueKind.Array)
+                foreach (var k in kids.EnumerateArray()) Walk(k);
+        }
+        Walk(root);
+        return found;
     }
 
     private static JsonElement? FindFacility(JsonElement node, string targetId)

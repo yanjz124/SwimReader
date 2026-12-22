@@ -383,7 +383,7 @@ dotnet build tools/SwimServer
 Frontend module tests (node 20+, no dependencies): `npm run test:js` runs `tests/js/*.test.js`
 with node's own runner, also in CI. They cover the pure modules that load in node
 (`eram/stca.js`, `tbfm/tgui-model.js`, `tfdm/taxi-seq.js`, `shared/datis-parse.js`,
-`tdls/pdc-parse.js`, `shared/auto-offset.js`, `ids/ids-model.js`, `eram/toolbar-model.js`, `asdex/targets.js`, `stars/emergency.js`, `stars/intrail.js`, `stars/history.js`, `tsd/tcf.js`,
+`tdls/pdc-parse.js`, `shared/auto-offset.js`, `ids/ids-model.js`, `eram/toolbar-model.js`, `asdex/targets.js`, `stars/emergency.js`, `stars/intrail.js`, `stars/history.js`, `stars/maps.js`, `tsd/tcf.js`,
 `tsd/runway-layout.js`, `edst/templates.js`, `tsd/overlays.js`, `tfm/poet-map.js`, `tfm/poet-mapov.js`, `tfm/poet-model.js`, `tfm/gif.js`);
 `tests/js/load.js` loads one the way a page does and returns its global. A new pure module
 gets a test file there.

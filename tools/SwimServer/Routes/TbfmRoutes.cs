@@ -189,8 +189,9 @@ static class TbfmRoutes
 
         // The TGUI's Traffic Count history and Delay Reporting (TI 6480.10G 2.3.15, 2.3.40,
         // 2.3.63): one airport's recorded metered flights for the last `hours` (1-48, default 24)
-        // or one UTC `date`, plus the days on file. Cached a minute, since it re-reads day files.
-        app.MapGet("/api/tbfm/history/{apt}", (HttpContext c, string apt) =>
+        // or one UTC `date`, plus the days on file. Built in the background like the accuracy report: a
+        // cold read of the day files outran Cloudflare's 100 s (DEN, 2026-12-22).
+        app.MapGet("/api/tbfm/history/{apt}", async (HttpContext c, string apt) =>
         {
             if (ctx.Flow is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
             apt = (apt ?? "").Trim().ToUpperInvariant();
@@ -212,19 +213,14 @@ static class TbfmRoutes
                 to = now.AddHours(3); from = now.AddHours(-hours);
             }
             bool reveal = LaddService.Reveal(c);
-            var key = $"hist|{apt}|{date}|{c.Request.Query["hours"]}|{reveal}";
-            if (_histCache.TryGetValue(key, out var hit) && now - hit.At < TimeSpan.FromSeconds(60))
-                return Results.Json(hit.Body, ctx.JsonOpts);
-            var body = (object)new
+            var body = await _history.Get($"{apt}|{date}|{(to - from).TotalHours}|{reveal}", () => new
             {
                 apt, from, to, ts = now,
                 days = ctx.Flow.Days(31),
-                flights = TguiHistory.Rows(ctx.Flow.Read(TguiHistory.DayFiles(from, to)), ctx.Flow.OpenSnapshot(),
+                flights = TguiHistory.Rows(ctx.Flow.Read(TguiHistory.DayFiles(from, to), apt), ctx.Flow.OpenSnapshot(),
                     apt, from, to, cs => LaddService.MaskCallsign(cs, null, reveal) ?? cs),
-            };
-            if (_histCache.Count > 100) _histCache.Clear();
-            _histCache[key] = (now, body);
-            return Results.Json(body, ctx.JsonOpts);
+            });
+            return Results.Json(body ?? new { building = true }, ctx.JsonOpts);
         });
 
         app.MapGet("/tbfm/report", async (HttpContext c) => await Page(c, ctx, "report.html"));
@@ -257,7 +253,8 @@ static class TbfmRoutes
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _reportCache = new();
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _histCache = new();
+    private static readonly SlowReports _history = new(fresh: TimeSpan.FromMinutes(1), patience: TimeSpan.FromSeconds(20),
+        staleLimit: TimeSpan.FromMinutes(5));
 
     private static readonly SlowReports _accuracy = new(fresh: TimeSpan.FromMinutes(15), patience: TimeSpan.FromSeconds(20));
 

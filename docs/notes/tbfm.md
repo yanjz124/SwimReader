@@ -429,6 +429,11 @@ date have no meter fix times, so the page falls back to the runway STA for them.
 count rules live in the page (`TguiModel.delayPeriods`, `countBins`, node-tested), because the
 threshold and closeout are each TGUI user's settings.
 
+It is built through `SlowReports` too (2026-12-22): a cold read for DEN outran Cloudflare's 100 s and
+came back as a 524, because it parsed every airport's lines and held the request while it did. Now only
+the asked airport's lines are parsed, a slow read answers `{building: true}` and the window asks again,
+and an answer over 5 minutes old is never served.
+
 ## Prediction accuracy (`/tbfm/accuracy`, `/tbfm/{apt}/accuracy`)
 
 How close TBFM's runway STA and ETA and TFMS's ETA came to the actual landing. `PredictionReport`

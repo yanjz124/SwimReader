@@ -9,9 +9,10 @@ namespace SwimServer;
 /// (2026-12-22) and Cloudflare gives up at 100, so the first visitor got an error, and each retry
 /// started the same read again. Here a request waits only the given patience; after that
 /// it is told the report is still building and the page asks again. An answer past
-/// its fresh time is still served while its replacement is built.</para>
+/// its fresh time is still served while its replacement is built, unless it is older than
+/// <paramref name="staleLimit"/>.</para>
 /// </summary>
-sealed class SlowReports(TimeSpan fresh, TimeSpan patience, int keep = 60)
+sealed class SlowReports(TimeSpan fresh, TimeSpan patience, int keep = 60, TimeSpan? staleLimit = null)
 {
     private sealed class Entry { public object? Body; public DateTime At; public Task? Running; public Exception? Error; }
 
@@ -30,6 +31,7 @@ sealed class SlowReports(TimeSpan fresh, TimeSpan patience, int keep = 60)
         lock (e)
         {
             if (e.Body != null && DateTime.UtcNow - e.At < fresh) return e.Body;
+            if (staleLimit is { } max && DateTime.UtcNow - e.At > max) e.Body = null;
             run = e.Running ??= Task.Run(() => Build(e, build));
             if (e.Body != null) return e.Body;
         }

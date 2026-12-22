@@ -323,9 +323,16 @@
             if (dir.includes('n')) { hh = Math.max(90, h0 - dy); y = Math.max(0, y0 + h0 - hh); }
             Object.assign(el.style, { left: x + 'px', top: y + 'px', width: ww + 'px', height: hh + 'px' });
         };
-        const up = () => { shield.hidden = true; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
+        // pointercancel too: the browser can take a touch over, and a shield left up blocks every tap.
+        const up = () => {
+            shield.hidden = true;
+            removeEventListener('pointermove', mv);
+            removeEventListener('pointerup', up);
+            removeEventListener('pointercancel', up);
+        };
         addEventListener('pointermove', mv);
         addEventListener('pointerup', up);
+        addEventListener('pointercancel', up);
     }
     $('showDesk').onclick = () => {
         const ws = window.TfmWs && window.TfmWs.minimizeAll ? window.TfmWs : null;
@@ -473,7 +480,7 @@
     }
     document.querySelectorAll('.pmenu').forEach(b => {
         b.addEventListener('click', () => openPanelMenu(b));
-        b.addEventListener('pointerenter', () => { if (menuOwner && menuOwner.classList.contains('pmenu') && menuOwner !== b) openPanelMenu(b); });
+        b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch' && menuOwner && menuOwner.classList.contains('pmenu') && menuOwner !== b) openPanelMenu(b); });
     });
     document.addEventListener('pointerdown', e => { if (!e.target.closest('.gmenu') && !e.target.closest('.pmenu') && !e.target.closest('.bm')) hideMenu(); });
     addEventListener('keydown', e => { if (e.key === 'Escape') hideMenu(); });
@@ -509,8 +516,16 @@
         if (a.svg) d.querySelector('.img').style.backgroundImage = `url(/desktop/icons/${a.svg}.svg)`;
         d.querySelector('.lbl').textContent = a.name.replace(/\.\.\.$/, '');
         d.title = (a.desc ? a.desc + '. ' : '') + 'Double-click to open.';
-        d.addEventListener('pointerdown', () => { scope.querySelectorAll('.dicon.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); });
-        d.addEventListener('dblclick', () => launch(a));
+        // A finger opens with one tap: touch browsers don't reliably send dblclick, so a phone in
+        // "desktop site" mode or a tablet could open nothing. A mouse or pen still double-clicks.
+        let touch = false, tapped = 0;
+        d.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; scope.querySelectorAll('.dicon.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); });
+        d.addEventListener('click', e => {
+            if (!touch || e.timeStamp - tapped < 700) return;   // the second tap of a double tap
+            tapped = e.timeStamp;
+            launch(a);
+        });
+        d.addEventListener('dblclick', () => { if (!touch) launch(a); });
         d.addEventListener('keydown', e => { if (e.key === 'Enter') launch(a); });
         return d;
     }

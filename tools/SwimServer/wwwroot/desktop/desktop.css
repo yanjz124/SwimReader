@@ -166,3 +166,13 @@ html.gtk-dark .fmstat { color: #a8a8a2; }
 .xw .xbody iframe { background: var(--g-bg); }
 .xw .xbody.loading { background: var(--g-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='20'%3E%3Ctext x='80' y='14' font-family='DejaVu Sans,Verdana,sans-serif' font-size='12' fill='%23777' text-anchor='middle'%3ELoading...%3C/text%3E%3C/svg%3E") center / 160px 20px no-repeat; }
 .xw .xbody.loading iframe { background: transparent; }
+
+/* ── Touch: a phone in "desktop site" mode, or a tablet ── */
+/* a drag on a title bar or edge moves the window instead of scrolling the page */
+.xt, .xh { touch-action: none; }
+.dicon, .pmenu, .gmenu .gi { touch-action: manipulation; }   /* no double-tap zoom */
+@media (pointer: coarse) {
+    .xt { height: 32px; }
+    .xt button { width: 34px; height: 30px; }
+    .gmenu .gi { padding-top: 9px; padding-bottom: 9px; }
+}

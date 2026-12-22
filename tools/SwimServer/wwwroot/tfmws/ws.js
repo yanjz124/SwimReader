@@ -405,10 +405,12 @@
             shield.hidden = true;
             window.removeEventListener('pointermove', mv);
             window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', up);
             if (moved) save();
         };
         window.addEventListener('pointermove', mv);
         window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);   // a touch the browser took over: drop the shield
     }
 
     // ── Menus (GNOME panel menus and the window menu) ───────────────────────
@@ -494,7 +496,7 @@
     }
     if (!D) document.querySelectorAll('.pmenu').forEach(b => {
         b.addEventListener('click', e => { e.stopPropagation(); openPanelMenu(b); });
-        b.addEventListener('pointerenter', () => { if (menuOwner && menuOwner.classList.contains('pmenu') && menuOwner !== b) openPanelMenu(b); });
+        b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch' && menuOwner && menuOwner.classList.contains('pmenu') && menuOwner !== b) openPanelMenu(b); });
     });
     document.addEventListener('pointerdown', e => { if (!e.target.closest('.gmenu') && !e.target.closest('.pmenu') && !e.target.closest('.bm')) hideMenu(); });
     window.addEventListener('blur', () => {

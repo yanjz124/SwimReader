@@ -47,6 +47,11 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   viewport (≤760 px wide or ≤480 px high) to `/cards`, the old card page, unchanged
   (`?desktop` overrides). `shared/gtk.js` adds `html.gtk` only off mobile, and `shared/gtk.css`
   restyles only under that class, so the old theme CSS stays and must not be deleted.
+- **The desktop works by touch** (user, 12-22). A phone with "Desktop site" on, or an iPad, reports a
+  desktop browser and gets this page, and its icons used to open only on `dblclick`, which touch
+  browsers don't reliably send. One tap opens an icon; a mouse still double-clicks. Window drags also
+  end on `pointercancel`, or the drag shield stays up and blocks every tap. New controls here must not
+  depend on hover or double-click alone.
 - **Dark theme** (user, 12-21): System > Dark Theme, kept per browser in localStorage
   `swim.gtkDark`. `shared/gtk.js` sets `html.gtk-dark`; the palette lives in
   `shared/gtk-theme.css` (light and dark variables). Every GTK rule (`shared/gtk.css`, each

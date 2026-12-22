@@ -247,4 +247,21 @@ public class PostOpsTests
         Assert.Equal(new[] { "ZAA", "ZBB" }, b.CentersAlong(new List<(double, double)> { (32, -89), (32, -81) }));
         Assert.InRange(ArtccBounds.PathNm(new List<(double, double)> { (32, -89), (33, -89) }), 59.9, 60.1);
     }
+
+    [Theory]
+    [InlineData("KDEN", null, true)]
+    [InlineData("DEN", null, true)]
+    [InlineData("ATL,DEN", null, true)]
+    [InlineData("ATL", null, false)]
+    [InlineData(null, "UAL1", true)]
+    [InlineData(null, "UAL2", false)]
+    [InlineData(null, null, true)]
+    public void MayMatch_OnlyTurnsDownLinesThatCannotMatch(string? arr, string? aid, bool want)
+    {
+        var f = new PostOpsFlight { Aid = "UAL1", Dep = "IAD", Arr = "DEN" };
+        var line = System.Text.Json.JsonSerializer.Serialize(f, PostOpsRecorder.Json);
+        var q = new PostOpsReport.Query(null, arr, null, null, aid, null, null, null, null);
+        Assert.Equal(want, PostOpsReport.MayMatch(line, q));
+        Assert.True(PostOpsReport.MayMatch(line, q) || !PostOpsReport.Matches(f, q));
+    }
 }

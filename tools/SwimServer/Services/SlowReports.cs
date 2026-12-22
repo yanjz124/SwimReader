@@ -44,6 +44,9 @@ sealed class SlowReports(TimeSpan fresh, TimeSpan patience, int keep = 60, TimeS
         }
     }
 
+    /// <summary>Drop an answer that should not be reused.</summary>
+    public void Forget(string key) => _entries.TryRemove(key, out _);
+
     private async Task Build(Entry e, Func<object> build)
     {
         await _one.WaitAsync();

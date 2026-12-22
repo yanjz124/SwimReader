@@ -745,9 +745,7 @@
         searchAbort = new AbortController();
         let data;
         try {
-            const r = await fetch('/api/tfm/postops/advchart?' + p, { signal: searchAbort.signal });
-            data = await r.json();
-            if (!r.ok) throw new Error(data.error || 'failed');
+            data = await getPostops('/api/tfm/postops/advchart?' + p, searchAbort.signal);
         } catch (e) { closeWin('exec'); status(e && e.name === 'AbortError' ? 'Search interrupted.' : 'Search failed.'); if (e && e.name !== 'AbortError') alertBox('POET', e.message); return; }
         finally { searchAbort = null; }
         closeWin('exec');
@@ -987,6 +985,18 @@
             <div class="btns"><button class="pt-btn" data-b="cancel">Cancel</button></div></div>`;
         b.querySelector('[data-b=cancel]').onclick = () => { if (searchAbort) searchAbort.abort(); };
     }
+    // The server answers {building:true} while it is still reading the day files; ask again until
+    // it is done or the search is canceled.
+    async function getPostops(url, signal) {
+        for (;;) {
+            const r = await fetch(url, { signal });
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.error || 'Search failed.');
+            if (!d.building) return d;
+            await new Promise(done => setTimeout(done, 2000));
+            if (signal && signal.aborted) throw new DOMException('Canceled', 'AbortError');
+        }
+    }
     async function runSearch(restore) {
         if (!restore && (S.page === 'flight' || S.page === 'airspace' || S.page === 'summary')) S.mode = S.page === 'airspace' ? 'airspace' : 'flight';
         const air = S.mode === 'airspace';
@@ -1001,9 +1011,7 @@
         searchAbort = new AbortController();
         let data;
         try {
-            const r = await fetch('/api/tfm/postops?' + p, { signal: searchAbort.signal });
-            data = await r.json();
-            if (!r.ok) throw new Error(data.error || 'Search failed.');
+            data = await getPostops('/api/tfm/postops?' + p, searchAbort.signal);
         } catch (e) {
             closeWin('exec'); status(e && e.name === 'AbortError' ? 'Search interrupted.' : 'Search failed.');
             if (e && e.name !== 'AbortError' && e.message) alertBox('POET', e.message);
@@ -1070,7 +1078,7 @@
     async function ensureFlights(key) {
         if (S.groupFlights[key]) return S.groupFlights[key];
         try {
-            const d = await (await fetch('/api/tfm/postops?' + queryParams({ group: key, limit: 2000 }))).json();
+            const d = await getPostops('/api/tfm/postops?' + queryParams({ group: key, limit: 2000 }));
             S.groupFlights[key] = d.flights || [];
         } catch { S.groupFlights[key] = []; }
         return S.groupFlights[key];
@@ -2177,7 +2185,7 @@
     // ---- Start: POET Home, or a shared search from the URL ----
     (async () => {
         try {
-            const d = await (await fetch('/api/tfm/postops?days=1&limit=1')).json();
+            const d = await (await fetch('/api/tfm/postops?info=1')).json();
             if (d.available) S.avail = d.available;
             if (d.enabled === false) status('Post-ops recorder is off.');
         } catch { /* Home still opens */ }

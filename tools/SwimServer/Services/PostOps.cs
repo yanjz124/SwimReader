@@ -24,7 +24,7 @@ using System.Text.Json.Serialization;
 /// <para>POET's Distance metric (filed versus flown track length) is not computed.</para>
 ///
 /// <para>Only legs that departed are written. A leg is closed 20 minutes after TFMS stops sending
-/// it, or 15 minutes after its runway arrival. History starts at deploy.</para>
+/// it, or 15 minutes after its runway arrival, and written once. History starts at deploy.</para>
 /// </summary>
 sealed class PostOpsFlight
 {
@@ -69,10 +69,16 @@ sealed class PostOpsRecorder
     public static readonly TimeSpan AfterOn = TimeSpan.FromMinutes(15);
     public const int KeepDays = 90;
     private const string PendingFile = "postops-pending.json";
+    private const string ClosedFile = "postops-closed.json";
+    /// <summary>How long a written leg is remembered after TFMS last sent it.</summary>
+    public static readonly TimeSpan Remember = TimeSpan.FromHours(3);
 
     private readonly string _dir;
     private readonly Func<string, string, string, PostOpsJoin?>? _join;
     private readonly Dictionary<(string, string, string), PostOpsFlight> _open = new();
+    // Legs already written. TFMS keeps sending a flight long after it lands, and without this each
+    // pass reopened the leg and wrote it again (up to 48 copies of one landing, 2026-12-22).
+    private readonly Dictionary<(string, string, string), Closed> _closed = new();
     private readonly object _lock = new();
     private long _written;
 
@@ -81,6 +87,17 @@ sealed class PostOpsRecorder
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
+
+    private sealed record Closed(string Aid, string Dep, string Arr, DateTime? Off, DateTime? On, DateTime Seen);
+
+    /// <summary>Whether two sightings of one callsign and city pair are the same leg: arrivals (or,
+    /// when either has none, departures) within an hour, since TFMS may correct a time.</summary>
+    public static bool SameLeg(DateTime? off1, DateTime? on1, DateTime? off2, DateTime? on2)
+    {
+        static bool Near(DateTime a, DateTime b) => (a - b).Duration() < TimeSpan.FromHours(1);
+        if (on1 is { } a && on2 is { } b) return Near(a, b);
+        return off1 is { } c && off2 is { } d && Near(c, d);
+    }
 
     public PostOpsRecorder(string dir, Func<string, string, string, PostOpsJoin?>? join)
     {
@@ -99,6 +116,11 @@ sealed class PostOpsRecorder
             foreach (var s in samples)
             {
                 var key = (s.Aid.ToUpperInvariant(), s.Dep, s.Arr);
+                if (_closed.TryGetValue(key, out var was) && SameLeg(was.Off, was.On, s.Off, s.On))
+                {
+                    _closed[key] = was with { Seen = now };
+                    continue;
+                }
                 if (!_open.TryGetValue(key, out var o))
                     _open[key] = o = new PostOpsFlight { Aid = s.Aid.ToUpperInvariant(), Dep = s.Dep, Arr = s.Arr, First = now };
                 o.Last = now;
@@ -146,6 +168,12 @@ sealed class PostOpsRecorder
             }
         // A leg that never left the ground is not a flown leg.
         done.RemoveAll(o => o.Off == null && o.On == null);
+        lock (_lock)
+        {
+            foreach (var o in done) _closed[(o.Aid, o.Dep, o.Arr)] = new(o.Aid, o.Dep, o.Arr, o.Off, o.On, now);
+            foreach (var k in _closed.Where(kv => now - kv.Value.Seen > Remember).Select(kv => kv.Key).ToList())
+                _closed.Remove(k);
+        }
         return done;
     }
 
@@ -176,12 +204,22 @@ sealed class PostOpsRecorder
             .Take(Math.Max(1, days)).ToList();
     }
 
-    /// <summary>Every recorded PostOpsFlight in the given day files, one per flight: a crash after an
-    /// append but before the pending save closes the same flight twice (see
-    /// <see cref="SwimServer.JsonlFile.DistinctBy"/>). Lines <paramref name="want"/> turns down are
-    /// skipped without being parsed.</summary>
-    public IEnumerable<PostOpsFlight> Read(IEnumerable<string> days, Func<string, bool>? want = null) =>
-        SwimServer.JsonlFile.DistinctBy(ReadAll(days, want), o => o.Aid + "|" + o.Dep + "|" + o.Arr + "|" + o.First.Ticks);
+    /// <summary>Every recorded PostOpsFlight in the given day files, one per flight. Files written
+    /// before the recorder remembered closed legs hold many copies of each landing; the first copy
+    /// is kept, because only it saw the whole flight (first arrival fix, holding). Lines
+    /// <paramref name="want"/> turns down are skipped without being parsed.</summary>
+    public IEnumerable<PostOpsFlight> Read(IEnumerable<string> days, Func<string, bool>? want = null)
+    {
+        var seen = new Dictionary<(string, string, string), List<(DateTime? Off, DateTime? On)>>();
+        foreach (var o in ReadAll(days, want))
+        {
+            var key = (o.Aid, o.Dep, o.Arr);
+            if (!seen.TryGetValue(key, out var legs)) seen[key] = legs = new(1);
+            if (legs.Any(l => SameLeg(l.Off, l.On, o.Off, o.On))) continue;
+            legs.Add((o.Off, o.On));
+            yield return o;
+        }
+    }
 
     private IEnumerable<PostOpsFlight> ReadAll(IEnumerable<string> days, Func<string, bool>? want)
     {
@@ -210,15 +248,31 @@ sealed class PostOpsRecorder
     public void SavePending(string cacheDir)
     {
         List<PostOpsFlight> list;
-        lock (_lock) list = _open.Values.ToList();
-        var path = Path.Combine(cacheDir, PendingFile);
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(list, Json));
-        File.Move(tmp, path, overwrite: true);
+        List<Closed> closed;
+        lock (_lock) { list = _open.Values.ToList(); closed = _closed.Values.ToList(); }
+        Save(PendingFile, list);
+        Save(ClosedFile, closed);
+
+        void Save<T>(string file, T what)
+        {
+            var path = Path.Combine(cacheDir, file);
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(what, Json));
+            File.Move(tmp, path, overwrite: true);
+        }
     }
 
     public void LoadPending(string cacheDir)
     {
+        var closedPath = Path.Combine(cacheDir, ClosedFile);
+        if (File.Exists(closedPath))
+            try
+            {
+                var closed = JsonSerializer.Deserialize<List<Closed>>(File.ReadAllText(closedPath), Json);
+                lock (_lock)
+                    foreach (var c in closed ?? new()) _closed[(c.Aid, c.Dep, c.Arr)] = c;
+            }
+            catch (Exception ex) { Console.WriteLine($"[POSTOPS] closed legs load failed: {ex.Message}"); }
         var path = Path.Combine(cacheDir, PendingFile);
         if (!File.Exists(path)) return;
         try

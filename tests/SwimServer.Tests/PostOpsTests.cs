@@ -97,6 +97,39 @@ public class PostOpsTests
     }
 
     [Fact]
+    public void ALandedFlightTfmsKeepsSendingIsWrittenOnce()
+    {
+        string dir = TempDir(), cache = TempDir();
+        var rec = new PostOpsRecorder(dir, null);
+        var on = T0.AddMinutes(100);
+        for (int m = 100; m < 400; m++) rec.Tick(new[] { S(off: T0, on: on) }, T0.AddMinutes(m));
+        rec.SavePending(cache);
+        rec = new PostOpsRecorder(dir, null);   // a restart remembers it too
+        rec.LoadPending(cache);
+        for (int m = 400; m < 430; m++) rec.Tick(new[] { S(off: T0, on: on.AddMinutes(1)) }, T0.AddMinutes(m));
+        Assert.Single(File.ReadAllLines(Path.Combine(dir, "2026-12-20.jsonl")));
+
+        // The same callsign and city pair later in the day is another leg.
+        rec.Tick(new[] { S(off: T0.AddMinutes(420), on: T0.AddMinutes(520)) }, T0.AddMinutes(540));
+        Assert.Equal(2, File.ReadAllLines(Path.Combine(dir, "2026-12-20.jsonl")).Length);
+        Assert.Equal(2, rec.Read(rec.Days(7)).Count());
+    }
+
+    [Fact]
+    public void RepeatedCopiesOnFileReadAsOneLegAndTheFirstWins()
+    {
+        var dir = TempDir();
+        var copies = Enumerable.Range(0, 40).Select(i => System.Text.Json.JsonSerializer.Serialize(new PostOpsFlight
+        {
+            Aid = "DAL123", Dep = "BOS", Arr = "ATL", First = T0.AddMinutes(i), Last = T0.AddMinutes(i),
+            Off = T0, On = T0.AddMinutes(100), FixFirst = i == 0 ? "CHPPR" : "HOBTT", FixLast = "HOBTT",
+        }, PostOpsRecorder.Json));
+        File.WriteAllLines(Path.Combine(dir, "2026-12-20.jsonl"), copies);
+        var rec = new PostOpsRecorder(dir, null);
+        Assert.Equal("CHPPR", Assert.Single(rec.Read(rec.Days(7))).FixFirst);
+    }
+
+    [Fact]
     public void TickWritesTheArrivalDayAndReadsItBack()
     {
         var dir = TempDir();

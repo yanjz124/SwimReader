@@ -587,6 +587,13 @@ Metrics"; not in the repo). Once a minute every TFMS flight that departed or is 
 into one record per (callsign, departure, arrival); a leg is written to `postops/YYYY-MM-DD.jsonl`
 (UTC day of arrival) 15 min after its runway arrival or 20 min after TFMS stops sending it, and
 only if it departed. Kept 90 days; open legs in `flight-cache/postops-pending.json`.
+- **A leg is written once** (since 2026-12-22). TFMS keeps sending a flight long after it lands, and
+  until then every pass reopened the settled leg and wrote it again: one DEN landing was on file 48
+  times, one day of DEN arrivals read as 13,602 flights, and the first search after a restart took
+  13 minutes. Written legs are now remembered until TFMS has been silent on them for 3 h
+  (`flight-cache/postops-closed.json` carries them over a restart). `Read` keeps the first copy of a
+  leg (same callsign and city pair, landing within an hour), so older day files count right too, but
+  12-19 to 12-22 stay large and slow to read. Counts and averages seen in POET before this were wrong.
 - **Planned** OFF/ON are TFMS's `originalDeparture`/`originalArrival`, else the first ETD/ETA
   seen. POET's plan is ETMS-modeled from the filed plan, so these approximate it.
 - **Actual** OFF/ON are TFMS runway times, else SFDPS's actual departure (joined at close by

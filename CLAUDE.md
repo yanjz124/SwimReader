@@ -81,6 +81,7 @@ date hold the same material.)
 | API Reference (`/api-docs`) | [`api-reference.md`](docs/notes/api-reference.md) |
 | Installable app: PWA + Android shell (`mobile/`) | [`pwa-android.md`](docs/notes/pwa-android.md) |
 | Deployment on the Raspberry Pi: host, services, auto-deploy, logging, Cloudflare | [`deployment-pi.md`](docs/notes/deployment-pi.md) |
+| Moving to the PC server: checklist, and why no x64 build is needed | [`server-move.md`](docs/notes/server-move.md) |
 | Replay recording and playback: storage, crash safety, seek, pacing, the replay clock | [`replay.md`](docs/notes/replay.md) |
 
 ## Architecture Overview

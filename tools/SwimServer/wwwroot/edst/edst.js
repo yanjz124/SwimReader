@@ -204,6 +204,11 @@
         status: 'Channel status is ERAM-internal', outage: 'Service outages are ERAM-internal',
         fel: 'Flight events are not on our SWIM feeds',
     };
+    // New (vEDST EdstHeader): list counts are two digits (ACL 07, SIG 02).
+    // Title pieces: vEDST's WindowTitleBar sets them 24 px apart (12 px margins); the manual's
+    // figures spread them wider.
+    const TGAP = NEW ? '   ' : '        ';
+    const cnt = (n) => NEW ? String(n).padStart(2, '0') : n;
     function renderToolbar() {
         const aclN = [...aclRows.keys()].filter((g) => !(S.ent[g] || {}).gone && !(S.ent[g] || {}).del).length;
         const depN = [...depRows.keys()].filter((g) => !(S.dent[g] || {}).gone && !(S.dent[g] || {}).del).length;
@@ -214,8 +219,8 @@
         const row1 =
             btn('arrow', S.tbBottom ? '&#8593;' : '&#8595;', 'arrow', 'Move the toolbar') +
             btn('more', 'MORE', 'more ' + (S.tbMore ? 'shown' : ''), 'Show or hide the second toolbar row') +
-            btn('acl', `ACL<span class="n">${aclN}</span>`, shown('acl')) +
-            btn('dep', `DEP<span class="n">${depN}</span>`, shown('dep')) +
+            btn('acl', `ACL<span class="n">${cnt(aclN)}</span>`, shown('acl')) +
+            btn('dep', `DEP<span class="n">${cnt(depN)}</span>`, shown('dep')) +
             btn('gpd', 'GPD', shown('gpd'), 'Graphic Plan Display') +
             btn('plans', 'PLANS', shown('plans') + (readouts.length || trials.length ? '' : ' empty'), 'Plans Display') +
             btn('wx', 'WX<br>REPORT', 'two ' + shown('wx'), 'Weather Station Report (METARs)') +
@@ -224,7 +229,8 @@
             (NEW ? ['CPDLC<br>ADV', 'CPDLC<br>HIST', 'CPDLC<br>MSGOUT'].map((l) => `<div class="tb na two" title="No CPDLC on our feeds">${l}</div>`).join('') : '') +
             btn('keepall', 'KEEP<br>ALL', 'two ' + (S.keepAll ? 'on' : '')) +
             `<div class="tbgap"></div>` +
-            na('status', 'STATUS', 'c') + na('outage', 'OUTAGE', 'c') +
+            (NEW ? na('status', 'STATUS<br>ACTIVE', 'two') + na('outage', `OUTAGE<br>${esc(SEC.padStart(2, '0'))}`, 'two')
+                : na('status', 'STATUS', 'c') + na('outage', 'OUTAGE', 'c')) +
             `<div class="tb static clock" id="clock"></div>` +
             btn('nonadsb', 'NON-<br>ADSB', 'two ' + (S.nonAdsb ? 'on' : ''), 'Show the coral A for flights whose plan has no ADS-B out') +
             (NEW ? '<div class="tb na two" title="No satellite communications on our feeds">SAT<br>COMM</div>' : '') +
@@ -726,7 +732,7 @@
     function aclTitle() {
         const sort = (S.acl.sectorFirst ? 'Sector/' : '') + SORT_NAMES[S.acl.sort];
         acl.querySelector('.tt').textContent =
-            `${aclOld ? 'OLD ' : ''}Aircraft List        ${sort}        ${S.acl.manual ? 'Manual' : 'Automatic'}`;
+            [`${aclOld ? 'OLD ' : ''}Aircraft List`, sort, S.acl.manual ? 'Manual' : 'Automatic'].join(TGAP);
     }
     function aclMenu() {
         const m = acl.querySelector('.vmenu');
@@ -735,7 +741,7 @@
             `<span class="mb ${sel ? '' : 'off'}" data-a="plan">Plan Options...</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="hold" title="Hold Data Menu (kept in this browser)">Hold...</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="show" title="Flight plan readout, and its route on the GPD">Show</span>` +
-            `<span class="mb ${sel ? '' : 'off'}" data-a="showall" title="Route and every alert on the GPD">Show All</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="showall" title="Route and every alert on the GPD">Show ${NEW ? 'ALL' : 'All'}</span>` +
             `<span class="mb" data-a="sort">Sort...</span>` +
             `<span class="mb" data-a="tools">Tools...</span>` +
             `<span class="mb" data-a="post">Posting Mode</span>` +
@@ -951,7 +957,7 @@
         };
         const h = S.acl.hOpen ? part(r.hdg, e.sh, fmtHdg, true) : '';
         const sp = S.acl.sOpen ? part(r.spd, e.ss, fmtSpd, false) : '';
-        return `<span class="hs" data-hs="1">${h}/${sp}</span>`;
+        return `<span class="hs" data-hs="1"><span data-hpart="h">${h}</span>/<span data-hpart="s">${sp}</span></span>`;
     }
 
     function routeCell(r, e) {
@@ -1100,7 +1106,7 @@
     const dep = makeView('dep', '');
     function depTitle() {
         dep.querySelector('.tt').textContent =
-            `Departure List        ${SORT_NAMES[S.dep.sort]}        ${S.dep.manual ? 'Manual' : 'Automatic'}`;
+            ['Departure List', SORT_NAMES[S.dep.sort], S.dep.manual ? 'Manual' : 'Automatic'].join(TGAP);
     }
     function depMenu() {
         dep.querySelector('.vmenu').innerHTML =
@@ -1141,7 +1147,7 @@
         dep.querySelector('.vhead').innerHTML =
             `<span class="c c-bk">&#10003;</span>` +
             (S.nonAdsb ? `<span class="c c-ad"></span>` : '') +
-            `<span class="c c-pt">P Time</span>` +
+            `<span class="c c-pt">${NEW ? 'P-Time' : 'P Time'}</span>` +
             `<span class="c c-id">Flight ID</span>` +
             `<span class="c c-ed ${depShowEdct() ? '' : 'none'}">EDCT</span>` +
             `<span class="c c-hb"></span>` +
@@ -1295,6 +1301,10 @@
             } else if (k === 'rmk') {
                 if (btn === 0) { e.rmk = !e.rmk; e.rmkRead = true; }
             } else if (ev.target.closest('[data-hs]')) {
+                // New (vEDST AclRow): the heading half opens the Heading menu, the speed half the
+                // Speed menu. Old: the manual's in-place H/S edit.
+                const part = ev.target.closest('[data-hpart]');
+                if (btn === 0 && NEW && r) { selected = { list, gufi: g }; openPm(part && part.dataset.hpart === 'h' ? 'hdg' : 'spd', r, list); return; }
                 if (btn === 0) e.hsEdit = !e.hsEdit;
                 else if (btn === 2) { delete e.sh; delete e.ss; }
                 else if (btn === 1) { const open = !(S.acl.hOpen || S.acl.sOpen); S.acl.hOpen = S.acl.sOpen = open; }
@@ -1919,7 +1929,10 @@
     pmV.querySelector('.vhead').remove();
     pmV.querySelector('.vmenu').remove();
     pmV.hidden = true; S.views.pm.hidden = true;
-    const PM_TITLE = { alt: 'Altitude Menu', spd: 'Speed Menu', prev: 'Previous Route Menu', stop: 'Stop Probe Menu', hold: 'Hold Data Menu' };
+    // New: vEDST's menus close from an X in the header (altMenu headerXCol, movableMenu).
+    pmV.querySelector('.vtitle').insertAdjacentHTML('beforeend', '<span class="nx" data-nodrag title="Close">X</span>');
+    pmV.querySelector('.nx').addEventListener('click', (ev) => { ev.stopPropagation(); closePm(); });
+    const PM_TITLE = { alt: 'Altitude Menu', spd: 'Speed Menu', prev: 'Previous Route Menu', stop: 'Stop Probe Menu', hold: 'Hold Data Menu', hdg: 'Heading Information' };
     let pm = null;                  // { kind, r, list, fixes, hd, mach }
     const fixCache = new Map();     // gufi -> { at, fixes }
     async function routeFixes(r) {
@@ -1971,7 +1984,7 @@
     // Each Plan Options menu as its figure draws it (Figs 3-24, 3-29, 3-30, 3-32, 3-54): the ACID
     // centered under the title, buttons with gray rules (the chosen one light gray), the choices
     // centered, Exit at the bottom right. Our notes are tooltips, not text in the menu.
-    const PM_FIG_TITLE = { alt: 'Altitude Menu', spd: 'Speed Trial Plan Menu', prev: 'Previous Route Menu', stop: 'Stop Probe Menu', hold: 'HOLD DATA MENU' };
+    const PM_FIG_TITLE = { alt: 'Altitude Menu', spd: 'Speed Trial Plan Menu', prev: 'Previous Route Menu', stop: 'Stop Probe Menu', hold: 'HOLD DATA MENU', hdg: 'Heading Information' };
     function renderPm() {
         const b = pmV.querySelector('.vbody');
         if (!pm) { b.innerHTML = ''; return; }
@@ -1980,7 +1993,7 @@
         pmV.dataset.kind = pm.kind;
         const exit = `<div class="pmrow pmend">${pmBtn('Exit', 'exit')}</div>`;
         let html = '';
-        pmV.classList.toggle('nmenu', NEW && (pm.kind === 'alt' || pm.kind === 'spd' || pm.kind === 'hold'));
+        pmV.classList.toggle('nmenu', NEW && (pm.kind === 'alt' || pm.kind === 'spd' || pm.kind === 'hold' || pm.kind === 'hdg'));
         pmV.dataset.kind = pm.kind;
         if (NEW && pm.kind === 'alt') {
             // vEDST AltMenu: ACID, TRIAL PLAN / AMEND, FP<alt>, PROCEDURE (grayed), seven
@@ -2001,6 +2014,25 @@
                     return `<div class="narow"><span class="nacol ${fl === cur ? 'cur' : ''} ${bad ? 'off' : ''}" data-alt="${fl}">${String(fl).padStart(3, '0')}</span>` +
                         (dep ? '' : `<span class="natmp ${md === 'amend' ? '' : 'off'}" data-talt="${fl}" title="Temporary (interim) altitude">T</span>`) + `</div>`;
                 }).join('') + `</div>`;
+        } else if (pm.kind === 'hdg') {
+            // vEDST HeadingMenu (New only): Amend / Scratchpad, Heading:, twelve rows of a heading,
+            // heading+5 and the same turn left and right, Present Heading, Exit. The wheel moves
+            // the headings by 10. Both modes write the H/S heading, as the Speed menu does.
+            if (pm.center == null) pm.center = Math.round((+String(r.hdg || '').replace(/\D/g, '') || 280) / 10) * 10 % 360;
+            const h3 = (n) => String(((n % 360) + 360) % 360).padStart(3, '0');
+            const row = (i) => {
+                const c = pm.center + i, t = 35 + i / 2;
+                return `<div class="nhrow"><span data-hdg="${h3(c)}">${h3(c)}</span><span data-hdg="${h3(c + 5)}">${h3(c + 5)}</span>` +
+                    `<span class="nturn" data-hdg="${t}L">${t}</span><span class="nturn" data-hdg="${t}R">${t}</span></div>`;
+            };
+            pmV.querySelector('.tt').textContent = 'Heading Information';
+            html = `<div class="nfid">${esc(r.acid || '')} ${esc(r.type || '')}</div>` +
+                `<div class="pmrow pmsplit">${pmBtn('Amend', 'mode:amend', pm.mode !== 'scratch' ? 'on' : '')}${pmBtn('Scratchpad', 'mode:scratch', pm.mode === 'scratch' ? 'on' : '')}</div>` +
+                `<div class="pmrow pmleft">Heading <input class="pmin nsin" data-pin="hdg" maxlength="4" value="${h3(pm.center)}" spellcheck="false"></div>` +
+                `<div class="nsign"><span>Heading</span><span>Turn</span></div>` +
+                `<div class="nhrow nhh"><span></span><span></span><span class="nturn">L</span><span class="nturn">R</span></div>` +
+                `<div data-wheel="hdg">${[50, 40, 30, 20, 10, 0, -10, -20, -30, -40, -50, -60].map(row).join('')}</div>` +
+                `<div class="pmrow">${pmBtn('Present Heading', 'hdgph')}</div>` + exit;
         } else if (NEW && pm.kind === 'spd') {
             // vEDST SpeedMenu: Speed Information, ACID type, Amend / Scratchpad, Speed:, KNOTS
             // + - MACH, eleven rows of knots, knots+5 and Mach, Exit.
@@ -2087,7 +2119,8 @@
             const col = (list) => list.map((f) => fixRow(f.id, f.eta)).join('');
             const dirB = (d) => d ? pmBtn(d, 'dir:' + d, h.dir === d ? 'on' : '') : '<span class="pbsp"></span>';
             const legB = (l) => pmBtn(l === 'STD' ? l : l + ' NM', 'leg:' + l, h.leg === l ? 'on' : '');
-            html = `<div class="pmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}${' '.repeat(6)}${esc(r.type || '')}</div>` +
+            html = (NEW ? `<div class="pmrow nright">${pmBtn('ROUTE DATA', 'routedata', 'ngrey')}</div>`
+                : `<div class="pmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}${' '.repeat(6)}${esc(r.type || '')}</div>`) +
                 `<div class="hsec"><div class="pmh">Location</div><div class="hcols"><div>` +
                 fixRow('PP', '', 'Present Position') + (pm.fixes == null ? '<div class="pmi off">...</div>' : col(fx.slice(0, half))) +
                 `</div><div class="hcompass" title="${r.holding ? 'Holding on radar' : ''}">${esc(h.dir || '')}</div><div>${col(fx.slice(half))}</div></div></div>` +
@@ -2097,12 +2130,12 @@
                 `<div><div class="pmh">Leg Lengths</div><div class="lgrid">${['STD', '15', '5', '20', '10', '25'].map(legB).join('')}</div>` +
                 `<div class="lunit"><span class="lbox"></span><span><span class="${h.leg === 'MIN' ? '' : 'on'}" data-pa="leg:${esc(h.leg && h.leg !== 'MIN' ? h.leg : 'STD')}">${h.leg === 'MIN' ? '&#9671;' : '&#9670;'} NM</span><br>` +
                 `<span data-pa="leg:MIN">${h.leg === 'MIN' ? '&#9670;' : '&#9671;'} MIN</span></span></div></div></div>` +
-                `<div class="pmrow">${pmBtn('Delete Hold Instructions', 'hold:instr', h.dir || h.leg ? '' : 'off')}</div>` +
+                `<div class="pmrow">${pmBtn(NEW ? 'CLEAR HOLD DATA' : 'Delete Hold Instructions', 'hold:instr', (h.dir || h.leg ? '' : 'off') + ' nblue')}</div>` +
                 `<div class="hrule"></div><div class="pmh">EFC</div>` +
                 `<div class="pmrow pmleft"><span class="efc">${esc(h.efc || '')}</span>${pmBtn('\u2212', 'efc:-1')}${pmBtn('+', 'efc:1')}</div>` +
-                `<div class="pmrow">${pmBtn('Delete EFC', 'hold:efc', h.efc ? '' : 'off')}</div>` +
-                `<div class="hrule"></div><div class="pmrow pmsplit"><span>` + pmBtn('Hold/SPA', 'hold:spa', ok ? '' : 'off') + pmBtn('Hold', 'hold:hold', ok ? '' : 'off') +
-                pmBtn('Cancel Hold', 'hold:cancel', entOf(pm.list, r.gufi).hold ? '' : 'off') + `</span>${pmBtn('Exit', 'exit')}</div>`;
+                `<div class="pmrow">${pmBtn('Delete EFC', 'hold:efc', (h.efc ? '' : 'off') + ' nblue')}</div>` +
+                `<div class="hrule"></div><div class="pmrow pmsplit nhbot"><span>` + pmBtn('Hold/SPA', 'hold:spa', (ok ? '' : 'off') + ' nblue') + pmBtn('Hold', 'hold:hold', (ok ? '' : 'off') + ' nblue') +
+                pmBtn('Cancel Hold', 'hold:cancel', (entOf(pm.list, r.gufi).hold ? '' : 'off') + ' nblue') + `</span>${NEW ? '' : pmBtn('Exit', 'exit')}</div>`;
             pmV.title = "Hold data are kept in this browser; ERAM's hold data are not on SWIM.";
             if (NEW) pmV.querySelector('.tt').textContent = `HOLD DATA ${pad3(r.cid)} ${r.acid || ''} ${r.type || ''}`;
         }
@@ -2125,9 +2158,10 @@
             amendAlt(r, 'int', val).then((okd) => { if (okd) closePm(); });
             return;
         }
-        const el = ev.target.closest('[data-pa],[data-alt],[data-spd],[data-stop],[data-hfix]');
+        const el = ev.target.closest('[data-pa],[data-alt],[data-spd],[data-hdg],[data-stop],[data-hfix]');
         if (!el || el.classList.contains('off')) return;
         if (el.dataset.alt) { altPick(r, el.dataset.alt); return; }
+        if (el.dataset.hdg) { hdgSet(r, pm.list, el.dataset.hdg); closePm(); return; }
         if (el.dataset.spd && NEW) { spdAmend(r, pm.list, el.dataset.spd); closePm(); return; }
         if (el.dataset.spd && pm.mode === 'amend') { spdAmend(r, pm.list, el.dataset.spd); closePm(); return; }
         if (el.dataset.spd) {
@@ -2149,6 +2183,8 @@
         }
         const [a, v] = el.dataset.pa.split(':');
         if (a === 'exit') { closePm(); return; }
+        if (a === 'hdgph') { hdgSet(r, pm.list, 'PH'); closePm(); return; }
+        if (a === 'routedata') { const rr = pm.r; closePm(); openRouteMenu(rr); return; }
         if (a === 'mode') { pm.mode = v; renderPm(); return; }
         if (a === 'sign') { pm.sign = pm.sign === v ? '' : v; renderPm(); return; }
         if (a === 'applyprev') {
@@ -2194,7 +2230,8 @@
         if (!w || !pm) return;
         ev.preventDefault();
         const d = ev.deltaY > 0 ? -1 : 1;
-        if (w.dataset.wheel === 'alt') pm.center = Math.max(40, Math.min(560, pm.center + d * 10));
+        if (w.dataset.wheel === 'hdg') pm.center = (pm.center + d * 10 + 360) % 360;
+        else if (w.dataset.wheel === 'alt') pm.center = Math.max(40, Math.min(560, pm.center + d * 10));
         else { pm.center = Math.max(100, Math.min(600, pm.center + d * 10)); pm.machC = Math.max(40, Math.min(99, pm.machC + d)); }
         renderPm();
     }, { passive: false });
@@ -2209,6 +2246,9 @@
             const okv = pm.mode === 'amend' ? /^\d{1,3}(B\d{1,3})?$/.test(v) : pm.mode === 'int' ? /^[A-Z]?\d{1,3}$/.test(v) : /^\d{1,3}$/.test(v);
             if (!okv) { t.select(); return; }
             altPick(pm.r, v);
+        } else if (t.dataset.pin === 'hdg') {
+            if (!/^(\d{1,3}|\d{1,2}[LR]|PH)$/.test(v)) { t.select(); return; }
+            hdgSet(pm.r, pm.list, /^\d+$/.test(v) ? v.padStart(3, '0') : v); closePm();
         } else if (pm.mode === 'amend' || NEW) {
             spdAmend(pm.r, pm.list, v); closePm();
         } else {
@@ -2262,6 +2302,11 @@
     }
     // Speed is part of the heading/speed data both positions share (3.1.3.7), so an amended
     // speed goes into this flight's H/S entry and on to the scope.
+    function hdgSet(r, list, v) {
+        const e = entOf(list, r.gufi);
+        e.sh = String(v).toUpperCase();
+        save(); sendFdata(r.gufi, e); renderAcl(); renderDep();
+    }
     function spdAmend(r, list, v) {
         const e = entOf(list, r.gufi);
         e.ss = String(v).toUpperCase().replace(/^S(?=\d)/, '');
@@ -2497,7 +2542,7 @@
             `<span class="mb ${sel ? '' : 'off'}" data-a="plan">Plan Options...</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="hold">Hold...</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="show">Show</span>` +
-            `<span class="mb ${sel ? '' : 'off'}" data-a="showall">Show All</span>` +
+            `<span class="mb ${sel ? '' : 'off'}" data-a="showall">Show ${NEW ? 'ALL' : 'All'}</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="graphic">Graphic...</span>` +
             `<span class="mb" data-a="clean">Clean Up</span>` +
             `<span class="mb ${trialSendable(gpdTrial(), 'am') ? '' : 'off'}" data-a="sendam" title="${HOST() ? 'Send the trial plan on the GPD as an amendment' : esc(NOHOST)}">Send AM</span>` +
@@ -3609,7 +3654,7 @@
         const unack = items.filter((i) => !S.sig.ack[i.id]).length;
         const cls = [S.views.sig && !S.views.sig.hidden ? 'shown' : '', unack ? 'alert' : '',
             WXS.sigOk === false || WXS.sigStale ? 'old' : ''].join(' ');
-        const label = unack ? `SIG<span class="n">${unack}</span>` : items.length ? 'SIG <span class="ck">&#10003;</span>' : 'SIG';
+        const label = unack ? `SIG<span class="n">${cnt(unack)}</span>` : items.length ? 'SIG <span class="ck">&#10003;</span>' : 'SIG';
         return `<div class="tb ${cls}" data-tb="sig" title="SIGMETs and CWAs (Aviation Weather Center)">${label}</div>`;
     }
     function renderSig() {
@@ -3786,7 +3831,7 @@
         const unack = items.filter((i) => !S.not.ack[i.key]).length;
         const cls = [S.views.not && !S.views.not.hidden ? 'shown' : '', unack ? 'alert' : '', WXS.notOk === false ? 'old' : '',
             WXS.notOn === false ? 'na' : ''].join(' ');
-        const label = unack ? `NOT<span class="n">${unack}</span>` : items.length ? 'NOT <span class="ck">&#10003;</span>' : 'NOT';
+        const label = unack ? `NOT<span class="n">${cnt(unack)}</span>` : items.length ? 'NOT <span class="ck">&#10003;</span>' : 'NOT';
         const tip = WXS.notOn === false ? 'No NOTAM feed on this server' : 'NOTAMs (FAA NOTAM Management Service over SWIM)';
         return `<div class="tb ${cls}" data-tb="not" title="${tip}">${label}</div>`;
     }
@@ -3954,7 +3999,7 @@
         try { items = giList(); } catch (e) { /* the GI section has not run yet */ }
         const unack = items.filter((i) => !S.gi.ack[i.key]).length;
         const cls = [S.views.gi && !S.views.gi.hidden ? 'shown' : '', unack ? 'alert' : '', WXS.giOk === false ? 'old' : ''].join(' ');
-        const label = unack ? `GI<span class="n">${unack}</span>` : items.length ? 'GI <span class="ck">&#10003;</span>' : 'GI';
+        const label = unack ? `GI<span class="n">${cnt(unack)}</span>` : items.length && !NEW ? 'GI <span class="ck">&#10003;</span>' : 'GI';
         return `<div class="tb ${cls}" data-tb="gi" title="General Information messages (ATCSCC advisories naming this center)">${label}</div>`;
     }
     function giWrap(text, first) {

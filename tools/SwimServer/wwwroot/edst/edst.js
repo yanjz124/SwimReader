@@ -955,6 +955,8 @@
             } else if (k === 'alt') {
                 // IAFDOF manual coding (3.5.3): right-click cycles white, yellow, mustard.
                 if (btn === 2 && list === 'acl' && S.acl.iafdof) e.iaf = ((e.iaf || 0) + 1) % 3;
+                // Selecting the Altitude field opens the Altitude Menu (3.2.1.1).
+                else if (btn === 0 && r) { selected = { list, gufi: g }; openPm('alt', r, list); }
                 else if (btn === 0) selected = { list, gufi: g };
                 else return;
             } else if (k === 'rmk') {
@@ -1039,7 +1041,8 @@
 
     // ── Plans Display (TI 6110.101 ch. 6) ──────────────────────────────────
     // Current plans (FP readouts and messages) first, then trial plans. Menu per Figure 6-1;
-    // Send AM, Show INT and Tools would send to or read from ERAM and are grayed.
+    // Send AM and Send INT send a probed altitude or speed trial to the host (the linked scope);
+    // Tools would read ERAM's restrictions and is grayed.
     const plans = makeView('plans', 'Plans Display', 'plans');
     plans.querySelector('.vaf').remove();
     plans.querySelector('.vhead').remove();
@@ -1050,8 +1053,8 @@
             `<span class="mb ${on}" data-a="plan">Plan Options...</span>` +
             `<span class="mb ${on}" data-a="show">Show</span>` +
             `<span class="mb ${on}" data-a="showall">Show All</span>` +
-            `<span class="mb off" title="SWIM is read only">Send AM</span>` +
-            `<span class="mb off" title="SWIM is read only">Show INT</span>` +
+            `<span class="mb ${trialSendable(plansSel, 'am') ? '' : 'off'}" data-a="sendam" title="${HOST() ? 'Send the selected altitude or speed trial as an amendment' : esc(NOHOST)}">Send AM</span>` +
+            `<span class="mb ${trialSendable(plansSel, 'int') ? '' : 'off'}" data-a="sendint" title="${HOST() ? 'Send the selected altitude trial as an interim altitude' : esc(NOHOST)}">Send INT</span>` +
             `<span class="mb off">Tools...</span>` +
             `<span class="mb" data-a="tmpl">Template...</span>` +
             `<span class="mb ${plansSel && plansSel.r ? '' : 'off'}" data-a="icao" title="Append the ICAO flight plan items">ICAO</span>` +
@@ -1064,6 +1067,7 @@
         const r = plansSel && (aclRows.get(plansSel.gufi) || depRows.get(plansSel.gufi) || plansSel.r);
         if (a === 'clean') { readouts.length = 0; trials.length = 0; plansSel = null; gpd.trial = null; sendTrial(); drawGpd(); renderPlans(); }
         else if (a === 'icao' && plansSel) { plansSel.icao = true; renderPlans(); }
+        else if (a === 'sendam' || a === 'sendint') sendTrialAm(plansSel, a === 'sendint' ? 'int' : 'am');
         else if (a === 'tmpl') openTemplate(r || null);
         else if (a === 'plan' && r) planOptions(b, r, depRows.has(r.gufi) && !aclRows.has(r.gufi) ? 'dep' : 'acl');
         else if (a === 'show' && r) { openGpd(); gpdShow(r.gufi, 'show'); }
@@ -1105,7 +1109,7 @@
             it18 ? '-' + it18 : ''].filter(Boolean);
     }
     function trialText(tr) {
-        const lines = [tr.desc];
+        const lines = [tr.desc + (tr.sent ? '  (' + tr.sent + ')' : '')];
         const res = tr.res;
         if (tr.note) lines.push(tr.note);
         else if (!res) lines.push('probing...');
@@ -1355,7 +1359,7 @@
     function closePm() { pmV.hidden = true; S.views.pm.hidden = true; pm = null; save(); }
     async function openPm(kind, r, list) {
         if (!r) return;
-        pm = { kind, r, list: list || 'acl', fixes: null };
+        pm = { kind, r, list: list || 'acl', fixes: null, mode: 'trial' };
         if (kind === 'hold') {
             const h = entOf(pm.list, r.gufi).hold;
             pm.hd = h ? Object.assign({}, h) : { fix: r.holding ? 'PP' : null, eta: null, dir: null, turns: 'RT', leg: null, efc: null };
@@ -1393,17 +1397,21 @@
         let html = '';
         if (pm.kind === 'alt') {
             const cur = curFl(r);
+            // Radio buttons (3.2.1.1): Trial Plan probes; Amend, INT and Procedure go to the host
+            // (the linked ERAM scope) as QZ, QQ and QQ P.
+            const md = pm.mode, rb = (lbl, m, tip) => pmBtn(lbl, 'mode:' + m, (md === m ? 'on' : '') + (dep || !HOST() ? ' off' : ''), dep ? 'Not on the Departure List' : !HOST() ? NOHOST : tip);
+            const hasInt = !dep && (r.interim || /T/.test(entOf(pm.list, r.gufi).amAlt || ''));
             html = head + `<div class="pmrow">` +
-                pmBtn('Trial Plan', null, dep ? 'off' : 'on', dep ? 'Departure List plans are not probed (3.4)' : '') +
-                pmBtn('Amend', null, (dep ? 'on ' : '') + 'off', RO) + pmBtn('INT', null, 'off', dep ? 'Not on the Departure List' : RO) +
-                pmBtn('Procedure', null, 'off', RO) + `</div>` +
+                pmBtn('Trial Plan', 'mode:trial', dep ? 'off' : (md === 'trial' ? 'on' : ''), dep ? 'Departure List plans are not probed (3.4)' : '') +
+                rb('Amend', 'amend', 'Amend the assigned altitude (QZ)') + rb('INT', 'int', 'Interim altitude (QQ)') +
+                rb('Procedure', 'proc', 'Procedure altitude (QQ P)') + `</div>` +
                 `<input class="pmin" data-pin="alt" maxlength="3" value="${esc(r.assigned ? Math.round(r.assigned / 100) : '')}" spellcheck="false"${dep ? ' disabled' : ''}>` +
                 `<div class="pmlist">` + altChoices(cur, 8).map((fl) => {
                     const bad = r.nonRvsm && fl >= 290 && fl <= 410;
                     return `<div class="pmi ${fl === cur ? 'cur' : ''} ${bad || dep ? 'off' : ''}" data-alt="${fl}"` +
                         `${bad ? ' title="Not RVSM approved"' : ''}>${String(fl).padStart(3, '0')}</div>`;
                 }).join('') + `</div>` +
-                `<div class="pmrow">${pmBtn(r.interim ? 'Delete Interim Alt.' : 'Delete Procedure Alt.', null, 'off', RO)}</div>`;
+                `<div class="pmrow">${pmBtn(md === 'proc' ? 'Delete Procedure Alt.' : 'Delete Interim Alt.', 'delint', (md === 'int' || md === 'proc') && hasInt && HOST() ? '' : 'off')}</div>`;
         } else if (pm.kind === 'spd') {
             const m = pm.mach;
             const s = String(r.spd || '').toUpperCase();
@@ -1413,7 +1421,8 @@
             const step = m ? 1 : 10;
             const vals = []; for (let i = 6; i >= -6; i--) vals.push(base + i * step);
             const fmt = (v) => (m ? 'M' + String(v).padStart(2, '0') : String(v));
-            html = head + `<div class="pmrow">` + pmBtn('Trial Plan', null, 'on') + pmBtn('Amend', null, 'off', RO) + `</div>` +
+            html = head + `<div class="pmrow">` + pmBtn('Trial Plan', 'mode:trial', pm.mode === 'trial' ? 'on' : '') +
+                pmBtn('Amend', 'mode:amend', pm.mode === 'amend' ? 'on' : '', 'Enter the speed in the shared heading/speed data') + `</div>` +
                 `<div class="pmrow">${pmBtn('IAS', 'ias', m ? '' : 'on')}${pmBtn('MACH', 'mach', m ? 'on' : '')}</div>` +
                 `<input class="pmin" data-pin="spd" maxlength="4" value="${esc(s)}" spellcheck="false">` +
                 `<div class="pmcols"><div class="pmlist"><div class="pmh">${m ? 'MACH Value' : 'IAS Value'}</div>` +
@@ -1473,7 +1482,8 @@
         const r = pm.r;
         const el = ev.target.closest('[data-pa],[data-alt],[data-spd],[data-stop],[data-hfix]');
         if (!el || el.classList.contains('off')) return;
-        if (el.dataset.alt) { runTrial(r, { alt: el.dataset.alt }, `Altitude ${el.dataset.alt}`); return; }
+        if (el.dataset.alt) { altPick(r, el.dataset.alt); return; }
+        if (el.dataset.spd && pm.mode === 'amend') { spdAmend(r, pm.list, el.dataset.spd); closePm(); return; }
         if (el.dataset.spd) {
             const q = { spd: el.dataset.spd };
             if (!pm.mach) q.ias = 'true';
@@ -1493,6 +1503,8 @@
         }
         const [a, v] = el.dataset.pa.split(':');
         if (a === 'exit') { closePm(); return; }
+        if (a === 'mode') { pm.mode = v; renderPm(); return; }
+        if (a === 'delint') { hostAmend(`QQ ${flidOf(r)}`).then((okd) => { if (okd) closePm(); }); return; }
         if (a === 'ias' || a === 'mach') { pm.mach = a === 'mach'; renderPm(); return; }
         if (a === 'dir') pm.hd.dir = pm.hd.dir === v ? null : v;
         else if (a === 'turns') pm.hd.turns = v;
@@ -1517,8 +1529,13 @@
         const v = t.value.trim().toUpperCase();
         if (!v) return;
         if (t.dataset.pin === 'alt') {
-            if (!/^\d{1,3}$/.test(v)) { t.select(); return; }
-            runTrial(pm.r, { alt: String(+v) }, `Altitude ${v.padStart(3, '0')}`);
+            // Trial and Procedure take three digits; Amend three to seven (a block, 250B270);
+            // INT three digits or a letter and three digits (R330).
+            const okv = pm.mode === 'amend' ? /^\d{1,3}(B\d{1,3})?$/.test(v) : pm.mode === 'int' ? /^[A-Z]?\d{1,3}$/.test(v) : /^\d{1,3}$/.test(v);
+            if (!okv) { t.select(); return; }
+            altPick(pm.r, v);
+        } else if (pm.mode === 'amend') {
+            spdAmend(pm.r, pm.list, v); closePm();
         } else {
             const q = { spd: v };
             if (!pm.mach && /^\d{3}$/.test(v)) q.ias = 'true';
@@ -1526,6 +1543,49 @@
         }
     });
 
+    // The host for amendments is the linked ERAM scope (hostCommand). Its feedback shows in this
+    // position's MCA, as an entry typed there would.
+    const HOST = () => !!(window.EramLink && EramLink.available);
+    const NOHOST = 'Needs the ERAM scope open on this sector: it holds the flight data';
+    const flidOf = (r) => r.acid || pad3(r.cid);
+    async function hostAmend(cmd) {
+        const res = await hostCommand(cmd, cmd.split(' ')[0]);
+        mca.feedback = (res.feedback || []).concat(res.feedback && res.feedback[0] && res.feedback[0].type === 'err' ? [{ type: 'info', text: cmd }] : []);
+        mcaRender();
+        if (S.views.mca.hidden) showRaise('mca');
+        return !!(res.feedback && res.feedback[0] && res.feedback[0].type === 'ok');
+    }
+    function altPick(r, v) {
+        const md = pm ? pm.mode : 'trial';
+        if (md === 'trial') { runTrial(r, { alt: String(+v) }, `Altitude ${String(+v).padStart(3, '0')}`); return; }
+        const val = /^\d+$/.test(v) ? v.padStart(3, '0') : v;
+        const cmd = md === 'amend' ? `QZ ${val} ${flidOf(r)}` : md === 'proc' ? `QQ P${val} ${flidOf(r)}` : `QQ ${val} ${flidOf(r)}`;
+        hostAmend(cmd).then((okd) => { if (okd) closePm(); });
+    }
+    // Speed is part of the heading/speed data both positions share (3.1.3.7), so an amended
+    // speed goes into this flight's H/S entry and on to the scope.
+    function spdAmend(r, list, v) {
+        const e = entOf(list, r.gufi);
+        e.ss = String(v).toUpperCase().replace(/^S(?=\d)/, '');
+        save(); sendFdata(r.gufi, e); renderAcl(); renderDep();
+    }
+    // Send AM / Send INT (6.3.17, 6.3.19): a probed altitude or speed trial becomes an
+    // amendment; the trial is replaced by one named ACID.AM. Route trials stay trials: the
+    // scope keeps no route amendments.
+    // The GPD's trial plan for Send AM/INT: the newest sendable trial of the selected flight.
+    const gpdTrial = () => (selected ? trials.find((t) => t.gufi === selected.gufi && t.amend) : null) || null;
+    const trialSendable = (tr, kind) => !!(tr && tr.amend && (kind === 'am' ? true : tr.amend.alt != null) && HOST());
+    async function sendTrialAm(tr, kind) {
+        if (!trialSendable(tr, kind)) return;
+        const r = aclRows.get(tr.gufi) || depRows.get(tr.gufi);
+        if (!r) return;
+        let okd = true;
+        if (tr.amend.alt != null) okd = await hostAmend(`${kind === 'int' ? 'QQ' : 'QZ'} ${String(tr.amend.alt).padStart(3, '0')} ${flidOf(r)}`);
+        else if (tr.amend.spd) spdAmend(r, aclRows.has(r.gufi) ? 'acl' : 'dep', tr.amend.spd);
+        if (!okd) return;
+        tr.id = `${r.acid}.AM`; tr.amend = null; tr.sent = kind === 'int' ? 'INT sent' : 'AM sent';
+        renderPlans(); if (!gpdV.hidden) gpdMenu();
+    }
     function showPlans() {
         S.views.plans.hidden = false; plans.hidden = false; plans.style.zIndex = ++zTop; save();
     }
@@ -1542,6 +1602,8 @@
     async function runTrial(r, params, desc, extra) {
         const n = (trialN[r.acid] = (trialN[r.acid] || 0) + 1);
         const tr = Object.assign({ id: `${r.acid}.T${n}`, cid: r.cid, gufi: r.gufi, desc, t: zNow(), res: null }, extra || {});
+        if (params && params.alt) tr.amend = { alt: +params.alt };
+        else if (params && params.spd) tr.amend = { spd: params.spd };
         trials.unshift(tr);
         if (trials.length > 20) trials.pop();
         showPlans(); renderPlans();
@@ -1711,8 +1773,8 @@
             `<span class="mb ${sel ? '' : 'off'}" data-a="showall">Show All</span>` +
             `<span class="mb ${sel ? '' : 'off'}" data-a="graphic">Graphic...</span>` +
             `<span class="mb" data-a="clean">Clean Up</span>` +
-            `<span class="mb off" title="Read only: amendments are not sent to ERAM">Send AM</span>` +
-            `<span class="mb off" title="Read only: interim altitudes are not sent to ERAM">Send INT</span>` +
+            `<span class="mb ${trialSendable(gpdTrial(), 'am') ? '' : 'off'}" data-a="sendam" title="${HOST() ? 'Send the trial plan on the GPD as an amendment' : esc(NOHOST)}">Send AM</span>` +
+            `<span class="mb ${trialSendable(gpdTrial(), 'int') ? '' : 'off'}" data-a="sendint" title="${HOST() ? 'Send the trial plan on the GPD as an interim altitude' : esc(NOHOST)}">Send INT</span>` +
             `<span class="mb" data-a="tmpl">Template...</span>` +
             `<span class="mb" data-a="exit" title="Close the GPD (the map center and range are not kept)">Exit</span>` +
             `</div><div class="gmrow">` +
@@ -1800,6 +1862,7 @@
         else if (a === 'plan' && selected) { ev.stopPropagation(); planOptions(b, aclRows.get(selected.gufi), 'gpd'); return; }
         else if (a === 'hold' && selected) { openPm('hold', aclRows.get(selected.gufi), 'acl'); return; }
         else if (a === 'graphic' && selected) { openGfx(aclRows.get(selected.gufi)); return; }
+        else if (a === 'sendam' || a === 'sendint') { sendTrialAm(gpdTrial(), a === 'sendint' ? 'int' : 'am'); return; }
         else if (a === 'exit') {
             // 5.2.5: exiting the GPD loses the map center and range (Save GPD Map keeps them).
             S.gpd.lat = null; S.gpd.lon = null; S.gpd.range = DEF.gpd.range; setFuture(0);

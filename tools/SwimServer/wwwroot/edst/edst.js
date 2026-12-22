@@ -1471,6 +1471,20 @@
         if (plansSel && !plansSel.r) plansSel.r = aclRows.get(it.gufi) || depRows.get(it.gufi) || null;
         renderPlans();
     });
+    // 6.1.3: a right-click on a plan's ID line removes that plan.
+    plans.querySelector('.vbody').addEventListener('contextmenu', (e) => {
+        const h = e.target.closest('.rh');
+        e.preventDefault();
+        if (!h) return;
+        const ro = h.closest('[data-ro]'), tr = h.closest('[data-tr]');
+        const it = ro ? readouts[+ro.dataset.ro] : tr ? trials[+tr.dataset.tr] : null;
+        if (!it) return;
+        const list = ro ? readouts : trials;
+        list.splice(list.indexOf(it), 1);
+        if (plansSel === it) plansSel = null;
+        if (tr && gpd.trial && gpd.trial.id === it.id && gpd.trial.gufi === it.gufi) { gpd.trial = null; sendTrial(); drawGpd(); }
+        renderPlans();
+    });
 
     // ── Conflict acknowledge and Plan Options menus ────────────────────────
     function ackMenu(anchor, r, e, kind) {
@@ -2137,6 +2151,9 @@
         else if (tr.amend.spd) spdAmend(r, aclRows.has(r.gufi) ? 'acl' : 'dep', tr.amend.spd);
         if (!okd) return;
         tr.id = `${r.acid}.AM`; tr.amend = null; tr.sent = kind === 'int' ? 'INT sent' : 'AM sent';
+        // 6.1.3: the flight's other trial plans go once an amendment is sent.
+        for (let i = trials.length - 1; i >= 0; i--) if (trials[i] !== tr && trials[i].gufi === r.gufi && !trials[i].sent) trials.splice(i, 1);
+        if (plansSel && plansSel !== tr && !trials.includes(plansSel) && !readouts.includes(plansSel)) plansSel = null;
         renderPlans(); if (!gpdV.hidden) gpdMenu();
     }
     function showPlans() {

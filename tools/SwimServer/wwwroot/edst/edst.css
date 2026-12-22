@@ -155,7 +155,7 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .ro .rh button { background: #000; color: #fff; border: 1px solid var(--btn); padding: 0 6px; cursor: pointer; }
 
 /* ── Menus ───────────────────────────────────────────────────────────── */
-.menu { position: fixed; z-index: 80; background: #000; border: 1px solid #fff; min-width: 180px; padding: 2px 0; user-select: none; }
+.menu { position: fixed; z-index: 100000; background: #000; border: 1px solid #fff; min-width: 180px; padding: 2px 0; user-select: none; }
 .menu .mt { background: var(--cyan); color: #000; padding: 2px 8px; text-align: center; }
 .menu .mi { padding: 2px 10px; cursor: pointer; white-space: pre; }
 .menu .mi:hover { background: #333; }
@@ -164,7 +164,7 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .menu .msep { border-top: 1px solid #555; margin: 2px 0; }
 
 /* ── Sign on ─────────────────────────────────────────────────────────── */
-.signon { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.85); z-index: 90; }
+.signon { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.85); z-index: 100001; }
 .signon form { background: #000; border: 1px solid #888; padding: 0 0 14px; display: flex; flex-direction: column; gap: 10px; width: 420px; }
 .signon .st { background: var(--cyan); color: #000; text-align: center; padding: 3px; }
 .signon label { display: flex; justify-content: space-between; padding: 0 16px; align-items: center; }
@@ -336,6 +336,9 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .view.mcara { min-width: 0; min-height: 0; border: 0; background: transparent; overflow: visible; resize: none; color: #fff; }
 .view.mcara.carry { outline: 2px solid #fff; cursor: move; }
 .view.mcara .vbody { flex: none; padding: 0; overflow: visible; }
+/* The MCA and RA stay above every other view (owner's rule 2026-12-22; the manual stacks them
+   with the rest, TI 6110.101 2.3). Menus and the sign-on still cover them. */
+.view.mcav, .view.rav { z-index: 99000 !important; }
 .mcav .mca-cursor { color: #fff; }
 .gpd .vmenu { font-size: 12px; }
 .gpd .gmrow { gap: 2px; }

@@ -10358,6 +10358,25 @@ if (window.EramLink && !REPLAY_PAGE) {
         stationSent.set(f.gufi, stationSig(f.gufi));
         invalidateMarker(f.gufi);
     });
+    // An entry typed at the D-side MCA (ours: on a real station one ERAM host serves both
+    // positions). It runs here, on the flight data both positions share; its feedback and any
+    // Response Area readout go back to the D-side, and this RA is left as it was.
+    EramLink.on('cmd', (m) => {
+        if (!m.id || !m.cmd || m.fac !== myFacility) return;
+        if (![...mySectors].some(s => EramLink.normSec(s) === EramLink.normSec(m.sec))) return;
+        const ra = document.getElementById('ra-content');
+        const before = ra ? ra.innerHTML : '';
+        let res;
+        try { res = processCommand(String(m.cmd)); } catch (e) { console.warn('[station cmd]', e); res = { feedback: [{ type: 'err', text: 'INVALID ENTRY' }] }; }
+        Promise.resolve(res).then((r) => {
+            let lines = null;
+            if (ra && ra.innerHTML !== before) {
+                lines = [...ra.children].map(d => d.textContent).filter(Boolean);
+                ra.innerHTML = before;
+            }
+            EramLink.send('cmdreply', { id: m.id, feedback: (r && r.feedback) || [], ra: lines });
+        }, () => EramLink.send('cmdreply', { id: m.id, feedback: [{ type: 'err', text: 'INVALID ENTRY' }] }));
+    });
     // Optional links (ours; switched on in EDST's Options Menu): a D-side trial plan drawn
     // dashed on the scope.
     EramLink.on('trial', (m) => {
@@ -10387,22 +10406,37 @@ if (window.EramLink && !REPLAY_PAGE) {
 const stationSent = new Map();   // gufi -> last signature sent or received
 let stationTrialLayer = null;
 const stationHs = v => v ? String(v).replace(/^[HS](?=\d)/, '') : null;
+// The altitude field as EDST writes it (EdstLists.AltField: 340, VFR/105, 250B270, 110T340)
+// when an assigned (QZ) or interim (QQ) altitude was entered here; null leaves the feed's.
+function stationAlt(gufi) {
+    const a = localAssignedAlt.get(gufi);
+    const li = localInterimAlt.get(gufi);
+    const i = li && li.type === 'L' ? null : li;   // a local interim stays on this scope (QQ L)
+    if (!a && !i) return null;
+    const f = flights.get(gufi);
+    const H = ft => String(Math.round(ft / 100)).padStart(3, '0');
+    let base;
+    if (a) base = a.block ? a.block : a.rules === 'VFR' ? (a.feet != null ? 'VFR/' + H(a.feet) : 'VFR') : a.rules === 'OTP' ? 'OTP' : (a.feet != null ? H(a.feet) : '');
+    else base = f && f.assignedAltitude != null ? H(f.assignedAltitude) : '';
+    if (i && i.feet != null && (!a || (!a.block && !a.rules))) return H(i.feet) + 'T' + base;
+    return base || null;
+}
 function stationSig(gufi) {
     const h = hsfData.get(gufi);
-    return `${stationHs(h && h.heading) || ''}/${stationHs(h && h.speed) || ''}/${pointoutAcked.has(gufi) ? 1 : 0}`;
+    return `${stationHs(h && h.heading) || ''}/${stationHs(h && h.speed) || ''}/${pointoutAcked.has(gufi) ? 1 : 0}/${stationAlt(gufi) || ''}`;
 }
 function stationFlightData(gufi, force) {
     if (!window.EramLink || REPLAY_PAGE || !gufi) return;
     const sig = stationSig(gufi);
-    if (!force && (stationSent.get(gufi) || '//0') === sig) return;
+    if (!force && (stationSent.get(gufi) || '//0/') === sig) return;
     stationSent.set(gufi, sig);
     const f = flights.get(gufi);
     const h = hsfData.get(gufi);
     EramLink.send('fdata', { gufi, callsign: f ? f.callsign : null,
-        h: stationHs(h && h.heading), s: stationHs(h && h.speed), poAck: pointoutAcked.has(gufi) });
+        h: stationHs(h && h.heading), s: stationHs(h && h.speed), poAck: pointoutAcked.has(gufi), alt: stationAlt(gufi) });
 }
 function stationSendFlightData() {
-    for (const g of new Set([...hsfData.keys(), ...pointoutAcked])) stationFlightData(g, true);
+    for (const g of new Set([...hsfData.keys(), ...pointoutAcked, ...localAssignedAlt.keys(), ...localInterimAlt.keys()])) stationFlightData(g, true);
 }
 // The whole on-frequency list, for a D-side that has just signed on.
 function stationSendVci() {

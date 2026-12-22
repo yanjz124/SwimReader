@@ -38,18 +38,29 @@ static partial class WxAloft
     /// fills pressure levels under the terrain with invented values.</summary>
     const double WindMinAglFt = 1500;
 
-    /// <summary>The Open-Meteo GFS request: every <see cref="WindLevels"/> value on a 3 by 3.5 degree
-    /// grid over the lower 48, for the 28 hours from <paramref name="nowUtc"/>. One request
-    /// covers the current hour and forecasts to 24 hours for as long as it is cached.</summary>
-    public static string WindUrl(DateTime nowUtc)
+    /// <summary>The wind grid: every 2 degrees of latitude and longitude over the lower 48 (420
+    /// points; about 120 NM north-south and 95 NM east-west). Was 3 by 3.5 degrees (153 points),
+    /// which left a sector-sized Wind Grid Display with two or three arrows.</summary>
+    public static List<(double Lat, double Lon)> WindGridPoints()
+    {
+        var pts = new List<(double, double)>();
+        for (var a = 24.0; a <= 50; a += 2)
+            for (var o = -125.0; o <= -67; o += 2)
+                pts.Add((a, o));
+        return pts;
+    }
+
+    /// <summary>The Open-Meteo GFS request for <paramref name="pts"/> (the whole grid when null):
+    /// every <see cref="WindLevels"/> value for the 28 hours from <paramref name="nowUtc"/>. One
+    /// request covers the current hour and forecasts to 24 hours for as long as it is kept.</summary>
+    public static string WindUrl(DateTime nowUtc, IEnumerable<(double Lat, double Lon)>? pts = null)
     {
         var la = new List<string>(); var lo = new List<string>();
-        for (var a = 25.0; a <= 49; a += 3)
-            for (var o = -124.0; o <= -68; o += 3.5)
-            {
-                la.Add(a.ToString(CultureInfo.InvariantCulture));
-                lo.Add(o.ToString(CultureInfo.InvariantCulture));
-            }
+        foreach (var (a, o) in pts ?? WindGridPoints())
+        {
+            la.Add(a.ToString(CultureInfo.InvariantCulture));
+            lo.Add(o.ToString(CultureInfo.InvariantCulture));
+        }
         var vars = WindLevels.SelectMany(l => new[]
             { $"wind_speed_{l.Hpa}hPa", $"wind_direction_{l.Hpa}hPa", $"temperature_{l.Hpa}hPa" });
         static string H(DateTime t) => t.ToString("yyyy-MM-dd'T'HH':00'", CultureInfo.InvariantCulture);

@@ -3656,7 +3656,7 @@
 
     // ── Wind Grid Display (TI 6110.101 ch. 7) ─────────────────────────────
     // ERAM draws a regular grid from its weather model. Here the grid is NOAA's GFS model through
-    // Open-Meteo (/api/wx/winds), about 3 degrees apart, interpolated between its pressure levels
+    // Open-Meteo (/api/wx/winds), 2 degrees apart, interpolated between its pressure levels
     // to the selected altitude.
     // Each point is a dot with a short arrow pointing downwind and the speed in knots under it;
     // Show Temp shows whole degrees Celsius instead.
@@ -3817,9 +3817,14 @@
         if (data && data.stations) {
             const ft = S.wind.alt * 100;
             g.font = '12px ' + fam; g.textAlign = 'center';
+            // The grid is 2 degrees; zoomed out, points closer than an arrow and its label are
+            // skipped so the arrows never run into each other.
+            const placed = [], gap = 34;
             for (const st of data.stations) {
                 const [x, y] = P(st.lat, st.lon);
                 if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+                if (placed.some(([px, py]) => Math.abs(px - x) < gap && Math.abs(py - y) < gap)) continue;
+                placed.push([x, y]);
                 const v = windAt(st.w, ft);
                 if (!v) continue;
                 if (S.wind.temp && v.temp == null) continue;
@@ -3862,7 +3867,8 @@
         windBusy = true;
         try {
             const got = await (await fetch('/api/wx/winds', { cache: 'no-store' })).json();
-            if (got.ok) { WXS.wind = got; WXS.windOk = true; WXS.windAt = Date.now(); }
+            // While the server is still filling the grid (a piece every 30 s), ask again in a minute.
+            if (got.ok) { WXS.wind = got; WXS.windOk = true; WXS.windAt = got.partial ? Date.now() - 9 * 60000 : Date.now(); }
             else WXS.windOk = false;
         } catch (e) { WXS.windOk = false; }
         finally { windBusy = false; }
@@ -3874,7 +3880,7 @@
     }
     windMenu(); windInd();
     if (!S.views.wind.hidden) openWind();
-    SwimLive.every(() => { if (!S.views.wind.hidden) pollWind(false); }, 5 * 60000);
+    SwimLive.every(() => { if (!S.views.wind.hidden) pollWind(false); }, 60000);
 
     // ── Message Composition Area and Response Area (TI 6110.101 1.2.6.2-1.2.6.3) ──
     // The D-position has its own MCA and RA, opened from its toolbar, separate from the R-side's

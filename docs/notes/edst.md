@@ -79,10 +79,15 @@ FONT, BRIGHT per the manual's ranges; left click decreases, middle (or Shift) in
 cannot): `/api/wx/sigmets` from the Aviation Weather Center (airsigmet + cwa JSON, cached 2 min) and
 `/api/wx/winds` from **Open-Meteo's copy of NOAA's GFS** (CC BY 4.0, free for non-commercial use up to
 10,000 weighted calls a day). **The FD winds aloft text it first used was retired in November 2026**
-with the NAM model, and the AWC endpoint now only says so. One request covers 153 points, 3 by 3.5
+with the NAM model, and the AWC endpoint now only says so. Until 2026-12-22 one request covered 153 points, 3 by 3.5
 degrees, 11 pressure levels and 28 hours (about 1 MB), cached 3 h: roughly 500 weighted calls, 4,000
 a day at most. The answer takes 6 to 15 s, so `WxRoutes` has its own HttpClient: the shared one's 10 s
-limit failed the first load on the Pi. A denser grid would pass the 600 a minute limit. `Services/WxAloft.cs` holds the parsers, pinned by `WxAloftTests`; AWC field names are read
+limit failed the first load on the Pi. **2026-12-22 (owner: "the arrows are just very sparse"): 2-degree grid, 420 points, fetched in
+pieces.** The whole grid in one request would weigh about 1,400 calls and be refused by the 600 a
+minute limit, so `StartWindLoop` asks for 60 points (about 200 weighted calls) every 30 s, fills the
+grid in about 3.5 min and refreshes it every 6 h (about 5,500 a day). It starts with the first
+request and sleeps after 12 h with nobody asking. Until the grid is full the answer carries
+`partial: true` and the page asks again each minute. `Services/WxAloft.cs` holds the parsers, pinned by `WxAloftTests`; AWC field names are read
 defensively (several spellings, epoch or ISO times, GeoJSON or plain lists) because they were not
 checked against a live response from here. SIG lists SIGMETs whose outline touches the center's
 boundary and CWAs from its own CWSU; PRINT only acknowledges (no printer). The Wind Grid Display

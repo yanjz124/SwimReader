@@ -60,6 +60,8 @@ jobs:
   # The tarball is the plain `dotnet build -c Release` output (bin/Release/<tfm>/), which is
   # exactly what the Pi built before. Not `dotnet publish`: that copies wwwroot beside the
   # dll, and Program.cs then switches its working directory into bin/.
+  # Despite the name it is not an ARM build: the same tarballs run on x64 Linux, which
+  # x64-check.yml proves on demand.
   publish-pi:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'

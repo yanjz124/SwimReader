@@ -44,3 +44,7 @@ empty. Bump `IdxVersion` whenever the column layout changes.
 - **Opening the page never repeats a search** (owner, 2026-12-22). Two things did it: `dispatch.last`
   in localStorage, and the home desktop reopening its saved window at the address it last had. A
   `/dispatch?orig=...` link in a tab of its own still runs, because following it is asking for it.
+- **Measured on the Pi, 2026-12-22, before the fix:** 3 of 4 city-pair searches had no answer after
+  120 s. The box was the other half of it: load 14-24 on 4 cores, swap full, about 131 ms per SD card
+  read, and `/api/stats` itself took 12 s. "Collection was modified" was in the log that morning. A
+  search over 2 s now logs `[Dispatch] slow search` with the time per stage; read that first.

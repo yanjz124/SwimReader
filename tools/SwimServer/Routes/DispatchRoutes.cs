@@ -29,6 +29,20 @@ static class DispatchRoutes
             // The page aborts a search it has given up on or replaced. Stop reading for it, or every
             // abandoned search keeps the SD card busy and makes the next one slower still.
             var gone = http.RequestAborted;
+            // Where a slow search spent its time: waiting for the day indexes (and their lock), reading
+            // records, looking up TDLS gates, or guessing arrival gates.
+            var total = System.Diagnostics.Stopwatch.StartNew();
+            var indexTime = new System.Diagnostics.Stopwatch();
+            var gateTime = new System.Diagnostics.Stopwatch();
+            var turnTime = new System.Diagnostics.Stopwatch();
+            using var timing = new OnDispose(() =>
+            {
+                if (total.Elapsed < SlowSearch) return;
+                var rest = total.Elapsed - indexTime.Elapsed - gateTime.Elapsed - turnTime.Elapsed;
+                Console.WriteLine($"[Dispatch] slow search {total.Elapsed.TotalSeconds:F1}s{(gone.IsCancellationRequested ? " (abandoned)" : "")}: " +
+                    $"index {indexTime.Elapsed.TotalSeconds:F1}, records {rest.TotalSeconds:F1}, " +
+                    $"TDLS gates {gateTime.Elapsed.TotalSeconds:F1}, arrival gates {turnTime.Elapsed.TotalSeconds:F1}");
+            });
             var dir = ctx.HistoryDir;
             if (!Directory.Exists(dir)) return Results.Json(Array.Empty<object>(), ctx.JsonOpts);
 
@@ -56,7 +70,9 @@ static class DispatchRoutes
             {
                 if (results.Count >= cap) break;
                 if (gone.IsCancellationRequested) return Results.Empty;
+                indexTime.Start();
                 var index = FlightHistoryIndex.GetOrBuild(dir, date!);
+                indexTime.Stop();
 
                 var candidates = index.Where(e =>
                     (orig.Length == 0 || AirportMatch(e.Origin, orig)) &&
@@ -95,6 +111,7 @@ static class DispatchRoutes
                     // Gate/runway: the TDLS departure event nearest this flight's departure, from the
                     // persisted TDLS history (live TDLS forgets everything on restart); else what was
                     // captured into history at save time; else live TDLS.
+                    gateTime.Start();
                     string? gate = null, runway = null;
                     var near = depT ?? Time(Str(el, "lastSeen"));
                     if (near is { } n0 && TdlsGateIndex.Find(ctx.TdlsHistoryDir, origin, callsign, n0,
@@ -105,6 +122,7 @@ static class DispatchRoutes
                     if (gate is null && near is { } n1 &&
                         ctx.Tdls.FindDepartureNear(origin, callsign, n1, TimeSpan.FromHours(3)) is { } lt)
                     { gate = lt.gate; runway ??= lt.runway; }
+                    gateTime.Stop();
 
                     // Airline CDM gate times (TFMS): captured into history at save time, or live.
                     string gOut = Str(el, "gateOut"), gIn = Str(el, "gateIn"),
@@ -168,7 +186,9 @@ static class DispatchRoutes
             var rows = results.Cast<object>().ToList();
             if (pending.Count > 0)
             {
+                turnTime.Start();
                 var inferred = InferArrivalGates(ctx, dir, pending, gone);
+                turnTime.Stop();
                 foreach (var (idx, g, via) in inferred)
                     rows[idx] = WithArrGate(results[idx], g, via, ctx.JsonOpts);
             }
@@ -176,6 +196,10 @@ static class DispatchRoutes
             return Results.Json(rows, ctx.JsonOpts);
         });
     }
+
+    private static readonly TimeSpan SlowSearch = TimeSpan.FromSeconds(2);
+
+    private sealed class OnDispose(Action run) : IDisposable { public void Dispose() => run(); }
 
     private static object WithArrGate(object row, string gate, string via, JsonSerializerOptions opts)
     {

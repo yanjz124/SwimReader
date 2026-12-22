@@ -6038,7 +6038,7 @@ function showFlightDetail(gufi) {
         ['GS', f.groundSpeed != null ? `${Math.round(f.groundSpeed)} kt` : ''],
         ['Heading', heading],
         ['T/V Speed', tvSpd],
-        ['Route', f.route || ''],
+        ['Route', fRoute(f)],
         ['Rules', f.flightRules || ''],
         ['STAR', f.star || ''],
         ['Coord Fix', f.coordinationFix || ''],
@@ -8570,7 +8570,7 @@ function showFlightInRA(f) {
     const coord = coordFix ? (ctStr ? `${coordFix} ${prefix}${ctStr}` : coordFix) : '';
     const dest = f.destination || '';
 
-    let routeStr = f.route || '';
+    let routeStr = fRoute(f);
     if (f.star && !routeStr.toUpperCase().includes(f.star.toUpperCase())) routeStr += (routeStr ? '.' : '') + f.star;
     const lastToken = routeStr.toUpperCase().split(/[.\s]/).filter(Boolean).pop() || '';
     if (dest && lastToken !== dest.toUpperCase() && !lastToken.startsWith(dest.toUpperCase() + '/')) routeStr += (routeStr ? '.' : '') + dest;
@@ -10315,6 +10315,18 @@ function stationVci(gufi) {
     const f = flights.get(gufi);
     EramLink.send('vci', { gufi, callsign: f ? f.callsign : null, on: vciActive.has(gufi) });
 }
+// A route amended at the linked EDST (ours, for simulation; owner 2026-12-22): kept in this page
+// only, shown in the flight plan readout and the flight detail, and dropped once SWIM sends this
+// flight a route other than the one it was amended over. The drawn route line stays SWIM's.
+const routeOverride = new Map();    // gufi -> { route, base }
+function fRoute(f) {
+    const o = routeOverride.get(f.gufi);
+    if (o) {
+        if (o.base === (f.route || '')) return o.route;
+        routeOverride.delete(f.gufi);
+    }
+    return f.route || '';
+}
 function stationFind(m) {
     if (m.gufi && flights.has(m.gufi)) return flights.get(m.gufi);
     if (!m.callsign) return null;
@@ -10357,6 +10369,10 @@ if (window.EramLink && !REPLAY_PAGE) {
         if (m.poAck) pointoutAcked.add(f.gufi);
         stationSent.set(f.gufi, stationSig(f.gufi));
         invalidateMarker(f.gufi);
+    });
+    EramLink.on('route', (m) => {
+        const f = stationFind(m);
+        if (f && m.route) routeOverride.set(f.gufi, { route: String(m.route), base: f.route || '' });
     });
     // An entry typed at the D-side MCA (ours: on a real station one ERAM host serves both
     // positions). It runs here, on the flight data both positions share; its feedback and any
@@ -12869,6 +12885,18 @@ function buildToolbar() {
     // Right gray bar (extends to window edge)
     const rightBar = document.createElement('div');
     rightBar.className = 'tb-side-bar tb-right';
+    // D-SIDE (ours, owner 2026-12-22: an easy way between the two windows): opens or brings
+    // forward the EDST for this sector, as XX EDST does. Not an ERAM toolbar button, so it sits in
+    // the gray bar rather than among the real ones.
+    if (window.EramLink && !REPLAY_PAGE) {
+        const ds = document.createElement('div');
+        ds.className = 'tb-dside-btn';
+        ds.textContent = 'D-SIDE';
+        ds.title = 'Not an ERAM button: open or bring forward the EDST (D-side) for this sector';
+        ds.addEventListener('click', (e) => { e.stopPropagation(); EramLink.openPartner(myFacility, stationSector()); });
+        ds.addEventListener('mousedown', (e) => { if (e.button === 1) { e.preventDefault(); e.stopPropagation(); } });
+        rightBar.appendChild(ds);
+    }
     masterRow.appendChild(rightBar);
 
     masterContainer.appendChild(masterRow);

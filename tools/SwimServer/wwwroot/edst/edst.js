@@ -3411,7 +3411,7 @@
                 if (ev.button > 1) return;
                 toggleStation(kind, id); pop.remove();
             });
-            v.appendChild(pop);
+            v.appendChild(pop); placePop(pop, v, r);
         });
     }
     document.addEventListener('mousedown', (e) => {
@@ -3603,7 +3603,7 @@
             else sigAck([id]);
             pop.remove();
         });
-        sigV.appendChild(pop);
+        sigV.appendChild(pop); placePop(pop, sigV, r);
     });
     sigV.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousedown', (e) => {
@@ -3640,6 +3640,15 @@
         const key = { cancel: (n) => n.end || '', eff: (n) => n.start || n.issued || '', exp: (n) => (n.perm ? '9' : n.end || '9'),
             loc: (n) => n.loc || n.icao || '', id: (n) => n.id || '', type: (n) => n.cls || '' }[S.not.sort] || ((n) => n.id || '');
         return items.sort((a, b) => String(key(a)).localeCompare(String(key(b))) || String(a.id).localeCompare(String(b.id)));
+    }
+    // 8.1.2 NOTE: pop-up picks sit right of the entry, else left of it, and move up to stay on
+    // the screen. pop is already in view v; r is the entry's rectangle.
+    function placePop(pop, v, r) {
+        const vr = v.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+        const right = Math.min(r.right, vr.right) + 2;
+        const x = right + pw <= window.innerWidth ? right : Math.max(0, r.left - pw - 2);
+        const y = Math.max(0, Math.min(r.top, window.innerHeight - ph));
+        pop.style.left = (x - vr.left) + 'px'; pop.style.top = (y - vr.top) + 'px';
     }
     function notButton() {
         const items = WXS.not || [];
@@ -3780,7 +3789,7 @@
             else notAck([id]);
             pop.remove();
         });
-        notV.appendChild(pop);
+        notV.appendChild(pop); placePop(pop, notV, r);
     });
     notV.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousedown', (e) => {
@@ -3937,7 +3946,7 @@
             if (a.dataset.a === 'del') giDelete([id]);
             pop.remove();
         });
-        giV.appendChild(pop);
+        giV.appendChild(pop); placePop(pop, giV, r);
     });
     giV.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousedown', (e) => {

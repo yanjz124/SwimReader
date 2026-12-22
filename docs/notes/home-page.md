@@ -29,7 +29,7 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   windows to the same `#desk` and window list and leaves the panels, clock and login to the
   desktop. Both window managers draw from one stacking counter (`SwimDesktop.z`) and drop each
   other's focus (`SwimDesktop.blur` / `TfmWs.blur`); ws.js's `TfmWs` bridge passes calls about a
-  desktop window to the desktop's own bridge. The TMU Workstation icon starts the webtop; the TFM
+  desktop window to the desktop's own bridge. The TMU Workstation icon is a folder of every workstation tool (user 12-22), built from the Applications > Traffic Management list so a tool added there shows up in it too: the Thin Client Webtop, the X tools and the TFM web reports; the TFM
   tools in Applications > Traffic Management open as windows here with their replica looks.
   System > TMU Workstation carries the workstation's Preferences, Shared Setups and Log Out
   (closes its windows). The saved session (`tfmws.v1`, shared with `/tfm/ws`) comes back

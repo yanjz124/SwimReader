@@ -24,9 +24,8 @@
 /// woke (<c>stallMaxMs</c>), beside the GC pause time of the same window (<c>gcPauseMs</c>).
 /// Delivery lag of seconds with a stall of milliseconds did not come from this process.</para>
 ///
-/// <para><b>Old documents are counted, not averaged.</b> ZDC publishes messages stamped tens of
-/// minutes back (24-48 min mean, 2026-12-22, every other center under 1 s), and a few of those own
-/// any mean they are in. Past <see cref="StaleSec"/> upstream a message is only counted in
+/// <para><b>Old documents are counted, not averaged.</b> ZDC's live messages arrive about 46
+/// minutes late (2026-12-22, every other center under a second), and those own any mean they are in. Past <see cref="StaleSec"/> upstream a message is only counted in
 /// <c>staleMsgs</c>; its delivery time is still good and still counts.</para>
 ///
 /// <para>The two stamps come from different clocks (each TBFM system's, SCDS's, ours). A small

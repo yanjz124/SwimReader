@@ -666,6 +666,7 @@ partial class TbfmBridge
             ctr = c.Id,
             heartbeatSec = c.LastHeartbeat is { } h ? (int)(now - h).TotalSeconds : (int?)null,
             lastMessageSec = c.LastMessage is { } lm ? (int)(now - lm).TotalSeconds : (int?)null,
+            dataDelaySec = c.DataDelaySec(now),
             tracons = c.Tracons.Keys.OrderBy(k => k).ToArray(),
             scheduled = mine.Count,
             delayed = allDelays.Count(d => d >= 1),

@@ -182,9 +182,21 @@ journal waits. How a disk wait stops the receivers is not proven. `stallMaxMs` d
 these (111 ms at most during two of them): the process is still scheduled, its threads are blocked.
 Use Recv-Q (`ss -tn`) for that. The remedy is less writing on that card; see `deployment-pi.md`.
 
-**ZDC publishes documents stamped 24-48 minutes back** (mean upstream), jumping between levels.
-They swamped every mean they were in, so past 2 minutes upstream a message is now only counted, as
-`staleMsgs`.
+**ZDC's TBFM really is ~46 minutes late, and it overwrote newer times.** Sampled 02:14-02:41Z from
+the debug ring (1,776 ZDC messages): 77% are its live amendments, 45-48 min old on arrival and not
+catching up; 23% are full snapshots (all `NEW`), 0.4-7.6 min old, one about every 15 min trickled out
+over 7. The other 19 centers' messages were all under 17 s. The delay is before SCDS stamps the message. Of 78
+runway ETAs in the old stream, 57 were already past on arrival. The two streams interleave, and our
+merge had no time check, so an old amendment replaced the snapshot's value (up to 19.6 min apart).
+
+Now a record keeps the `envTime` of its newest document, and a message more than 60 s older is
+skipped, `DEL` included (`staleSkipped` in `/api/tbfm/debug`). The slack matters: updates are partial
+and our parallel receivers reorder them by seconds. So while this lasts, a ZDC flight refreshes from
+the snapshots; one not in a snapshot yet still shows the late value, with its true age. "Seen" times
+use the document time when it is late, so an STA that was already past is not kept alive as
+"re-sent". `dataDelaySec` drives the DATA n MIN LATE chip on `/tbfm` and the PGUI's Delayed Data
+alert. In `/api/tbfm/lag`, messages over 2 minutes late upstream are only counted, as `staleMsgs`:
+ZDC's swamped every mean they were in.
 
 ## Lag is the metric — `PosAge` cannot show this
 `FeedHealth` reports `lagSec`/`lagPeakSec` per feed (publisher's own timestamp vs our receipt,

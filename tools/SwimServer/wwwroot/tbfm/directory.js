@@ -96,7 +96,7 @@ function ctrCard(c) {
         <div class="card-name">${esc((c.tracons || []).filter(t => t !== 'EDC').join(' '))}</div>
         <div class="big">${c.schedules}<small> scheduled</small></div>
         <div class="line">${c.points} meter points · ${c.airports} airports</div>
-        ${dly}${stale ? '<span class="chip off">NO MSGS</span>'
+        ${dly}${c.dataDelaySec ? `<span class="chip off">DATA ${Math.round(c.dataDelaySec / 60)} MIN LATE</span>` : ''}${stale ? '<span class="chip off">NO MSGS</span>'
             : `<span class="chip">HB ${c.heartbeatSec == null ? '—' : c.heartbeatSec + 's'}</span>`}</a>`;
 }
 

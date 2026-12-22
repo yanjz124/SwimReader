@@ -56,6 +56,9 @@ partial class TbfmBridge
 
     private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(20);
     private static readonly TimeSpan KeepPastSta = TimeSpan.FromMinutes(10);
+    // How much older than a record's newest document another may be and still be merged.
+    private static readonly TimeSpan DocSlack = TimeSpan.FromSeconds(60);
+    private long _staleSkipped;
 
     public bool Configured => !string.IsNullOrEmpty(_user);
     public long MessageCount => Interlocked.Read(ref _msgCount);
@@ -215,16 +218,19 @@ partial class TbfmBridge
         if (ctr != null) Center(ctr).LastMessage = now;
         // Split this message's age into the FAA-side and our-side hops (see TbfmLag.cs). envTime
         // is on the root <env>; <tma msgTime> carries the same instant and is the fallback.
-        NoteLag(ctr, ParseTime(Attr(root, "envTime"))
-                     ?? ParseTime(root.Elements().FirstOrDefault(e => e.Name.LocalName == "tma") is { } tma0
-                                  ? Attr(tma0, "msgTime") : null),
-                senderTsMs, receivedUtc ?? now);
+        var envTime = ParseTime(Attr(root, "envTime"))
+                      ?? ParseTime(root.Elements().FirstOrDefault(e => e.Name.LocalName == "tma") is { } tma0
+                                   ? Attr(tma0, "msgTime") : null);
+        NoteLag(ctr, envTime, senderTsMs, receivedUtc ?? now);
+        // Never ahead of our clock, or one bad stamp would lock a record against every later update.
+        var docTime = envTime is { } et && et < now ? et : now;
+        if (ctr != null) Center(ctr).NoteDocAge(now - docTime, now);
 
         foreach (var tma in root.DescendantsAndSelf().Where(e => e.Name.LocalName == "tma"))
             foreach (var kind in tma.Elements())
                 switch (kind.Name.LocalName)
                 {
-                    case "air": ProcessAir(kind, envSrce, now); break;
+                    case "air": ProcessAir(kind, envSrce, now, docTime); break;
                     case "adp": if (ctr != null) { ProcessAdaptation(kind, Center(ctr)); _adaptationDirty = true; } break;
                     case "con": if (ctr != null) ProcessConfig(kind, Center(ctr), now); break;
                     default:
@@ -241,7 +247,7 @@ partial class TbfmBridge
     private TbfmCenter Center(string id) => _centers.GetOrAdd(id, k => new TbfmCenter { Id = k });
 
     // ── <air>: one center's schedule for one flight ──────────────────────────
-    private void ProcessAir(XElement air, string? src, DateTime now)
+    private void ProcessAir(XElement air, string? src, DateTime now, DateTime docTime)
     {
         Interlocked.Increment(ref _airCount);
         var aid = Attr(air, "aid") ?? Leaf(Block(air, "flt"), "aid");
@@ -251,6 +257,18 @@ partial class TbfmBridge
         var tmaId = Attr(air, "tmaId");
         var apt = Attr(air, "apt") ?? Leaf(Block(air, "flt"), "apt");
         var key = !string.IsNullOrEmpty(tmaId) ? $"{src ?? "?"}/{tmaId}" : $"{aid}/{apt ?? "?"}";
+
+        // A center can publish an old stream beside a newer one (ZDC, 2026-12-22: amendments 46 min
+        // late, mixed with full snapshots a few minutes old). An older document must not overwrite
+        // or delete what a newer one said. The slack leaves ordinary reordering between our
+        // parallel receivers alone: updates are partial, so one a few seconds older still carries
+        // fields the newer one does not.
+        if (_flights.TryGetValue(key, out var known) && known.DocTime - docTime > DocSlack)
+        {
+            known.LastSeen = now;      // the center still carries it, so it must not be purged
+            Interlocked.Increment(ref _staleSkipped);
+            return;
+        }
 
         // airType: NEW / AMD (amendment) / DEL. DEL means this center dropped the schedule.
         var airType = Attr(air, "airType");
@@ -263,6 +281,10 @@ partial class TbfmBridge
 
         var f = _flights.GetOrAdd(key, _ => new TbfmFlight { Key = key, Aid = aid });
         f.Aid = aid;
+        if (docTime > f.DocTime) f.DocTime = docTime;
+        // When these times were true: for a late document that is when it was written, not when it
+        // got here. Otherwise a time already past when it arrived would look freshly re-sent.
+        var seen = now - docTime > DocSlack ? docTime : now;
         Merge(ref f.TmaId, tmaId);
         Merge(ref f.Source, src);
         Merge(ref f.Gufi, Attr(air, "gufi"));
@@ -293,10 +315,10 @@ partial class TbfmBridge
         bool timed = false;
         timed |= MergeTime(ref f.EtaMeterFix, ParseTime(Leaf(eta, "eta_sfx") ?? Leaf(eta, "eta_dfx") ?? Leaf(eta, "eta_mfx")));
         if (MergeTime(ref f.StaMeterFix, ParseTime(Leaf(sta, "sta_sfx") ?? Leaf(sta, "sta_dfx") ?? Leaf(sta, "sta_mfx"))))
-        { timed = true; f.StaMeterFixSeen = now; }
+        { timed = true; f.StaMeterFixSeen = seen; }
         timed |= MergeTime(ref f.EtaRunway, ParseTime(Leaf(eta, "eta_rwy")));
         if (MergeTime(ref f.StaRunway, ParseTime(Leaf(sta, "sta_rwy"))))
-        { timed = true; f.StaRunwaySeen = now; }
+        { timed = true; f.StaRunwaySeen = seen; }
         // Meter arcs upstream of the meter fix (outer meter arc, outer-outer, 3rd, 4th). Their
         // names are in <mrp> (e.g. oma = MOXEE/T); which one a sector sees is site adaptation.
         foreach (var arc in Arcs)
@@ -306,7 +328,7 @@ partial class TbfmBridge
             if (aSta is null && aEta is null) continue;
             timed = true;
             var cur = f.ArcTimes.TryGetValue(arc, out var c) ? c : (null, null, default);
-            f.ArcTimes[arc] = (aSta ?? cur.Sta, aEta ?? cur.Eta, aSta.HasValue ? now : cur.StaSeen);
+            f.ArcTimes[arc] = (aSta ?? cur.Sta, aEta ?? cur.Eta, aSta.HasValue ? seen : cur.StaSeen);
         }
         // Every eta_*/sta_* leaf too, raw, in case TBFM publishes a point we don't model.
         foreach (var blk in new[] { eta, sta })
@@ -317,7 +339,7 @@ partial class TbfmBridge
         // Expiry keys on this, not LastSeen: TBFM keeps sending route-only <flt> updates for a
         // flight whose schedule has long passed (seen live: GLH3, STA = ETA 40 min in the past,
         // "updated" 4 min ago), and those must not keep a dead time on the scope.
-        if (timed) f.TimesSeen = now;
+        if (timed) f.TimesSeen = seen;
     }
 
     // ── <adp>: the center's TBFM adaptation (meter points, airports, gates, streams) ──
@@ -641,6 +663,7 @@ partial class TbfmBridge
             ctr = c.Id,
             heartbeatSec = c.LastHeartbeat is { } h ? (int)(now - h).TotalSeconds : (int?)null,
             lastMessageSec = c.LastMessage is { } m ? (int)(now - m).TotalSeconds : (int?)null,
+            dataDelaySec = c.DataDelaySec(now),
             schedules = perCtr.TryGetValue(c.Id, out var n) ? n : 0,
             delayed = dlyPerCtr.TryGetValue(c.Id, out var dl) ? dl.Count : 0,
             delayMin = dlyPerCtr.TryGetValue(c.Id, out var dl2) ? (int)Math.Round(dl2.Sum()) : 0,
@@ -858,6 +881,7 @@ partial class TbfmBridge
         unparsed = Interlocked.Read(ref _unparsed),
         flights = FlightCount,
         deletes = Interlocked.Read(ref _deletes),
+        staleSkipped = Interlocked.Read(ref _staleSkipped),   // older than what the record already held
         centers = _centers.Count,
         unknownKinds = new Dictionary<string, long>(_unknownKinds),
         unknownSamples = new Dictionary<string, string>(_unknownSamples),
@@ -887,6 +911,7 @@ class TbfmFlight
     // schedule, oma STA 13 min past with ETA still ahead → a bogus -15:20 DCT).
     public DateTime StaMeterFixSeen, StaRunwaySeen;
     public DateTime LastSeen;
+    public DateTime DocTime;     // newest document (envTime) merged into this record
     public DateTime TimesSeen;   // last message that carried an STA/ETA (expiry uses this)
 }
 
@@ -896,6 +921,20 @@ class TbfmCenter
     public string Id = "";
     public static string PointKey(string name, string? type) => $"{name}|{type}";
     public DateTime? LastHeartbeat, LastMessage;
+
+    // The oldest document this center sent in the last minute, when it is late at all. The oldest
+    // and not the latest: a late stream can be mixed with a nearly current one.
+    private TimeSpan _lateBy;
+    private DateTime _lateAt;
+    public void NoteDocAge(TimeSpan age, DateTime now)
+    {
+        if (age.TotalSeconds <= TbfmBridge.StaleSec) return;
+        if (age < _lateBy && now - _lateAt < TimeSpan.FromMinutes(1)) return;
+        _lateBy = age; _lateAt = now;
+    }
+    /// <summary>How late this center's messages are reaching us, or null when they are current.</summary>
+    public int? DataDelaySec(DateTime now) =>
+        _lateAt != default && now - _lateAt < TimeSpan.FromMinutes(2) ? (int)_lateBy.TotalSeconds : null;
     public readonly ConcurrentDictionary<string, TbfmPoint> Points = new();      // "name|type" → meter reference point
     public readonly ConcurrentDictionary<string, TbfmAirport> Airports = new();
     public readonly ConcurrentDictionary<string, string> Gates = new();          // gate → TRACON

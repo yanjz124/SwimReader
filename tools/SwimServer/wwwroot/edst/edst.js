@@ -316,6 +316,7 @@
             t.appendChild(t.querySelector('.min'));
         }
         else if (id === 'acl' || id === 'dep' || id === 'plans') attachBars(v);
+        if (/\bmenuv\b/.test(cls || '')) v.querySelectorAll('.vtitle .min, .vtitle .icn, .vtitle .max').forEach((n) => n.remove());
         return v;
     }
     // Scroll bars (Figs 3-1, 3-3, 4-1): the vertical one on the left of the list, the horizontal one
@@ -1324,19 +1325,21 @@
     }
 
     // ── Route Menu: Apply ATC Preferred Route (TI 6110.101 3.2.1.2) ─────────
-    const routeV = makeView('route', 'Route Menu', 'routemenu');
+    const routeV = makeView('route', 'Route Menu', 'routemenu menuv');
     routeV.querySelector('.vaf').remove();
     routeV.querySelector('.vhead').remove();
     routeV.hidden = true; S.views.route.hidden = true;
     let routeFor = null, routeTab = 'elig', routeData = null, routeFix = null;
+    // The bottom row of buttons (Figs 3-25, 3-28): Flight Data, Previous Route, TFM Reroute Menu, Exit.
     function routeMenuBar() {
         const r = routeFor;
         routeV.querySelector('.vmenu').innerHTML =
-            `<span class="mb" data-a="fd">Flight Data</span>` +
-            `<span class="mb ${r && r.prevRoute ? '' : 'off'}" data-a="prev">Previous Route</span>` +
-            `<span class="mb off" title="${esc(r && r.tfm ? 'Reroute ' + (r.tfm.name || '') + ' is an ATCSCC advisory; its pending amendment is not on SWIM' : 'No pending TFM reroute')}">TFM Reroute Menu</span>` +
-            `<span class="mb gap" data-a="exit">Exit</span>`;
+            `<span class="pb" data-a="fd">Flight Data</span>` +
+            `<span class="pb ${r && r.prevRoute ? '' : 'off'}" data-a="prev">Previous Route</span>` +
+            `<span class="pb off" title="${esc(r && r.tfm ? 'Reroute ' + (r.tfm.name || '') + ' is an ATCSCC advisory; its pending amendment is not on SWIM' : 'No pending TFM reroute')}">TFM Reroute Menu</span>` +
+            `<span class="pb" data-a="exit">Exit</span>`;
     }
+    routeV.appendChild(routeV.querySelector('.vmenu'));
     routeMenuBar();
     routeV.querySelector('.vmenu').addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-a]');
@@ -1385,11 +1388,10 @@
                 : `<div class="empty">${(routeData.prefs || []).length ? 'No eligible preferred route. See All.' : `No National Preferred Route for ${esc(r.orig)}-${esc(r.dest)}.`}</div>`;
         }
         const dep = depRows.has(r.gufi) && !aclRows.has(r.gufi);
-        // Direct-to-Fix: route fixes ahead, ten to a column (3.2.1.3).
+        // Direct-to-Fix (3.2.1.2): the route in a box, then its fixes ahead, ten to a column.
         let dct;
-        if (dep) dct = '<div class="empty">Departure List plans are not probed.</div>';
-        else if (routeFix == null) dct = '<div class="empty">Loading route...</div>';
-        else if (!routeFix.length) dct = '<div class="empty">No route fixes ahead.</div>';
+        if (dep) dct = '<div class="pmi off" title="Departure List plans are not probed">&nbsp;</div>';
+        else if (routeFix == null) dct = '<div class="pmi off">...</div>';
         else {
             const cols = [];
             for (let i = 0; i < routeFix.length; i += 10) cols.push(routeFix.slice(i, i + 10));
@@ -1397,22 +1399,24 @@
                 `<div class="dfx" data-dct="${esc(f.id)}" title="${esc(f.nm + ' NM' + (f.eta ? ', ' + f.eta + 'Z' : ''))}">${esc(f.id)}</div>`).join('') + `</div>`).join('') + `</div>`;
         }
         b.innerHTML =
-            `<div class="rmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}   ${esc(r.type || '')}   ${esc(r.orig || '')} &rarr; ${esc(r.dest || '')}  ${esc(r.alt || '')}</div>` +
-            `<div class="pmrow"><span class="pb ${dep ? 'off' : 'on'}">Trial Plan</span><span class="pb ${dep ? 'on ' : ''}off" title="${esc(RO)}">Amend</span>` +
-            `<span class="pb off" title="${esc(RO)}">Include PAR</span><span class="pb off" title="${esc(RO)}">Append *</span><span class="pb off" title="${esc(RO)}">Append &#8853;</span></div>` +
-            `<input class="rmin" maxlength="60" spellcheck="false" placeholder="direct-to fix, then Enter"${dep ? ' disabled' : ''}>` +
-            `<div class="rmh">ATC Intended Route</div>` +
-            `<div class="rmbox">${esc(fieldRoute(r))}</div>` +
-            `<div class="rmh">Direct-to-Fix</div>${dct}` +
-            `<div class="rmh">Apply ATC Preferred Route</div>` +
-            `<div class="rmtabs"><span data-tab="elig" class="${routeTab === 'elig' ? 'on' : ''}">Eligible</span>` +
-            `<span data-tab="all" class="${routeTab === 'all' ? 'on' : ''}">All</span></div>` +
-            `<div class="rml">${list}</div>` +
-            `<div class="rmn">National Preferred Routes stand in for facility APRs. Selecting one draws it on the GPD as a trial plan; nothing is amended (SWIM is read only).</div>`;
+            `<div class="pmid">${esc(r.acid || '')} ${esc(r.type || '')}</div>` +
+            `<div class="pmrow pmsplit rmtop"><span class="pb ${dep ? 'off' : 'on'}">Trial Plan</span><span class="pb off" title="${esc(RO)}">Amend</span></div>` +
+            `<input class="rmin" maxlength="60" spellcheck="false" value="${esc(fieldRoute(r))}" title="Type a fix and press Enter for a direct-to trial"${dep ? ' disabled' : ''}>` +
+            `<div class="hrule"></div>` +
+            `<div class="rmck off" title="${esc(RO)}"><span class="ckb"></span>Include PAR</div>` +
+            `<div class="rmck off" title="${esc(RO)}"><span class="ckb"></span>Append *<span class="ckb sp"></span>Append &#8853;</div>` +
+            `<div class="hrule"></div>` +
+            `<div class="rmh">Direct-to-Fix</div>` +
+            `<div class="rmbox">${esc(fieldRoute(r))}</div>${dct}` +
+            `<div class="hrule"></div>` +
+            `<div class="rmh" title="National Preferred Routes stand in for facility APRs. Selecting one draws it on the GPD as a trial plan; nothing is amended (SWIM is read only).">Apply ATC Preferred Route</div>` +
+            `<div class="rmtabs"><span data-tab="elig" class="${routeTab === 'elig' ? 'on' : ''}">ELIGIBLE</span>` +
+            `<span data-tab="all" class="${routeTab === 'all' ? 'on' : ''}">ALL</span></div>` +
+            `<div class="rml">${list}</div>`;
     }
     routeV.querySelector('.vbody').addEventListener('keydown', (ev) => {
         if (ev.key !== 'Enter' || !ev.target.classList.contains('rmin') || !routeFor) return;
-        const v = ev.target.value.trim().toUpperCase();
+        const v = ev.target.value.trim().toUpperCase().split(/[.\s]+/).filter(Boolean).pop() || '';
         if (!/^[A-Z0-9]{2,12}$/.test(v)) { ev.target.select(); return; }
         runTrial(routeFor, { fix: v }, `Direct ${v}`);
     });
@@ -1451,7 +1455,7 @@
     // /api/edst/trial (our straight-line probe), posted to the Plans Display as ACID.T<n>.
     // Amend, INT and Procedure are grayed: SWIM is read only, nothing can be sent to the host.
     // Stop Probe and hold data are kept in this browser only (a real D-side sends them to ERAM).
-    const pmV = makeView('pm', '', 'pmenu');
+    const pmV = makeView('pm', '', 'pmenu menuv');
     pmV.querySelector('.vaf').remove();
     pmV.querySelector('.vhead').remove();
     pmV.querySelector('.vmenu').remove();
@@ -1504,11 +1508,17 @@
     const pmBtn = (label, a, cls, tip) =>
         `<span class="pb ${cls || ''}" ${a ? `data-pa="${a}"` : ''}${tip ? ` title="${esc(tip)}"` : ''}>${esc(label)}</span>`;
     const RO = 'SWIM is read only: nothing can be sent to ERAM';
+    // Each Plan Options menu as its figure draws it (Figs 3-24, 3-29, 3-30, 3-32, 3-54): the ACID
+    // centered under the title, buttons with gray rules (the chosen one light gray), the choices
+    // centered, Exit at the bottom right. Our notes are tooltips, not text in the menu.
+    const PM_FIG_TITLE = { alt: 'Altitude Menu', spd: 'Speed Trial Plan Menu', prev: 'Previous Route Menu', stop: 'Stop Probe Menu', hold: 'HOLD DATA MENU' };
     function renderPm() {
         const b = pmV.querySelector('.vbody');
         if (!pm) { b.innerHTML = ''; return; }
         const r = pm.r, dep = pm.list === 'dep';
-        const head = `<div class="pmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}</div>`;
+        pmV.querySelector('.tt').textContent = PM_FIG_TITLE[pm.kind];
+        pmV.dataset.kind = pm.kind;
+        const exit = `<div class="pmrow pmend">${pmBtn('Exit', 'exit')}</div>`;
         let html = '';
         if (pm.kind === 'alt') {
             const cur = curFl(r);
@@ -1516,17 +1526,17 @@
             // (the linked ERAM scope) as QZ, QQ and QQ P.
             const md = pm.mode, rb = (lbl, m, tip) => pmBtn(lbl, 'mode:' + m, (md === m ? 'on' : '') + (dep || !HOST() ? ' off' : ''), dep ? 'Not on the Departure List' : !HOST() ? NOHOST : tip);
             const hasInt = !dep && (r.interim || /T/.test(entOf(pm.list, r.gufi).amAlt || ''));
-            html = head + `<div class="pmrow">` +
+            html = `<div class="pmid">${esc(r.acid || pad3(r.cid))}</div><div class="pmrow">` +
                 pmBtn('Trial Plan', 'mode:trial', dep ? 'off' : (md === 'trial' ? 'on' : ''), dep ? 'Departure List plans are not probed (3.4)' : '') +
-                rb('Amend', 'amend', 'Amend the assigned altitude (QZ)') + rb('INT', 'int', 'Interim altitude (QQ)') +
-                rb('Procedure', 'proc', 'Procedure altitude (QQ P)') + `</div>` +
-                `<input class="pmin" data-pin="alt" maxlength="3" value="${esc(r.assigned ? Math.round(r.assigned / 100) : '')}" spellcheck="false"${dep ? ' disabled' : ''}>` +
-                `<div class="pmlist">` + altChoices(cur, 8).map((fl) => {
+                rb('Amend', 'amend', 'Amend the assigned altitude (QZ)') + rb('INT', 'int', 'Interim altitude (QQ)') + `</div>` +
+                `<div class="pmrow">${rb('Procedure', 'proc', 'Procedure altitude (QQ P)')}</div>` +
+                `<input class="pmin" data-pin="alt" maxlength="7" value="${esc(String(cur).padStart(3, '0'))}" spellcheck="false"${dep ? ' disabled' : ''}>` +
+                `<div class="pmlist">` + altChoices(cur, 5).map((fl) => {
                     const bad = r.nonRvsm && fl >= 290 && fl <= 410;
                     return `<div class="pmi ${fl === cur ? 'cur' : ''} ${bad || dep ? 'off' : ''}" data-alt="${fl}"` +
                         `${bad ? ' title="Not RVSM approved"' : ''}>${String(fl).padStart(3, '0')}</div>`;
                 }).join('') + `</div>` +
-                `<div class="pmrow">${pmBtn(md === 'proc' ? 'Delete Procedure Alt.' : 'Delete Interim Alt.', 'delint', (md === 'int' || md === 'proc') && hasInt && HOST() ? '' : 'off')}</div>`;
+                `<div class="pmi pmdel ${(md === 'int' || md === 'proc') && hasInt && HOST() ? '' : 'off'}" data-pa="delint">${md === 'proc' ? 'Delete Procedure Alt.' : 'Delete Interim Alt.'}</div>` + exit;
         } else if (pm.kind === 'spd') {
             const m = pm.mach;
             const s = String(r.spd || '').toUpperCase();
@@ -1536,56 +1546,67 @@
             const step = m ? 1 : 10;
             const vals = []; for (let i = 6; i >= -6; i--) vals.push(base + i * step);
             const fmt = (v) => (m ? 'M' + String(v).padStart(2, '0') : String(v));
-            html = head + `<div class="pmrow">` + pmBtn('Trial Plan', 'mode:trial', pm.mode === 'trial' ? 'on' : '') +
+            const shown = (v) => (m ? '0.' + String(v).padStart(2, '0') : String(v));
+            html = `<div class="pmid">${esc(r.acid || pad3(r.cid))}</div>` +
+                `<div class="pmrow">${pmBtn('Trial Plan', 'mode:trial', pm.mode === 'trial' ? 'on' : '')}` +
                 pmBtn('Amend', 'mode:amend', pm.mode === 'amend' ? 'on' : '', 'Enter the speed in the shared heading/speed data') + `</div>` +
-                `<div class="pmrow">${pmBtn('IAS', 'ias', m ? '' : 'on')}${pmBtn('MACH', 'mach', m ? 'on' : '')}</div>` +
-                `<input class="pmin" data-pin="spd" maxlength="4" value="${esc(s)}" spellcheck="false">` +
+                `<div class="pmrow pmleft"><span class="pmlbl" data-pa="${m ? 'ias' : 'mach'}" title="Switch between IAS and MACH">${m ? 'MACH:' : 'IAS:'}</span>` +
+                `<input class="pmin" data-pin="spd" maxlength="4" value="${esc(m ? '.' + base : String(base))}" spellcheck="false"></div>` +
                 `<div class="pmcols"><div class="pmlist"><div class="pmh">${m ? 'MACH Value' : 'IAS Value'}</div>` +
-                vals.map((v) => `<div class="pmi ${v === base ? 'cur' : ''}" data-spd="${fmt(v)}">${m ? '.' + String(v).padStart(2, '0') : v}</div>`).join('') +
+                vals.map((v) => `<div class="pmi ${v === base ? 'cur' : ''}" data-spd="${fmt(v)}">${shown(v)}</div>`).join('') +
                 `</div><div class="pmlist"><div class="pmh">${m ? 'MACH' : 'IAS'} Increment</div>` +
-                [5, 4, 3, 2, 1, -1, -2, -3, -4, -5].map((k) => {
+                [5, 4, 3, 2, 1, 0, -1, -2, -3, -4, -5, -6, -7].map((k) => {
+                    if (k === 0) return '<div class="pmi off">&nbsp;</div>';
                     const v = base + k * (m ? 1 : 10);
                     const lbl = m ? (k > 0 ? '+.0' : '-.0') + Math.abs(k) : (k > 0 ? '+' : '-') + Math.abs(k * 10);
                     return `<div class="pmi" data-spd="${fmt(v)}" title="${fmt(v)}">${lbl}</div>`;
-                }).join('') + `</div></div>`;
+                }).join('') + `</div></div>` + exit;
         } else if (pm.kind === 'prev') {
-            html = head + `<div class="pmrow"><span class="dim">Coordination</span>&nbsp;${esc(r.coordFix || '')} ${esc(r.coordTime || '')}</div>` +
-                `<div class="pmbox">${esc(r.prevRoute || '(no previous route)')}</div>` +
-                `<div class="pmn">The route SFDPS first published for this flight, before ATC changed it.</div>` +
-                `<div class="pmrow">${pmBtn('Apply Previous Route', null, 'off', RO)}${pmBtn('Exit', 'exit', 'gap')}</div>`;
+            const rte = String(r.prevRoute || '');
+            const lines = []; for (let i = 0; i < rte.length || i === 0; i += 50) lines.push(rte.slice(i, i + 50));
+            html = `<div class="pmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}</div>` +
+                `<div class="pmtxt">FIX ${esc((r.coordFix || '').padEnd(10))}TIME ${esc(r.coordTime || '')}</div>` +
+                `<div class="pmtxt" title="The route SFDPS first published for this flight, before ATC changed it">RTE ${lines.map(esc).join('\n    ')}</div>` +
+                `<div class="pmrow pmsplit">${pmBtn('Apply Previous Route', null, 'off', RO)}${pmBtn('Exit', 'exit')}</div>`;
         } else if (pm.kind === 'stop') {
             const fx = pm.fixes;
-            html = head + `<div class="pmlist">` +
-                `<div class="pmi" data-stop="PRESENT POSITION">PRESENT POSITION</div>` +
-                (fx == null ? '<div class="empty">Loading route...</div>'
-                    : fx.filter((f) => f.id !== r.dest).slice(0, 5).map((f, i) =>
-                        `<div class="pmi" data-stop="${esc(f.id)}">FIX ${i + 1}  ${esc(f.id)}</div>`).join('')) +
-                `</div><div class="pmn">Kept in this browser: probing of this flight stops on this list.</div>` +
-                `<div class="pmrow">${pmBtn('Exit', 'exit', 'gap')}</div>`;
+            html = `<div class="pmid b">${esc(pad3(r.cid))} ${esc(r.acid || '')}</div>` +
+                `<div class="pmrow"><span class="pb" data-stop="PRESENT POSITION" title="Kept in this browser: probing of this flight stops on this list">Present Position</span></div>` +
+                `<div class="pmlist">` + (fx == null ? '<div class="pmi off">...</div>'
+                    : fx.filter((f) => f.id !== r.dest).map((f) => `<div class="pmi b" data-stop="${esc(f.id)}">${esc(f.id)}</div>`).join('')) +
+                `</div>` + exit;
         } else if (pm.kind === 'hold') {
-            const h = pm.hd, fx = pm.fixes;
-            const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-            const legs = ['STD', '5', '10', '15', '20', '25', 'MIN'];
+            const h = pm.hd, fx = pm.fixes || [];
             const partial = (!!h.dir) !== (!!h.leg);
             const ok = !!h.fix && !partial;
-            html = head + `<div class="pmh">Location</div><div class="pmlist hold">` +
-                `<div class="pmi ${h.fix === 'PP' ? 'cur' : ''}" data-hfix="PP" data-eta="">PRESENT POSITION${r.holding ? ' <span class="dim">(holding on radar)</span>' : ''}</div>` +
-                (fx == null ? '<div class="empty">Loading route...</div>' : fx.map((f) =>
-                    `<div class="pmi ${h.fix === f.id ? 'cur' : ''}" data-hfix="${esc(f.id)}" data-eta="${esc(f.eta || '')}">${esc(f.id.padEnd(8))} ${f.eta ? esc(f.eta) : '(----)'}</div>`).join('')) +
-                `</div><div class="pmh">Direction</div><div class="pmrow">` +
-                dirs.map((d) => pmBtn(d, 'dir:' + d, h.dir === d ? 'on' : '')).join('') + `</div>` +
-                `<div class="pmh">Turns</div><div class="pmrow">${pmBtn('LT', 'turns:LT', h.turns === 'LT' ? 'on' : '')}${pmBtn('RT', 'turns:RT', h.turns === 'RT' ? 'on' : '')}</div>` +
-                `<div class="pmh">Leg Lengths</div><div class="pmrow">` +
-                legs.map((l) => pmBtn(l === 'STD' || l === 'MIN' ? l : l + ' NM', 'leg:' + l, h.leg === l ? 'on' : '')).join('') + `</div>` +
-                `<div class="pmh">EFC</div><div class="pmrow">${pmBtn('-', 'efc:-1')}<span class="efc">${esc(h.efc || '----')}</span>${pmBtn('+', 'efc:1')}</div>` +
-                `<div class="pmrow">` + pmBtn('Hold/SPA', 'hold:spa', ok ? '' : 'off') + pmBtn('Hold', 'hold:hold', ok ? '' : 'off') +
-                pmBtn('Delete EFC', 'hold:efc', h.efc ? '' : 'off') + pmBtn('Delete Hold Instructions', 'hold:instr', h.dir || h.leg ? '' : 'off') +
-                pmBtn('Cancel Hold', 'hold:cancel', entOf(pm.list, r.gufi).hold ? '' : 'off') + pmBtn('Exit', 'exit', 'gap') + `</div>` +
-                `<div class="pmn">Hold data are kept in this browser; ERAM's hold data are not on SWIM.</div>`;
+            const fixRow = (id, eta, lbl) => `<div class="pmi ${h.fix === id ? 'cur' : ''}" data-hfix="${esc(id)}" data-eta="${esc(eta || '')}">` +
+                `<span class="hsel">${h.fix === id ? '*' : ' '}</span>${esc(lbl || (id.padEnd(7) + ' ' + (eta || '')))}</div>`;
+            const half = Math.ceil(fx.length / 2);
+            const col = (list) => list.map((f) => fixRow(f.id, f.eta)).join('');
+            const dirB = (d) => d ? pmBtn(d, 'dir:' + d, h.dir === d ? 'on' : '') : '<span class="pbsp"></span>';
+            const legB = (l) => pmBtn(l === 'STD' ? l : l + ' NM', 'leg:' + l, h.leg === l ? 'on' : '');
+            html = `<div class="pmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}${' '.repeat(6)}${esc(r.type || '')}</div>` +
+                `<div class="hsec"><div class="pmh">Location</div><div class="hcols"><div>` +
+                fixRow('PP', '', 'Present Position') + (pm.fixes == null ? '<div class="pmi off">...</div>' : col(fx.slice(0, half))) +
+                `</div><div class="hcompass" title="${r.holding ? 'Holding on radar' : ''}">${esc(h.dir || '')}</div><div>${col(fx.slice(half))}</div></div></div>` +
+                `<div class="hrule"></div><div class="hgrid">` +
+                `<div><div class="pmh">Direction</div><div class="dgrid">${['NW', 'N', 'NE', 'W', '', 'E', 'SW', 'S', 'SE'].map(dirB).join('')}</div></div>` +
+                `<div><div class="pmh">Turns</div><div class="pmrow">${pmBtn('LT', 'turns:LT', h.turns === 'LT' ? 'on' : '')}${pmBtn('RT', 'turns:RT', h.turns === 'RT' ? 'on' : '')}</div></div>` +
+                `<div><div class="pmh">Leg Lengths</div><div class="lgrid">${['STD', '15', '5', '20', '10', '25'].map(legB).join('')}</div>` +
+                `<div class="lunit"><span class="lbox"></span><span><span class="${h.leg === 'MIN' ? '' : 'on'}" data-pa="leg:${esc(h.leg && h.leg !== 'MIN' ? h.leg : 'STD')}">${h.leg === 'MIN' ? '&#9671;' : '&#9670;'} NM</span><br>` +
+                `<span data-pa="leg:MIN">${h.leg === 'MIN' ? '&#9670;' : '&#9671;'} MIN</span></span></div></div></div>` +
+                `<div class="pmrow">${pmBtn('Delete Hold Instructions', 'hold:instr', h.dir || h.leg ? '' : 'off')}</div>` +
+                `<div class="hrule"></div><div class="pmh">EFC</div>` +
+                `<div class="pmrow pmleft"><span class="efc">${esc(h.efc || '')}</span>${pmBtn('\u2212', 'efc:-1')}${pmBtn('+', 'efc:1')}</div>` +
+                `<div class="pmrow">${pmBtn('Delete EFC', 'hold:efc', h.efc ? '' : 'off')}</div>` +
+                `<div class="hrule"></div><div class="pmrow pmsplit"><span>` + pmBtn('Hold/SPA', 'hold:spa', ok ? '' : 'off') + pmBtn('Hold', 'hold:hold', ok ? '' : 'off') +
+                pmBtn('Cancel Hold', 'hold:cancel', entOf(pm.list, r.gufi).hold ? '' : 'off') + `</span>${pmBtn('Exit', 'exit')}</div>`;
+            pmV.title = "Hold data are kept in this browser; ERAM's hold data are not on SWIM.";
         }
+        if (pm.kind !== 'hold') pmV.title = '';
         b.innerHTML = html;
         const inp = b.querySelector('.pmin');
-        if (inp && !inp.disabled) inp.focus();
+        if (inp && !inp.disabled) { inp.focus(); inp.select(); }
     }
     const addMin = (hm, d) => {
         if (!/^\d{4}$/.test(hm || '')) return null;

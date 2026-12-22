@@ -56,3 +56,7 @@ empty. Bump `IdxVersion` whenever the column layout changes.
 - **The day indexes cost up to 75 s**, because `File.ReadLines` makes many small requests and each one
   waits on a busy card. They are read in one go, outside the global lock for finished days, and warmed
   at startup.
+- **After the gate index: no search timed out, but a first search still took 18-37 s,** nearly all of it
+  reading 4-25 records one after another (32 s for 20). `ReadMatching` now reads them eight at a time,
+  in order. The page waits 60 s, not 30, before giving up.
+- After a restart the first gate build took 464 s and the day indexes 81 s on the loaded card.

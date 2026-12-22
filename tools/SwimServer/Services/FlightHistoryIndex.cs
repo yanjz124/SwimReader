@@ -389,41 +389,40 @@ static class FlightHistoryIndex
         var jsonl = JsonlPath(historyDir, date);
         if (!File.Exists(jsonl)) yield break;
 
-        FileStream fs;
-        try { fs = new FileStream(jsonl, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); }
+        Microsoft.Win32.SafeHandles.SafeFileHandle file;
+        try { file = File.OpenHandle(jsonl, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); }
         catch (Exception ex) { Console.Error.WriteLine($"[HistIdx] Read {date}: {ex.Message}"); yield break; }
 
-        using (fs)
+        // A few at a time, handed back in order. On the Pi a read mostly waits in the card's queue, over
+        // a second under load, so one after another 20 records took 32 s. A caller that stops early
+        // wastes at most the rest of one batch.
+        using (file)
         {
-            byte[] buf = new byte[64 * 1024];
             int emitted = 0;
-            foreach (var m in matches)
+            foreach (var batch in matches.Chunk(ReadBatch))
             {
-                if (emitted >= max) yield break;
-                JsonElement el = default;
-                bool ok = false;
-                try
+                var got = new JsonElement?[batch.Length];
+                Parallel.For(0, batch.Length, new ParallelOptions { MaxDegreeOfParallelism = ReadBatch }, i =>
                 {
-                    if (m.Length > buf.Length) buf = new byte[m.Length + 1024];
-                    fs.Seek(m.Offset, SeekOrigin.Begin);
-                    int read = 0;
-                    while (read < m.Length)
+                    try
                     {
-                        int n = fs.Read(buf, read, m.Length - read);
-                        if (n <= 0) break;
-                        read += n;
+                        var buf = new byte[batch[i].Length];
+                        int read = 0, n;
+                        while (read < buf.Length && (n = RandomAccess.Read(file, buf.AsSpan(read), batch[i].Offset + read)) > 0)
+                            read += n;
+                        if (read > 0) got[i] = JsonSerializer.Deserialize<JsonElement>(buf.AsSpan(0, read));
                     }
-                    if (read > 0)
-                    {
-                        el = JsonSerializer.Deserialize<JsonElement>(new ReadOnlySpan<byte>(buf, 0, read));
-                        ok = true;
-                    }
+                    catch { /* skip malformed or unreadable record */ }
+                });
+                foreach (var el in got)
+                {
+                    if (el is null) continue;
+                    if (emitted++ >= max) yield break;
+                    yield return el.Value;
                 }
-                catch { /* skip malformed or unreadable record */ }
-                if (!ok) continue;
-                emitted++;
-                yield return el;
             }
         }
     }
+
+    private const int ReadBatch = 8;
 }

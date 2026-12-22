@@ -3810,7 +3810,7 @@
     // it acknowledges). Header DELETE deletes several: left picks, middle picks the last.
     const giV = makeView('gi', 'GENERAL INFORMATION MESSAGES', 'small giv');
     giV.querySelector('.vtitle .min').insertAdjacentHTML('beforebegin',
-        '<span class="sprint" data-nodrag data-h="delete" title="Delete several: left-click entries, middle-click the last">DELETE</span>' +
+        '<span class="sprint" data-nodrag data-h="delete" title="Delete several: left-click entries, then middle-click (or Shift+click) the last, or pick DELETE again">DELETE</span>' +
         '<span class="sprint" data-nodrag data-h="print" title="No printer here: acknowledges every entry">PRINT</span>');
     let giMulti = null;     // Set of keys while header DELETE is active
     const giWords = (t) => new Set(String(t || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean));
@@ -3871,10 +3871,14 @@
     function giDelete(keys) { for (const k of keys) S.gi.del[k] = true; save(); renderGi(); renderToolbar(); }
     giV.querySelector('.vtitle').addEventListener('mousedown', (e) => {
         const h = e.target.closest('[data-h]');
-        if (!h || e.button !== 0) return;
+        if (!h || e.button > 1) return;
         e.stopPropagation();
         if (h.dataset.h === 'print') giAck(giList().map((i) => i.key));
-        else { giMulti = giMulti ? null : new Set(); renderGi(); }
+        else if (giMulti && giMulti.size) {
+            // Ours: picking DELETE again deletes what is picked, for a mouse or a touch screen
+            // with no middle button (9.3.4 finishes on a middle-click).
+            const keys = [...giMulti]; giMulti = null; giAck(keys); giDelete(keys);
+        } else { giMulti = giMulti ? null : new Set(); renderGi(); }
     });
     function giMenu() {
         giV.querySelector('.smenu')?.remove();
@@ -3920,7 +3924,7 @@
         if (giMulti) {
             // Header DELETE (9.3.4): left picks entries, middle picks the last and deletes them all.
             giMulti.add(id);
-            if (e.button === 1) { const keys = [...giMulti]; giMulti = null; giAck(keys); giDelete(keys); }
+            if (e.button === 1 || e.shiftKey) { const keys = [...giMulti]; giMulti = null; giAck(keys); giDelete(keys); }
             else renderGi();
             return;
         }

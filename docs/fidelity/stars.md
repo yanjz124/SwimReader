@@ -74,7 +74,7 @@ features and points there; it does not repeat it.
 | VOL, CURSOR HOME, CSR SPD, MAP UNCOR, UNCOR, BEACON MODE-2, RTQC, MCP, DWELL, TPA/ATPA | 409 Table 2-6 | GRAYED | No audio, cursor or sensor controls in a browser; no uncorrelated search targets, Mode-2 codes or test targets on the feed. TPA/ATPA work through the *B, *D+ and F 2 ATPA commands instead of the submenu |
 | PDB SPD, NO BCN (Aux DCB) | none | OURS | Owner-requested toggles, after the real buttons: PDB ground speed is a facility setting in CRC; NO BCN hides momentary untagged clutter |
 | BRITE submenu | 409 4.10, Fig 4-13, Table 4-1 | REAL | Same 17 categories in the same order, plus DONE (the FMA-only AMZ/RWY/NTZ/REF are not built) |
-| MAPS submenu | 409 4.5.1, Fig 4-4; CRC STARS docs Fig. 4 | CRC | DONE, CLR ALL, 32 map buttons (slots 7-38), GEO MAPS, CURRENT. AIRPORT and SYS PROC are not in vNAS adaptation. Wraps to a second row when the window is too narrow (G36) |
+| MAPS submenu | 409 4.5.1, Fig 4-4; CRC STARS docs Fig. 4 | CRC | DONE, CLR ALL, 32 map buttons (slots 7-38), GEO MAPS, CURRENT. AIRPORT and SYS PROC are not in vNAS adaptation. One strip after the MAPS button; the wheel scrolls it when the window is too narrow (G36) |
 | Video map lists: GEO MAPS, CURRENT, MULTI FUNC T X | 409 4.5.2-4.5.4, Fig 4-5; CRC STARS docs Fig. 21 | CRC | Reference only, as in the manual. The title of the CURRENT list and the starting place are ours (G36) |
 | Ctrl+F2 MAPS key, then map number and Enter | CRC STARS command reference | CRC | Opens the MAPS submenu and starts a MAP entry. DGScope's checklist of every map moved to Ctrl+Shift+F2 (ours) |
 | CHAR SIZE, SITE submenus | 409 Fig 2-8, 4.2 | REAL | SITE offers FUSED only (MULTI grayed); see CLAUDE.md on the empty site list |

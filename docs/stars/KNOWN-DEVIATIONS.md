@@ -539,8 +539,9 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
 - **Ours:** the scope can be opened on an area with no TCP signed on, which CRC cannot do. It then
   uses the group of that area's positions, a starred position first. A TCP that no group lists
   falls back to the area's group and then to the facility's first, where CRC would have no maps.
-- **Ours:** a submenu that does not fit after its button slides back over the bar, and wraps into
-  more rows when longer than the bar. The CURRENT list's title ("CURRENT MAPS") and the lists'
+- **Ours:** a submenu too long for the window runs off the end and scrolls with the wheel (a
+  wrapped second row was tried on 2026-12-22 and the owner rejected its look). It slides back over
+  the bar only when its button is at the very end. The CURRENT list's title ("CURRENT MAPS") and the lists'
   starting place are guesses; a long list scrolls with the wheel. Whether CRC lets an always
   visible map be switched off is not documented; here it cannot be.
 

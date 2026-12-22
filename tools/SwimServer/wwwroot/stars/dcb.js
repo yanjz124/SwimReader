@@ -465,6 +465,7 @@ class DCB {
 
   _renderPopout() {
     if (!this.popout) {
+      this._popoutShown = null;
       this.popoutEl.style.display = "none";
       this.backdrop.style.display = "none";
       return;
@@ -478,25 +479,19 @@ class DCB {
     const halfAxis = 40;
     const items = this.popoutButtons();
     const vertical = (p.DCBLocation === "Left" || p.DCBLocation === "Right");
-    // Explicit geometry (maps.js submenuLayout). This used to be a wrapping flex box that
-    // sized itself: on a screen too narrow for the 18 columns of MAPS the far buttons were cut
-    // off, and after the DCB had been on a side once, a leftover width kept every submenu at a
-    // single cell, so MAPS opened to nothing but DONE and CLR ALL.
+    // Explicit geometry (maps.js submenuLayout). The box used to size itself, and after the DCB
+    // had been on a side once a leftover width kept every submenu at a single cell, so MAPS
+    // opened to nothing but DONE and CLR ALL.
     const bar = this.root.getBoundingClientRect();
     const a = anchor ? anchor.getBoundingClientRect() : { right: 0, bottom: 0 };
     const layout = window.StarsMaps.submenuLayout(items,
       vertical ? window.innerHeight : window.innerWidth, vertical ? a.bottom : a.right);
-    const across = layout.bands * sizeAxis;
-    const loc = p.DCBLocation;
-    // Extra bands grow toward the middle of the scope. With the DCB hidden the bar has no size.
-    const edge = !bar.width ? 0 : loc === "Bottom" ? bar.bottom - across
-      : loc === "Right" ? bar.right - across : loc === "Left" ? bar.left : bar.top;
     Object.assign(this.popoutEl.style, {
       display: "block",
-      left:   (vertical ? edge : layout.start) + "px",
-      top:    (vertical ? layout.start : edge) + "px",
-      width:  (vertical ? across : layout.length) + "px",
-      height: (vertical ? layout.length : across) + "px",
+      left:   (vertical ? bar.left : layout.start) + "px",
+      top:    (vertical ? layout.start : bar.top) + "px",
+      width:  (vertical ? sizeAxis : layout.length) + "px",
+      height: (vertical ? layout.length : sizeAxis) + "px",
       background: dcbAdjust(DCB_COLOR.FRAME_BG, p.Brightness.DCB),
       boxShadow: "0 0 12px #000",
     });
@@ -511,9 +506,8 @@ class DCB {
         h = b.half   ? halfAxis : sizeAxis;
       }
       const c = layout.cells[i];
-      const alongPx = c.along, acrossPx = c.band * sizeAxis;
-      const x = vertical ? acrossPx + (c.second ? halfAxis : 0) : alongPx;
-      const y = vertical ? alongPx : acrossPx + (c.second ? halfAxis : 0);
+      const x = vertical ? (c.second ? halfAxis : 0) : c.along;
+      const y = vertical ? c.along : (c.second ? halfAxis : 0);
       const fs = (p.CharSize?.DCB ?? 11);
       // Bevel — same as main DCB (DCBButton.cs:60-130).
       const bri = (p.Brightness?.DCB ?? 100) / 100;
@@ -553,8 +547,14 @@ class DCB {
         ">${b.text}</div>`;
     }).join("");
     if (this._popoutHtml !== html) {
+      const el = this.popoutEl, left = el.scrollLeft, top = el.scrollTop;
       this._popoutHtml = html;
-      this.popoutEl.innerHTML = html;
+      el.innerHTML = html;
+      el.scrollLeft = left; el.scrollTop = top;       // stay where the wheel left the strip
+    }
+    if (this._popoutShown !== this.popout) {
+      this._popoutShown = this.popout;
+      this.popoutEl.scrollLeft = 0; this.popoutEl.scrollTop = 0;
     }
 
     this.backdrop.style.display = "block";
@@ -688,23 +688,19 @@ const el = this._btn(e.target);
   _onPopoutWheel(e) {
     e.preventDefault();
     const el = this._btn(e.target);
-    if (!el || el.dataset.disabled) return;
     const dir = e.deltaY < 0 ? +1 : -1;
-    // Range only adjusts if already selected
-    if (el.dataset.range) {
-      if (this.selectedRange === el.dataset.range) {
-        this.emit("rangeAdjust", el.dataset.range, dir);
-      }
-      return;
-    }
-    // Brightness only adjusts if already selected
-    if (el.dataset.brite) {
-      if (this.selectedBrite === el.dataset.brite) {
+    // A selected brightness, or a character size, takes the wheel; anything else scrolls the strip.
+    if (el && !el.dataset.disabled) {
+      if (el.dataset.brite && this.selectedBrite === el.dataset.brite) {
         this.emit("briteAdjust", el.dataset.brite, dir * 5);
+        return;
       }
-      return;
+      if (el.dataset.csz) { this.emit("cszAdjust", el.dataset.csz, dir); return; }
     }
-    if (el.dataset.csz)   { this.emit("cszAdjust",   el.dataset.csz,   dir);     return; }
+    const px = -dir * 80;
+    const p = this.state.prefSet;
+    if (p.DCBLocation === "Left" || p.DCBLocation === "Right") this.popoutEl.scrollTop += px;
+    else this.popoutEl.scrollLeft += px;
   }
   _onRClick(e) {
     e.preventDefault();

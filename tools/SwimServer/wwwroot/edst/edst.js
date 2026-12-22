@@ -816,13 +816,14 @@
     };
     // The Alt field: an altitude amended in this page (no scope open) until SWIM's changes, then
     // the shared flight data from the scope, then SWIM's.
+    const rawAlt = (r) => r.alt || (r.reqAlt != null ? String(r.reqAlt).padStart(3, '0') : '');
     function shownAlt(r, e) {
         const a = localAlt.get(r.gufi);
         if (a) {
-            if (a.base === (r.alt || '')) return a.v;
+            if (a.base === rawAlt(r)) return a.v;
             localAlt.delete(r.gufi);
         }
-        return (e && e.amAlt) || r.alt || '';
+        return (e && e.amAlt) || rawAlt(r);
     }
     // Previous Route (3.2.9): before a route amended in this page, SWIM's route; otherwise the first
     // route SFDPS published, when ATC has changed it since.
@@ -858,16 +859,19 @@
         if (tfmDone.get(r.gufi) === 'applied') return t.req ? 'white' : null;
         return t.route ? 'cyan' : 'white';
     }
-    function tfmCell(r) {
+    // The Departure List's T is white and not pickable (4.1.3.5); its reroute is reached through
+    // the Route Menu's TFM Reroute Menu button.
+    function tfmCell(r, dl) {
         const st = tfmState(r), t = r.tfm;
         if (!st) return '';
         const what = (t.tmi || '') + (t.name ? ' ' + t.name : '');
+        if (dl && st === 'cyan') return `<span class="tfm" title="${esc('Pending reroute ' + what + ': Plan Options, Route..., TFM Reroute Menu')}">T</span>`;
         return st === 'cyan'
             ? `<span class="tfm cyan" data-k="tfm" title="${esc('Pending reroute ' + what + ': left or middle click for the TFM Quick View')}">T</span>`
             : `<span class="tfm" title="${esc(t.route ? 'The route flies the protected segment of ' + what : 'Reroute ' + what + (t.name ? ' has no route for this city pair' : ' is not in the advisories we have'))}">T</span>`;
     }
     // A proposed plan has no assigned altitude yet: the Departure List shows the filed one (4.1.3.4).
-    const depAlt = (r) => r.alt || (r.reqAlt != null ? String(r.reqAlt).padStart(3, '0') : '');
+    const depAlt = (r) => shownAlt(r);
     function depTfmCol() { return liveRows(depRows, S.dent).some((r) => tfmState(r)); }
     function holdCell(e) {
         if (!e.hold) return '';
@@ -1150,9 +1154,9 @@
             `<span class="c c-ed ${depShowEdct() ? '' : 'none'}">${esc(r.edct || '')}</span>` +
             `<span class="c c-hb"><span class="hb" data-k="hb">${ft ? '*' : ''}</span></span>` +
             `<span class="c c-ty ${S.dep.type ? '' : 'closed'}">${S.dep.type ? esc(r.type || '') : ''}</span>` +
-            `<span class="c c-alt"><span class="alt ${r.nonRvsm ? 'nonrvsm' : ''}">${esc(depAlt(r))}</span></span>` +
+            `<span class="c c-alt"><span class="alt ${r.nonRvsm ? 'nonrvsm' : ''}" data-k="alt">${esc(depAlt(r))}</span></span>` +
             `<span class="c c-cd ${S.dep.code ? '' : 'closed'}">${S.dep.code ? esc(r.code || '') : ''}</span>` +
-            (depTfmCol() ? `<span class="c c-t">${tfmCell(r)}</span>` : '') +
+            (depTfmCol() ? `<span class="c c-t">${tfmCell(r, true)}</span>` : '') +
             `<span class="c c-rm">${r.remarks ? `<span class="rmk ${e.rmkRead ? '' : 'unread'}" data-k="rmk">*</span>` : ''}</span>` +
             `<span class="c c-rt" data-k="rt">${routeCell(r, e)}</span></div>`;
         if (e.ftOpen || ft) {
@@ -1848,7 +1852,8 @@
     function closePm() { pmV.hidden = true; S.views.pm.hidden = true; pm = null; save(); }
     async function openPm(kind, r, list) {
         if (!r) return;
-        pm = { kind, r, list: list || 'acl', fixes: null, mode: 'trial' };
+        // The Departure List's Altitude Menu opens in Amend: its Trial Plan and INT are grayed (4.2.1.1).
+        pm = { kind, r, list: list || 'acl', fixes: null, mode: kind === 'alt' && list === 'dep' ? 'amend' : 'trial' };
         if (kind === 'hold') {
             const h = entOf(pm.list, r.gufi).hold;
             pm.hd = h ? Object.assign({}, h) : { fix: r.holding ? 'PP' : null, eta: null, dir: null, turns: 'RT', leg: null, efc: null };
@@ -1891,19 +1896,19 @@
         const exit = `<div class="pmrow pmend">${pmBtn('Exit', 'exit')}</div>`;
         let html = '';
         if (pm.kind === 'alt') {
-            const cur = curFl(r);
+            const cur = dep && r.reqAlt != null && !r.alt ? +String(shownAlt(r)).replace(/\D.*$/, '') || r.reqAlt : curFl(r);
             // Radio buttons (3.2.1.1): Trial Plan probes; Amend, INT and Procedure go to the host
             // (the linked ERAM scope) as QZ, QQ and QQ P.
-            const md = pm.mode, rb = (lbl, m, tip) => pmBtn(lbl, 'mode:' + m, (md === m ? 'on' : '') + (dep ? ' off' : ''), dep ? 'Not on the Departure List' : !HOST() ? tip + ', in this page only (no ERAM scope open on this sector)' : tip);
+            const md = pm.mode, rb = (lbl, m, tip) => pmBtn(lbl, 'mode:' + m, (md === m ? 'on' : '') + (dep && m !== 'amend' ? ' off' : ''), dep ? (m === 'amend' ? 'Amend the requested altitude, in this page only' : 'Not on the Departure List (4.2.1.1)') : !HOST() ? tip + ', in this page only (no ERAM scope open on this sector)' : tip);
             const hasInt = !dep && (r.interim || /T/.test(shownAlt(r, entOf(pm.list, r.gufi))));
             html = `<div class="pmid">${esc(r.acid || pad3(r.cid))}</div><div class="pmrow">` +
                 pmBtn('Trial Plan', 'mode:trial', dep ? 'off' : (md === 'trial' ? 'on' : ''), dep ? 'Departure List plans are not probed (3.4)' : '') +
                 rb('Amend', 'amend', 'Amend the assigned altitude (QZ)') + rb('INT', 'int', 'Interim altitude (QQ)') + `</div>` +
                 `<div class="pmrow">${rb('Procedure', 'proc', 'Procedure altitude (QQ P)')}</div>` +
-                `<input class="pmin" data-pin="alt" maxlength="7" value="${esc(String(cur).padStart(3, '0'))}" spellcheck="false"${dep ? ' disabled' : ''}>` +
+                `<input class="pmin" data-pin="alt" maxlength="7" value="${esc(String(cur).padStart(3, '0'))}" spellcheck="false">` +
                 `<div class="pmlist">` + altChoices(cur, 5).map((fl) => {
                     const bad = r.nonRvsm && fl >= 290 && fl <= 410;
-                    return `<div class="pmi ${fl === cur ? 'cur' : ''} ${bad || dep ? 'off' : ''}" data-alt="${fl}"` +
+                    return `<div class="pmi ${fl === cur ? 'cur' : ''} ${bad ? 'off' : ''}" data-alt="${fl}"` +
                         `${bad ? ' title="Not RVSM approved"' : ''}>${String(fl).padStart(3, '0')}</div>`;
                 }).join('') + `</div>` +
                 `<div class="pmi pmdel ${(md === 'int' || md === 'proc') && hasInt ? '' : 'off'}" data-pa="delint">${md === 'proc' ? 'Delete Procedure Alt.' : 'Delete Interim Alt.'}</div>` + exit;
@@ -2089,7 +2094,8 @@
     // until a reload or a new altitude from SWIM.
     async function amendAlt(r, md, val) {
         const cmd = md === 'amend' ? `QZ ${val} ${flidOf(r)}` : md === 'proc' ? `QQ P${val} ${flidOf(r)}` : `QQ ${val} ${flidOf(r)}`;
-        if (HOST()) {
+        const onDep = depRows.has(r.gufi) && !aclRows.has(r.gufi);
+        if (HOST() && !onDep) {
             const res = await hostCommand(cmd, cmd.split(' ')[0]);
             const gone = res.feedback && res.feedback[1] && res.feedback[1].text === 'NO R-POSITION OPEN';
             if (!gone) {
@@ -2099,7 +2105,7 @@
                 return !!(res.feedback && res.feedback[0] && res.feedback[0].type === 'ok');
             }
         }
-        const base = r.alt || '';
+        const base = rawAlt(r);
         const fl = ((localAlt.get(r.gufi) || {}).v || base).replace(/^\d+[TP]/, '');
         localAlt.set(r.gufi, { v: md === 'amend' ? val : `${val}${md === 'proc' ? 'P' : 'T'}${fl}`, base });
         note(r, cmd, 'amok');

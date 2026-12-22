@@ -21,6 +21,17 @@ CANCELED (one L) 7, **no status at all 1,176**. There is no SCHEDULED or PROPOSE
 so a bin more than about half an hour old holds only what is still retained. The response
 carries `pastRetainedMin` and the page says so.
 
+**Planned flights are kept until they go** (`TfmsParked.cs`, 2026-12-22). TFMS sends a planned
+flight when something changes, not on a clock. Live, 2,931 PLANNED records had ages spread level
+from 5 minutes right up to the 30-minute cutoff, so the purge was discarding flights still due
+out, and the demand count an hour ahead held under half the departures that happened. When
+`PurgeStale` drops a PLANNED flight, the fields demand uses are parked until it departs, is
+cancelled, is 30 minutes past its ETD, or reappears under a new reference. The chart, the GDP and GS
+modelers, the airport alerts and the demand recorder count parked flights; sector load, AFP entry
+times and the TFM flight list do not (no traversal is kept). Saved to `flight-cache/tfms-planned.json`
+every 30 min and on shutdown, since a restart would otherwise lose them. `parkedCount` is in the
+TFMS stats.
+
 **Capacity has three sources and none is always there**, so all three are returned and the page
 shows them side by side. Auto takes the first real number per side:
 

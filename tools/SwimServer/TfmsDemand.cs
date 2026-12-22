@@ -268,6 +268,16 @@ partial class TfmsBridge
                 outp.Add(ToDemand(f, isArr, c.Value.T, c.Value.Cat, reveal));
             }
         }
+        foreach (var p in _parked.Values)
+        {
+            foreach (var isArr in new[] { true, false })
+            {
+                if (NasRoutes.Lid(isArr ? p.Arr : p.Dep) != lid || _flights.ContainsKey(p.Ref)) continue;
+                var c = DemandChart.Classify("PLANNED", p.Eta, p.Etd, null, null, p.Route is not null, false, isArr);
+                if (c is null || c.Value.T < from || c.Value.T >= to) continue;
+                outp.Add(ToDemand(p.ToFlight(), isArr, c.Value.T, c.Value.Cat, reveal));
+            }
+        }
         return outp;
     }
 
@@ -276,8 +286,8 @@ partial class TfmsBridge
     {
         var st = (f.FlightStatus ?? "").Trim().ToUpperInvariant();
         var centers = f.Centers;
-        string? firstCtr = centers is { Count: > 0 } ? centers[0].Name : null;
-        string? lastCtr = centers is { Count: > 0 } ? centers[^1].Name : null;
+        string? firstCtr = centers is { Count: > 0 } ? centers[0].Name : f.ParkedCenters?.First;
+        string? lastCtr = centers is { Count: > 0 } ? centers[^1].Name : f.ParkedCenters?.Last;
         return new DemandFlight(LaddService.MaskCallsign(f.Callsign, null, reveal), f.AircraftType,
                                 isArr ? f.DepArpt : f.ArrArpt, t, cat, isArr, f.FlightStatus)
         {

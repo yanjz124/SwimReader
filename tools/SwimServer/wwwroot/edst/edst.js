@@ -36,6 +36,7 @@
     // New by default: the owner calls vEDST the current EDST (2026-12-22).
     const LOOK_KEY = 'edst.look';
     const getLook = () => { try { return localStorage.getItem(LOOK_KEY) === 'old' ? 'old' : 'new'; } catch (e) { return 'new'; } };
+    const NEW = getLook() === 'new';
     const setLook = (v) => { try { localStorage.setItem(LOOK_KEY, v); } catch (e) { /* private window */ } };
     document.documentElement.classList.toggle('vedst', getLook() === 'new');
     // Canvas text (GPD, Wind Grid) in the ERAM face, as vEDST draws its GPD.
@@ -216,11 +217,14 @@
             btn('plans', 'PLANS', shown('plans') + (readouts.length || trials.length ? '' : ' empty'), 'Plans Display') +
             btn('wx', 'WX<br>REPORT', 'two ' + shown('wx'), 'Weather Station Report (METARs)') +
             sigButton() + notButton() + giButton() + na('ua', 'UA', 'c') +
+            // New (vEDST EdstHeader): the CPDLC buttons, grayed (no data link on our feeds).
+            (NEW ? ['CPDLC<br>ADV', 'CPDLC<br>HIST', 'CPDLC<br>MSGOUT'].map((l) => `<div class="tb na two" title="No CPDLC on our feeds">${l}</div>`).join('') : '') +
             btn('keepall', 'KEEP<br>ALL', 'two ' + (S.keepAll ? 'on' : '')) +
             `<div class="tbgap"></div>` +
             na('status', 'STATUS', 'c') + na('outage', 'OUTAGE', 'c') +
             `<div class="tb static clock" id="clock"></div>` +
             btn('nonadsb', 'NON-<br>ADSB', 'two ' + (S.nonAdsb ? 'on' : ''), 'Show the coral A for flights whose plan has no ADS-B out') +
+            (NEW ? '<div class="tb na two" title="No satellite communications on our feeds">SAT<br>COMM</div>' : '') +
             `<div class="tb static two msg">MSG<br>WAIT</div>` +
             // Ours, on the first row so it is always there (owner 2026-12-22): the ERAM scope.
             btn('rside', 'R-SIDE', 'ours c', 'Not an ERAM toolbar button: open or bring forward the ERAM scope for this sector');
@@ -790,16 +794,16 @@
         const anyS = live.some((r) => r.spd || (S.ent[r.gufi] || {}).ss);
         const hLbl = S.acl.hOpen ? 'Hdg' : (anyH ? '*H' : 'H');
         const sLbl = S.acl.sOpen ? 'Spd' : (anyS ? 'S*' : 'S');
-        const hsLbl = `<span data-h="hOpen" title="Open or close Heading">${hLbl}</span>/<span data-h="sOpen" title="Open or close Speed">${sLbl}</span>`;
+        const hsLbl = `<span data-h="hOpen" title="Open or close Heading">${hLbl}</span>${NEW ? ' / ' : '/'}<span data-h="sOpen" title="Open or close Speed">${sLbl}</span>`;
         acl.querySelector('.vhead').innerHTML =
             `<span class="c c-bk" title="Bookkeeping"><span style="color:var(--green)">&#9635;</span></span>` +
             `<span class="c c-al"><span class="alh" style="color:var(--red)">R</span><span class="alh" style="color:var(--yellow)">Y</span><span class="alh" style="color:var(--orange)">A</span></span>` +
             (S.nonAdsb ? `<span class="c c-ad"></span>` : '') +
             `<span class="c c-id">Flight ID</span>` +
-            `<span class="c c-po ${n ? 'w' + n : ''}" data-h="po" title="Left: fewer point outs, middle: more">P${S.acl.po}</span>` +
+            `<span class="c c-po ${n ? 'w' + n : ''}" data-h="po" title="Left: fewer point outs, middle: more">${NEW ? 'PA' : 'P' + S.acl.po}</span>` +
             `<span class="c c-mv"></span><span class="c c-hb"></span>` +
             `<span class="c c-ty ${S.acl.type ? '' : 'closed'}" data-h="type">${S.acl.type ? 'Type' : 'T'}</span>` +
-            `<span class="c c-alt">Alt</span>` +
+            `<span class="c c-alt">Alt${NEW ? '.' : ''}</span>` +
             `<span class="c c-cd ${S.acl.code ? '' : 'closed'}" data-h="code">${S.acl.code ? 'Code' : 'C'}</span>` +
             `<span class="c c-hs ${hsCls()}">${hsLbl}</span>` +
             (aclHoldCol() ? `<span class="c c-hd">H</span>` : '') +
@@ -1389,9 +1393,12 @@
         plans.querySelector('.vmenu').innerHTML =
             `<span class="mb ${on}" data-a="plan">Plan Options...</span>` +
             `<span class="mb ${on}" data-a="show">Show</span>` +
-            `<span class="mb ${on}" data-a="showall">Show All</span>` +
-            `<span class="mb ${trialSendable(plansSel, 'am') ? '' : 'off'}" data-a="sendam" title="Send the selected trial as an amendment${HOST() ? '' : '. ' + esc(NOHOST)}">Send AM</span>` +
-            `<span class="mb ${trialSendable(plansSel, 'int') ? '' : 'off'}" data-a="sendint" title="${HOST() ? 'Send the selected altitude trial as an interim altitude' : esc(NOHOST)}">Send INT</span>` +
+            `<span class="mb ${on}" data-a="showall">Show ${NEW ? 'ALL' : 'All'}</span>` +
+            // New (vEDST PlansDisplayHeader): a downlink symbol and AM+Uplink (no data link
+            // here, grayed), then Amend and Interim for Send AM and Send INT.
+            (NEW ? '<span class="mb off dl" title="No CPDLC on our feeds">&#10849;</span><span class="mb off" title="No CPDLC on our feeds">AM+Uplink</span>' : '') +
+            `<span class="mb ${trialSendable(plansSel, 'am') ? '' : 'off'}" data-a="sendam" title="Send the selected trial as an amendment${HOST() ? '' : '. ' + esc(NOHOST)}">${NEW ? 'Amend' : 'Send AM'}</span>` +
+            `<span class="mb ${trialSendable(plansSel, 'int') ? '' : 'off'}" data-a="sendint" title="${HOST() ? 'Send the selected altitude trial as an interim altitude' : esc(NOHOST)}">${NEW ? 'Interim' : 'Send INT'}</span>` +
             `<span class="mb off">Tools...</span>` +
             `<span class="mb" data-a="tmpl">Template...</span>` +
             `<span class="mb ${plansSel && plansSel.r ? '' : 'off'}" data-a="icao" title="Append the ICAO flight plan items">ICAO</span>` +
@@ -1468,12 +1475,30 @@
         const tri = trials.map((tr, i) => {
             const res = tr.res;
             const cls = res && res.ok ? (res.r ? 'red' : res.y ? 'yel' : '') : res ? 'brown' : '';
+            if (NEW) {
+                // vEDST PlansDisplayTable: CID ACID in green, the plan text, and a two-minute
+                // countdown box that turns red at 0:00.
+                const left = Math.max(0, Math.round(((tr.at || 0) + 120000 - Date.now()) / 1000));
+                return `<div class="ro trial nrow ${cls} ${plansSel === tr ? 'sel' : ''}" data-tr="${i}"><div class="rh"><span>${esc(pad3(tr.cid))} ${esc(tr.id)}</span></div>` +
+                    `<span class="ntx">${esc(trialText(tr)).toUpperCase()}</span><span class="nexp ${left ? '' : 'gone'}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span></div>`;
+            }
             return `<div class="ro trial ${cls} ${plansSel === tr ? 'sel' : ''}" data-tr="${i}"><div class="rh"><span>${esc(pad3(tr.cid))} ${esc(tr.id)}  ${esc(tr.t)}</span></div>${esc(trialText(tr))}</div>`;
         }).join('');
-        b.innerHTML = (cur || tri) ? cur + (tri ? '<div class="pdh">Trial Plans</div>' + tri : '')
+        b.innerHTML = (cur || tri) ? cur + (tri ? (NEW ? '' : '<div class="pdh">Trial Plans</div>') + tri : '')
             : '<div class="empty">Middle-click a Flight ID or Route, or select an entry and press Show. Trial plans from Plan Options post here.</div>';
         renderToolbar();
     }
+    // New look: the trial countdowns tick once a second without redrawing the plans.
+    if (NEW) setInterval(() => {
+        if (plans.hidden) return;
+        plans.querySelectorAll('.nrow[data-tr]').forEach((el) => {
+            const tr = trials[+el.dataset.tr], x = el.querySelector('.nexp');
+            if (!tr || !x) return;
+            const left = Math.max(0, Math.round(((tr.at || 0) + 120000 - Date.now()) / 1000));
+            x.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+            x.classList.toggle('gone', !left);
+        });
+    }, 1000);
     plans.querySelector('.vbody').addEventListener('click', (e) => {
         const ro = e.target.closest('[data-ro]'), tr = e.target.closest('[data-tr]');
         const it = ro ? readouts[+ro.dataset.ro] : tr ? trials[+tr.dataset.tr] : null;
@@ -1568,6 +1593,15 @@
     // The bottom row of buttons (Figs 3-25, 3-28): Flight Data, Previous Route, TFM Reroute Menu, Exit.
     function routeMenuBar() {
         const r = routeFor;
+        if (NEW) {
+            // vEDST RouteMenu: blue FLIGHT DATA and PREVIOUS ROUTE, a black TFM REROUTE MENU, no
+            // Exit (the title bar's X closes it).
+            routeV.querySelector('.vmenu').innerHTML =
+                `<span class="nb blue" data-a="fd">FLIGHT DATA</span>` +
+                `<span class="nb blue ${r && prevRouteOf(r) ? '' : 'off'}" data-a="prev">PREVIOUS ROUTE</span>` +
+                `<span class="nb black ${r && tfmState(r) === 'cyan' ? '' : 'off'}" data-a="tfm">TFM REROUTE MENU</span>`;
+            return;
+        }
         routeV.querySelector('.vmenu').innerHTML =
             `<span class="pb" data-a="fd">Flight Data</span>` +
             `<span class="pb ${r && prevRouteOf(r) ? '' : 'off'}" data-a="prev">Previous Route</span>` +
@@ -1636,6 +1670,28 @@
             dct = `<div class="dct">` + cols.map((c) => `<div class="dcol">` + c.map((f) =>
                 `<div class="dfx" data-dct="${esc(f.id)}" title="${esc(f.nm + ' NM' + (f.eta ? ', ' + f.eta + 'Z' : ''))}">${esc(f.id)}</div>`).join('') + `</div>`).join('') + `</div>`;
         }
+        if (NEW) {
+            routeV.querySelector('.tt').textContent = `ROUTE MENU ${r.acid || ''}`;
+            const fixes = dep || routeFix == null ? '' : routeFix.map((f) =>
+                `<span class="ndct" data-dct="${esc(f.id)}" title="${esc(f.nm + ' NM' + (f.eta ? ', ' + f.eta + 'Z' : ''))}">${esc(f.id)}</span>`).join('');
+            b.innerHTML =
+                `<div class="nrow2"><span class="nb ${dep ? 'off' : routeMode === 'trial' ? 'selected' : ''}" data-rm="trial">TRIAL PLAN</span>` +
+                `<span class="nb ${routeMode === 'amend' ? 'selected' : ''}" data-rm="amend" title="Amend the route in this window only (a reload or a new route from SWIM replaces it)">AMEND</span>` +
+                `<span class="nsp"></span><span class="nb off" title="No CPDLC on our feeds">UPLINK</span><span class="nb off">CAR</span><span class="nb off">X RES</span>` +
+                `<span class="nb" data-hold="1">HOLD DATA</span></div>` +
+                `<div class="nseg">CURRENT RTE EDIT AREA</div>` +
+                `<div class="ninp"><input class="rmin" maxlength="200" spellcheck="false" value="${esc(fieldRoute(r))}"></div>` +
+                `<div class="nrow2 ntop"><span class="nb blue off" title="${esc(RO)}">INCLUDE PAR</span><span class="nb blue off" title="${esc(RO)}">APPEND *</span><span class="nb blue off" title="${esc(RO)}">APPEND &#8853;</span></div>` +
+                `<div class="nseg">DIRECT-TO-FIX</div>` +
+                `<div class="nroute">${esc(fieldRoute(r))}</div>` +
+                `<div class="ndcts">${fixes}</div>` +
+                `<div class="nseg" title="National Preferred Routes stand in for facility APRs">APR</div>` +
+                `<div class="nrow2"><span class="nb black ${routeTab === 'elig' ? 'sel2' : ''}" data-tab="elig">ELIGIBLE</span>` +
+                `<span class="nb black ${routeTab === 'all' ? 'sel2' : ''}" data-tab="all">ALL</span></div>` +
+                `<div class="rml npref">${list}</div>`;
+            skinScroll(b.querySelector('.rml'), { side: 'right', auto: true });
+            return;
+        }
         b.innerHTML =
             `<div class="pmid">${esc(r.acid || '')} ${esc(r.type || '')}</div>` +
             `<div class="pmrow pmsplit rmtop"><span class="pb ${dep ? 'off' : routeMode === 'trial' ? 'on' : ''}" data-rm="trial">Trial Plan</span>` +
@@ -1670,6 +1726,7 @@
     routeV.querySelector('.vbody').addEventListener('click', async (ev) => {
         const m = ev.target.closest('[data-rm]');
         if (m && !m.classList.contains('off')) { routeMode = m.dataset.rm; renderRouteMenu(); return; }
+        if (ev.target.closest('[data-hold]') && routeFor) { const r = routeFor; openPm('hold', r, depRows.has(r.gufi) && !aclRows.has(r.gufi) ? 'dep' : 'acl'); return; }
         const d = ev.target.closest('[data-dct]');
         if (d && routeFor) {
             const r = routeFor, fx = d.dataset.dct;
@@ -2185,7 +2242,7 @@
     async function runTrial(r, params, desc, extra) {
         const n = (trialN[r.acid] = (trialN[r.acid] || 0) + 1);
         // A pending reroute's trial is ACID.R<n>, any other ACID.T<n> (6.1).
-        const tr = Object.assign({ id: `${r.acid}.${extra && extra.reroute ? 'R' : 'T'}${n}`, cid: r.cid, gufi: r.gufi, desc, t: zNow(), res: null }, extra || {});
+        const tr = Object.assign({ id: `${r.acid}.${extra && extra.reroute ? 'R' : 'T'}${n}`, cid: r.cid, gufi: r.gufi, desc, t: zNow(), at: Date.now(), res: null }, extra || {});
         if (params && params.alt) tr.amend = { alt: +params.alt };
         else if (params && params.spd) tr.amend = { spd: params.spd };
         trials.unshift(tr);

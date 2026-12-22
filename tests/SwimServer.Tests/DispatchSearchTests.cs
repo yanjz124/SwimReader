@@ -48,4 +48,26 @@ public class DispatchSearchTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void Records_come_back_in_index_order_up_to_the_limit_and_skip_bad_ones()
+    {
+        var dir = Directory.CreateTempSubdirectory("dispatch-test").FullName;
+        try
+        {
+            var lines = Enumerable.Range(0, 40).Select(i => i == 5 ? "{\"callsign\":\"BAD" : $"{{\"callsign\":\"C{i}\",\"pad\":\"{new string('x', i * 50)}\"}}").ToList();
+            File.WriteAllText(Path.Combine(dir, "2020-01-01.jsonl"), string.Join("\n", lines) + "\n");
+            long at = 0;
+            var entries = lines.Select(l =>
+            {
+                var e = new FlightHistoryIndex.IndexEntry { Offset = at, Length = l.Length };
+                at += l.Length + 1;
+                return e;
+            }).ToList();
+            var got = FlightHistoryIndex.ReadMatching(dir, "2020-01-01", entries, 20)
+                .Select(e => e.GetProperty("callsign").GetString()).ToList();
+            Assert.Equal(Enumerable.Range(0, 21).Where(i => i != 5).Select(i => "C" + i), got);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

@@ -561,7 +561,7 @@ const hasCriteria = p => ['orig','dest','airline','type'].some(k=>p.has(k));
 
 let searchSeq = 0;
 let searchAbort = null;          // in-flight request, so a new search can cancel it
-const SEARCH_TIMEOUT_MS = 30000;
+const SEARCH_TIMEOUT_MS = 60000;
 
 // The SEARCH button is deliberately NEVER disabled. It used to be disabled for the duration of
 // the request, which read as "the button doesn't work": a city-pair search took 2.5-4.5 s (see

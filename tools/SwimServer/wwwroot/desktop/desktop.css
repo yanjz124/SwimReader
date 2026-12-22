@@ -11,10 +11,11 @@
 .dicon.sel { background: rgba(134,171,217,.45); border-color: rgba(255,255,255,.5); }
 .dicon .lbl { color: #fff; text-align: center; font: 12px 'DejaVu Sans', Verdana, sans-serif; text-shadow: 1px 1px 2px #000, 0 0 3px #000; line-height: 1.2; }
 .dicon .img { width: 48px; height: 40px; position: relative; border-radius: 2px; box-shadow: 1px 2px 3px rgba(0,0,0,.5); }
-.img.scope { background: #000; border: 3px solid #b9b9b4; border-bottom-width: 7px; }
-.img.scope::after { content: ''; position: absolute; left: 9px; top: 6px; width: 20px; height: 14px; border: 2px solid #5f5; border-radius: 50%; }
-.img.scope.eram::after { border-color: #cc4; }
-.img.scope.asdex::after { border-color: #9cf; border-radius: 2px; width: 22px; height: 6px; top: 10px; }
+/* Each scope's icon is a miniature of its own display, in the same monitor frame. */
+.img.scope { background: center / 100% 100% no-repeat; }
+.img.scope.eram { background-image: url(/desktop/icons/eram.svg); }
+.img.scope.stars { background-image: url(/desktop/icons/stars.svg); }
+.img.scope.asdex { background-image: url(/desktop/icons/asdex.svg); }
 .img.tool { background: linear-gradient(#ccc 0 6px, #fff 6px); border: 1px solid #777; }
 .img.tool::after { content: ''; position: absolute; left: 5px; right: 5px; top: 10px; bottom: 5px; background: repeating-linear-gradient(#36c 0 2px, transparent 2px 6px); }
 .img.wsicon { background: #2b4e78; border: 1px solid #ddd; }

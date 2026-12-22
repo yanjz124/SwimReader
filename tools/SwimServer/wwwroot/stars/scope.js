@@ -3166,7 +3166,7 @@ function frame() {
   drawRBLs();
   drawFindMarker();
   drawEmergencyMarkers();
-  // Restriction areas (F12 AR, TI 6191.409 §6.6): map-like graphics under the tracks.
+  // Restriction areas (Shift+F12 AR, TI 6191.409 §6.6): map-like graphics under the tracks.
   if (window.StarsRestrict) { try { window.StarsRestrict.draw(ctx); } catch (e) {} }
   drawTracks();
   drawMinSep();

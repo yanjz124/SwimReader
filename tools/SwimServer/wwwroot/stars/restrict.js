@@ -1,22 +1,22 @@
 // Restriction areas and Workstation notes — FAA TI 6191.409 (STARS operator manual) §6.6 and §6.15.
 //
-// Both are F12 commands. The manual's PC keyboard table (Appendix D, Table D-1) puts restriction
-// areas, workstation notes and the other AR commands on F12 (preview label "AR") and SIGN ON on
-// Insert, so preview.js maps the keys that way.
+// Both are AR commands (preview label "AR"). The manual's PC keyboard table (Appendix D, Table
+// D-1) has the AR key on F12 and SIGN ON on Insert; the owner kept SIGN ON on F12, so the AR key
+// is Shift+F12 here (KNOWN-DEVIATIONS G24). <AR> below is that key.
 //
-//   F12 G[ ]text1[ text2][ Δ] <loc>              text only (§6.6.1)
-//   F12 C<radius>[ ]text1[ text2][ Δ+] <loc>     circle, 1-125 nm, + = shaded (§6.6.2)
-//   F12 P <vertex>... text1[ text2][ Δ+] + slew   closed polygon, 3-10 vertices (§6.6.3)
-//   F12 A <vertex>... text1[ text2][ Δ] + slew    open polygon, 2-10 vertices (§6.6.4)
-//   F12 <id>*[Δ] <loc>                           move (§6.6.5)
-//   F12 <id>DEL                                  delete (§6.6.6)
-//   F12 <id>T[ ]text1[ text2][ Δ]                change text (§6.6.7)
-//   F12 <id>T[ Δ]                                hide / show text (§6.6.8)
-//   F12 <id>E | <id>I | <id>                     show / hide / stop blinking or toggle (§6.6.9)
+//   <AR> G[ ]text1[ text2][ Δ] <loc>              text only (§6.6.1)
+//   <AR> C<radius>[ ]text1[ text2][ Δ+] <loc>     circle, 1-125 nm, + = shaded (§6.6.2)
+//   <AR> P <vertex>... text1[ text2][ Δ+] + slew   closed polygon, 3-10 vertices (§6.6.3)
+//   <AR> A <vertex>... text1[ text2][ Δ] + slew    open polygon, 2-10 vertices (§6.6.4)
+//   <AR> <id>*[Δ] <loc>                           move (§6.6.5)
+//   <AR> <id>DEL                                  delete (§6.6.6)
+//   <AR> <id>T[ ]text1[ text2][ Δ]                change text (§6.6.7)
+//   <AR> <id>T[ Δ]                                hide / show text (§6.6.8)
+//   <AR> <id>E | <id>I | <id>                     show / hide / stop blinking or toggle (§6.6.9)
 //   F7 T R A [+ slew]                            hide / show or move the list (§6.6.10-11, in preview.js)
-//   F12 N1..N4 [+ slew]                          hide / show, or move, a workstation note (§6.15.1-2)
-//   F12 N1 text  Enter  [text]  Enter            create / modify (§6.15.3)
-//   F12 N1 *                                     delete the note's text (§6.15.4)
+//   <AR> N1..N4 [+ slew]                          hide / show, or move, a workstation note (§6.15.1-2)
+//   <AR> N1 text  Enter  [text]  Enter            create / modify (§6.15.3)
+//   <AR> N1 *                                     delete the note's text (§6.15.4)
 //
 // <loc> is a slew (left click), a latitude/longitude DDMMSSH/DDDMMSSH, or a fix name with an
 // optional magnetic bearing and range ("JFK 090 10"). Δ is typed as a comma, the RPO keyboard's

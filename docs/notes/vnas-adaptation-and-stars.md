@@ -573,3 +573,22 @@ advances, so the 240 s health escalation fired and stopped the process — on a 
 now returns early when SFDPS was never started (no `SFDPS_USER`, or `FeedGuard.LiveFeed` false).
 A no-op in production, where both are true, and it is what makes verifying a change locally
 possible at all.
+
+## ARTCC documents live on disk, not in memory (2026-12-22)
+
+The STARS picker took 31-45 s to list a center's facilities the first time, then 0.15-0.8 s (live
+site, six centers; ERAM and ASDE-X pickers about 1 s). vNAS was not the cause: it served the same
+documents in under 0.5 s to a PC, and the server had been up two hours, long past its own preload.
+What fits is swap: 24 parsed documents (15 MB as JSON) sat idle, and walking one faulted it back
+from the SD card page by page. That was inferred from the timings, not measured on the Pi.
+
+- `StarsBridge.GetArtccAsync` saves each document to `<crc-export>/_artccs/{id}.json` and parses it
+  on demand. The disk copy counts only if fetched since the last refresh. If it cannot be saved, it
+  is held in memory as before.
+- A small index per center (facility ids, names, areas, internal airports) stays in memory and
+  answers the picker and the scope route's facility check. A refresh keeps the old one until its
+  replacement has loaded, so nobody waits on a download. Every center is loaded right after a refresh.
+- The picker shows its rows without waiting for the video map count, and binds their clicks before
+  it asks for profiles. Both of those took 3-5 s cold, and the rows used to be drawn but dead.
+- **Don't cache a parsed ARTCC document again.** If something needs a field from it often, add the
+  field to the index.

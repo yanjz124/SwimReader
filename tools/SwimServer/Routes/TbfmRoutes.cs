@@ -162,7 +162,7 @@ static class TbfmRoutes
         // ── Prediction accuracy (PredictionReport, over the same recorded outcomes) ──
         app.MapGet("/api/tbfm/accuracy", (HttpContext c) => Accuracy(c, null));
         app.MapGet("/api/tbfm/accuracy/{apt}", (HttpContext c, string apt) => Accuracy(c, apt));
-        IResult Accuracy(HttpContext c, string? apt)
+        async Task<IResult> Accuracy(HttpContext c, string? apt)
         {
             if (ctx.Flow is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
             if (apt != null)
@@ -173,7 +173,7 @@ static class TbfmRoutes
             }
             int days = Math.Min(Days(c), PredictionReport.MaxDays);
             bool reveal = LaddService.Reveal(c);
-            var body = Cached($"acc|{apt}|{days}|{reveal}", () =>
+            var body = await _accuracy.Get($"{apt}|{days}|{reveal}", () =>
             {
                 var d = ctx.Flow.Days(days);
                 var tzName = apt == null ? null : AirportTimeZone.For(ctx.FindAirport?.Invoke(apt));
@@ -182,7 +182,7 @@ static class TbfmRoutes
                 return PredictionReport.Build(apt, ctx.Flow.Read(d), d.ToArray(), tz, tzName,
                     cs => LaddService.MaskCallsign(cs, null, reveal) ?? cs);
             });
-            return Results.Json(body, ctx.JsonOpts);
+            return Results.Json(body ?? new { building = true }, ctx.JsonOpts);
         }
 
         // The TGUI's Traffic Count history and Delay Reporting (TI 6480.10G 2.3.15, 2.3.40,
@@ -256,6 +256,8 @@ static class TbfmRoutes
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _reportCache = new();
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _histCache = new();
+
+    private static readonly SlowReports _accuracy = new(fresh: TimeSpan.FromMinutes(15), patience: TimeSpan.FromSeconds(20));
 
     private static object Cached(string key, Func<object> build)
     {

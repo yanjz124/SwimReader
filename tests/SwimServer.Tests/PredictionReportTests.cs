@@ -90,6 +90,39 @@ public class PredictionReportTests
     }
 
     [Fact]
+    public void AFlightThatLandedThere_CountsWhateverTbfmCallsIt()
+    {
+        var on = T0.AddHours(1);
+        var o = O(on, T0, on);
+        o.Cat = "OVERFLIGHT";
+        Assert.Equal(1, Build(o).GetProperty("landed").GetInt32());
+    }
+
+    [Fact]
+    public async Task SlowReport_SaysStillBuilding_AndBuildsOnce()
+    {
+        var gate = new ManualResetEventSlim();
+        int builds = 0;
+        var r = new SlowReports(TimeSpan.FromMinutes(1), TimeSpan.FromMilliseconds(20));
+        object Slow() { Interlocked.Increment(ref builds); gate.Wait(); return "done"; }
+        Assert.Null(await r.Get("k", Slow));
+        Assert.Null(await r.Get("k", Slow));
+        gate.Set();
+        object? body = null;
+        for (int i = 0; i < 200 && body == null; i++) body = await r.Get("k", Slow);
+        Assert.Equal("done", body);
+        Assert.Equal(1, builds);
+    }
+
+    [Fact]
+    public async Task SlowReport_AFailedBuildIsReported_ThenRetried()
+    {
+        var r = new SlowReports(TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => r.Get("k", () => throw new IOException("disk")));
+        Assert.Equal("ok", await r.Get("k", () => "ok"));
+    }
+
+    [Fact]
     public void Histogram_CountsEveryScoredFlightOnce_WithOnTimeInOneBar()
     {
         var h = PredictionReport.Hist(new double?[] { 0, -1, 0.9, 1, -40, 15, null, 300 });

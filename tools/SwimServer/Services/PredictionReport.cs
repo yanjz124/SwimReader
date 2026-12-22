@@ -14,6 +14,9 @@ namespace SwimServer;
 /// often past, touchdown, so its last value is close to an observation, not a prediction. For the
 /// same reason a prediction first seen at or after landing is dropped.</para>
 ///
+/// <para><b>TBFM's category is ignored.</b> About 3 in 10 flights TFMS saw land at ATL carry some
+/// category other than ARRIVAL there. A landing at the airport is what makes it an arrival.</para>
+///
 /// <para><b>TBFM and TFMS are compared on the same flights at the same moment</b>
 /// (<see cref="FlowOutcome.Leads"/>): a flight counts at a mark only when all three times were
 /// there. Scoring each on whatever it had would compare different traffic.</para>
@@ -143,10 +146,10 @@ static class PredictionReport
         var rows = new List<Row>();
         foreach (var o in all)
         {
-            if (o.Cat is not (null or "ARRIVAL" or "SATELLITE_ARRIVAL")) continue;
             if (apt != null && !string.Equals(o.Apt, apt, StringComparison.OrdinalIgnoreCase)) continue;
             flights++;
-            if (o.Leads != null && (leadsFrom is null || o.First < leadsFrom)) leadsFrom = o.First;
+            foreach (var v in o.Leads?.Values.ToArray() ?? [])
+                if (v is [{ } at, ..] && o.First.AddSeconds(at) is var t && (leadsFrom is null || t < leadsFrom)) leadsFrom = t;
             if (Reduce(o, Pool) is { } r) rows.Add(r);
         }
         DateTime Local(DateTime t) => tz == null ? t : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(t, DateTimeKind.Utc), tz);

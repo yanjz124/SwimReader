@@ -1152,6 +1152,12 @@ body.tb-bottom .tb-side-bar .tb-arrow-btn svg { transform: rotate(180deg); }
     min-width: 14px; background: #555; flex-shrink: 0;
 }
 .tb-side-bar.tb-right { flex: 1; }
+/* D-SIDE (ours): opens the EDST for this sector, at the left of the gray bar (the clock is at the right). */
+.tb-side-bar .tb-dside-btn {
+    align-self: flex-start; margin: auto 0 auto 8px; padding: 2px 8px; border: 1px solid #ccc; color: #fff;
+    background: #555; font-size: 12px; cursor: pointer; user-select: none; white-space: nowrap;
+}
+.tb-side-bar .tb-dside-btn:hover { background: #666; border-color: #fff; }
 .tb-side-bar .tb-arrow-btn {
     width: 14px; height: 34px; background: #555; border: 1px solid #ccc;
     display: flex; align-items: flex-end; justify-content: center;

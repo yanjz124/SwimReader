@@ -211,7 +211,9 @@
             na('status', 'STATUS', 'c') + na('outage', 'OUTAGE', 'c') +
             `<div class="tb static clock" id="clock"></div>` +
             btn('nonadsb', 'NON-<br>ADSB', 'two ' + (S.nonAdsb ? 'on' : ''), 'Show the coral A for flights whose plan has no ADS-B out') +
-            `<div class="tb static two msg">MSG<br>WAIT</div>`;
+            `<div class="tb static two msg">MSG<br>WAIT</div>` +
+            // Ours, on the first row so it is always there (owner 2026-12-22): the ERAM scope.
+            btn('rside', 'R-SIDE', 'ours c', 'Not an ERAM toolbar button: open or bring forward the ERAM scope for this sector');
         const row2 = !S.tbMore ? '' :
             btn('wind', 'WIND', shown('wind') + (windOld() ? ' old' : ''), 'Wind Grid Display (winds aloft)') +
             btn('as', 'ALTIM<br>SET', 'two ' + shown('as'), 'Altimeter Settings') +
@@ -220,7 +222,6 @@
             btn('sector', `${esc(FAC)} ${esc(SEC.padStart(2, '0'))}`, 'static ours', aclMeta && aclMeta.sectors
                 ? `Sectors on this list: ${aclMeta.sectors.join(' ')}` + (aclMeta.aixm ? ` (AIXM ${aclMeta.aixm.slice(11, 16)}Z)` : '')
                 : 'Signed-on position') +
-            btn('rside', 'R-SIDE', 'ours', 'Not an ERAM toolbar button: open or bring forward the ERAM scope for this sector') +
             btn('fullscr', 'FULL<br>SCREEN', 'two ours', 'Not an ERAM toolbar button: browser full screen') +
             btn('signoff', 'SIGN OFF', 'ours', 'Not an ERAM toolbar button: pick another position');
         tb.innerHTML = `<div class="tbrow">${row1}</div>` + (row2 ? `<div class="tbrow r2">${row2}</div>` : '');
@@ -792,7 +793,35 @@
     function aclTfmCol() { return liveRows(aclRows, S.ent).some((r) => r.tfm); }
     // The feed ends field 10 with the destination's time en route (KMSY/1821); the manual's list
     // figures (Figs 3-1, 4-1) and readouts end at the destination, so it is dropped.
-    const fieldRoute = (r) => (r.route || '').replace(/\/\d{4}$/, '');
+    // Route amendments, for simulation (owner's choice 2026-12-22): SWIM is read only, so an
+    // amended route lives in this page alone. A reload clears it, and a route from SWIM that differs
+    // from the one that was amended replaces it.
+    const amended = new Map();      // gufi -> { route, base: the SWIM route it was made over }
+    const fieldRoute = (r) => {
+        const a = amended.get(r.gufi);
+        if (a) {
+            if (a.base === (r.route || '')) return a.route;
+            amended.delete(r.gufi);
+        }
+        return (r.route || '').replace(/\/\d{4}$/, '');
+    };
+    function amendRoute(r, route) {
+        route = String(route || '').trim().toUpperCase().replace(/\s+/g, '.');
+        if (!route) return;
+        amended.set(r.gufi, { route, base: r.route || '' });
+        if (typeof fixCache !== 'undefined') fixCache.delete(r.gufi);
+        note(r, `AM ${pad3(r.cid)} RTE ${route}`, 'amok');
+        if (window.EramLink) EramLink.send('route', { gufi: r.gufi, callsign: r.acid, route });
+        renderAcl(); renderDep();
+    }
+    // A direct-to amendment: present position, the fix, then the route from that fix on. A fix
+    // that is not written in the route (inside an airway) goes direct to the destination after it.
+    function directRoute(r, fix) {
+        const route = fieldRoute(r);
+        const m = new RegExp('(^|\\.)' + fix.replace(/[^A-Z0-9]/g, '') + '(?=\\.|$|/)').exec(route);
+        if (m) return './.' + route.slice(m.index + m[1].length);
+        return `./.${fix}..${r.dest || ''}`;
+    }
     // A proposed plan has no assigned altitude yet: the Departure List shows the filed one (4.1.3.4).
     const depAlt = (r) => r.alt || (r.reqAlt != null ? String(r.reqAlt).padStart(3, '0') : '');
     function depTfmCol() { return liveRows(depRows, S.dent).some((r) => r.tfm); }
@@ -1441,7 +1470,7 @@
     routeV.querySelector('.vaf').remove();
     routeV.querySelector('.vhead').remove();
     routeV.hidden = true; S.views.route.hidden = true;
-    let routeFor = null, routeTab = 'elig', routeData = null, routeFix = null;
+    let routeFor = null, routeTab = 'elig', routeData = null, routeFix = null, routeMode = 'trial';
     // The bottom row of buttons (Figs 3-25, 3-28): Flight Data, Previous Route, TFM Reroute Menu, Exit.
     function routeMenuBar() {
         const r = routeFor;
@@ -1451,12 +1480,13 @@
             `<span class="pb off" title="${esc(r && r.tfm ? 'Reroute ' + (r.tfm.name || '') + ' is an ATCSCC advisory; its pending amendment is not on SWIM' : 'No pending TFM reroute')}">TFM Reroute Menu</span>` +
             `<span class="pb" data-a="exit">Exit</span>`;
     }
+    function closeRouteMenu() { routeV.hidden = true; S.views.route.hidden = true; save(); }
     routeV.appendChild(routeV.querySelector('.vmenu'));
     routeMenuBar();
     routeV.querySelector('.vmenu').addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-a]');
         if (!b || b.classList.contains('off')) return;
-        if (b.dataset.a === 'exit') { routeV.hidden = true; S.views.route.hidden = true; save(); }
+        if (b.dataset.a === 'exit') closeRouteMenu();
         else if (b.dataset.a === 'fd' && routeFor) readout(routeFor);
         else if (b.dataset.a === 'prev' && routeFor) openPm('prev', routeFor, depRows.has(routeFor.gufi) && !aclRows.has(routeFor.gufi) ? 'dep' : 'acl');
     });
@@ -1466,6 +1496,7 @@
     }
     async function openRouteMenu(r) {
         routeFor = r; routeData = null; routeTab = 'elig'; routeFix = null;
+        routeMode = depRows.has(r.gufi) && !aclRows.has(r.gufi) ? 'amend' : 'trial';
         routeV.hidden = false; S.views.route.hidden = false; routeV.style.zIndex = ++zTop; save();
         routeMenuBar(); renderRouteMenu();
         routeFixes(r).then((f) => { if (routeFor === r) { routeFix = f; renderRouteMenu(); } });
@@ -1502,7 +1533,7 @@
         const dep = depRows.has(r.gufi) && !aclRows.has(r.gufi);
         // Direct-to-Fix (3.2.1.2): the route in a box, then its fixes ahead, ten to a column.
         let dct;
-        if (dep) dct = '<div class="pmi off" title="Departure List plans are not probed">&nbsp;</div>';
+        if (dep) dct = '<div class="pmi off" title="Departure List plans have no fixes ahead">&nbsp;</div>';
         else if (routeFix == null) dct = '<div class="pmi off">...</div>';
         else {
             const cols = [];
@@ -1512,8 +1543,9 @@
         }
         b.innerHTML =
             `<div class="pmid">${esc(r.acid || '')} ${esc(r.type || '')}</div>` +
-            `<div class="pmrow pmsplit rmtop"><span class="pb ${dep ? 'off' : 'on'}">Trial Plan</span><span class="pb off" title="${esc(RO)}">Amend</span></div>` +
-            `<input class="rmin" maxlength="60" spellcheck="false" value="${esc(fieldRoute(r))}" title="Type a fix and press Enter for a direct-to trial"${dep ? ' disabled' : ''}>` +
+            `<div class="pmrow pmsplit rmtop"><span class="pb ${dep ? 'off' : routeMode === 'trial' ? 'on' : ''}" data-rm="trial">Trial Plan</span>` +
+            `<span class="pb ${routeMode === 'amend' ? 'on' : ''}" data-rm="amend" title="Amend the route in this window only (a reload or a new route from SWIM replaces it)">Amend</span></div>` +
+            `<input class="rmin" maxlength="200" spellcheck="false" value="${esc(fieldRoute(r))}" title="${routeMode === 'amend' ? 'Type the new route and press Enter to amend' : 'Type a fix and press Enter for a direct-to trial'}">` +
             `<div class="hrule"></div>` +
             `<div class="rmck off" title="${esc(RO)}"><span class="ckb"></span>Include PAR</div>` +
             `<div class="rmck off" title="${esc(RO)}"><span class="ckb"></span>Append *<span class="ckb sp"></span>Append &#8853;</div>` +
@@ -1521,7 +1553,7 @@
             `<div class="rmh">Direct-to-Fix</div>` +
             `<div class="rmbox">${esc(fieldRoute(r))}</div>${dct}` +
             `<div class="hrule"></div>` +
-            `<div class="rmh" title="National Preferred Routes stand in for facility APRs. Selecting one draws it on the GPD as a trial plan; nothing is amended (SWIM is read only).">Apply ATC Preferred Route</div>` +
+            `<div class="rmh" title="National Preferred Routes stand in for facility APRs. In Trial Plan one is drawn on the GPD as a trial; in Amend it becomes the route (this window only).">Apply ATC Preferred Route</div>` +
             `<div class="rmtabs"><span data-tab="elig" class="${routeTab === 'elig' ? 'on' : ''}">ELIGIBLE</span>` +
             `<span data-tab="all" class="${routeTab === 'all' ? 'on' : ''}">ALL</span></div>` +
             `<div class="rml">${list}</div>`;
@@ -1529,13 +1561,27 @@
     }
     routeV.querySelector('.vbody').addEventListener('keydown', (ev) => {
         if (ev.key !== 'Enter' || !ev.target.classList.contains('rmin') || !routeFor) return;
-        const v = ev.target.value.trim().toUpperCase().split(/[.\s]+/).filter(Boolean).pop() || '';
+        const typed = ev.target.value.trim().toUpperCase();
+        if (routeMode === 'amend') {
+            if (!typed) { ev.target.select(); return; }
+            amendRoute(routeFor, typed); closeRouteMenu();
+            return;
+        }
+        const v = typed.split(/[.\s]+/).filter(Boolean).pop() || '';
         if (!/^[A-Z0-9]{2,12}$/.test(v)) { ev.target.select(); return; }
-        runTrial(routeFor, { fix: v }, `Direct ${v}`);
+        const r = routeFor;
+        runTrial(r, { fix: v }, `Direct ${v}`, { amend: { route: directRoute(r, v) } });
     });
     routeV.querySelector('.vbody').addEventListener('click', async (ev) => {
+        const m = ev.target.closest('[data-rm]');
+        if (m && !m.classList.contains('off')) { routeMode = m.dataset.rm; renderRouteMenu(); return; }
         const d = ev.target.closest('[data-dct]');
-        if (d && routeFor) { runTrial(routeFor, { fix: d.dataset.dct }, `Direct ${d.dataset.dct}`); return; }
+        if (d && routeFor) {
+            const r = routeFor, fx = d.dataset.dct;
+            if (routeMode === 'amend') { amendRoute(r, directRoute(r, fx)); closeRouteMenu(); }
+            else runTrial(r, { fix: fx }, `Direct ${fx}`, { amend: { route: directRoute(r, fx) } });
+            return;
+        }
         const t = ev.target.closest('[data-tab]');
         if (t) { routeTab = t.dataset.tab; renderRouteMenu(); return; }
         const a = ev.target.closest('[data-apr]');
@@ -1546,6 +1592,8 @@
         for (const el of routeV.querySelectorAll('.apr.sel')) el.classList.remove('sel');
         a.classList.add('sel');
         const r = routeFor;
+        const full = `${r.orig || ''}..${p.route}..${r.dest || ''}`.replace(/^\.\.|\.\.$/g, '');
+        if (routeMode === 'amend') { amendRoute(r, full); closeRouteMenu(); return; }
         // A route trial is drawn on the GPD and probed along the route: the trial track joins it
         // at the nearest segment and flies its points at the present ground speed.
         const q = new URLSearchParams({ route: p.route, orig: r.orig || '', dest: r.dest || '' });
@@ -1556,7 +1604,7 @@
             pts = (j.pts || []).map((x) => [x[0], x[1], x[2]]);
         } catch (err) { pts = []; }
         const tr = await runTrial(r, pts.length ? { path: pathParam(pts) } : null, `Route ${r.orig}..${p.route}..${r.dest}`,
-            pts.length ? {} : { note: 'Route could not be resolved, so it was not probed' });
+            Object.assign({ amend: { route: full } }, pts.length ? {} : { note: 'Route could not be resolved, so it was not probed' }));
         gpd.trial = { gufi: r.gufi, id: tr.id, route: p.route, pts };
         sendTrial(); renderPlans();
         openGpd(); gpdShow(r.gufi, 'show');
@@ -1818,18 +1866,20 @@
         e.ss = String(v).toUpperCase().replace(/^S(?=\d)/, '');
         save(); sendFdata(r.gufi, e); renderAcl(); renderDep();
     }
-    // Send AM / Send INT (6.3.17, 6.3.19): a probed altitude or speed trial becomes an
-    // amendment; the trial is replaced by one named ACID.AM. Route trials stay trials: the
-    // scope keeps no route amendments.
+    // Send AM / Send INT (6.3.17, 6.3.19): a probed trial becomes an amendment; the trial is
+    // replaced by one named ACID.AM.
     // The GPD's trial plan for Send AM/INT: the newest sendable trial of the selected flight.
     const gpdTrial = () => (selected ? trials.find((t) => t.gufi === selected.gufi && t.amend) : null) || null;
-    const trialSendable = (tr, kind) => !!(tr && tr.amend && (kind === 'am' ? true : tr.amend.alt != null) && HOST());
+    // A route trial's Send AM amends the route in this window (amendRoute); altitude and speed go
+    // to the linked scope as before.
+    const trialSendable = (tr, kind) => !!(tr && tr.amend && (tr.amend.route ? kind === 'am' : (kind === 'am' ? true : tr.amend.alt != null) && HOST()));
     async function sendTrialAm(tr, kind) {
         if (!trialSendable(tr, kind)) return;
         const r = aclRows.get(tr.gufi) || depRows.get(tr.gufi);
         if (!r) return;
         let okd = true;
-        if (tr.amend.alt != null) okd = await hostAmend(`${kind === 'int' ? 'QQ' : 'QZ'} ${String(tr.amend.alt).padStart(3, '0')} ${flidOf(r)}`);
+        if (tr.amend.route) amendRoute(r, tr.amend.route);
+        else if (tr.amend.alt != null) okd = await hostAmend(`${kind === 'int' ? 'QQ' : 'QZ'} ${String(tr.amend.alt).padStart(3, '0')} ${flidOf(r)}`);
         else if (tr.amend.spd) spdAmend(r, aclRows.has(r.gufi) ? 'acl' : 'dep', tr.amend.spd);
         if (!okd) return;
         tr.id = `${r.acid}.AM`; tr.amend = null; tr.sent = kind === 'int' ? 'INT sent' : 'AM sent';

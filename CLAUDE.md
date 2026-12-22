@@ -70,6 +70,7 @@ date hold the same material.)
 | D-ATIS (`DatisStore`, `/api/datis`) | [`datis.md`](docs/notes/datis.md) |
 | APDS runway visual range and ISMC link status | [`apds-rvr-ismc.md`](docs/notes/apds-rvr-ismc.md) |
 | ITWS: only PHL has the alerting products (queue subscription, not a bug) | [`itws.md`](docs/notes/itws.md) |
+| NOTAMs from SWIM (`NotamBridge`, `/api/notams`, EDST NOTAMS view) | [`notams.md`](docs/notes/notams.md) |
 | Airline intel: per-fleet utilization, destinations and routes | [`airline-intel.md`](docs/notes/airline-intel.md) |
 | Airport research (`/airports`) | [`airport-research.md`](docs/notes/airport-research.md) |
 | POET Map flown tracks, from the ERAM replay recording | [`poet-map.md`](docs/notes/poet-map.md) |

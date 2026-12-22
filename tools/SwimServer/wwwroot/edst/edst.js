@@ -91,6 +91,7 @@
             wx: { x: 1200, y: 8, w: 0, h: 0, hidden: true },
             as: { x: 1200, y: 260, w: 0, h: 0, hidden: true },
             sig: { x: 120, y: 60, w: 0, h: 0, hidden: true },
+            not: { x: 140, y: 80, w: 0, h: 0, hidden: true },
             gi: { x: 160, y: 100, w: 0, h: 0, hidden: true },
             saa: { x: 220, y: 80, w: 0, h: 0, hidden: true },
             wind: { x: 300, y: 60, w: 760, h: 600, hidden: true },
@@ -109,6 +110,8 @@
         wx: { ids: [], lines: 10, font: 2, bright: 80 },
         as: { slots: [], lines: 5, col: 2, font: 1, bright: 76 },
         sig: { lines: 21, font: 2, bright: 80, viewSupp: true, ack: {}, supp: {}, open: {} },
+        // NOTAMS View (ch. 8, Fig 8-3 nominal LINES 21, FONT 2, BRIGHT 80).
+        not: { lines: 21, font: 2, bright: 80, viewSupp: true, filter: 'all', sort: 'id', ack: {}, supp: {}, open: {} },
         // GI Messages View (ch. 9): LINES 3-21, FONT 1-3, BRIGHT 0-100 (Fig 9-3 nominal 10/2/80).
         gi: { lines: 10, font: 2, bright: 80, ack: {}, del: {} },
         saa: { adj: false },
@@ -123,7 +126,7 @@
     // sector, or a sector the ERAM window moves this one to, opens the way the last one was left.
     // The lists' entries (bookkeeping, posting, sort) stay per sector. Ours (101 has no rule).
     const LAYOUT_KEY = 'edst.layout.v1';
-    const LAYOUT = ['views', 'tbBottom', 'tbMore', 'nonAdsb', 'wx', 'as', 'sig', 'gi', 'saa', 'wind', 'mcaV', 'raV', 'link'];
+    const LAYOUT = ['views', 'tbBottom', 'tbMore', 'nonAdsb', 'wx', 'as', 'sig', 'not', 'gi', 'saa', 'wind', 'mcaV', 'raV', 'link'];
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
     try {
@@ -131,13 +134,13 @@
         if (lay) { S = S || {}; for (const k of LAYOUT) if (lay[k] !== undefined) S[k] = lay[k]; }
     } catch (e) { /* private window */ }
     S = Object.assign(structuredClone(DEF), S || {});
-    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'gi', 'saa', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
+    for (const k of ['acl', 'dep', 'gpd', 'wx', 'as', 'sig', 'not', 'gi', 'saa', 'wind', 'mcaV', 'raV', 'link']) S[k] = Object.assign(structuredClone(DEF[k]), S[k] || {});
     // Older saves kept one hs flag for both halves of the Heading/Speed column.
     if (typeof S.acl.hs === 'boolean') { S.acl.hOpen = S.acl.sOpen = S.acl.hs; delete S.acl.hs; }
     S.views = Object.assign(structuredClone(DEF.views), S.views || {});
     for (const k of ['feat', 'ac']) S.gpd[k] = Object.assign(structuredClone(DEF.gpd[k]), S.gpd[k] || {});
     // SIG and WIND data (TI 6110.101 ch. 10 and 7), declared here because the toolbar reads it.
-    const WXS = { sig: [], sigOk: null, sigStale: false, wind: null, windOk: null, windAt: 0, gi: [], giOk: null };
+    const WXS = { not: [], notOk: null, notOn: null, sig: [], sigOk: null, sigStale: false, wind: null, windOk: null, windAt: 0, gi: [], giOk: null };
     let saveT = 0;
     let remT = {};
     function saveNow() {
@@ -198,7 +201,7 @@
             btn('gpd', 'GPD', shown('gpd'), 'Graphic Plan Display') +
             btn('plans', 'PLANS', shown('plans') + (readouts.length || trials.length ? '' : ' empty'), 'Plans Display') +
             btn('wx', 'WX<br>REPORT', 'two ' + shown('wx'), 'Weather Station Report (METARs)') +
-            sigButton() + na('not', 'NOT') + giButton() + na('ua', 'UA') +
+            sigButton() + notButton() + giButton() + na('ua', 'UA') +
             btn('keepall', 'KEEP<br>ALL', 'two ' + (S.keepAll ? 'on' : '')) +
             `<div class="tbgap"></div>` +
             na('status', 'STATUS') + na('outage', 'OUTAGE') +
@@ -239,6 +242,7 @@
             if (id === 'wind') openWind();
         }
         else if (id === 'sig') { showOrSuppress('sig'); pollSig(); }
+        else if (id === 'not') { showOrSuppress('not'); pollNot(); }
         else if (id === 'gi') { showOrSuppress('gi'); pollGi(); }
         else if (id === 'wx' || id === 'as') { showOrSuppress(id); }
         else if (id === 'mca' || id === 'ra') { mcaRaToggle(id); }
@@ -2828,7 +2832,7 @@
     // PRINT only acknowledges.
     const sigV = makeView('sig', `SIGMETS SECTOR ${SEC.padStart(2, '0')}`, 'small sigv');
     sigV.querySelector('.vtitle .min').insertAdjacentHTML('beforebegin',
-        '<span class="sprint" title="Acknowledge every entry (no printer here)">PRINT</span>');
+        '<span class="sprint" data-nodrag title="Acknowledge every entry (no printer here)">PRINT</span>');
     const ddhhmm = (iso) => {
         const d = new Date(iso);
         if (isNaN(d)) return '      ';
@@ -3008,6 +3012,183 @@
     renderSig();
     pollSig();
     SwimLive.every(pollSig, 120000);
+
+    // ── NOTAMS view (TI 6110.101 ch. 8) ──────────────────────────────────────
+    // NOTAMs from the FAA NOTAM Management Service over SWIM (/api/notams): this center's own
+    // and those of the airports in it. Header: M, title, filter, sort, PRINT, minimize (Fig 8-1).
+    // An entry is the location, then the NOTAM as written, cut at 80 characters with a boxed *
+    // that shows the rest; the time of a new entry is underlined until acknowledged (PRINT,
+    // which has no printer here). Suppress/restore and the menus work as in the SIGMETS view.
+    const NOT_FILTERS = { all: 'ALL ENTRIES', navapp: 'NAVAID & APPROACH', navout: 'NAVAID OUTAGES ONLY' };
+    const NOT_SORTS = { cancel: 'CANCELLED TIME', eff: 'EFFECTIVE TIME', exp: 'EXPIRATION TIME', loc: 'LOCATION ID', id: 'NOTAM ID', type: 'NOTAM TYPE' };
+    const notV = makeView('not', 'NOTAMS', 'small sigv notv');
+    notV.querySelector('.vtitle .min').insertAdjacentHTML('beforebegin',
+        '<span class="nfs"></span><span class="sprint" data-nodrag title="Acknowledge every entry (no printer here)">PRINT</span>');
+    // The keyword: the feed's, else the domestic format's fourth word (!LOC NN/NNN LOC KEYWORD).
+    const notKw = (n) => (n.keyword || String(n.simple || '').trim().split(/\s+/)[3] || '').toUpperCase();
+    const notText = (n) => String(n.simple || [n.id, n.loc, n.text].filter(Boolean).join(' ')).replace(/\s+/g, ' ').trim();
+    function notList() {
+        const f = S.not.filter;
+        const items = WXS.not.filter((n) => {
+            const kw = notKw(n), t = notText(n);
+            if (f === 'navapp') return kw === 'NAV' || kw === 'IAP' || kw === 'SID' || kw === 'STAR' || kw === 'ODP';
+            if (f === 'navout') return kw === 'NAV' && /\b(U\/S|OTS|OUT OF SERVICE|DECOMMISSIONED)\b/.test(t);
+            return true;
+        });
+        const key = { cancel: (n) => n.end || '', eff: (n) => n.start || n.issued || '', exp: (n) => (n.perm ? '9' : n.end || '9'),
+            loc: (n) => n.loc || n.icao || '', id: (n) => n.id || '', type: (n) => n.cls || '' }[S.not.sort] || ((n) => n.id || '');
+        return items.sort((a, b) => String(key(a)).localeCompare(String(key(b))) || String(a.id).localeCompare(String(b.id)));
+    }
+    function notButton() {
+        const items = WXS.not || [];
+        const unack = items.filter((i) => !S.not.ack[i.key]).length;
+        const cls = [S.views.not && !S.views.not.hidden ? 'shown' : '', unack ? 'alert' : '', WXS.notOk === false ? 'old' : '',
+            WXS.notOn === false ? 'na' : ''].join(' ');
+        const label = unack ? `NOT<span class="n">${unack}</span>` : items.length ? 'NOT <span class="ck">&#10003;</span>' : 'NOT';
+        const tip = WXS.notOn === false ? 'No NOTAM feed on this server' : 'NOTAMs (FAA NOTAM Management Service over SWIM)';
+        return `<div class="tb ${cls}" data-tb="not" title="${tip}">${label}</div>`;
+    }
+    function renderNot() {
+        const b = styleSmall(notV, S.not);
+        notV.querySelector('.nfs').textContent = `${NOT_FILTERS[S.not.filter] || ''}   ${NOT_SORTS[S.not.sort] || ''}`;
+        const items = notList();
+        if (WXS.notOk) {
+            const keys = new Set(WXS.not.map((i) => i.key));
+            for (const k of ['ack', 'supp', 'open']) for (const id of Object.keys(S.not[k])) if (!keys.has(id)) delete S.not[k][id];
+        }
+        const sup = items.filter((i) => S.not.supp[i.key]), un = items.filter((i) => !S.not.supp[i.key]);
+        let rows = 0;
+        // The location in its own column, the NOTAM beside it; an open entry wraps under the text.
+        // The EDST font draws "!" as a symbol, so the NOTAM's leading "!" is set in a plain face.
+        const bang = (t) => esc(t).replace(/!/g, '<span class="bang">!</span>');
+        const entry = (n, gray) => {
+            const loc = SwimUtil.lid(n.loc || n.icao || '').slice(0, 5);
+            const rest = notText(n);
+            const open = !!S.not.open[n.key];
+            const room = 80 - 6;
+            const locHtml = `<span class="nloc">${S.not.ack[n.key] ? esc(loc) : `<u>${esc(loc)}</u>`}</span>`;
+            let tx;
+            if (rest.length <= room) tx = bang(rest);
+            else if (!open) tx = bang(rest.slice(0, room)) + '<span class="more" title="Show the whole NOTAM">*</span>';
+            else tx = bang(rest) + '<span class="more on" title="Show one line">*</span>';
+            rows += open ? Math.ceil(rest.length / room) : 1;
+            return `<div class="se${gray ? ' supp' : ''}${open ? ' open' : ''}" data-id="${esc(n.key)}">${locHtml}<span class="ntx">${tx}</span></div>`;
+        };
+        let html = '';
+        if (S.not.viewSupp && sup.length) html += sup.map((i) => entry(i, true)).join('') + '<div class="ssep"></div>';
+        html += un.map((i) => entry(i, false)).join('');
+        if (!items.length) html = `<div class="sempty">${WXS.notOn === false ? 'NO NOTAM FEED' : WXS.notOk === false ? 'NO NOTAM DATA' : ''}</div>`;
+        b.innerHTML = html;
+        const lineH = FONT_PX[S.not.font] * 1.25;
+        b.style.maxHeight = Math.max(1, Math.min(rows || 1, S.not.lines)) * lineH + 8 + 'px';
+        b.style.width = 'calc(82ch + 26px)';
+    }
+    async function pollNot() {
+        try {
+            const r = await fetch('/api/notams?center=' + encodeURIComponent(FAC), { cache: 'no-store' });
+            const j = await r.json();
+            WXS.notOn = !!j.enabled;
+            WXS.not = (j.notams || []).filter((n) => n.key);
+            WXS.notOk = r.ok;
+        } catch (e) { WXS.notOk = false; }
+        renderNot(); renderToolbar(); save();
+    }
+    function notAck(keys) { for (const k of keys) S.not.ack[k] = true; save(); renderNot(); renderToolbar(); }
+    notV.querySelector('.sprint').addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        if (e.button === 0) notAck(notList().map((i) => i.key));
+    });
+    function notMenu(sub) {
+        notV.querySelector('.smenu')?.remove();
+        const m = document.createElement('div');
+        m.className = 'smenu';
+        const draw = () => {
+            if (sub === 'sort' || sub === 'filter') {
+                const opts = sub === 'sort' ? NOT_SORTS : NOT_FILTERS, cur = sub === 'sort' ? S.not.sort : S.not.filter;
+                m.innerHTML = `<div class="smt"><span>${sub === 'sort' ? 'SORT' : 'FILTER ENTRIES'}</span><span class="x" title="Close">X</span></div>` +
+                    Object.entries(opts).map(([k, l]) => `<div class="si ${k === cur ? 'on' : ''}" data-${sub}="${k}">${esc(sub === 'filter' && k === 'all' ? 'ALL NOTAM ENTRIES' : l)}</div>`).join('');
+                return;
+            }
+            m.innerHTML = '<div class="smt"><span>NOTAMS</span><span class="x" title="Close">X</span></div>' +
+                [['lines', 'LINES', 3, 50], ['font', 'FONT', 1, 3], ['bright', 'BRIGHT', 0, 100]].map(([k, l, lo, hi]) =>
+                    `<div class="si" data-k="${k}" data-lo="${lo}" data-hi="${hi}"
+                        title="Left click: decrease. Middle click (or Shift+click): increase.">${l} ${S.not[k]}</div>`).join('') +
+                '<div class="si" data-t="sort">SORT</div><div class="si" data-t="filter">FILTER ENTRIES</div>' +
+                `<div class="si ${S.not.viewSupp ? 'on' : ''}" data-t="view">VIEW SUPPRESS</div>` +
+                `<div class="si ${S.not.viewSupp ? '' : 'on'}" data-t="hide">HIDE SUPPRESS</div>` +
+                '<div class="si" data-t="printall" title="No printer here: acknowledges every entry">PRINT ALL</div>';
+        };
+        draw();
+        m.addEventListener('mousedown', (e) => {
+            e.stopPropagation();
+            if (e.target.closest('.x')) { m.remove(); return; }
+            const el = e.target.closest('.si');
+            if (!el || e.button > 1) return;
+            e.preventDefault();
+            if (el.dataset.sort) { S.not.sort = el.dataset.sort; m.remove(); }
+            else if (el.dataset.filter) { S.not.filter = el.dataset.filter; m.remove(); }
+            else if (el.dataset.k) {
+                const k = el.dataset.k, lo = +el.dataset.lo, hi = +el.dataset.hi, d = k === 'bright' ? 2 : 1;
+                const nv = S.not[k] + (e.button === 1 || e.shiftKey ? d : -d);
+                if (nv >= lo && nv <= hi) S.not[k] = nv;
+            } else if (e.button === 0) {
+                if (el.dataset.t === 'sort' || el.dataset.t === 'filter') { notMenu(el.dataset.t); return; }
+                if (el.dataset.t === 'view') S.not.viewSupp = true;
+                else if (el.dataset.t === 'hide') S.not.viewSupp = false;
+                else if (el.dataset.t === 'printall') notAck(notList().map((i) => i.key));
+            }
+            save(); if (m.isConnected) draw(); renderNot();
+        });
+        m.tabIndex = 0;
+        m.addEventListener('keydown', (e) => { if (e.key === 'Escape') m.remove(); });
+        notV.appendChild(m);
+        m.focus();
+    }
+    notV.querySelector('.mm').addEventListener('mousedown', (e) => {
+        if (e.button > 1) return;
+        e.stopPropagation(); notMenu();
+    });
+    notV.querySelector('.vbody').addEventListener('mousedown', (e) => {
+        if (e.button > 1) return;
+        notV.querySelectorAll('.se.sel').forEach((x) => x.classList.remove('sel'));
+        notV.querySelector('.sigpop')?.remove();
+        const se = e.target.closest('.se');
+        if (!se) return;
+        e.preventDefault();
+        const id = se.dataset.id;
+        if (e.target.closest('.more')) {
+            if (S.not.open[id]) delete S.not.open[id]; else S.not.open[id] = true;
+            save(); renderNot();
+            return;
+        }
+        se.classList.add('sel');
+        const supp = !!S.not.supp[id];
+        const pop = document.createElement('div');
+        pop.className = 'sigpop';
+        pop.innerHTML = `<div class="delpop" data-a="supp">${supp ? 'RESTORE' : 'SUPPRESS'}</div>` +
+            '<div class="delpop" data-a="print" title="No printer here: acknowledges the entry">PRINT</div>';
+        const r = se.getBoundingClientRect(), vr = notV.getBoundingClientRect();
+        pop.style.top = (r.top - vr.top) + 'px';
+        pop.style.left = (Math.min(r.right, vr.right) - vr.left + 2) + 'px';
+        pop.addEventListener('mousedown', (ev) => {
+            ev.stopPropagation();
+            const a = ev.target.closest('[data-a]');
+            if (!a || ev.button > 1) return;
+            if (a.dataset.a === 'supp') { if (supp) delete S.not.supp[id]; else S.not.supp[id] = true; save(); renderNot(); renderToolbar(); }
+            else notAck([id]);
+            pop.remove();
+        });
+        notV.appendChild(pop);
+    });
+    notV.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('mousedown', (e) => {
+        if (notV.contains(e.target)) return;
+        notV.querySelector('.sigpop')?.remove();
+        notV.querySelectorAll('.se.sel').forEach((x) => x.classList.remove('sel'));
+    });
+    renderNot();
+    pollNot();
+    SwimLive.every(pollNot, 60000);
 
     // ── GI Messages View (TI 6110.101 ch. 9, Figs 9-1, 9-3) ─────────────────
     // General Information messages reach ERAM over NADIN; ATCSCC advisories are among them (they

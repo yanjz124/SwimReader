@@ -16,7 +16,8 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   "the more random ones" in a folder) the research pages (report-sheet icon `.img.doc`), Route
   Finder, and the **Other Tools** folder: a file-manager window (`openFolder`, one per folder) of
   launchers for Scratchpads, Incident Archive, Sectors, Heatmap, TDLS Clearances, ITWS and the API
-  Reference. `'|'` in an icon list starts a new column.
+  Reference. `'|'` in an icon list starts a new column. The TDLS clearance delivery simulator has its
+  own icon after FDIO (user 12-22); icon labels drop a menu item's trailing `...`.
 - "NOT FOR OPERATIONAL USE" in red caps sits centered on the top panel of the desktop and of the login screen (user, 12-21).
 - Each virtual Firefox window has an **Open in New Tab** button after the location bar (user, 12-21): the page moves to a real tab and the window closes.
 - **Products open in a new browser tab** (`window.open(path, name)`, no features string), one tab

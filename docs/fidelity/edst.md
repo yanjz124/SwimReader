@@ -36,6 +36,7 @@ Source: **101** = TI 6110.101 ERAM RA-Position (D-side) User Manual (Jan 2017). 
 | ACL Heading/Speed header: heading and speed open and close separately by a left click on their half of the header, giving the nine headings (Hdg/Spd, Hdg/S, H/Spd, H/S, *H/S*, *H/S, H/S*, *H/Spd, Hdg/S*); a closed half is blank on every row, the slash always shows while either half is open | 101 3.1.3.7 | REAL | Middle-click on a row's field still opens or closes both halves together (ours, kept from before) |
 | Red / yellow alert boxes | 101 3.1.3.2 | APPROX | Our straight-line probe; ERAM's probe is not on SWIM |
 | APR | 101 | APPROX | National Preferred Routes instead of facility APRs |
+| APR notification: the departure fix in the ACL route field drawn blue (#00a8d0) | 101 3.1.3.10 (names the color, shows no sample) | APPROX | Shade from the owner (2026-12-22): the real blue is close to the cyan title bar; it was a bright blue (#4a90ff) |
 | GPD | 101 ch. 5 | APPROX | Probe's own projection |
 | GPD menu bar: two rows (Plan Options, Hold, Show, Show All, Graphic, Clean Up, Send AM, Send INT, Template, Exit / Recenter, Range, Suppress, Map Options, Tools, Saved Map, Future Time) and the range scale on its own line | 101 5.1.2, Figs 5-2/5-3 | REAL | Layout and labels from the figures ("Range 250", minute above the Future Time slider). Send AM and Send INT grayed (read only) |
 | GPD Exit loses the map center and range | 101 5.2.5 | REAL | Range returns to 100 NM, the default we chose |

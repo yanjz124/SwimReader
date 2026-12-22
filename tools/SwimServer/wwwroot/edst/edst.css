@@ -182,7 +182,9 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .id.noprobe { color: var(--brown); }
 .id.noprobe.sel { color: #000; }
 /* APR notification: the departure fix in blue. */
-.aprfix { color: #4a90ff; cursor: pointer; }
+/* APR notification "blue" (101 3.1.3.10 names the color only). Owner 2026-12-22: the real one is close to
+   the cyan title bar, not the bright blue this was (#4a90ff). */
+.aprfix { color: #00a8d0; cursor: pointer; }
 .row.gray .aprfix { color: var(--gray); }
 
 /* ── Route Menu ──────────────────────────────────────────────────────── */

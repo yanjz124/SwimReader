@@ -225,7 +225,7 @@ partial class TfmsBridge
         }
     }
 
-    private void ProcessFltdMessage(XElement msg)
+    internal void ProcessFltdMessage(XElement msg)
     {
         // Element discovery: capture unique XML paths from first 500 messages
         if (_rawSampleCount < 500)
@@ -288,7 +288,7 @@ partial class TfmsBridge
 
         // Use flightRef as key (stable across messages for same flight)
         var key = flightRef ?? acid;
-        var flight = _flights.GetOrAdd(key, _ => new TfmsFlight { FlightRef = flightRef ?? "" });
+        var flight = _flights.GetOrAdd(key, k => NewOrUnparked(k, flightRef));
 
         // If the flight's callsign changed (amendment), remove the old index entry
         // so old-callsign lookups don't return this flight under its new identity.
@@ -1198,13 +1198,16 @@ partial class TfmsBridge
         }
     }
 
-    public void PurgeStale()
+    public void PurgeStale() => PurgeStale(DateTime.UtcNow);
+
+    internal void PurgeStale(DateTime now)
     {
-        var cutoff = DateTime.UtcNow.AddMinutes(-30);
+        var cutoff = now.AddMinutes(-30);
         foreach (var (key, f) in _flights)
         {
             if (f.LastSeen < cutoff)
             {
+                Park(f, now);   // before the removal, so a message arriving now finds it
                 _flights.TryRemove(key, out _);
                 if (f.Callsign is not null && ToGateTimes(f) is { } gt)
                     _recentGateTimes[f.Callsign] = (gt, DateTime.UtcNow);
@@ -1218,6 +1221,8 @@ partial class TfmsBridge
                 }
             }
         }
+
+        SweepParked(now);
 
         var gtCutoff = DateTime.UtcNow.AddHours(-3);
         foreach (var (cs, v) in _recentGateTimes)
@@ -1241,6 +1246,7 @@ partial class TfmsBridge
         fltdCount = Interlocked.Read(ref FltdCount),
         fiCount = Interlocked.Read(ref FiCount),
         flightCount = _flights.Count,
+        parkedCount = _parked.Count,
         tmiCount = _tmis.Count,
         clientCount = ClientCount
     };
@@ -1644,6 +1650,11 @@ class TfmsFlight
     public List<string>? Airways { get; set; }
     public List<TfmsSectorEntry>? Centers { get; set; }
     public List<TfmsSectorEntry>? Sectors { get; set; }
+    /// <summary>First and last center, on a record rebuilt from <see cref="ParkedFlight"/> (its
+    /// traversal is gone).</summary>
+    public (string First, string? Last)? ParkedCenters { get; set; }
+    /// <summary>Came back from <see cref="ParkedFlight"/>; TFMS has not named a status since.</summary>
+    public bool WasPlanned { get; set; }
     /// <summary>The ETD that the Centers/Sectors elapsed times count from (see ParseRouteData).</summary>
     public DateTime? TraversalBase { get; set; }
 

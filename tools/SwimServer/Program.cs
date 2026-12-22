@@ -994,6 +994,7 @@ flowRecorder.LoadPending(cacheDir);   // metered flights still in the air when w
 tfms.Advisories.Load(cacheDir, DateTime.UtcNow);   // TMI advisories: a program is advised once and lasts hours
 ctlRecorder.LoadPending(cacheDir);    // controlled flights not yet departed when we stopped
 postOps.LoadPending(cacheDir);        // legs still open when we stopped
+tfms.LoadParked(cacheDir);            // planned flights TFMS may not mention again before they go
 demandHistory.LoadPending(cacheDir);  // forecasts for hours that have not happened yet
 
 // Initialize flight pinning (server-side persistence of user-protected flights)
@@ -1657,6 +1658,7 @@ var demandTimer = new Timer(_ =>
         demandHistory.Tick(now, Interlocked.Read(ref tfms.FltdCount), tfms.Movements(),
             (from, to) => tfms.AirportLoadItems(from, to, null), () => AirportRates.Now(tfms, tfdm, tbfm));
         if (++demandTicks % 10 == 0) demandHistory.SavePending(cacheDir);
+        if (demandTicks % 30 == 0) tfms.SaveParked(cacheDir);   // a few MB
         if (demandTicks % 1440 == 1) demandHistory.Prune(now);
     }
     catch (Exception ex) { Console.WriteLine($"[DEMAND] tick failed: {ex.Message}"); }
@@ -1775,6 +1777,7 @@ app.Lifetime.ApplicationStopping.Register(() => GracefulShutdown.Run(
     ("ctl outcomes", () => ctlRecorder.SavePending(cacheDir)),   // tens of KB
     ("post-ops legs", () => postOps.SavePending(cacheDir)),   // a few MB at most
     ("demand history", () => demandHistory.SavePending(cacheDir)),   // about 1 MB
+    ("tfms planned flights", () => tfms.SaveParked(cacheDir)),   // a few MB
     ("replay recorders", () => { SwimServer.ReplayRecorder.DisposeAll(asdex.Recorders.Concat(tais.Recorders).Append(eramRecorder), TimeSpan.FromSeconds(2)); }
 ), // all ~180 close in parallel and drain their queues (was 1.9s, one by one)
     ("flight cache", () => FlightCacheService.Save(flights, cacheDir, cacheJsonOpts, backfill: false)),

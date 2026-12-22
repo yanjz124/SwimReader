@@ -77,6 +77,16 @@ partial class TfmsBridge
                 outp.Add(new AirportLoad.Item(lid, isArr, c.Value.T, AirportLoad.IsActive(c.Value.Cat)));
             }
         }
+        foreach (var p in _parked.Values)
+        {
+            if (_flights.ContainsKey(p.Ref)) continue;
+            foreach (var isArr in new[] { true, false })
+            {
+                if ((isArr ? p.Eta : p.Etd) is not { } t || t < from || t >= to) continue;
+                var lid = NasRoutes.Lid(isArr ? p.Arr : p.Dep);
+                if (only is null || only.Contains(lid)) outp.Add(new AirportLoad.Item(lid, isArr, t, false));
+            }
+        }
         return outp;
     }
 }

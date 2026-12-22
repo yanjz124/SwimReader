@@ -27,9 +27,11 @@ Rules that give a plausible wrong number if broken:
 - **A forecast is the one held at its lead**, or the nearest within 30 minutes, the earlier of two
   equally near. If none, the lead is null and the hour is not scored at it.
 - **An hour with under 50 live feed minutes has no actual**; the page says how many it had.
-- **Long leads can read low** because of that same 30-minute retention: a planned flight TFMS has
-  not mentioned lately is missing from the chart, and so from the forecast. This has not been
-  measured. The by-lead table shows it: if the difference grows with the lead, that is why.
+- **A planned flight must outlive TFMS's silence** (see `tfm-demand-fsm.md`, "Planned flights are
+  kept"). Forecasts recorded before that fix (2026-12-22, about 05:30Z) read far low for
+  departures: the hour of 03Z, forecast one hour ahead, had ATL 27 against 63 departed, DEN 23
+  against 65, ORD 43 against 79. One-hour arrival forecasts were close (LAX 41 against 40, DFW 62
+  against 61), being mostly airborne already.
 
 **Score** is actual over the lesser of demand and rate, the form of the FAA's ASPM arrival
 efficiency rate (https://aspmhelp.faa.gov/index/SAER.html). ASPM's demand comes from wheels-off plus

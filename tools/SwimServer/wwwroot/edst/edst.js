@@ -1798,7 +1798,7 @@
             pts = (j.pts || []).map((x) => [x[0], x[1], x[2]]);
         } catch (err) { pts = []; }
         await runTrial(r, pts.length ? { path: pathParam(pts) } : null, `Reroute ${r.tfm.tmi || ''}`.trim(),
-            Object.assign({ amend: { route } }, pts.length ? {} : { note: 'Route could not be resolved, so it was not probed' }));
+            Object.assign({ amend: { route }, reroute: true }, pts.length ? {} : { note: 'Route could not be resolved, so it was not probed' }));
         renderPlans();
     }
     rrV.querySelector('.vbody').addEventListener('keydown', (ev) => {
@@ -2132,7 +2132,7 @@
         const r = aclRows.get(tr.gufi) || depRows.get(tr.gufi);
         if (!r) return;
         let okd = true;
-        if (tr.amend.route) amendRoute(r, tr.amend.route);
+        if (tr.amend.route) { if (tr.reroute) tfmDone.set(r.gufi, 'applied'); amendRoute(r, tr.amend.route); }
         else if (tr.amend.alt != null) okd = await amendAlt(r, kind === 'int' ? 'int' : 'amend', String(tr.amend.alt).padStart(3, '0'));
         else if (tr.amend.spd) spdAmend(r, aclRows.has(r.gufi) ? 'acl' : 'dep', tr.amend.spd);
         if (!okd) return;
@@ -2154,7 +2154,8 @@
     }
     async function runTrial(r, params, desc, extra) {
         const n = (trialN[r.acid] = (trialN[r.acid] || 0) + 1);
-        const tr = Object.assign({ id: `${r.acid}.T${n}`, cid: r.cid, gufi: r.gufi, desc, t: zNow(), res: null }, extra || {});
+        // A pending reroute's trial is ACID.R<n>, any other ACID.T<n> (6.1).
+        const tr = Object.assign({ id: `${r.acid}.${extra && extra.reroute ? 'R' : 'T'}${n}`, cid: r.cid, gufi: r.gufi, desc, t: zNow(), res: null }, extra || {});
         if (params && params.alt) tr.amend = { alt: +params.alt };
         else if (params && params.spd) tr.amend = { spd: params.spd };
         trials.unshift(tr);

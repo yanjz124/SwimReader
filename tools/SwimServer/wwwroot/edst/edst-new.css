@@ -49,7 +49,7 @@ html.vedst .vtitle { height: 24px; font-size: 18px; background: #000; gap: 0; }
 html.vedst .vtitle > :is(.min, .tt, .icn, .max) { height: 24px; background: #888; color: #000;
   border-style: solid; border-width: 1px; border-color: #adadad #575757 #575757 #adadad !important; }
 html.vedst .view.focus .vtitle > :is(.min, .tt, .icn, .max) { background: #008585; border-color: #adadad #005757 #005757 #adadad !important; }
-html.vedst .vtitle .tt { display: flex; justify-content: center; align-items: center; word-spacing: 12px; }
+html.vedst .vtitle .tt { display: flex; justify-content: center; align-items: center; }
 html.vedst .vtitle .min { font-size: 0; position: relative; }
 html.vedst .vtitle .min::before { content: ""; position: absolute; left: 7px; top: 9px; width: 8px; height: 3px;
   background: inherit; border: 1px solid; border-color: #adadad #575757 #575757 #adadad; }
@@ -182,3 +182,45 @@ html.vedst .view.pmenu.nmenu[data-kind="hold"] .pb.off { color: #adadad; }
 html.vedst .view.pmenu.nmenu[data-kind="hold"] .pmh { color: #d6d6d6; }
 html.vedst .view.pmenu.nmenu[data-kind="hold"] .pmid { display: none; }
 html.vedst .view.pmenu.nmenu[data-kind="hold"] .vbody { text-transform: uppercase; }
+
+/* ---- vEDST docs audit (2026-12-22) ---- */
+/* vEDST draws no scroll bars; the wheel scrolls the lists. */
+html.vedst .sb { display: none !important; }
+html.vedst .cs.sb-left { padding-left: 0 !important; }
+html.vedst .cs.sb-right { padding-right: 0 !important; }
+/* GPD menu bar as vEDST's GpdHeader: no Send AM / Send INT / Exit, no Future Time Bar;
+   Template sits before Clean Up. */
+html.vedst .gmrow [data-a="sendam"], html.vedst .gmrow [data-a="sendint"],
+html.vedst .gmrow [data-a="exit"], html.vedst .gmrow .ftb { display: none; }
+html.vedst .gmrow [data-a="tmpl"] { order: 1; }
+html.vedst .gmrow [data-a="clean"] { order: 2; }
+/* Menu close X (altMenu headerXCol / movableMenu headerXCol). */
+.view.pmenu .vtitle .nx { display: none; }
+html.vedst .view.pmenu.nmenu .vtitle .nx { display: flex; align-items: center; justify-content: center; width: 1.4ch;
+  padding: 0 2px; background: #707070; color: #d6d6d6; border: 1px solid #adadad; cursor: pointer; }
+html.vedst .view.pmenu.nmenu .vtitle .nx:hover { border-color: #f0f0f0; }
+/* Altitude Menu header: #888 cells ruled #adadad, no corner triangle. */
+html.vedst .view.pmenu.nmenu[data-kind="alt"] .vtitle::before { display: none; }
+html.vedst .view.pmenu.nmenu[data-kind="alt"] .vtitle > :is(.tt, .nx) { background: #888 !important; border: 1px solid #adadad; }
+/* Hold Data (movableMenu body): black, buttons ruled #adadad, the picked one #ad6c6c, actions
+   in buttonBlue #008888, ROUTE DATA grey. Overrides the #707070 body above. */
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .vbody { background: #000; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .pb { background: #000; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .pb.nblue { background: #008888; border-color: #008888; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .pb.nblue.off { color: #adadad; opacity: .8; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .pb.ngrey { background: #888; color: #d6d6d6; }
+html.vedst .nright { justify-content: flex-end; }
+html.vedst .nhbot { gap: 2px; }
+/* Speed and Heading Information (optionMenu, hdgSpdMenu): ACID line centered, 20ch wide. */
+html.vedst .view.pmenu.nmenu:is([data-kind="spd"], [data-kind="hdg"]) .nfid { text-align: center; padding: 8px 0; }
+html.vedst .view.pmenu.nmenu[data-kind="hdg"] .vbody { color: #adadad; min-width: 20ch; }
+html.vedst .nhrow { display: flex; padding: 1px 6px; }
+html.vedst .nhrow span { width: 4ch; text-align: center; cursor: pointer; border: 1px solid transparent; }
+html.vedst .nhrow span.nturn { width: 2ch; margin: 0 auto; }
+html.vedst .nhrow span:hover { border-color: #f0f0f0; }
+html.vedst .nhrow.nhh span { pointer-events: none; }
+html.vedst .nhbot > span { display: flex; flex: 1; gap: 2px; }
+html.vedst .nhbot > span > .pb { flex: 1; text-align: center; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .lunit { display: none; }
+/* vEDST small views carry no PRINT in the title; PRINT ALL is in each view's M menu. */
+html.vedst .vtitle .sprint { display: none; }

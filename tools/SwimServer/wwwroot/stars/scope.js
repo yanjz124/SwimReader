@@ -98,11 +98,11 @@ const prefSet = {
   // system to suppress" it. A facility setting there; a user toggle here (DCB AUX
   // "PDB SPD"). On = speed shown, CRC's default.
   PdbGroundSpeed: true,
-  // Untagged targets with no beacon code: no flight plan and no transponder code,
-  // i.e. the `*` / diamond returns showing only "000". Most are momentary clutter
-  // that appears for a scan or two and vanishes, so they are hidden by default
-  // (DCB AUX "NO BCN"). On = shown, as the feed sends them.
-  ShowNoBeaconTargets: false,
+  // Hide untagged targets with no beacon code (isNoBeaconTarget): the `*` / diamond
+  // returns showing only "000" or "RDR". Off = shown, as the feed sends them. Toggled by
+  // DCB AUX "NO BCN"; kept in the URL (nobcn=1) and deliberately not in localStorage, so
+  // a plain URL always shows every target.
+  HideNoBeaconTargets: false,
   HistoryNum: 10,                 // PrefSet.cs:38 — WPF default 10
   HistoryRate: 4.5,
   LeaderLength: 1,
@@ -2240,14 +2240,13 @@ function drawSecondaryDataBlock(t, fp, lines, L, m, dir, color, hasLine0) {
 //        - else "◇" if PrimaryOnly
 //        - else "*"
 // An untagged target with no beacon code: no flight plan, no callsign, and no
-// transponder code (blank or 0000). Hidden unless prefSet.ShowNoBeaconTargets.
-// A primary-only return is never hidden: DGScope always draws its target and its
-// diamond, and gives it no data block (cs:6657), so it is not the "* 000" clutter this
-// toggle was added for. Holding F1 un-hides the rest only when there is a callsign to
+// transponder code (blank or 0000). Hidden while prefSet.HideNoBeaconTargets is on.
+// This includes primary-only returns (the diamonds, and the "RDR 07" blocks on ones with
+// a bare flight plan record). DGScope and CRC always draw those, and so does this scope
+// until NO BCN is pressed. Holding F1 un-hides a target only when there is a callsign to
 // reveal (t.Callsign, the ADS-B enrichment).
 function isNoBeaconTarget(t, fp) {
   if (fp?.Callsign) return false;
-  if (isPrimaryOnly(t)) return false;
   if (t.ShowCallsignWithNoSquawk && t.Callsign) return false;
   const sq = (t.Squawk || "").trim();
   return !sq || sq === "0000";
@@ -2355,7 +2354,8 @@ function drawPosition(t, posNow) {
   else letterBright = dataBlockMode(t, fp) === "FDB" ? prefSet.Brightness.OtherFDBs : prefSet.Brightness.LimitedDataBlocks;
   if (inbound && window.Handoff.flashPhaseDim()) letterBright *= 0.5;   // blink, as the data block does
   const sym = positionSymbolText(t, fp);
-  const ly = py + letterInkDrop(ctx.font);
+  // 0.5 px above that center: the owner's preference (2026-12-22).
+  const ly = py + letterInkDrop(ctx.font) - 0.5;
   ctx.strokeStyle = "#000";
   ctx.lineWidth = 0.75;
   ctx.lineJoin = "round";
@@ -3105,7 +3105,7 @@ function drawTracks() {
     // mergedFp — see PORT-ONLY block above. DGScope reads fp fields off the
     // single Aircraft instance; we merge across sibling GUIDs.
     const fp = mergedFp(t.Guid);
-    if (!prefSet.ShowNoBeaconTargets && isNoBeaconTarget(t, fp)) continue;
+    if (prefSet.HideNoBeaconTargets && isNoBeaconTarget(t, fp)) continue;
     // PrefSet AltitudeFilterAssociated{Min,Max} / UnAssociated{Min,Max}
     // gate — RadarWindow.cs InFilter (called from cs:5595). DGScope's
     // InFilter also checks SelectedBeaconCodes / overrides; we apply the
@@ -3625,7 +3625,6 @@ function savePrefsToLocalStorage() {
       PTLOwn: prefSet.PTLOwn,
       PTLAll: prefSet.PTLAll,
       PdbGroundSpeed: prefSet.PdbGroundSpeed,
-      ShowNoBeaconTargets: prefSet.ShowNoBeaconTargets,
       DCBLocation: prefSet.DCBLocation,
       OwnedDataBlockPosition: prefSet.OwnedDataBlockPosition,
       UnownedDataBlockPosition: prefSet.UnownedDataBlockPosition,
@@ -3753,7 +3752,7 @@ function handleNumAdjust(id, dir) {
       prefSet.PdbGroundSpeed = !prefSet.PdbGroundSpeed;
       break;
     case "NO_BCN":
-      prefSet.ShowNoBeaconTargets = !prefSet.ShowNoBeaconTargets;
+      prefSet.HideNoBeaconTargets = !prefSet.HideNoBeaconTargets;
       break;
     case "RR_CNTR":
       prefSet.RangeRingsCentered = !prefSet.RangeRingsCentered;
@@ -3986,7 +3985,7 @@ function pickAircraft(px, py) {
   for (const t of tracks.values()) {
     if (!t.Location) continue;
     // A hidden no-beacon target must not take a click meant for a visible one.
-    if (!prefSet.ShowNoBeaconTargets && isNoBeaconTarget(t, mergedFp(t.Guid))) continue;
+    if (prefSet.HideNoBeaconTargets && isNoBeaconTarget(t, mergedFp(t.Guid))) continue;
     const p = geoToScreen(displayPos(t));
     const d = Math.hypot(p.x - px, p.y - py);
     if (d < bestD && d < 12) { best = t; bestD = d; }
@@ -4043,6 +4042,7 @@ function applyUrlState() {
   if (n("rr") != null) prefSet.RangeRingSpacing = n("rr");
   if (n("ll") != null) prefSet.LeaderLength = Math.max(0, Math.min(7, n("ll")));
   if (n("ptl") != null) prefSet.PTLLength = n("ptl");
+  prefSet.HideNoBeaconTargets = q.get("nobcn") === "1";
   const maps = q.get("maps");
   if (maps != null) _urlMapIds = maps === "" ? [] : maps.split(",").map(Number).filter(Number.isFinite);
   const b = q.get("b");
@@ -4078,6 +4078,7 @@ function _internalPushUrlState() {
   setOrDel("rr", prefSet.RangeRingSpacing, 5);
   setOrDel("ll", prefSet.LeaderLength, 1);
   setOrDel("ptl", prefSet.PTLLength, 1);
+  setOrDel("nobcn", prefSet.HideNoBeaconTargets ? 1 : null, null);
   // Brightness overrides: list only categories that differ from internal default
   const defaults = { DCB:50, Background:100, RangeRings:10, Compass:30,
     VideoMapA:75, VideoMapB:25, DataBlock:100, Lists:75, Position:100,

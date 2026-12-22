@@ -2110,6 +2110,7 @@
         localAlt.set(r.gufi, { v: md === 'amend' ? val : `${val}${md === 'proc' ? 'P' : 'T'}${fl}`, base });
         note(r, cmd, 'amok');
         renderAcl(); renderDep();
+        if (!views.gpd.hidden) drawGpd();
         return true;
     }
     // Speed is part of the heading/speed data both positions share (3.1.3.7), so an amended
@@ -2848,7 +2849,11 @@
             g.fillText(r.acid || '', lx, yy);
             if (r.nonAdsb && S.nonAdsb) { g.fillStyle = PAL.coral; g.fillText('A', lx + idw + 8, yy); }
             g.fillStyle = '#fff';
-            yy += lh; g.fillText(gpdAlt(r, p), lx, yy);
+            yy += lh;
+            // An altitude amended in this page shows as amended (5.3.5.2: "reflected in the data block").
+            const altTxt = localAlt.has(r.gufi) ? shownAlt(r) : gpdAlt(r, p);
+            g.fillText(altTxt, lx, yy);
+            gpd.hits.push({ x: lx, y: yy - 11, w: Math.max(24, g.measureText(altTxt).width), h: 14, gufi: r.gufi, k: 'alt' });
             const dest = String(r.dest || '').slice(0, 4);
             const gs = Math.round(Math.hypot(r.vx || 0, r.vy || 0));
             yy += lh; g.fillText(`${dest.padEnd(4)} ${gs ? String(gs).padStart(3, '0') : ''}`, lx, yy);
@@ -2922,8 +2927,11 @@
             renderGfx(); drawGpd();
             return;
         }
+        // The data block's altitude: a left click opens the Altitude Menu (5.3.5.2).
+        const af = d.btn === 0 && (gpd.hits || []).find((h) => h.k === 'alt' && mx >= h.x - 2 && mx <= h.x + h.w + 2 && my >= h.y && my <= h.y + h.h);
+        if (af && aclRows.get(af.gufi)) { selected = { list: 'acl', gufi: af.gufi }; renderAcl(); gpdMenu(); drawGpd(); openPm('alt', aclRows.get(af.gufi), 'acl'); return; }
         let hit = null, best = 12 * 12;
-        for (const h of gpd.hits || []) { const dd = (h.x - mx) ** 2 + (h.y - my) ** 2; if (dd < best) { best = dd; hit = h; } }
+        for (const h of gpd.hits || []) { if (h.k) continue; const dd = (h.x - mx) ** 2 + (h.y - my) ** 2; if (dd < best) { best = dd; hit = h; } }
         if (!hit) return;
         if (d.btn === 0) { selected = selected && selected.gufi === hit.gufi ? null : { list: 'acl', gufi: hit.gufi }; renderAcl(); gpdMenu(); drawGpd(); }
         else if (d.btn === 1) gpdShow(hit.gufi, 'all');

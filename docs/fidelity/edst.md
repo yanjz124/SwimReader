@@ -39,6 +39,7 @@ Source: **101** = TI 6110.101 ERAM RA-Position (D-side) User Manual (Jan 2017). 
 | APR | 101 | APPROX | National Preferred Routes instead of facility APRs |
 | APR notification: the departure fix in the ACL route field drawn blue (#00a8d0) | 101 3.1.3.10 (names the color, shows no sample) | APPROX | Shade from the owner (2026-12-22): the real blue is close to the cyan title bar; it was a bright blue (#4a90ff) |
 | GPD | 101 ch. 5 | APPROX | Probe's own projection |
+| GPD data block altitude: a left click opens the Altitude Menu; an altitude amended in this page shows in the block | 101 5.3.5.2 | APPROX | The amended value is drawn as typed, not in the R-side's assigned/reported form |
 | GPD menu bar: two rows (Plan Options, Hold, Show, Show All, Graphic, Clean Up, Send AM, Send INT, Template, Exit / Recenter, Range, Suppress, Map Options, Tools, Saved Map, Future Time) and the range scale on its own line | 101 5.1.2, Figs 5-2/5-3 | REAL | Layout and labels from the figures ("Range 250", minute above the Future Time slider). Send AM and Send INT grayed (read only) |
 | GPD Exit loses the map center and range | 101 5.2.5 | REAL | Range returns to 100 NM, the default we chose |
 | Range scale: a ruler of a tenth of the range (0-25 at Range 250) with five increment marks, removable from Map Features | 101 5.1.2, Fig 5-3 | REAL | The tenth comes from Fig 5-3 (Range 250 shows 0-25) |

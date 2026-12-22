@@ -23,16 +23,17 @@
     // product: { win(url) → window name }   picker: the picker page opened here first.
     // ws: a TMU workstation application key (tfmws/ws.js APPS), opened as a window on this desktop.
     // ask: 'apt' asks for an airport first.
+    // svg: the app's own drawing, desktop/icons/{svg}.svg. icon: a shared one drawn in desktop.css.
     const P = (o) => ({ kind: 'product', ...o });
     const W = (o) => ({ kind: 'web', ...o });
     const TMU = (k, name, o) => ({ kind: 'tmu', k: 'ws-' + k, name, ws: k, icon: 'wsicon', ...o });
     const DOC = { icon: 'doc' };   // the workstation's web pages (reports, advisories), not X programs
     const GROUPS = [
         { name: 'Scopes', apps: [
-            P({ k: 'eram', name: 'ERAM', icon: 'scope eram', picker: '/eram', desc: 'En route center radar for any ARTCC sector' }),
-            P({ k: 'edst', name: 'EDST', icon: 'tool', url: '/eram/edst', desc: 'ERAM D-side lists, conflict probe and GPD' }),
-            P({ k: 'stars', name: 'STARS', icon: 'scope stars', picker: '/stars', desc: 'Terminal approach radar for any TRACON' }),
-            P({ k: 'asdex', name: 'ASDE-X', icon: 'scope asdex', picker: '/asdex', desc: 'Airport surface radar' }),
+            P({ k: 'eram', name: 'ERAM', svg: 'eram', picker: '/eram', desc: 'En route center radar for any ARTCC sector' }),
+            P({ k: 'edst', name: 'EDST', svg: 'edst', url: '/eram/edst', desc: 'ERAM D-side lists, conflict probe and GPD' }),
+            P({ k: 'stars', name: 'STARS', svg: 'stars', picker: '/stars', desc: 'Terminal approach radar for any TRACON' }),
+            P({ k: 'asdex', name: 'ASDE-X', svg: 'asdex', picker: '/asdex', desc: 'Airport surface radar' }),
         ] },
         { name: 'Traffic Management', apps: [
             TMU('webtop', 'Thin Client Webtop', { k: 'tmu', icon: 'web', desc: 'The Secure Global Desktop webtop: start, suspend and end the TSD and FSM' }),
@@ -49,31 +50,31 @@
             TMU('prd', 'Preferred Route Check', DOC), TMU('poet', 'Post-Ops (POET)'), TMU('dvrec', 'Diversion Recovery', DOC),
         ] },
         { name: 'Tower', apps: [
-            P({ k: 'fdio', name: 'FDIO', icon: 'tool', url: '/fdio', desc: 'Flight strip printer and FDIO terminal' }),
-            P({ k: 'tdlspos', name: 'TDLS Clearance Delivery...', icon: 'tool', ask: 'apt', desc: 'TDLS clearance delivery position: PDC and DCL for one airport', url: p => '/tdls/' + lid(p.apt).toLowerCase() + '/position' }),
+            P({ k: 'fdio', name: 'FDIO', svg: 'fdio', url: '/fdio', desc: 'Flight strip printer and FDIO terminal' }),
+            P({ k: 'tdlspos', name: 'TDLS Clearance Delivery...', svg: 'tdls', ask: 'apt', desc: 'TDLS clearance delivery position: PDC and DCL for one airport', url: p => '/tdls/' + lid(p.apt).toLowerCase() + '/position' }),
             P({ k: 'dsp', name: 'Departure Spacing Program', icon: 'tool', url: '/dsp/phl' }),
             '-',
-            W({ k: 'tdls', name: 'TDLS Clearances', url: '/tdls', desc: 'Datalink clearances and tower departures, live or any past day' }),
+            W({ k: 'tdls', name: 'TDLS Clearances', svg: 'tdls-clearances', url: '/tdls', desc: 'Datalink clearances and tower departures, live or any past day' }),
         ] },
         { name: 'Flights', apps: [
-            W({ k: 'track', name: 'Track a Flight', url: '/track' }),
-            W({ k: 'table', name: 'Flight Table', url: '/flight-table' }),
-            W({ k: 'nas', name: 'NAS Map', url: '/nas' }),
-            W({ k: 'sectors', name: 'Sectors', url: '/sectors' }),
-            W({ k: 'dispatch', name: 'Route Finder', url: '/dispatch' }),
-            W({ k: 'heatmap', name: 'Traffic Heatmap', url: '/heatmap' }),
-            W({ k: 'incidents', name: 'Incident Archive', url: '/incidents' }),
+            W({ k: 'track', name: 'Track a Flight', svg: 'track', url: '/track' }),
+            W({ k: 'table', name: 'Flight Table', svg: 'table', url: '/flight-table' }),
+            W({ k: 'nas', name: 'NAS Map', svg: 'nas', url: '/nas' }),
+            W({ k: 'sectors', name: 'Sectors', svg: 'sectors', url: '/sectors' }),
+            W({ k: 'dispatch', name: 'Route Finder', svg: 'dispatch', url: '/dispatch' }),
+            W({ k: 'heatmap', name: 'Traffic Heatmap', svg: 'heatmap', url: '/heatmap' }),
+            W({ k: 'incidents', name: 'Incident Archive', svg: 'incidents', url: '/incidents' }),
         ] },
         { name: 'Airports and Weather', apps: [
-            W({ k: 'airport', name: 'Airport Ops', url: '/airport' }),
-            W({ k: 'itws', name: 'ITWS', url: '/itws' }),
+            W({ k: 'airport', name: 'Airport Ops', svg: 'airport', url: '/airport' }),
+            W({ k: 'itws', name: 'ITWS', svg: 'itws', url: '/itws' }),
         ] },
         { name: 'Research', apps: [
-            W({ k: 'airlines', name: 'Airline Research', url: '/airlines', icon: 'doc' }),
-            W({ k: 'airports', name: 'Airport Research', url: '/airports', icon: 'doc' }),
-            W({ k: 'aircraft', name: 'Aircraft DB', url: '/aircraft', icon: 'doc' }),
-            W({ k: 'scratch', name: 'Scratchpads', url: '/scratchpads' }),
-            W({ k: 'api', name: 'API Reference', url: '/api-docs/', icon: 'doc' }),
+            W({ k: 'airlines', name: 'Airline Research', url: '/airlines', svg: 'airlines' }),
+            W({ k: 'airports', name: 'Airport Research', url: '/airports', svg: 'airports' }),
+            W({ k: 'aircraft', name: 'Aircraft DB', url: '/aircraft', svg: 'aircraft' }),
+            W({ k: 'scratch', name: 'Scratchpads', svg: 'scratch', url: '/scratchpads' }),
+            W({ k: 'api', name: 'API Reference', url: '/api-docs/', svg: 'api' }),
         ] },
     ];
     const APPS = {};
@@ -504,7 +505,8 @@
         const d = document.createElement('div');
         d.className = 'dicon';
         d.tabIndex = 0;
-        d.innerHTML = `<div class="img ${a.icon || 'web'}"></div><div class="lbl"></div>`;
+        d.innerHTML = `<div class="img ${a.svg ? 'svg' : a.icon || 'web'}"></div><div class="lbl"></div>`;
+        if (a.svg) d.querySelector('.img').style.backgroundImage = `url(/desktop/icons/${a.svg}.svg)`;
         d.querySelector('.lbl').textContent = a.name.replace(/\.\.\.$/, '');
         d.title = (a.desc ? a.desc + '. ' : '') + 'Double-click to open.';
         d.addEventListener('pointerdown', () => { scope.querySelectorAll('.dicon.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); });

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Airport Ops desktop icon -->
+<circle cx="24" cy="20" r="18.500" fill="#f4f4f2" stroke="#666" stroke-width="1.500"/>
+<path d="M24 2.500v4M24 33.500v4M6.500 20h4M37.500 20h4" stroke="#444" stroke-width="1.800"/>
+<g transform="rotate(35 24 20)"><path d="M21.500 8h5v24h-5z" fill="#6f7780"/>
+<path d="M24 11v18" stroke="#fff" stroke-dasharray="3 2"/>
+</g><path d="M37 9 L27 17.500" stroke="#159a35" stroke-width="2.600"/>
+<path d="M23.500 20.500 L30 19.200 L26 14.500 Z" fill="#159a35"/>
+</svg>

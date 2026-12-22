@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Route Finder desktop icon -->
+<path d="M2 5l14-3 16 3 14-3v33l-14 3-16-3-14 3z" fill="#eaf0dc" stroke="#7d8768"/>
+<path d="M16 2v33M32 5v33" stroke="#c3ccad"/>
+<path d="M8 29 L18 18 L28 23 L39 11" fill="none" stroke="#c22f8f" stroke-width="2.200"/>
+<path d="M18 14.800l3 5h-6zM28 19.800l3 5h-6z" fill="#1d4f8f"/>
+<circle cx="8" cy="29" r="3" fill="#159a35"/>
+<circle cx="39" cy="11" r="3" fill="#d03a2a"/>
+</svg>

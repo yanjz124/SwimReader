@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Aircraft DB desktop icon -->
+<path d="M4 1.500h40v37h-40z" fill="#fff" stroke="#888"/>
+<g transform="translate(24 15) rotate(90) scale(1.350)"><path d="M0 -8 L1.500 -5 V-1.700 L8 2.300 V4.200 L1.500 2.300 V5.600 L3.600 7.400 V8.600 L0 7.700 L-3.600 8.600 V7.400 L-1.500 5.600 V2.300 L-8 4.200 V2.300 L-1.500 -1.700 V-5 Z" fill="#2f6fbe"/>
+</g><path d="M9 31h13M9 35h9" stroke="#444" stroke-width="2"/>
+<path d="M27 31h12M27 35h8" stroke="#9aa2ab" stroke-width="2"/>
+</svg>

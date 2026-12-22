@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Sectors desktop icon -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="30" fill="#000"/>
+<path d="M3 3h17l4 12-10 8-11-4z" fill="#26456b"/>
+<path d="M20 3h25v10l-21 2z" fill="#3d5f2c"/>
+<path d="M24 15l21-2v20h-14z" fill="#6b4a1e"/>
+<path d="M3 19l11 4 10-8 7 18h-28z" fill="#54336b"/>
+<path d="M20 3l4 12-10 8-11-4M24 15l21-2M24 15l7 18" fill="none" stroke="#e6e640" stroke-width="1.300"/>
+</svg>

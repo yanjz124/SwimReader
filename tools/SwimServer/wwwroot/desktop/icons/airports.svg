@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Airport Research desktop icon -->
+<path d="M20 17h8v21h-8z" fill="#c9ced4"/>
+<path d="M12 6h24l-4 11h-16z" fill="#7fc4ea" stroke="#46525e" stroke-width="1.300"/>
+<path d="M20 6l1 11M28 6l-1 11" stroke="#46525e"/>
+<path d="M11 3.500h26v3h-26z" fill="#46525e"/>
+<path d="M24 0v4" stroke="#e04a3a" stroke-width="1.800"/>
+<path d="M4 28h6v10h-6zM12 23h6v15h-6z" fill="#e08a2c"/>
+<path d="M30 26h6v12h-6zM38 31h6v7h-6z" fill="#58b058"/>
+</svg>

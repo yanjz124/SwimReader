@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Track a Flight desktop icon -->
+<rect x="13" y="1" width="23" height="38" rx="3.500" fill="#1b1d20" stroke="#c8c8c8"/>
+<path d="M15.500 5h18v29h-18z" fill="#dcebf8"/>
+<path d="M18 31 C18 22 30 24 30 15" fill="none" stroke="#2f6fbe" stroke-width="1.800" stroke-dasharray="3 2"/>
+<circle cx="18" cy="31" r="2" fill="#2f6fbe"/>
+<g transform="translate(29.500 13) rotate(12) scale(.75)"><path d="M0 -8 L1.500 -5 V-1.700 L8 2.300 V4.200 L1.500 2.300 V5.600 L3.600 7.400 V8.600 L0 7.700 L-3.600 8.600 V7.400 L-1.500 5.600 V2.300 L-8 4.200 V2.300 L-1.500 -1.700 V-5 Z" fill="#d8641c"/>
+</g>
+</svg>

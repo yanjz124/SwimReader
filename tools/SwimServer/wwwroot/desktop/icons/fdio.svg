@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- FDIO desktop icon -->
+<path d="M6 2h36v13h-36z" fill="#3a3d40"/>
+<path d="M2 12h44v11h-44z" fill="#d6d3cb" stroke="#77746c"/>
+<path d="M6 18h36v3h-36z" fill="#1d1f21"/>
+<circle cx="42" cy="15" r="1.300" fill="#2fbf3f"/>
+<path d="M7 20h34v18h-34z" fill="#f5f4ee" stroke="#8a877e"/>
+<path d="M17 20v18M26 20v18M34 20v18M7 29h10M26 29h8" stroke="#8a877e"/>
+<path d="M9 25h6M9 34h5M19 25h5M19 30h4M28 25h4M36 25h3M36 30h3" stroke="#222" stroke-width="1.800"/>
+</svg>

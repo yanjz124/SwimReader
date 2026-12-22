@@ -47,14 +47,14 @@ static class StddsRoutes
             }, ctx.JsonOpts);
         });
 
-        app.MapGet("/api/datis/{airport}", (string airport, bool? raw) =>
+        app.MapGet("/api/datis/{airport}", (string airport, string? raw) =>
         {
             var now = DateTime.UtcNow;
             return Results.Json(new
             {
                 airport = airport.ToUpperInvariant(),
                 link = ctx.StddsStatus.SiteState("TDES", airport, now),
-                atis = ctx.Datis.ForAirport(airport).Select(x => DatisStore.ToJson(x.Latest, x.History, now, raw == true)),
+                atis = ctx.Datis.ForAirport(airport).Select(x => DatisStore.ToJson(x.Latest, x.History, now, raw is "1" || string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase))),
             }, ctx.JsonOpts);
         });
     }

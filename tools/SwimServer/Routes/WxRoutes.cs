@@ -5,8 +5,8 @@ namespace SwimServer;
 /// <summary>
 /// Public aviation weather for the EDST SIG view and Wind Grid Display (see <see cref="WxAloft"/>):
 ///   - GET /api/wx/sigmets  current SIGMETs and CWAs, with their outlines (cached 2 min)
-///   - GET /api/wx/winds?fcst=06|12|24  FD winds and temperatures aloft placed at NASR station
-///     positions (cached 30 min; the product is issued four times a day)
+///   - GET /api/wx/winds?fcst=0-24  GFS winds and temperatures aloft on a grid, that many hours
+///     ahead (cached 3 h; the model runs four times a day)
 ///   - GET /api/wx/tcf  the TFM Convective Forecast polygons for the TSD (cached 5 min)
 /// A failed fetch serves the last good copy, marked stale.
 /// </summary>
@@ -49,53 +49,27 @@ static class WxRoutes
             }, ctx.JsonOpts);
         });
 
-        app.MapGet("/api/wx/winds", async (string? fcst) =>
+        app.MapGet("/api/wx/winds", async (int? fcst) =>
         {
-            var f = fcst is "12" or "24" ? fcst : "06";
-            var c = await Get("wind" + f, TimeSpan.FromMinutes(30), async () =>
+            var f = Math.Clamp(fcst ?? 0, 0, 24);
+            var c = await Get("wind", TimeSpan.FromHours(3), async () =>
             {
-                var now = DateTime.UtcNow;
-                var lo = await Fetch(ctx, $"https://aviationweather.gov/api/data/windtemp?region=all&level=low&fcst={f}");
-                if (lo is null) return null;
-                var hi = await Fetch(ctx, $"https://aviationweather.gov/api/data/windtemp?region=all&level=high&fcst={f}");
-                var low = WxAloft.ParseFd(lo, now);
-                if (low.Stations.Count == 0) return null;
-                if (hi is not null)
-                {
-                    // The high product adds the levels above 39,000 ft; the low one wins where both have a level.
-                    var high = WxAloft.ParseFd(hi, now);
-                    var byId = low.Stations.ToDictionary(s => s.Id);
-                    foreach (var hs in high.Stations)
-                    {
-                        if (!byId.TryGetValue(hs.Id, out var ls)) continue;
-                        foreach (var l in hs.Levels)
-                            if (!ls.Levels.Any(x => x.Ft == l.Ft)) ls.Levels.Add(l);
-                        ls.Levels.Sort((a, b) => a.Ft.CompareTo(b.Ft));
-                    }
-                    low = low with { LevelsFt = low.LevelsFt.Union(high.LevelsFt).OrderBy(x => x).ToList() };
-                }
-                return low;
+                var text = await Fetch(ctx, WxAloft.WindUrl(DateTime.UtcNow), 40);
+                return text is null ? null : WxAloft.ParseWinds(text);
             });
-            if (c is null) return Results.Json(new { ok = false, stations = Array.Empty<object>() }, ctx.JsonOpts, statusCode: 502);
-            var p = (WxAloft.WindProduct)c.Value;
-            var nasr = ctx.GetNasr();
-            var placed = new List<object>();
-            var unplaced = new List<string>();
-            foreach (var s in p.Stations)
-            {
-                var pt = nasr is null ? null : NasrService.LookupPoint(s.Id, null, nasr);
-                if (pt is null) { unplaced.Add(s.Id); continue; }
-                placed.Add(new
-                {
-                    id = s.Id, lat = Math.Round(pt.Lat, 3), lon = Math.Round(pt.Lon, 3),
-                    w = s.Levels.Select(l => new object?[] { l.Ft, l.Dir, l.Spd, l.Temp, l.LightVariable ? 1 : 0 }),
-                });
-            }
+            var g = c?.Value as WxAloft.WindGrid;
+            var i = g is null ? -1 : WxAloft.HourIndex(g, DateTime.UtcNow.AddHours(f));
+            if (g is null || i < 0) return Results.Json(new { ok = false, stations = Array.Empty<object>() }, ctx.JsonOpts, statusCode: 502);
             return Results.Json(new
             {
-                ok = true, stale = c.Stale, fetchedAt = c.At, fcst = f,
-                based = p.Based, valid = p.Valid, useFrom = p.UseFrom, useTo = p.UseTo,
-                levels = p.LevelsFt, stations = placed, unplaced,
+                ok = true, stale = c!.Stale, fetchedAt = c.At, fcst = f, source = "NOAA GFS via Open-Meteo.com (CC BY 4.0)",
+                valid = g.Hours[i], useTo = g.Hours[i].AddMinutes(90),
+                levels = WxAloft.WindLevels.Select(l => l.Ft),
+                stations = g.Points.Where(p => p.ByHour[i].Count > 0).Select(p => new
+                {
+                    id = p.Id, lat = Math.Round(p.Lat, 3), lon = Math.Round(p.Lon, 3),
+                    w = p.ByHour[i].Select(l => new object?[] { l.Ft, l.Dir, l.Spd, l.Temp, l.LightVariable ? 1 : 0 }),
+                }),
             }, ctx.JsonOpts);
         });
     }
@@ -125,11 +99,11 @@ static class WxRoutes
         });
     }
 
-    static async Task<string?> Fetch(ServerContext ctx, string url)
+    static async Task<string?> Fetch(ServerContext ctx, string url, int timeoutSec = 15)
     {
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSec));
             using var resp = await ctx.NexradHttp.GetAsync(url, cts.Token);
             if (!resp.IsSuccessStatusCode) return null;
             var text = await resp.Content.ReadAsStringAsync(cts.Token);

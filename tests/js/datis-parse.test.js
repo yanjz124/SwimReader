@@ -16,3 +16,11 @@ test('parseAtis splits header, weather, runways, NOTAMs and closing', () => {
     assert.deepEqual(kinds, ['header', 'weather', 'runways', 'notam', 'notam', 'notam', 'closing']);
     assert.deepEqual(segs.filter(s => s.kind === 'notam').map(s => s.category), ['rwy-closed', 'twy-closed', 'wildlife']);
 });
+
+test('runway use as real broadcasts phrase it', () => {
+    const kind = s => D.parseAtis('X ATIS INFO K 2252Z. ' + s + '.')[1].kind;
+    for (const s of ['SIMULTANEOUS APCHS IN USE VIS 26R, VIS 27L, VIS 28', 'DEPG RWY17L, RWY25',
+        'ARRIVALS EXPECT CVFP MTV 1', 'ILS RWY 22L, RNAV RWY 18', 'SIMUL APCHS IN USE']) assert.equal(kind(s), 'runways', s);
+    for (const s of ['ALL TAXIING DEPG ACFT REMAIN ON GROUND CONTROL FREQ', 'CALL FOR RLS FOR ACFT LNDG ONT',
+        'ILS RWY 28 OTS', 'RNAV RWY 4 NOT AVBL']) assert.equal(kind(s), 'notam', s);
+});

@@ -60,6 +60,46 @@ public class ComplianceTests
     }
 
     [Fact]
+    public void AnEdctRevisedAfterTakeoffButBeforeTheDepartureMessage_IsNotTheOneHeld()
+    {
+        var r = Rec();
+        r.Observe(new[] { S("DAL359", T0.AddMinutes(10)) }, T0);
+        // Took off at +12; revised at +14; SFDPS says it departed at +15.
+        r.Observe(new[] { S("DAL359", T0.AddMinutes(40)) }, T0.AddMinutes(14));
+        r.Observe(new[] { S("DAL359", T0.AddMinutes(40), T0.AddMinutes(12)) with { Held = true } }, T0.AddMinutes(15));
+        var o = r.TakeSettled(T0.AddMinutes(15) + CtlOutcomeRecorder.SettleAfter).Single();
+        Assert.Equal(T0.AddMinutes(10), o.Ctd);
+        Assert.True(o.CtdPre);
+        Assert.Null(o.Steps);
+    }
+
+    [Fact]
+    public void AnEdctFirstSeenAfterTakeoffIsLeftOut_UnlessSfdpsHeldItToTheDepartureMessage()
+    {
+        var r = Rec();
+        r.Observe(new[] { S("DAL7", T0, T0.AddMinutes(3)), S("DAL8", T0, T0.AddMinutes(3)) with { Held = true } }, T0.AddMinutes(4));
+        var done = r.TakeSettled(T0.AddMinutes(4) + CtlOutcomeRecorder.SettleAfter);
+        Assert.False(done.Single(o => o.Aid == "DAL7").CtdPre);
+        Assert.True(done.Single(o => o.Aid == "DAL8").CtdPre);
+        var rep = ComplianceReport.Build(done, Array.Empty<CtlOutcome>(), new ComplianceReport.Query(), T0.AddHours(1));
+        Assert.Equal(2, rep.Departed);
+        Assert.Equal(1, rep.Measured);
+        Assert.Equal(1, rep.CtdAfterDep);
+    }
+
+    [Fact]
+    public void ADepartedFlightIsSampledOnTheEdctItLeftWith()
+    {
+        var f = new FlightState { Callsign = "ASA17", Origin = "KEWR", Destination = "KSEA" };
+        f.SetRunwayTimes(null, "2026-12-22T00:43:00Z");
+        f.SetRunwayTimes("2026-12-22T01:02:00Z", null);
+        var s = Assert.Single(CtlOutcomeRecorder.FromFlights(new[] { f }, null, null));
+        Assert.Equal(new DateTime(2026, 12, 22, 0, 43, 0, DateTimeKind.Utc), s.Edct);
+        Assert.True(s.Held);
+        Assert.NotNull(s.Atd);
+    }
+
+    [Fact]
     public void Settles_OnlyAfterDepartureHasStood_OrTheFlightIsGone()
     {
         var r = Rec();

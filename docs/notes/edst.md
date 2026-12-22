@@ -75,14 +75,18 @@ delete, ALTIM SET fills the first blank slot (lines, then columns) and leaves a 
 FONT, BRIGHT per the manual's ranges; left click decreases, middle (or Shift) increases.
 
 **SIGMETS view and Wind Grid Display (TI 6110.101 ch. 10 and 7).** Neither is on SWIM, so
-`Routes/WxRoutes.cs` fetches them from the Aviation Weather Center (the Pi can reach it, the cloud
-container cannot): `/api/wx/sigmets` (airsigmet + cwa JSON, cached 2 min) and `/api/wx/winds`
-(the FD winds and temperatures aloft text, low and high levels, cached 30 min, stations placed by
-NASR). `Services/WxAloft.cs` holds the parsers, pinned by `WxAloftTests`; AWC field names are read
+`Routes/WxRoutes.cs` fetches them from public APIs (the Pi can reach them, the cloud container
+cannot): `/api/wx/sigmets` from the Aviation Weather Center (airsigmet + cwa JSON, cached 2 min) and
+`/api/wx/winds` from **Open-Meteo's copy of NOAA's GFS** (CC BY 4.0, free for non-commercial use up to
+10,000 weighted calls a day). **The FD winds aloft text it first used was retired in November 2026**
+with the NAM model, and the AWC endpoint now only says so. One request covers 153 points, 3 by 3.5
+degrees, 11 pressure levels and 28 hours (about 1 MB), cached 3 h: roughly 500 weighted calls, 4,000
+a day at most. A denser grid would pass the 600 a minute limit. `Services/WxAloft.cs` holds the parsers, pinned by `WxAloftTests`; AWC field names are read
 defensively (several spellings, epoch or ISO times, GeoJSON or plain lists) because they were not
 checked against a live response from here. SIG lists SIGMETs whose outline touches the center's
 boundary and CWAs from its own CWSU; PRINT only acknowledges (no printer). The Wind Grid Display
-draws the FD stations, interpolated between FD levels, rather than ERAM's regular model grid.
+interpolates between those levels at their standard pressure altitudes; levels within 1,500 ft of the
+ground are dropped, since the model fills in values under the terrain.
 
 **One station in two windows (`shared/eram-link.js`, `window.EramLink`).** The scope (R-side) and
 the EDST (D-side) open in two windows of one browser talk over a BroadcastChannel

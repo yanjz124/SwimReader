@@ -40,6 +40,9 @@ const CLOSING_RE = /\bADVS?\b.*\bHAVE\b|\bADVISE\b.*\bHAVE\b|\bON INITIAL CONTAC
 const WX_TOKEN_RE = /\b(\d{3}|VRB)\d{2,3}(G\d{2,3})?KT\b|\bA\d{4}\b|\b(M?\d{2})\/(M?\d{2})\b|\b\d+(\s\d\/\d)?SM\b|\b(FEW|SCT|BKN|OVC|VV)\d{3}\b|\bCLR\b|\bSKC\b|\bRMK\b|\bSLP\d{3}\b|\bT[01]\d{7}\b|\bALTM|\bALTIMETER\b|\bWIND\s+\d{3}/;
 const RUNWAY_WORD = /\b(RWY|RY|RWYS|RUNWAYS?|RYS)\b|\bILS\b|\bRNAV\b|\bVISUAL\b|\bRNP\b|\bLOC\b|\bVOR\b/;
 const RUNWAY_USE_RE = /\b(APCH|APCHS|APPROACH(ES)?|LNDG|LANDING|LAND|ARRIVALS?|ARR|DEPG|DEPARTING|DEPARTURES?|DEP|DEPTG|IN USE|EXPECT|SIMUL|SIMULTANEOUS|CONVERGING|PARALLEL)\b/;
+// Runway use said without RUNWAY_WORD plus a verb, all seen live: "SIMULTANEOUS APCHS IN USE VIS 26R"
+// (ATL), "DEPG RWY17L" (DEN), "ARRIVALS EXPECT CVFP MTV 1" (DCA), "ILS RWY 22L, RNAV RWY 18" (LIT).
+const RUNWAY_PHRASE_RE = /\b(APCHS?|APPROACH(ES)?) IN USE\b|\b(DEPG|LNDG) (RWYS?|RYS?) ?\d|\bARRIVALS EXPECT\b|^(ILS|RNAV|RNP|VISUAL|VIS|LOC|VOR)( [XYZ])? (RWY|RY) ?\d(?!.*\b(NA|NOT)\b)/;
 
 /** Normalize whitespace and uppercase. */
 function normalizeAtis(text) {
@@ -118,7 +121,7 @@ function isWeather(s) {
 
 function isRunwayUse(s) {
   if (/\b(CLSD|CLOSED|OTS|U\/S|UNUSABLE|INOP)\b/.test(s)) return false;
-  return RUNWAY_WORD.test(s) && RUNWAY_USE_RE.test(s);
+  return (RUNWAY_WORD.test(s) && RUNWAY_USE_RE.test(s)) || RUNWAY_PHRASE_RE.test(s);
 }
 
 /**

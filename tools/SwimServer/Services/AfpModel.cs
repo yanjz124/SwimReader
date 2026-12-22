@@ -94,6 +94,11 @@ internal static class AfpModel
     /// <summary>Which element controls a flight holding an EDCT, from the FCA flight lists.</summary>
     public enum Control { None, This, OtherAfp, Airport }
 
+    /// <summary>A program's default end: the area's own end when it is ahead of the start and within
+    /// the 24 hours a program may run, else four hours. Many live areas stay up for days.</summary>
+    public static DateTime DefaultEnd(DateTime? areaEnd, DateTime start) =>
+        areaEnd is { } e && e > start && e <= start.AddHours(24) ? e : start.AddHours(4);
+
     public static Control ControlOf(bool hasEdct, string? onFca, string thisFca) =>
         !hasEdct ? Control.None
         : onFca is null ? Control.Airport

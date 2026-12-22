@@ -17,7 +17,10 @@ public class EtdPrefixTests
     public void OnlyKnownFeedValuesAreMapped()
     {
         Assert.Equal(("A", true), DemandChart.EtdPrefix("actual", null, false, false));
-        Assert.Equal(("P", false), DemandChart.EtdPrefix("ESTIMATED", null, false, true));
+        Assert.Equal(("M", true), DemandChart.EtdPrefix("METERED", null, false, true));
+        Assert.Equal(("E", true), DemandChart.EtdPrefix("ESTIMATED", null, true, true));
+        Assert.Equal(("P", false), DemandChart.EtdPrefix("ESTIMATED", null, false, true));   // E is airborne only
+        Assert.Equal(("P", false), DemandChart.EtdPrefix("SOMETHING", null, false, true));
     }
 
     [Fact]

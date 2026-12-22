@@ -664,8 +664,7 @@ static class TrackRoutes
                 tp.Add("ETA " + HmDt(tfms.Eta) + (late != 0 ? " (" + (late > 0 ? "+" : "") + late + "m)" : ""));
             }
             if (tfms.RequestedAltitude is int ra) tp.Add("FL" + (ra / 100).ToString("000"));
-            if (!string.IsNullOrEmpty(tfms.DiversionIndicator) && tfms.DiversionIndicator != "NO_DIVERSION")
-                tp.Add(tfms.DiversionIndicator!);
+            if (DemandChart.DiversionText(tfms.DiversionIndicator) is { } dvt) tp.Add(dvt);
             if (tp.Count > 0) sb.Append("TFMS: ").Append(string.Join(" · ", tp)).Append('\n');
 
             // Where it crosses into US airspace — what an oceanic arrival is really being asked about.
@@ -1399,8 +1398,7 @@ static class TrackRoutes
             if (tfms.RequestedAltitude != null) Row(sb, "Req. alt", "FL" + (tfms.RequestedAltitude.Value / 100).ToString("000"));
             if (tfms.Altitude != null) Row(sb, "Altitude", tfms.Altitude + " ft");
             if (tfms.Speed != null) Row(sb, "Speed", tfms.Speed + " kt");
-            if (!string.IsNullOrEmpty(tfms.DiversionIndicator) && tfms.DiversionIndicator != "NO_DIVERSION")
-                Row(sb, "Diversion", tfms.DiversionIndicator);
+            if (DemandChart.DiversionText(tfms.DiversionIndicator) is { } dvt) Row(sb, "Diversion", dvt);
         }
 
         sb.Append("<p class=d style=margin-top:16px>text mode · auto-refresh 30s · ").Append(DateTime.UtcNow.ToString("HHmm")).Append("Z</p></body></html>");

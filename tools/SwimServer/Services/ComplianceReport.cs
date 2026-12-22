@@ -17,7 +17,8 @@ namespace SwimServer;
 /// substituted CTD stayed inside the stop. A substitution outside the stop, an EDCT update or a
 /// blanket is measured on that CTD with the window, and still shows as GS.</item>
 /// <item>Left out: international departures, flights with a data anomaly, departed flights with no
-/// departure time (no DZ), and flights that never departed.</item>
+/// departure time (no DZ), and flights that never departed. Ours: a flight whose CTD we first saw
+/// after it had taken off, since the CTD it held at departure is not known.</item>
 /// </list>
 /// <para>Times are compared to the whole minute, as ADL times are, so ETD-CTD is an integer.</para>
 /// <para><b>What this cannot do:</b> the FCA Arrival Compliance report (CTA compliance, +/-5 at FCA
@@ -92,7 +93,7 @@ static class ComplianceReport
         public double? LatePct => Measured == 0 ? null : Math.Round(100.0 * LateCount / Measured, 1);
         public double? MedianMin { get; set; }
         /// <summary>Left out of compliance: international origin, never departed, departed with no
-        /// departure time. And measured on a CTD only seen after departure (still counted).</summary>
+        /// departure time, and a CTD only seen after departure.</summary>
         public int Intl { get; set; }
         public int NoDeparture { get; set; }
         public int CtdAfterDep { get; set; }
@@ -201,10 +202,11 @@ static class ComplianceReport
             if (o.Intl) { r.Intl++; continue; }
             if (o.Anomaly != null) { r.Anomaly++; continue; }
             if (o.Ctd is null) { r.NoDeparture++; continue; }
+            // No CTD was seen until after takeoff, so what the flight held when it left is unknown.
+            if (!o.CtdPre) { r.CtdAfterDep++; continue; }
             var d = Diff(o)!.Value;
             var gsRule = Measure(o).GsRule;
             r.Measured++;
-            if (!o.CtdPre) r.CtdAfterDep++;
             diffs.Add(d);
             bins[Bin(d)]++;
             var v = Verdict(d, gsRule, q);

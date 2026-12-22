@@ -490,7 +490,7 @@ static class TfmsRoutes
         });
         // A what-if Airspace Flow Program over a TFMS FEA/FCA (AfpModel: FSM v8.4 C.4, which is
         // the GDP algorithm on entry times). start/end HHMM or ISO (default: the area's own window
-        // if still ahead, else the next hour for four hours); rates per hour of entries (default:
+        // if still ahead and no longer than a day, else the next hour for four hours); rates per hour of entries (default:
         // the demand's own hourly average, so a run with no rate shows the demand undelayed);
         // centers = non-exempt departure centers; exarr = exempt arrival airports; plus, ceiling,
         // popup, actype, carrier as for the GDP.
@@ -507,7 +507,7 @@ static class TfmsRoutes
                          : DemandChart.BinStart(now, 60).AddHours(1);
             var t0 = GdpModel.ParseTime(start, now) ?? defStart;
             var t1 = GdpModel.ParseTime(end, now)
-                     ?? (fca.End is { } fe && fe > t0 && start is null ? fe : t0.AddHours(4));
+                     ?? AfpModel.DefaultEnd(start is null ? fca.End : null, t0);
             while (t1 <= t0) t1 = t1.AddDays(1);
             if ((t1 - t0).TotalHours > 24) return Results.BadRequest(new { error = "program longer than 24 h" });
             var rateList = GdpModel.ParseRates(rates);
@@ -1206,10 +1206,10 @@ static class TfmsRoutes
                 var v = t.DiversionIndicator;
                 if (string.IsNullOrWhiteSpace(v)) continue;
                 values[v] = values.TryGetValue(v, out var n) ? n + 1 : 1;
-                if (string.Equals(v, "NO_DIVERSION", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!DemandChart.IsDiverted(v)) continue;
                 if (string.IsNullOrEmpty(t.Callsign)) continue;
                 if (!reveal && LaddService.IsBlocked(t.Callsign, null)) continue;
-                diverting.Add(new { acid = t.Callsign, dep = t.DepArpt, arr = t.ArrArpt, indicator = v, etd = t.Etd, eta = t.Eta });
+                diverting.Add(new { acid = t.Callsign, dep = t.DepArpt, arr = t.ArrArpt, indicator = v, dvrec = DemandChart.Dvrec(v), etd = t.Etd, eta = t.Eta });
             }
             return Results.Json(new
             {

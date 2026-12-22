@@ -79,9 +79,9 @@
             const seen = Object.entries(d.indicatorValues || {}).map(([k, n]) => k + ' ' + n).join(', ');
             dv.appendChild(el('div', 'empty', 'None. Indicator values held now: ' + (seen || 'none')));
         } else {
-            dv.appendChild(table(['ACID', 'DEP', 'ARR', 'Indicator', 'ETD', 'ETA'], d.diverting.map(f => {
+            dv.appendChild(table(['ACID', 'DEP', 'ARR', 'DVREC', 'ETD', 'ETA'], d.diverting.map(f => {
                 const tr = el('tr');
-                [f.acid, lid(f.dep), lid(f.arr), f.indicator, hm(f.etd), hm(f.eta)].forEach(v => tr.appendChild(el('td', null, v)));
+                [f.acid, lid(f.dep), lid(f.arr), f.dvrec || f.indicator, hm(f.etd), hm(f.eta)].forEach(v => tr.appendChild(el('td', null, v)));
                 return tr;
             })));
         }

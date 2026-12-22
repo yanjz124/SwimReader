@@ -1904,7 +1904,7 @@
             html = `<div class="pmid">${esc(r.acid || pad3(r.cid))}</div><div class="pmrow">` +
                 pmBtn('Trial Plan', 'mode:trial', dep ? 'off' : (md === 'trial' ? 'on' : ''), dep ? 'Departure List plans are not probed (3.4)' : '') +
                 rb('Amend', 'amend', 'Amend the assigned altitude (QZ)') + rb('INT', 'int', 'Interim altitude (QQ)') + `</div>` +
-                `<div class="pmrow">${rb('Procedure', 'proc', 'Procedure altitude (QQ P)')}</div>` +
+                (dep ? '' : `<div class="pmrow">${rb('Procedure', 'proc', 'Procedure altitude (QQ P)')}</div>`) +
                 `<input class="pmin" data-pin="alt" maxlength="7" value="${esc(String(cur).padStart(3, '0'))}" spellcheck="false">` +
                 `<div class="pmlist">` + altChoices(cur, 5).map((fl) => {
                     const bad = r.nonRvsm && fl >= 290 && fl <= 410;

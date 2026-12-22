@@ -212,7 +212,10 @@ sealed class ArrivalWatch
             // Before the first pass nothing is covered: no landings then means not watched.
             var since = WatchingSince ?? now;
             var covered = Math.Min(60, Math.Max(0, (now - since).TotalMinutes));
-            var last60 = lands.Count(l => l.T > now.AddMinutes(-60) && l.T <= now);
+            // A track restored from the flight cache lands at its last fix, before the watch began;
+            // counting it against the minutes watched read 52 landings in 15 minutes at ATL.
+            var from60 = now.AddMinutes(-60) > since ? now.AddMinutes(-60) : since;
+            var last60 = lands.Count(l => l.T >= from60 && l.T <= now);
             var slot0 = new DateTime(now.Ticks - now.Ticks % TimeSpan.FromMinutes(15).Ticks, DateTimeKind.Utc);
             var slots = Enumerable.Range(0, 8).Select(k =>
             {

@@ -51,6 +51,19 @@ public class ArrivalWatchTests
     }
 
     [Fact]
+    public void LandingsFromBeforeTheWatchBeganAreNotCountedAgainstItsMinutes()
+    {
+        // Restored from the flight cache: last fix low over the field, ten minutes before the first pass.
+        var w = new ArrivalWatch();
+        var p = new Pilot { Lat = 40.02, Lon = -75.0, Alt = 800 };
+        var old = p.Sample();
+        w.Update(new[] { old }, Fields, T0.AddMinutes(10));
+        var l = Snap(w, T0.AddMinutes(11)).GetProperty("landings");
+        Assert.Equal(1, l.GetProperty("recent").GetArrayLength());
+        Assert.Equal(0, l.GetProperty("last60").GetInt32());
+    }
+
+    [Fact]
     public void HoldingNowListsEveryFieldsHoldsAndHonorsTheHidePredicate()
     {
         var w = new ArrivalWatch();

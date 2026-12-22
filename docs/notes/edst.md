@@ -81,7 +81,8 @@ cannot): `/api/wx/sigmets` from the Aviation Weather Center (airsigmet + cwa JSO
 10,000 weighted calls a day). **The FD winds aloft text it first used was retired in November 2026**
 with the NAM model, and the AWC endpoint now only says so. One request covers 153 points, 3 by 3.5
 degrees, 11 pressure levels and 28 hours (about 1 MB), cached 3 h: roughly 500 weighted calls, 4,000
-a day at most. A denser grid would pass the 600 a minute limit. `Services/WxAloft.cs` holds the parsers, pinned by `WxAloftTests`; AWC field names are read
+a day at most. The answer takes 6 to 15 s, so `WxRoutes` has its own HttpClient: the shared one's 10 s
+limit failed the first load on the Pi. A denser grid would pass the 600 a minute limit. `Services/WxAloft.cs` holds the parsers, pinned by `WxAloftTests`; AWC field names are read
 defensively (several spellings, epoch or ISO times, GeoJSON or plain lists) because they were not
 checked against a live response from here. SIG lists SIGMETs whose outline touches the center's
 boundary and CWAs from its own CWSU; PRINT only acknowledges (no printer). The Wind Grid Display

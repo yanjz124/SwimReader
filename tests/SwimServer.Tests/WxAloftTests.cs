@@ -92,4 +92,15 @@ public class WxAloftTests
         Assert.Equal("SIGMET NOVEMBER 2 VALID UNTIL 0100Z",
             WxAloft.Body("WSUS01 KKCI 210000\nSFON WS 210000\nSIGMET NOVEMBER 2\nVALID UNTIL 0100Z", "SIGMET"));
     }
+
+    [Fact]
+    public void WindGridIsTwoDegreesAndAPieceAsksOnlyForItsPoints()
+    {
+        var pts = WxAloft.WindGridPoints();
+        Assert.Equal(14 * 30, pts.Count);
+        Assert.Contains((38.0, -77.0), pts);
+        var url = WxAloft.WindUrl(Now, pts.Take(2));
+        Assert.Contains("latitude=24,24&", url);
+        Assert.Contains("longitude=-125,-123&", url);
+    }
 }

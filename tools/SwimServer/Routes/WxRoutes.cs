@@ -5,8 +5,8 @@ namespace SwimServer;
 /// <summary>
 /// Public aviation weather for the EDST SIG view and Wind Grid Display (see <see cref="WxAloft"/>):
 ///   - GET /api/wx/sigmets  current SIGMETs and CWAs, with their outlines (cached 2 min)
-///   - GET /api/wx/winds?fcst=0-24  GFS winds and temperatures aloft on a grid, that many hours
-///     ahead (cached 3 h; the model runs four times a day)
+///   - GET /api/wx/winds?fcst=0-24  GFS winds and temperatures aloft on a 2-degree grid, that many
+///     hours ahead (refreshed every 6 h in pieces, see StartWindLoop; the model runs four times a day)
 ///   - GET /api/wx/tcf  the TFM Convective Forecast polygons for the TSD (cached 5 min)
 /// A failed fetch serves the last good copy, marked stale.
 /// </summary>
@@ -59,28 +59,83 @@ static class WxRoutes
             }, ctx.JsonOpts);
         });
 
-        app.MapGet("/api/wx/winds", async (int? fcst) =>
+        app.MapGet("/api/wx/winds", (int? fcst) =>
         {
             var f = Math.Clamp(fcst ?? 0, 0, 24);
-            var c = await Get("wind", TimeSpan.FromHours(3), async () =>
+            StartWindLoop();
+            var now = DateTime.UtcNow;
+            var want = now.AddHours(f);
+            var parts = WindParts.Select((g, k) => (g, k, at: WindPartAt[k])).Where(x => x.g is not null).ToList();
+            var stations = new List<object>();
+            DateTime? valid = null, oldest = null;
+            foreach (var (g, k, at) in parts)
             {
-                var text = await Fetch(WxAloft.WindUrl(DateTime.UtcNow), 40);
-                return text is null ? null : WxAloft.ParseWinds(text);
-            });
-            var g = c?.Value as WxAloft.WindGrid;
-            var i = g is null ? -1 : WxAloft.HourIndex(g, DateTime.UtcNow.AddHours(f));
-            if (g is null || i < 0) return Results.Json(new { ok = false, stations = Array.Empty<object>() }, ctx.JsonOpts, statusCode: 502);
+                var i = WxAloft.HourIndex(g!, want);
+                if (i < 0) continue;
+                valid ??= g!.Hours[i];
+                if (oldest is null || at < oldest) oldest = at;
+                foreach (var p in g!.Points)
+                {
+                    if (p.ByHour[i].Count == 0) continue;
+                    stations.Add(new
+                    {
+                        id = $"G{k:00}{p.Id[1..]}", lat = Math.Round(p.Lat, 3), lon = Math.Round(p.Lon, 3),
+                        w = p.ByHour[i].Select(l => new object?[] { l.Ft, l.Dir, l.Spd, l.Temp, l.LightVariable ? 1 : 0 }),
+                    });
+                }
+            }
+            if (valid is null) return Results.Json(new { ok = false, loading = WindParts.Any(g => g is null), stations = Array.Empty<object>() }, ctx.JsonOpts, statusCode: 502);
             return Results.Json(new
             {
-                ok = true, stale = c!.Stale, fetchedAt = c.At, fcst = f, source = "NOAA GFS via Open-Meteo.com (CC BY 4.0)",
-                valid = g.Hours[i], useTo = g.Hours[i].AddMinutes(90),
+                ok = true, stale = now - oldest > TimeSpan.FromHours(8), partial = parts.Count < WindParts.Length,
+                fetchedAt = oldest, fcst = f, source = "NOAA GFS via Open-Meteo.com (CC BY 4.0)",
+                valid, useTo = valid.Value.AddMinutes(90),
                 levels = WxAloft.WindLevels.Select(l => l.Ft),
-                stations = g.Points.Where(p => p.ByHour[i].Count > 0).Select(p => new
-                {
-                    id = p.Id, lat = Math.Round(p.Lat, 3), lon = Math.Round(p.Lon, 3),
-                    w = p.ByHour[i].Select(l => new object?[] { l.Ft, l.Dir, l.Spd, l.Temp, l.LightVariable ? 1 : 0 }),
-                }),
+                stations,
             }, ctx.JsonOpts);
+        });
+    }
+
+    // The wind grid is fetched in pieces of 60 points, one every 30 s, and refreshed every 6 hours
+    // (the GFS runs four times a day). Open-Meteo's free tier counts each point as a call, and a
+    // request with 33 variables as 3.3 calls, against 600 a minute and 10,000 a day: the whole
+    // 420-point grid at once (about 1,400) would be refused, and 4 refreshes a day use about 5,500.
+    // The loop starts with the first request and sleeps after 12 hours with nobody asking.
+    const int WindChunk = 60;
+    static readonly List<(double Lat, double Lon)> WindPts = WxAloft.WindGridPoints();
+    static readonly WxAloft.WindGrid?[] WindParts = new WxAloft.WindGrid?[(WindPts.Count + WindChunk - 1) / WindChunk];
+    static readonly DateTime[] WindPartAt = new DateTime[WindParts.Length];
+    static int windLoop;
+    static DateTime windAsked;
+
+    static void StartWindLoop()
+    {
+        windAsked = DateTime.UtcNow;
+        if (Interlocked.Exchange(ref windLoop, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (DateTime.UtcNow - windAsked < TimeSpan.FromHours(12))
+                {
+                    var cycle = DateTime.UtcNow;
+                    var failed = false;
+                    for (var k = 0; k < WindParts.Length; k++)
+                    {
+                        // A piece still fresh from a cycle cut short is kept.
+                        if (WindParts[k] is not null && cycle - WindPartAt[k] < TimeSpan.FromHours(5)) continue;
+                        var text = await Fetch(WxAloft.WindUrl(cycle, WindPts.Skip(k * WindChunk).Take(WindChunk)), 40);
+                        var g = text is null ? null : WxAloft.ParseWinds(text);
+                        if (g is not null) { WindParts[k] = g; WindPartAt[k] = DateTime.UtcNow; }
+                        else failed = true;
+                        await Task.Delay(TimeSpan.FromSeconds(30));
+                    }
+                    var wait = failed ? TimeSpan.FromMinutes(5) : TimeSpan.FromHours(6) - (DateTime.UtcNow - cycle);
+                    if (wait > TimeSpan.Zero) await Task.Delay(wait);
+                }
+            }
+            catch (Exception) { /* next request restarts it */ }
+            finally { Volatile.Write(ref windLoop, 0); }
         });
     }
 

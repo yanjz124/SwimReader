@@ -63,3 +63,11 @@ test('a block at its initial slot is not held before its first move', () => {
         initial: () => 'E', state: st, now: 50, holdMs: 10000, pad: 2 });
     assert.deepStrictEqual(moved, [['a', 'W']]);
 });
+
+test('a crowded pass lets an earlier block yield to one placed after it', () => {
+    const st = fresh();
+    // 'a' is placed first and takes E; 'b' can only go W, onto a's E. The sweep moves 'a' to W.
+    const moved = A.place({ entries: [{ id: 'a', x: 100, y: 100 }, { id: 'b', x: 150, y: 100 }], obstacles: [], rectFor,
+        order: (e) => (e.id === 'a' ? ['E', 'W'] : ['W']), state: st, now: 0, holdMs: 10000, pad: 2 });
+    assert.deepStrictEqual(moved.sort(), [['a', 'W'], ['b', 'W']]);
+});

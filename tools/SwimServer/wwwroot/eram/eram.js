@@ -12860,6 +12860,17 @@ function buildToolbar() {
     arrowBtn.addEventListener('mousedown', (e) => {
         if (e.button === 1) { e.preventDefault(); e.stopPropagation(); }
     });
+    // EDST (ours, owner 2026-12-22): in the empty gray above the arrow, opens or brings forward
+    // the EDST (D-side) for this sector, as XX EDST does. Not an ERAM toolbar button.
+    if (window.EramLink && !REPLAY_PAGE) {
+        const ds = document.createElement('div');
+        ds.className = 'tb-dside-btn';
+        ds.textContent = 'EDST';
+        ds.title = 'Not an ERAM button: open or bring forward the EDST (D-side) for this sector';
+        ds.addEventListener('click', (e) => { e.stopPropagation(); EramLink.openPartner(myFacility, stationSector()); });
+        ds.addEventListener('mousedown', (e) => { if (e.button === 1) { e.preventDefault(); e.stopPropagation(); } });
+        leftBar.appendChild(ds);
+    }
     leftBar.appendChild(arrowBtn);
     masterRow.appendChild(leftBar);
 
@@ -12885,18 +12896,6 @@ function buildToolbar() {
     // Right gray bar (extends to window edge)
     const rightBar = document.createElement('div');
     rightBar.className = 'tb-side-bar tb-right';
-    // D-SIDE (ours, owner 2026-12-22: an easy way between the two windows): opens or brings
-    // forward the EDST for this sector, as XX EDST does. Not an ERAM toolbar button, so it sits in
-    // the gray bar rather than among the real ones.
-    if (window.EramLink && !REPLAY_PAGE) {
-        const ds = document.createElement('div');
-        ds.className = 'tb-dside-btn';
-        ds.textContent = 'D-SIDE';
-        ds.title = 'Not an ERAM button: open or bring forward the EDST (D-side) for this sector';
-        ds.addEventListener('click', (e) => { e.stopPropagation(); EramLink.openPartner(myFacility, stationSector()); });
-        ds.addEventListener('mousedown', (e) => { if (e.button === 1) { e.preventDefault(); e.stopPropagation(); } });
-        rightBar.appendChild(ds);
-    }
     masterRow.appendChild(rightBar);
 
     masterContainer.appendChild(masterRow);

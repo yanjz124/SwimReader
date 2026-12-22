@@ -1,21 +1,30 @@
 /* ERAM D-side lists. Colors read off the TI 6110.101 figures: black views, white text, a cyan
    title bar on the view that has the cursor and gray on the others, tan posting-area lines. */
 :root {
+  /* Colors sampled from the TI 6110.101 figures. The small screen captures (Fig 3-4's crop,
+     Table 3-1, Figs 3-34/3-35, 3-58 to 3-66, 6-11, 6-13) keep exact pixel values and win; the
+     large drawn figures (3-1, 3-3) are lossy and only fill in the rest. */
   --bg: #000;
-  --fg: #d8d8d8;
-  --dim: #8a8a8a;
-  --gray: #707070;
-  --cyan: #00b0b0;
-  --cyanText: #00e0e0;
+  --fg: #e0e0e0;          /* entry text */
+  --dim: #909090;         /* inactive menu text, Facilities letters */
+  --gray: #909090;        /* gray-coded entries */
+  --box: #c0c0c0;         /* empty alert, bookkeeping and hotbox boxes */
+  --rule: #5a5a5a;        /* the rule under every third entry */
+  --cyan: #00adad;        /* title bar of the view with focus (Figs 3-58 to 3-66 captures) */
+  --menuTitle: #00ffcc;   /* menu title bars (Figs 3-34, 3-35 captures) */
+  --cyanText: #00f0f0;    /* route action coding, cyan T (Fig 6-11 capture) */
+  --cyanBox: #00b8b8;     /* the box around a coded route (Fig 6-13 capture) */
   --title-off: #5a5a5a;
-  --tan: #d49a55;
-  --yellow: #e8e838;
-  --red: #e03030;
-  --orange: #e88a1e;
-  --coral: #f08070;
-  --brown: #a0785a;
-  --green: #40c040;
-  --btn: #9a9a9a;
+  --tan: #ffd39b;         /* posting-area rules */
+  --yellow: #f0f000;
+  --red: #f00000;
+  --orange: #cc7800;      /* aircraft-to-airspace alert */
+  --overdue: #f08000;     /* overdue box around a Flight ID */
+  --coral: #fe9494;       /* non-ADS-B A, non-RVSM altitude box (Table 3-1 capture) */
+  --brown: #8a7d76;       /* not probed, hold, frozen */
+  --green: #00d101;       /* on-frequency icon */
+  --btn: #808080;         /* menu-bar button rule */
+  --kept: #808080;
   /* vEDST's EDSTv300 for the views, ERAMv300 for the toolbar (as vEDST does; owner 2026-12-21). */
   --font: "EDSTv300", "DejaVu Sans Mono", "Cascadia Mono", Consolas, Menlo, monospace;
   --tbfont: "ERAMv300", "DejaVu Sans Mono", Consolas, Menlo, monospace;
@@ -27,33 +36,39 @@ html, body { margin: 0; height: 100%; background: #101010; color: var(--fg); fon
 button { font: inherit; }
 
 /* ── RA-position toolbar ─────────────────────────────────────────────── */
-.toolbar { position: fixed; left: 0; right: 0; top: 0; display: flex; flex-direction: column; gap: 3px;
-  padding: 3px 4px; background: #000; border-bottom: 1px solid #333; z-index: 50; user-select: none; }
-.tbrow { height: 28px; display: flex; align-items: stretch; gap: 3px; }
+.toolbar { position: fixed; left: 0; right: 0; top: 0; display: flex; flex-direction: column; gap: 2px;
+  padding: 2px 3px; background: #000; z-index: 50; user-select: none; font-family: var(--tbfont); font-size: 15px; }
+/* TI 6110.101 Figs 2-1 to 2-3: every button is the same two-line box (about 6.5 characters wide)
+   with a gray double rule for a border; the label sits on the top line and its count follows it,
+   the second line is for the yellow U (unacknowledged UTM). */
+.tbrow { display: flex; align-items: stretch; gap: 3px; }
 /* MORE row sits under the buttons, starting below ACL (TI 6110.101 Figure 2-1). */
-.tbrow.r2 { padding-left: 98px; }
+.tbrow.r2 { padding-left: calc(var(--tbw) * 0.7 + 28px + 6px); }
 .tbgap { flex: 1; }
-.toolbar.bottom { top: auto; bottom: 0; border-top: 1px solid #333; border-bottom: 0; }
-.tb { font-family: var(--tbfont); background: #000; color: #fff; border: 1px solid #fff; min-width: 52px; padding: 0 8px; cursor: pointer; white-space: nowrap; line-height: 26px; text-align: center; }
+.toolbar { --tbw: calc(6.5ch + 10px); }
+.toolbar.bottom { top: auto; bottom: 0; }
+.tb { background: #000; color: #fff; border: 3px double #bdbdbd; width: var(--tbw); height: 42px;
+  padding: 1px 3px; cursor: pointer; white-space: nowrap; line-height: 1.15em; text-align: left; overflow: hidden; flex: 0 0 auto; }
+.tb.c { text-align: center; }
 .tb.shown { background: #555; }
 .tb.on { background: #555; }
-.tb .n { color: #fff; margin-left: 6px; }
+.tb .n { color: inherit; margin-left: 1ch; }
 .tb:hover { outline: 1px solid var(--cyanText); }
-.tb.static { cursor: default; border-color: #555; }
+.tb.static { cursor: default; }
 .tb.static:hover { outline: none; }
-.tb.clock { min-width: 92px; }
-.tb.two { line-height: 13px; font-size: 12px; padding: 0 5px; display: flex; align-items: center; justify-content: center; text-align: center; }
-.tb.na { color: #6a6a6a; border-color: #444; cursor: not-allowed; }
+/* The clock has no box (Figs 2-1 to 2-3): HHMM and seconds in a larger face. */
+.tb.clock { width: auto; border: 0; font-size: 21px; line-height: 40px; padding: 0 4px; }
+.tb.two { text-align: center; }
+.tb.na { color: #6a6a6a; border-color: #555; cursor: not-allowed; }
 .tb.na:hover { outline: none; }
 .tb.empty { color: var(--gray); }
-.tb.ours { border-style: dashed; border-color: #777; }
+.tb.ours { border: 1px dashed #777; width: auto; padding: 1px 6px; text-align: center; }
 .tb.msg { color: var(--gray); }
-.tb.arrow { min-width: 28px; padding: 0 4px; }
+.tb.arrow { width: 28px; font-size: 26px; text-align: center; line-height: 34px; padding: 0; }
+.tb.more { width: calc(var(--tbw) * 0.7); }
 
-#desk { position: absolute; left: 0; right: 0; top: 35px; bottom: 0; }
-body.tb-bottom #desk { top: 0; bottom: 35px; }
-body.tb-more #desk { top: 66px; }
-body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
+#desk { position: absolute; left: 0; right: 0; top: var(--tbh, 50px); bottom: 0; }
+body.tb-bottom #desk { top: 0; bottom: var(--tbh, 50px); }
 
 /* ── Views ───────────────────────────────────────────────────────────── */
 .view { position: absolute; background: var(--bg); border: 1px solid #888; display: flex; flex-direction: column;
@@ -66,22 +81,27 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .vtitle .min { font-size: 20px; font-weight: bold; }
 .vtitle .max, .vtitle .icn { border-right: 0; border-left: 1px solid #333; }
 .vtitle .min:hover, .vtitle .max:hover, .vtitle .icn:hover { background: rgba(255, 255, 255, .35); }
-/* Minimize: a small square; maximize/restore: a large one (2.3 "Maximize button (□)"). */
-.vtitle .icn::before { content: ""; display: inline-block; width: 6px; height: 6px; border: 2px solid #000; vertical-align: middle; }
-.vtitle .max::before { content: ""; display: inline-block; width: 11px; height: 11px; border: 2px solid #000; vertical-align: middle; }
+/* Fig 3-1: a shaded round button, then a bevelled square (2.3 "Maximize button (□)"), each in
+   its own pick area ruled off in pale cyan. */
+.vtitle .icn::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle;
+  background: radial-gradient(circle at 40% 35%, #c8f0f0, #6ccaca 55%, #2a9a9a); }
+.vtitle .max::before { content: ""; display: inline-block; width: 14px; height: 14px; vertical-align: middle;
+  background: linear-gradient(135deg, #9ae0e0, #3aa8a8); border: 1px solid #2a8c8c; border-top-color: #c0eeee; border-left-color: #c0eeee; }
+.vtitle .min, .vtitle .max, .vtitle .icn { border-color: #b8e4e4 !important; }
 .vtitle .tt { flex: 1; text-align: center; white-space: pre; overflow: hidden; }
-.vmenu { flex: 0 0 auto; display: flex; gap: 6px; padding: 6px 6px 5px; border-bottom: 1px solid #444; flex-wrap: wrap; }
-.mb { background: #000; color: #fff; border: 1px solid var(--btn); padding: 1px 8px; cursor: pointer; white-space: nowrap; }
-.mb.off { color: var(--gray); border-color: #555; cursor: default; }
+.vmenu { flex: 0 0 auto; display: flex; gap: 5px; padding: 7px 8px 6px; border-bottom: 1px solid var(--box); flex-wrap: wrap; }
+/* Menu-bar buttons (Figs 3-1, 3-2): a two-pixel gray rule, white text when active, gray when not. */
+.mb { background: #000; color: var(--fg); border: 2px solid var(--btn); padding: 3px 6px; cursor: pointer; white-space: nowrap; }
+.mb.off { color: var(--dim); cursor: default; }
 .mb.gap { margin-left: 14px; }
 .mb:not(.off):hover { outline: 1px solid var(--cyanText); }
-.vaf { flex: 0 0 auto; display: flex; gap: 18px; align-items: center; padding: 4px 6px 4px 40px; border-bottom: 1px solid #444; }
-.vaf input { background: #000; color: #fff; border: 1px solid var(--btn); font: inherit; width: 11ch; padding: 0 3px; text-transform: uppercase; }
+.vaf { flex: 0 0 auto; display: flex; gap: 18px; align-items: center; padding: 5px 6px 5px 40px; border-bottom: 1px solid var(--box); }
+.vaf input { background: #000; color: #fff; border: 2px solid var(--btn); font: inherit; width: 11ch; padding: 0 3px; text-transform: uppercase; }
 .vaf .fac { color: var(--dim); }
-.vaf .fac b { font-weight: normal; color: #fff; margin-right: 0.6ch; }
+.vaf .fac b { font-weight: normal; color: var(--dim); margin-right: 1ch; }
 .vaf .note { color: var(--dim); margin-left: auto; font-size: 12px; }
 .vhead, .row { display: flex; align-items: center; white-space: pre; }
-.vhead { flex: 0 0 auto; padding: 3px 6px 3px 26px; border-bottom: 1px solid #fff; color: #fff; user-select: none; }
+.vhead { flex: 0 0 auto; padding: 3px 6px 3px 26px; border-bottom: 1px solid var(--box); color: var(--fg); user-select: none; }
 .vbody { flex: 1 1 auto; overflow: auto; position: relative; padding: 0 6px 4px 26px; }
 .vbody .empty { color: var(--dim); padding: 10px 2px; }
 .row { min-height: 22px; line-height: 20px; }
@@ -92,6 +112,7 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .sep-special { border-top: 1px solid var(--tan); margin: 3px 0 4px; }
 .sep-manual { border-top: 1px solid var(--tan); border-bottom: 1px solid var(--tan); height: 8px; margin: 4px 0; }
 .sep-vfr { border-top: 1px solid #555; margin: 3px 0; }
+.rule3 { border-top: 1px solid var(--rule); margin: 0 0 0 calc(3ch + 7.5ch + var(--adw, 2ch)); }
 
 /* Columns, in characters, so they line up like the fixed-pitch original. */
 .c { display: inline-block; overflow: hidden; flex: 0 0 auto; vertical-align: top; }
@@ -121,12 +142,12 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .c-ed { width: 7ch; }
 .c-ed.none { display: none; }
 
-.bk { display: inline-block; width: 15px; height: 15px; border: 1px solid #fff; vertical-align: middle; line-height: 13px; text-align: center; font-size: 12px; cursor: pointer; }
-.bk.kept { background: #8a8a8a; border-color: #8a8a8a; }
+.bk { display: inline-block; width: 15px; height: 15px; border: 1px solid var(--box); vertical-align: middle; line-height: 13px; text-align: center; font-size: 12px; cursor: pointer; }
+.bk.kept { background: var(--kept); border-color: var(--kept); }
 .bk.freq { color: var(--green); border-color: var(--green); }
-.ab { display: inline-block; width: 15px; height: 15px; border: 1px solid #fff; vertical-align: middle; line-height: 13px; text-align: center; font-size: 12px; }
+.ab { display: inline-block; width: 15px; height: 15px; border: 1px solid var(--box); vertical-align: middle; line-height: 13px; text-align: center; font-size: 12px; }
 .ab.gray { border-color: #666; }
-.hb { display: inline-block; width: 13px; height: 15px; border: 1px solid #fff; vertical-align: middle; line-height: 13px; text-align: center; cursor: pointer; font-size: 12px; }
+.hb { display: inline-block; width: 13px; height: 15px; border: 1px solid var(--box); vertical-align: middle; line-height: 13px; text-align: center; cursor: pointer; font-size: 12px; }
 .id { cursor: pointer; padding: 0 2px; }
 .id.sel { background: #fff; color: #000; }
 .row.hl .id { outline: 1px solid var(--cyanText); }
@@ -155,14 +176,17 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .ro .rh button { background: #000; color: #fff; border: 1px solid var(--btn); padding: 0 6px; cursor: pointer; }
 
 /* ── Menus ───────────────────────────────────────────────────────────── */
-.menu { position: fixed; z-index: 100000; background: #000; border: 1px solid #fff; min-width: 180px; padding: 2px 0; user-select: none; }
-.menu .mt { background: var(--cyan); color: #000; padding: 2px 8px; text-align: center; }
-.menu .mi { padding: 2px 10px; cursor: pointer; white-space: pre; }
-.menu .mi:hover { background: #333; }
+.menu { position: fixed; z-index: 100000; background: #000; border: 1px solid #808080; min-width: 180px; padding: 0 0 4px; user-select: none; }
+/* Figs 3-23, 3-34, 3-35: an aqua title bar with bold black text. */
+.menu .mt { background: var(--menuTitle); color: #000; font-weight: bold; padding: 3px 10px; text-align: center; }
+.menu .msub { text-align: center; padding: 8px 10px 14px; }
+.menu .mi { padding: 1px 14px; cursor: pointer; white-space: pre; }
+.menu .mi:hover { outline: 1px solid var(--cyanText); outline-offset: -1px; }
 .menu .mi.on { background: #555; }
-.menu .mi.off { color: var(--gray); cursor: default; background: none; }
-.menu .msep { border-top: 1px solid #555; margin: 2px 0; }
-
+.menu .mi.off { color: var(--gray); cursor: default; background: none; outline: none; }
+.menu .mi .mk { display: inline-block; width: 2.2ch; }
+.menu .mi .mk.ck { width: 1.6ch; height: 1.6ch; line-height: 1.5ch; margin-right: 0.8ch; border: 1px solid var(--fg); text-align: center; font-size: 0.8em; vertical-align: -0.2ch; }
+.menu .msep { border-top: 1px solid #808080; margin: 4px 0; }
 /* ── Sign on ─────────────────────────────────────────────────────────── */
 .signon { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.85); z-index: 100001; }
 .signon form { background: #000; border: 1px solid #888; padding: 0 0 14px; display: flex; flex-direction: column; gap: 10px; width: 420px; }
@@ -222,8 +246,11 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .menu .mi.inp { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: default; }
 .menu .mi.inp input { background: #000; color: #fff; border: 1px solid #888; font: inherit; padding: 0 3px; }
 .menu .mi.inp input.bad { border-color: #f44; }
-.menu .mx { display: flex; justify-content: flex-end; padding: 4px 6px 2px; }
-.menu .mexit { border: 1px solid #fff; padding: 0 8px; cursor: pointer; }
+.menu .mx { display: flex; justify-content: flex-end; padding: 10px 8px 2px; }
+.menu .mx.two { justify-content: space-between; }
+.menu .mok { border: 2px solid #808080; padding: 1px 12px; cursor: pointer; }
+.menu .mok:hover { outline: 1px solid var(--cyanText); }
+.menu .mexit { border: 2px solid #808080; padding: 1px 8px; cursor: pointer; }
 .menu .mexit:hover { outline: 1px solid var(--cyanText); }
 
 /* ── WX REPORT and ALTIM SET (TI 6110.101 ch. 11-12) ─────────────────── */
@@ -425,3 +452,18 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .notv .ntx { flex: 1; white-space: pre; }
 .notv .se.open .ntx { white-space: pre-wrap; border: 1px solid var(--gray); padding: 0 2px; }
 .notv .bang { font-family: 'DejaVu Sans Mono', monospace; }
+
+/* Scroll bars drawn by attachBars (Figs 3-1, 3-3): gray frames, outline arrows, outlined thumb. */
+.vbody.cs { scrollbar-width: none; margin-bottom: 22px; }
+.vbody.cs::-webkit-scrollbar { display: none; }
+.sb { position: absolute; display: flex; border: 2px solid #808080; color: #9a9a9a; background: #000; user-select: none; z-index: 2; }
+.sbv { left: 3px; width: 20px; flex-direction: column; }
+.sbh { left: 26px; right: 4px; height: 20px; }
+.sba { flex: 0 0 auto; width: 16px; height: 16px; cursor: pointer; display: block; }
+.sbv .sba { margin: 1px auto; }
+.sbh .sba { margin: auto 1px; }
+.sba svg { width: 100%; height: 100%; display: block; }
+.sbt { flex: 1 1 auto; position: relative; }
+.sbth { position: absolute; border: 2px solid #808080; border-radius: 2px; cursor: pointer; }
+.sbv .sbth { left: 1px; right: 1px; }
+.sbh .sbth { top: 1px; bottom: 1px; }

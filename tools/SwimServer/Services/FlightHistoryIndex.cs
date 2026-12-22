@@ -65,6 +65,39 @@ static class FlightHistoryIndex
     /// <summary>Get the index for a date, building from disk + .jsonl scan if needed.</summary>
     public static List<IndexEntry> GetOrBuild(string historyDir, string date)
     {
+        // A finished day is read and parsed outside the global lock: on a busy SD card that is seconds
+        // per day, and holding the lock made every other search, and every flight being purged, wait.
+        // Today still loads inside it, because AppendEntry is adding to the same file.
+        if (string.CompareOrdinal(date, DateTime.UtcNow.ToString("yyyy-MM-dd")) >= 0) return GetLocked(historyDir, date);
+        lock (_dayGates.GetOrAdd(date, _ => new object()))     // one reader per day; others wait for it
+        {
+            bool have;
+            lock (_lock) have = _cache.ContainsKey(date);
+            if (have || !File.Exists(JsonlPath(historyDir, date))) return GetLocked(historyDir, date);
+            var entries = new List<IndexEntry>();
+            var upTo = LoadFromIdx(historyDir, date, entries);
+            lock (_lock)
+                if (_cache.TryAdd(date, entries)) _builtUpTo[date] = upTo;
+            return GetLocked(historyDir, date);
+        }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _dayGates = new();
+
+    /// <summary>Load the newest seven days, the window every search uses, so that the first search
+    /// after a restart does not have to.</summary>
+    public static void Warm(string historyDir)
+    {
+        if (!Directory.Exists(historyDir)) return;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var dates = Directory.GetFiles(historyDir, "*.jsonl").Select(Path.GetFileNameWithoutExtension)
+            .Where(d => d is not null && d != "pinned").OrderByDescending(d => d, StringComparer.Ordinal).Take(7).ToList();
+        foreach (var d in dates) GetOrBuild(historyDir, d!);
+        Console.WriteLine($"[HistIdx] {dates.Count} days ready in {sw.Elapsed.TotalSeconds:F1}s");
+    }
+
+    private static List<IndexEntry> GetLocked(string historyDir, string date)
+    {
         lock (_lock)
         {
             var jsonl = JsonlPath(historyDir, date);
@@ -80,8 +113,7 @@ static class FlightHistoryIndex
             {
                 entries = new();
                 _cache[date] = entries;
-                _builtUpTo[date] = 0;
-                LoadFromIdx(historyDir, date, entries);
+                _builtUpTo[date] = LoadFromIdx(historyDir, date, entries);
             }
 
             // Catch up: if .jsonl grew past last indexed offset, scan the tail
@@ -126,10 +158,12 @@ static class FlightHistoryIndex
             Console.WriteLine($"[HistIdx] evicted {victims.Count} day index(es) from memory: {string.Join(", ", victims)}");
     }
 
-    private static void LoadFromIdx(string historyDir, string date, List<IndexEntry> entries)
+    /// <summary>Read a day's .idx into <paramref name="entries"/>; returns how far into the .jsonl it reaches.</summary>
+    private static long LoadFromIdx(string historyDir, string date, List<IndexEntry> entries)
     {
         var idx = IdxPath(historyDir, date);
-        if (!File.Exists(idx)) return;
+        if (!File.Exists(idx)) return 0;
+        long maxOffset = 0;
         try
         {
             // A pre-v2 index has no version line. Drop it and let the catch-up scan rebuild from
@@ -143,12 +177,13 @@ static class FlightHistoryIndex
                     Console.WriteLine($"[HistIdx] {date}: index predates aircraftType, rebuilding");
                     File.Delete(idx);
                     File.AppendAllText(idx, IdxVersion + "\n");
-                    return;
+                    return 0;
                 }
             }
 
-            long maxOffset = 0;
-            foreach (var line in File.ReadLines(idx))
+            // One large read. ReadLines asked for it piecemeal, and each request to a busy card waits
+            // ~0.3 s whatever its size: seven 4 MB indexes took up to 75 s.
+            foreach (var line in Encoding.UTF8.GetString(File.ReadAllBytes(idx)).Split('\n'))
             {
                 if (line.Length == 0 || line[0] == '#') continue;
                 var parts = line.Split('\t');
@@ -168,11 +203,11 @@ static class FlightHistoryIndex
                 });
                 if (off + len > maxOffset) maxOffset = off + len;
             }
-            // After loading, mark .idx as covering up to the highest offset seen.
+            // The .idx covers up to the highest offset seen.
             // The catch-up scan in GetOrBuild will index any .jsonl tail beyond this.
-            _builtUpTo[date] = maxOffset;
         }
         catch (Exception ex) { Console.Error.WriteLine($"[HistIdx] Load {date}: {ex.Message}"); }
+        return maxOffset;
     }
 
     private static void ScanFromOffset(string historyDir, string date, long startOffset, List<IndexEntry> entries)
@@ -301,7 +336,7 @@ static class FlightHistoryIndex
             {
                 entries = new();
                 _cache[date] = entries;
-                LoadFromIdx(historyDir, date, entries);
+                _builtUpTo[date] = LoadFromIdx(historyDir, date, entries);
             }
             var entry = new IndexEntry
             {

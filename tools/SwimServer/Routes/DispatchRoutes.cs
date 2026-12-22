@@ -114,7 +114,7 @@ static class DispatchRoutes
                     gateTime.Start();
                     string? gate = null, runway = null;
                     var near = depT ?? Time(Str(el, "lastSeen"));
-                    if (near is { } n0 && TdlsGateIndex.Find(ctx.TdlsHistoryDir, origin, callsign, n0,
+                    if (near is { } n0 && TdlsGateIndex.Find(origin, callsign, n0,
                             TimeSpan.FromHours(depT is null ? 10 : 3)) is { } tg)
                     { gate = tg.Gate; runway = tg.Runway; }
                     gate ??= Str(el, "gate") is { Length: > 0 } sg ? sg : null;
@@ -257,7 +257,7 @@ static class DispatchRoutes
                 .ToList();
             foreach (var nx in nexts)
             {
-                var g = TdlsGateIndex.Find(ctx.TdlsHistoryDir, p.dest, nx.cs, nx.t, TimeSpan.FromHours(4))?.Gate
+                var g = TdlsGateIndex.Find(p.dest, nx.cs, nx.t, TimeSpan.FromHours(4))?.Gate
                         ?? ctx.Tdls.FindDepartureNear(p.dest, nx.cs, nx.t, TimeSpan.FromHours(4))?.gate
                         ?? (nx.gate.Length > 0 ? nx.gate : null);
                 if (g is { Length: > 0 } && !g.Equals("N/A", StringComparison.OrdinalIgnoreCase))

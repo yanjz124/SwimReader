@@ -31,7 +31,7 @@ empty. Bump `IdxVersion` whenever the column layout changes.
 
 ## The Route Finder search (`/api/dispatch/search`)
 
-- **The arrival gate guess was the expensive part, not the search.** It read every leg flown by every
+- **The arrival gate guess read far too much.** It read every leg flown by every
   tail in the results, on every day in the window, then threw away all but the turn. Each one is a
   seek and a read on the SD card. The index already has origin, so `NextLegs` now reads only legs
   leaving the airport the tail arrived at, on the arrival day or the next. It also stops after
@@ -48,3 +48,11 @@ empty. Bump `IdxVersion` whenever the column layout changes.
   120 s. The box was the other half of it: load 14-24 on 4 cores, swap full, about 131 ms per SD card
   read, and `/api/stats` itself took 12 s. "Collection was modified" was in the log that morning. A
   search over 2 s now logs `[Dispatch] slow search` with the time per stage; read that first.
+- **The main cost was the TDLS gate lookup** (found by that log, same day): 77% of the time, up to
+  168 s in one search. `TdlsGateIndex` read three whole ~30 MB day files per flight inside the request,
+  forgot them on restart, and read today's again every 2 minutes. Now a background thread keeps them:
+  a lookup answers from memory only, and each day has a small `{date}.gates` file so a restart does not
+  read the big ones. **Keep `Find` free of disk reads.**
+- **The day indexes cost up to 75 s**, because `File.ReadLines` makes many small requests and each one
+  waits on a busy card. They are read in one go, outside the global lock for finished days, and warmed
+  at startup.

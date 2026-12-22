@@ -75,6 +75,7 @@ tools/SwimServer/crc-export/
 tools/SwimServer/flight-history/
 tools/SwimServer/investigation-*.jsonl
 tools/SwimServer/itws-history/
+tools/SwimServer/notam-cache/
 tools/SwimServer/pointout-investigation-*.jsonl
 tools/SwimServer/tdls-history/
 # Permanent per-deployment data. Both hold REAL identities (incl. LADD-blocked registrations), so a

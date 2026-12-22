@@ -418,3 +418,10 @@ body.tb-more.tb-bottom #desk { top: 0; bottom: 66px; }
 .gfxm .dfx { cursor: pointer; padding: 0 2px; }
 .gfxm .dfx:hover { outline: 1px solid #fff; }
 .gfxm .gfxpts { margin-top: 4px; color: #00e0e0; max-width: 340px; overflow-wrap: anywhere; }
+/* NOTAMS view (TI 6110.101 Fig 8-1): filter and sort text in the header. */
+.notv .nfs { white-space: pre; padding: 0 10px; color: #000; }
+.notv .se { display: flex; }
+.notv .nloc { flex: 0 0 6ch; }
+.notv .ntx { flex: 1; white-space: pre; }
+.notv .se.open .ntx { white-space: pre-wrap; border: 1px solid var(--gray); padding: 0 2px; }
+.notv .bang { font-family: 'DejaVu Sans Mono', monospace; }

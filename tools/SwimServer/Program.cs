@@ -129,6 +129,13 @@ var itwsQueue = Environment.GetEnvironmentVariable("ITWS_QUEUE") ?? "";
 var itwsHost = Environment.GetEnvironmentVariable("ITWS_HOST") ?? "tcps://ems1.swim.faa.gov:55443";
 var itwsVpn = Environment.GetEnvironmentVariable("ITWS_VPN") ?? "ITWS";
 
+// NOTAM credentials (AIM NMS Publication over SCDS, VPN AIM_FNS): the NOTAMs for the EDST NOTAMS view.
+var notamUser = Environment.GetEnvironmentVariable("NOTAM_USER") ?? "";
+var notamPass = Environment.GetEnvironmentVariable("NOTAM_PASS") ?? "";
+var notamQueue = Environment.GetEnvironmentVariable("NOTAM_QUEUE") ?? "";
+var notamHost = Environment.GetEnvironmentVariable("NOTAM_HOST") ?? "tcps://ems4.swim.faa.gov:55443";
+var notamVpn = Environment.GetEnvironmentVariable("NOTAM_VPN") ?? "AIM_FNS";
+
 // TBFM credentials (Time Based Flow Management — TBFM MIS metering: STA/ETA at meter fix + runway).
 // A separate SCDS subscription; host/VPN come from the portal, so there is no guessed default host.
 var tbfmUser = Environment.GetEnvironmentVariable("TBFM_USER") ?? "";
@@ -293,6 +300,10 @@ var tfdm = new TfdmBridge(tfdmUser, tfdmPass, tfdmQueue, tfdmHost, tfdmVpn, json
 // ITWS bridge — own Solace session for terminal weather products
 var itws = new ItwsBridge(itwsUser, itwsPass, itwsQueue, itwsHost, itwsVpn, jsonOpts);
 itws.SetHistoryDir(Path.Combine(Directory.GetCurrentDirectory(), "itws-history"));
+// NOTAM bridge — own Solace session (AIM_FNS); the store is kept on disk because the feed sends
+// only new and changed NOTAMs, never the ones already in force.
+var notams = new NotamBridge(notamUser, notamPass, notamQueue, notamHost, notamVpn);
+notams.SetCacheDir(Path.Combine(Directory.GetCurrentDirectory(), "notam-cache"));
 // TBFM bridge — own Solace session for metering schedules (ERAM STA / DELAY RDBs)
 var tbfm = new TbfmBridge(tbfmUser, tbfmPass, tbfmQueue, tbfmHost, tbfmVpn);
 
@@ -777,6 +788,7 @@ EramRoutes.Register(app, serverCtx);
 EdstRoutes.Register(app, serverCtx, faaRoutes);   // /eram/edst: D-side Aircraft List and Departure List
 FdioRoutes.Register(app, serverCtx);   // /fdio: FDIO strip printer and terminal
 AirspaceRoutes.Register(app, serverCtx);
+NotamRoutes.Register(app, serverCtx, notams);   // /api/notams: SWIM NOTAMs for the EDST NOTAMS view
 WxRoutes.Register(app, serverCtx);   // /api/wx: SIGMETs, CWAs and winds aloft from AWC for the EDST SIG and WIND views
 
 // /api/track/{callsign} — aggregate one callsign across all sources (mobile track page)
@@ -1032,6 +1044,7 @@ if (FeedGuard.LiveFeed)
     tfdm.Start();
     itws.Start();
     tbfm.Start();
+    notams.Start();
 }
 else
 {

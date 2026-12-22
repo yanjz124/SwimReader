@@ -87,7 +87,9 @@ defensively (several spellings, epoch or ISO times, GeoJSON or plain lists) beca
 checked against a live response from here. SIG lists SIGMETs whose outline touches the center's
 boundary and CWAs from its own CWSU; PRINT only acknowledges (no printer). The Wind Grid Display
 interpolates between those levels at their standard pressure altitudes; levels within 1,500 ft of the
-ground are dropped, since the model fills in values under the terrain.
+ground are dropped, since the model fills in values under the terrain. The view carries the `gpd`
+class for its canvas, so a `.gpd` rule also hits it: the GPD's stacked menu rows did, until 2026-12-22.
+The Altitude Menu's buttons share `.ab` with the ACL's 15 px alert boxes and must set their own width.
 
 **One station in two windows (`shared/eram-link.js`, `window.EramLink`).** The scope (R-side) and
 the EDST (D-side) open in two windows of one browser talk over a BroadcastChannel

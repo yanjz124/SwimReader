@@ -226,11 +226,7 @@ async function selectArtcc(id) {
     }
     // Video maps come from vNAS's public file store, fetched on demand and cached server-side,
     // so the count is what the ARTCC publishes rather than what happens to be on disk.
-    const avail = await pMaps;
-    const cachedNote = avail.source === "vnas" ? ` (${avail.cached} cached)` : "";
-    const mapsBanner = avail.available.length
-      ? `<div style="padding:8px 16px;background:#0a2a0a;border-bottom:1px solid #1a3a1a;color:#6f6;font-size:11px;">${avail.available.length} video maps for ${id}${cachedNote}</div>`
-      : `<div style="padding:8px 16px;background:#2a1a0a;border-bottom:1px solid #3a2a1a;color:#fb6;font-size:11px;">No video maps for ${id} — targets will still display.</div>`;
+    const mapsBanner = `<div id="maps-banner" style="padding:8px 16px;font-size:11px;">Counting video maps…</div>`;
     // Live per-facility track counts from TAIS — same STDDS source as the scope feed.
     //
     // Keyed on `feedFacilityId`, NOT `f.id`. The two agree almost everywhere, which is exactly why
@@ -291,29 +287,20 @@ async function selectArtcc(id) {
         : "";
       return head + tcpLine + sub;
     }).join("");
+    if (selectedArtcc !== id) return;   // another center was picked while this one loaded
     $("facilities").innerHTML = mapsBanner + facilityRows;
-    // Profile picker: if any DGScope profile XMLs exist for this ARTCC, show
-    // them. Clicking a profile launches the scope with ?profile=... applied.
-    let profiles = [];
-    try {
-      profiles = (await fetch(`/api/stars/profiles/${encodeURIComponent(id)}`).then(r => r.json())).profiles || [];
-    } catch {}
-    if (profiles.length > 0) {
-      const profileSection = `<div style="padding:6px 16px;color:#888;font-size:11px;border-top:1px solid #1a3a1a;">DGScope PROFILES (loads PrefSet + DCBMapList)</div>` +
-        profiles.map(p => `<div class="row" data-profile="${p}">
-          <span class="id" style="color:#6cf">${p}</span>
-        </div>`).join("");
-      $("facilities").innerHTML += profileSection;
-      for (const el of document.querySelectorAll("#facilities .row[data-profile]")) {
-        el.onclick = () => {
-          // Find the facility ID from the profile name prefix: "{FACILITY}_..."
-          const pname = el.dataset.profile;
-          const facId = (data.facilities.find(f => pname.startsWith(f.id + "_")) || data.facilities[0]).id;
-          SwimLaunch.open(`/stars/${encodeURIComponent(id)}/${encodeURIComponent(facId)}?profile=${encodeURIComponent(pname)}`
-            + (replayMode ? "&replay=1" : ""));   // a profile is a display config — it applies to replay too
-        };
-      }
-    }
+    // Filled in when it arrives: counting a center's maps can take seconds, and the facilities
+    // don't need it.
+    pMaps.then(avail => {
+      const el = $("maps-banner");
+      if (!el || selectedArtcc !== id) return;
+      const cachedNote = avail.source === "vnas" ? ` (${avail.cached} cached)` : "";
+      const ok = avail.available.length > 0;
+      el.style.cssText = `padding:8px 16px;font-size:11px;background:${ok ? "#0a2a0a" : "#2a1a0a"};`
+        + `border-bottom:1px solid ${ok ? "#1a3a1a" : "#3a2a1a"};color:${ok ? "#6f6" : "#fb6"};`;
+      el.textContent = ok ? `${avail.available.length} video maps for ${id}${cachedNote}`
+                          : `No video maps for ${id} — targets will still display.`;
+    });
     const launch = (facId, areaId, tcp) => {
       const q = [];
       if (areaId) q.push(`area=${encodeURIComponent(areaId)}`);
@@ -343,6 +330,29 @@ async function selectArtcc(id) {
     }
     for (const el of document.querySelectorAll("#facilities .row.area"))
       el.onclick = () => launch(el.dataset.fac, el.dataset.area);
+    // Profile picker: if any DGScope profile XMLs exist for this ARTCC, show
+    // them. Clicking a profile launches the scope with ?profile=... applied.
+    // Last, so waiting for it never leaves the facility rows above drawn but dead to a click.
+    let profiles = [];
+    try {
+      profiles = (await fetch(`/api/stars/profiles/${encodeURIComponent(id)}`).then(r => r.json())).profiles || [];
+    } catch {}
+    if (profiles.length > 0 && selectedArtcc === id) {
+      const profileSection = `<div style="padding:6px 16px;color:#888;font-size:11px;border-top:1px solid #1a3a1a;">DGScope PROFILES (loads PrefSet + DCBMapList)</div>` +
+        profiles.map(p => `<div class="row" data-profile="${p}">
+          <span class="id" style="color:#6cf">${p}</span>
+        </div>`).join("");
+      $("facilities").insertAdjacentHTML("beforeend", profileSection);
+      for (const el of document.querySelectorAll("#facilities .row[data-profile]")) {
+        el.onclick = () => {
+          // Find the facility ID from the profile name prefix: "{FACILITY}_..."
+          const pname = el.dataset.profile;
+          const facId = (data.facilities.find(f => pname.startsWith(f.id + "_")) || data.facilities[0]).id;
+          SwimLaunch.open(`/stars/${encodeURIComponent(id)}/${encodeURIComponent(facId)}?profile=${encodeURIComponent(pname)}`
+            + (replayMode ? "&replay=1" : ""));   // a profile is a display config — it applies to replay too
+        };
+      }
+    }
   } catch (e) {
     $("facilities").innerHTML = `<div class="placeholder">Error: ${e}</div>`;
   }

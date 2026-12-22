@@ -11,8 +11,8 @@ namespace SwimServer;
 /// (data-api.vnas.vatsim.net) publishes the same CRCARTCC schema that
 /// scope/MapImporter/CRC/CRCARTCC.cs ports — STARS configuration, video
 /// map IDs, beacon code banks, area/sector layout, primary scratchpad
-/// rules, etc. We hit /api/artccs/{id}/ once per ARTCC and keep the
-/// parsed tree in memory; daily refresh.
+/// rules, etc. We hit /api/artccs/{id}/ once per ARTCC per day, keep the
+/// document on disk, and hold only a small facility index in memory.
 ///
 /// Video-map GEOMETRY comes from the static file store vNAS's own
 /// configuration service names — see the service-discovery block below.
@@ -26,7 +26,19 @@ class StarsBridge
     private readonly JsonSerializerOptions _jsonOpts;
 
     private string[] _artccIds = Array.Empty<string>();
-    private readonly ConcurrentDictionary<string, JsonDocument> _artccs = new(StringComparer.OrdinalIgnoreCase);
+
+    // ARTCC documents live on disk (<crc-export>/_artccs/{id}.json) and are parsed when needed.
+    // They used to be held parsed in memory, over half a megabyte each, and went untouched for hours. On the Pi
+    // the first request for each center after that took 31-45 s (live site, 2026-12-22) against
+    // 0.2 s for the next one, which fits the idle pages having been swapped to the SD card. A file is
+    // read back in order; swapped pages come back one fault at a time.
+    // _onDisk: the ids fetched since the last refresh. _unsaved: documents the disk refused.
+    private readonly ConcurrentDictionary<string, bool> _onDisk = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, JsonDocument> _unsaved = new(StringComparer.OrdinalIgnoreCase);
+
+    // What the picker and the scope route need from a document. Small, and kept across a refresh
+    // until the new document replaces it, so neither ever waits for a download once it is loaded.
+    private readonly ConcurrentDictionary<string, ArtccIndex> _index = new(StringComparer.OrdinalIgnoreCase);
     private DateTime _lastRefresh = DateTime.MinValue;
 
     // Where the CRC export tree lives — see KNOWN-DEVIATIONS G10. Default is
@@ -93,6 +105,8 @@ class StarsBridge
         {
             try { await RefreshOnce(); }
             catch (Exception ex) { Console.Error.WriteLine($"[STARS] vNAS refresh: {ex.Message}"); }
+            // Load every center now rather than on the first visitor's click.
+            foreach (var id in _artccIds) await GetArtccAsync(id);
             try { await SweepStaleMapsAsync(); }
             catch (Exception ex) { Console.Error.WriteLine($"[STARS] video map sweep: {ex.Message}"); }
             await Task.Delay(TimeSpan.FromHours(24));
@@ -119,7 +133,7 @@ class StarsBridge
         }
     }
 
-    private async Task RefreshOnce()
+    internal async Task RefreshOnce()
     {
         await RefreshConfigAsync();
         var listJson = await _http.GetStringAsync("https://data-api.vnas.vatsim.net/api/artccs/");
@@ -131,15 +145,14 @@ class StarsBridge
                 ids.Add(id);
         }
         _artccIds = ids.OrderBy(x => x).ToArray();
-        // Drop cached ARTCC facility trees so sector/frequency data genuinely re-pulls on the 24h
-        // tick (otherwise a loaded ARTCC's frequencies stay frozen until the next process restart).
-        // Just clear — don't dispose, since a concurrent request may still hold a doc reference;
-        // the pooled buffers are reclaimed by GC once the last reader releases them.
-        int evicted = _artccs.Count;
-        _artccs.Clear();
+        // Forget which ARTCC documents are current so sector/frequency data genuinely re-pulls on
+        // the 24h tick. Don't dispose _unsaved: a concurrent request may still hold a reference.
+        int evicted = _onDisk.Count + _unsaved.Count;
+        _onDisk.Clear();
+        _unsaved.Clear();
         _mapStamps.Clear();   // rebuilt from the re-fetched ARTCC docs, with the new timestamps
         Console.WriteLine($"[STARS] vNAS: {_artccIds.Length} ARTCCs available" +
-            (evicted > 0 ? $"; evicted {evicted} cached facility tree(s) for refresh" : ""));
+            (evicted > 0 ? $"; {evicted} facility tree(s) due for refresh" : ""));
         _lastRefresh = DateTime.UtcNow;
     }
 
@@ -150,17 +163,45 @@ class StarsBridge
         return _artccIds;
     }
 
-    /// <summary>Full ARTCC document — facility tree, video maps, configurations.
-    /// Cached after first fetch; mirrors CRCARTCC schema from the WPF source.</summary>
+    private string ArtccPath(string artccId) => Path.Combine(_crcExportRoot, "_artccs", artccId + ".json");
+
+    /// <summary>Full ARTCC document — facility tree, video maps, configurations. Downloaded once
+    /// per refresh, then read from disk; mirrors CRCARTCC schema from the WPF source.</summary>
     public async Task<JsonDocument?> GetArtccAsync(string artccId)
     {
-        if (_artccs.TryGetValue(artccId, out var cached)) return cached;
+        // The id becomes a file name, and comes straight off the URL.
+        artccId = (artccId ?? "").Trim().ToUpperInvariant();
+        if (artccId.Length == 0 || !artccId.All(char.IsAsciiLetterOrDigit)) return null;
+
+        if (_unsaved.TryGetValue(artccId, out var held)) return held;
+        if (_onDisk.ContainsKey(artccId))
+        {
+            try { return JsonDocument.Parse(await File.ReadAllBytesAsync(ArtccPath(artccId))); }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[STARS] {artccId} on disk: {ex.Message}; fetching it again");
+            }
+        }
         try
         {
-            var json = await _http.GetStringAsync(
+            var bytes = await _http.GetByteArrayAsync(
                 $"https://data-api.vnas.vatsim.net/api/artccs/{artccId}/");
-            var doc = JsonDocument.Parse(json);
-            _artccs[artccId] = doc;
+            var doc = JsonDocument.Parse(bytes);
+            _index[artccId] = BuildIndex(doc.RootElement);
+            try
+            {
+                var path = ArtccPath(artccId);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
+                await File.WriteAllBytesAsync(tmp, bytes);
+                File.Move(tmp, path, overwrite: true);
+                _onDisk[artccId] = true;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[STARS] {artccId} not saved, keeping it in memory: {ex.Message}");
+                _unsaved[artccId] = doc;
+            }
             return doc;
         }
         catch (Exception ex)
@@ -168,6 +209,33 @@ class StarsBridge
             Console.Error.WriteLine($"[STARS] vNAS fetch {artccId}: {ex.Message}");
             return null;
         }
+    }
+
+    private sealed record StarsArea(string? Id, string? Name);
+
+    private sealed record StarsFacility(string Id, string? Name, string? Type, string? ParentId,
+                                        int? VideoMapCount, StarsArea[] Areas, string[] InternalAirports);
+
+    private sealed record ArtccIndex(FacNode[] All, StarsFacility[] Stars);
+
+    private static ArtccIndex BuildIndex(JsonElement root)
+    {
+        var all = new List<FacNode>();
+        var stars = new List<StarsFacility>();
+        if (root.TryGetProperty("facility", out var facility))
+        {
+            CollectAllFacilities(facility, all);
+            CollectStarsFacilities(facility, parentId: null, stars);
+        }
+        return new ArtccIndex(all.ToArray(), stars.ToArray());
+    }
+
+    private async Task<ArtccIndex?> GetIndexAsync(string artccId)
+    {
+        artccId = (artccId ?? "").Trim();
+        if (_index.TryGetValue(artccId, out var idx)) return idx;
+        await GetArtccAsync(artccId);
+        return _index.TryGetValue(artccId, out idx) ? idx : null;
     }
 
     // ── Is this facility displayable at all? ────────────────────────────────
@@ -222,6 +290,11 @@ class StarsBridge
     {
         var all = new List<FacNode>();
         CollectAllFacilities(facilityRoot, all);
+        return Resolve(all, facilityId);
+    }
+
+    private static StarsFacilityResolution Resolve(IReadOnlyList<FacNode> all, string facilityId)
+    {
         var want = (facilityId ?? "").Trim();
         var available = all.Where(f => f.HasStars).Select(f => f.Id)
                            .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -248,13 +321,13 @@ class StarsBridge
     /// <summary>Resolve a facility for the scope route. Fails OPEN if vNAS is unreachable.</summary>
     public async Task<StarsFacilityResolution> ResolveFacilityAsync(string artccId, string facilityId)
     {
-        var doc = await GetArtccAsync(artccId);
+        var index = await GetIndexAsync(artccId);
         // Unknown, not NotFound: an upstream blip must not turn a facility that normally works
         // into an error page. The scope is served and left to cope, exactly as before this existed.
-        if (doc is null || !doc.RootElement.TryGetProperty("facility", out var root))
+        if (index is null || index.All.Length == 0)
             return new(StarsFacilityStatus.Unknown, (facilityId ?? "").Trim().ToUpperInvariant(),
                        null, null, null, Array.Empty<string>());
-        return Resolve(root, facilityId);
+        return Resolve(index.All, facilityId);
     }
 
     /// <summary>List of facilities (with their parents) that have a STARS
@@ -271,13 +344,23 @@ class StarsBridge
     public async Task<object?> GetStarsFacilitiesAsync(string artccId,
                                                        Func<string, string[], string?>? resolveFeedId = null)
     {
-        var doc = await GetArtccAsync(artccId);
-        if (doc is null) return null;
-        var root = doc.RootElement;
-        var results = new List<object>();
-        if (root.TryGetProperty("facility", out var facility))
-            CollectStarsFacilities(facility, parentId: null, results, resolveFeedId);
-        return new { artccId, facilities = results };
+        var index = await GetIndexAsync(artccId);
+        if (index is null) return null;
+        var facilities = index.Stars.Select(f => new
+        {
+            id = f.Id,
+            name = f.Name,
+            type = f.Type,
+            parentId = f.ParentId,
+            videoMapCount = f.VideoMapCount,
+            areaCount = f.Areas.Length,
+            areas = f.Areas.Select(a => new { id = a.Id, name = a.Name }),
+            // The id the TRACK feed publishes this facility under — what the picker must key
+            // its live track/position lookups on. Same as `id` for all but a handful. Resolved
+            // per request: it depends on which facilities are live.
+            feedFacilityId = resolveFeedId?.Invoke(f.Id, f.InternalAirports) ?? f.Id,
+        }).ToArray();
+        return new { artccId, facilities };
     }
 
     // facilityId → artccId reverse index, built lazily by scanning every ARTCC's STARS facilities.
@@ -295,10 +378,9 @@ class StarsBridge
 
         foreach (var artccId in await GetArtccIdsAsync())
         {
-            var doc = await GetArtccAsync(artccId);
-            if (doc is null) continue;
-            if (doc.RootElement.TryGetProperty("facility", out var facility))
-                CollectStarsFacilityIds(facility, artccId);
+            var index = await GetIndexAsync(artccId);
+            if (index is null) continue;
+            foreach (var f in index.Stars) _facilityArtcc.TryAdd(f.Id, artccId);
             if (_facilityArtcc.TryGetValue(facilityId, out var hit)) return hit;
         }
         return null;
@@ -383,21 +465,7 @@ class StarsBridge
                 CollectRadarRefs(child, map, resolveFeedId);
     }
 
-    /// <summary>Recursively index every STARS-configured facility id under a facility tree to its ARTCC.</summary>
-    private void CollectStarsFacilityIds(JsonElement facility, string artccId)
-    {
-        if (facility.TryGetProperty("id", out var idEl)
-            && facility.TryGetProperty("starsConfiguration", out var sc) && sc.ValueKind != JsonValueKind.Null
-            && idEl.GetString() is { } id)
-            _facilityArtcc.TryAdd(id, artccId);
-
-        if (facility.TryGetProperty("childFacilities", out var children) && children.ValueKind == JsonValueKind.Array)
-            foreach (var child in children.EnumerateArray())
-                CollectStarsFacilityIds(child, artccId);
-    }
-
-    private static void CollectStarsFacilities(JsonElement facility, string? parentId, List<object> results,
-                                               Func<string, string[], string?>? resolveFeedId = null)
+    private static void CollectStarsFacilities(JsonElement facility, string? parentId, List<StarsFacility> results)
     {
         var id = facility.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
         var name = facility.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
@@ -414,39 +482,26 @@ class StarsBridge
 
             // Areas (id + name) so the picker can offer them as a submenu —
             // bigger TRACONs (e.g. PCT) define many; most ATCT/TRACONs have one.
-            var areaList = new List<object>();
+            var areaList = new List<StarsArea>();
             if (sc.TryGetProperty("areas", out var areas) && areas.ValueKind == JsonValueKind.Array)
             {
                 foreach (var a in areas.EnumerateArray())
                 {
-                    areaList.Add(new
-                    {
-                        id = a.TryGetProperty("id", out var aid) ? aid.GetString() : null,
-                        name = a.TryGetProperty("name", out var an) ? an.GetString() : null,
-                    });
+                    areaList.Add(new StarsArea(
+                        a.TryGetProperty("id", out var aid) ? aid.GetString() : null,
+                        a.TryGetProperty("name", out var an) ? an.GetString() : null));
                 }
             }
 
-            results.Add(new
-            {
-                id,
-                name,
-                type,
-                parentId,
-                videoMapCount,
-                areaCount = areaList.Count,
-                areas = areaList,
-                // The id the TRACK feed publishes this facility under — what the picker must key
-                // its live track/position lookups on. Same as `id` for all but a handful.
-                feedFacilityId = resolveFeedId?.Invoke(id, InternalAirports(sc)) ?? id,
-            });
+            results.Add(new StarsFacility(id, name, type, parentId, videoMapCount,
+                                          areaList.ToArray(), InternalAirports(sc)));
         }
 
         if (facility.TryGetProperty("childFacilities", out var children)
             && children.ValueKind == JsonValueKind.Array)
         {
             foreach (var child in children.EnumerateArray())
-                CollectStarsFacilities(child, id, results, resolveFeedId);
+                CollectStarsFacilities(child, id, results);
         }
     }
 

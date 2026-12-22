@@ -11,7 +11,10 @@
 //   hello     {}                  a window opened; the others answer with their position
 //   vci       { gufi, callsign, on }  on-frequency set or cleared at one position
 //   vcistate  { list: [{ gufi, callsign }] }  the R-side's whole on-frequency list
-//   fdata     { gufi, callsign, h, s, poAck }  heading/speed and point-out acknowledgment
+//   fdata     { gufi, callsign, h, s, poAck, alt }  heading/speed, point-out acknowledgment and
+//             (from the R-side) an assigned/interim altitude entered there, as EDST writes it
+//   cmd       { id, cmd, fac, sec }  a command typed at the D-side, run by the R-side (the host)
+//   cmdreply  { id, feedback, ra }  its MCA feedback and Response Area lines
 //             (shared flight data) entered at either position; h and s carry no H/S prefix
 //   trial     { id, gufi, pts: [[lat, lon, label]] }  the D-side's trial plan (empty clears)
 //   mapclick  { lat, lon, tolNm }  a plain click on the scope's map (D-side direct-to pick)

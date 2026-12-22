@@ -706,7 +706,7 @@
             `<span class="c c-mv">${e.area === 'special' ? '<span class="mv" data-k="mv" title="Left: up, middle: down">^</span>' : ''}</span>` +
             `<span class="c c-hb"><span class="hb" data-k="hb">${ft ? '*' : ''}</span></span>` +
             `<span class="c c-ty ${S.acl.type ? '' : 'closed'}" data-k="ty">${S.acl.type ? esc(r.type || '') : ''}</span>` +
-            `<span class="c c-alt"><span class="alt ${r.nonRvsm && S.acl.nrvsm ? 'nonrvsm' : ''} ${S.acl.iafdof && e.iaf ? 'iaf' + e.iaf : ''}" data-k="alt" title="${r.nonRvsm ? 'Not RVSM approved (no W in item 10a)' : ''}">${esc(r.alt || '')}</span></span>` +
+            `<span class="c c-alt"><span class="alt ${r.nonRvsm && S.acl.nrvsm ? 'nonrvsm' : ''} ${S.acl.iafdof && e.iaf ? 'iaf' + e.iaf : ''}" data-k="alt" title="${r.nonRvsm ? 'Not RVSM approved (no W in item 10a)' : ''}">${esc(e.amAlt || r.alt || '')}</span></span>` +
             `<span class="c c-cd ${S.acl.code ? '' : 'closed'}">${S.acl.code ? esc(r.code || '') : ''}</span>` +
             `<span class="c c-hs ${hsCls()}">${hsCell(r, e)}</span>` +
             (aclHoldCol() ? `<span class="c c-hd">${holdCell(e)}</span>` : '') +
@@ -964,7 +964,10 @@
                 else if (btn === 2) { delete e.sh; delete e.ss; }
                 else if (btn === 1) { const open = !(S.acl.hOpen || S.acl.sOpen); S.acl.hOpen = S.acl.sOpen = open; }
             } else if (k === 'rt') {
+                // ACL: a left click in the Route field (or the remarks shown there) opens the Route
+                // Menu (101 3.1.3.10, 3.3.x step 1); the DL reaches it through Plan Options (7.x).
                 if (btn === 1 && r) readout(r);
+                else if (btn === 0 && list === 'acl' && r) { selected = { list, gufi: g }; openRouteMenu(r); }
                 else if (btn === 0) selected = { list, gufi: g };
             } else if (k === 'ty') {
                 if (btn === 0) selected = { list, gufi: g };
@@ -2413,12 +2416,16 @@
                     if (g !== m.gufi && (!m.callsign || r.acid !== m.callsign)) continue;
                     const e = ents[g] || (ents[g] = {});
                     e.sh = m.h || undefined; e.ss = m.s || undefined;
+                    // An altitude amended at the scope (QZ/QQ), in this column's format.
+                    if ('alt' in m) e.amAlt = m.alt || undefined;
                     if (m.poAck) { e.poAck = e.poAck || {}; for (const p of r.po || []) e.poAck[p] = 1; }
                     hit = true;
                 }
             }
             if (hit) { save(); renderAcl(); renderDep(); }
         });
+        // The answer to a command this position sent to the host (see hostCommand).
+        EramLink.on('cmdreply', (m) => { const fn = hostPend.get(m.id); if (fn) fn(m); });
         // Optional links (ours, Options Menu). A plain click on the scope's map while this
         // position's Route Menu is open picks the nearest route fix ahead as a direct-to trial.
         EramLink.on('mapclick', (m) => {
@@ -3614,7 +3621,7 @@
         // WR <station>: add or remove it in the Weather Station Report view (ch. 11); QD
         // <station>: the same for Altimeter Settings (ch. 12). WR ... P prints, which needs a
         // printer this page does not have.
-        if (verb === 'WR' || verb === 'QD') {
+        if ((verb === 'WR' && parts[1] !== 'R') || verb === 'QD') {
             const id = parts[1] || '';
             if (verb === 'WR' && parts[2] === 'P') return err('FUNCTION UNAVAILABLE');
             if (!validId(id) || parts.length > 2) return err('FORMAT');
@@ -3623,8 +3630,36 @@
             showRaise(kind);
             return ok(id);
         }
-        if (AMEND.has(verb)) return err('FUNCTION UNAVAILABLE');
-        return err('INVALID ENTRY');
+        // Every other entry goes to the host, as the D-side keyboard's entries do on a real
+        // station (one ERAM host serves both positions): the linked scope runs it on the flight
+        // data both positions share and answers here.
+        return hostCommand(cmd, verb);
+    }
+
+    // A real ERAM host serves the R and D positions of a sector; here the ERAM scope window
+    // holds the flight data, so an entry made at this position runs there over the station link
+    // (ours). Its feedback comes back to this MCA and any readout to this RA; what it changes
+    // (assigned or interim altitude, heading/speed, point outs, data blocks, route lines) shows
+    // on the scope. With no scope open there is no host, so the entry is rejected.
+    const hostPend = new Map();
+    let hostSeq = 0;
+    function hostCommand(cmd, verb) {
+        const none = { feedback: [{ type: 'err', text: 'FUNCTION UNAVAILABLE' }, { type: 'info', text: 'NO R-POSITION OPEN' }] };
+        if (!window.EramLink || !EramLink.available) return none;
+        const id = Date.now().toString(36) + '.' + (++hostSeq);
+        return new Promise((resolve) => {
+            const t = setTimeout(() => { hostPend.delete(id); resolve(none); }, 2000);
+            hostPend.set(id, (m) => {
+                clearTimeout(t); hostPend.delete(id);
+                if (m.ra && m.ra.length) raShow(m.ra);
+                let fb = m.feedback || [];
+                // Entries the scope does not model either (AM, FP, ...): ERAM's wording for a
+                // function the system cannot perform (TI 6110.111 Table D-1).
+                if (AMEND.has(verb) && fb.length && fb[0].text === 'INVALID ENTRY') fb = [{ type: 'err', text: 'FUNCTION UNAVAILABLE' }];
+                resolve({ feedback: fb });
+            });
+            EramLink.send('cmd', { id, cmd, fac: FAC, sec: SEC });
+        });
     }
 
     // Keyboard shortcuts, TI 6110.101 ch. 16. Each is typed as UU, a space, then the rest.
@@ -3649,8 +3684,15 @@
         if (a.length === 1 && /^O(S?)([BTCAD]?)$/.test(x)) {                                    // 16.9
             const m = /^O(S?)([BTCAD]?)$/.exec(x);
             S.acl.sectorFirst = !!m[1];
-            if (m[2]) S.acl.sort = SORTS[m[2]];
+            S.acl.sort = SORTS[m[2] || 'B'];   // UU O and UU OS: boundary time (16.9)
             save(); renderAcl();
+            return ok();
+        }
+        if ((a.length === 1 && /^[\u2191\u2193]$/.test(x)) || (a.length === 2 && x === 'D' && /^[\u2191\u2193]$/.test(y))) { // 16.10
+            const id = a.length === 2 ? 'dep' : 'acl', arrow = a[a.length - 1];
+            showRaise(id);
+            const b = views[id].querySelector('.vbody');
+            b.scrollTop = arrow === '\u2191' ? 0 : b.scrollHeight;
             return ok();
         }
         if (a.length === 1 && x === 'X') {                                                       // 16.11
@@ -3700,6 +3742,13 @@
         const t = e.target;
         if (t && t !== document.body && t.closest && t.closest('input, textarea, select, [contenteditable="true"], [tabindex]')) return;
         if (e.key === 'Escape' && !menu.hidden) return;
+        // UU [D] <up arrow> / <down arrow> (16.10): the arrow is echoed in the MCA.
+        if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && /^UU (D )?$/i.test(mca.text.slice(0, mca.cursor)) && mca.cursor === mca.text.length) {
+            e.preventDefault();
+            mca.insertChar(e.key === 'ArrowUp' ? '\u2191' : '\u2193');
+            if (S.views.mca.hidden) showRaise('mca');
+            return;
+        }
         if (mca.key(e)) {
             e.preventDefault();
             if (S.views.mca.hidden) showRaise('mca'); else mcaV.style.zIndex = ++zTop;

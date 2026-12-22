@@ -9,6 +9,8 @@
  * browser sees the notice once more. 2 (2026-12-21): the five feeds, the simulated displays,
  * recordings, AI-assisted development. On a desktop browser (html.gtk, shared/gtk.js) it is
  * drawn as a GTK dialog in the desktop's light or dark palette; phones keep the old look.
+ * On a phone the text is taller than the screen: the overlay scrolls and the two buttons stay
+ * pinned to the bottom (user 12-22: the button was off screen and could only be hit zoomed out).
  */
 (function () {
     var COOKIE = 'swimAck';
@@ -30,9 +32,9 @@
         var style = document.createElement('style');
         style.textContent =
             '#swim-dsc-ov{position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.88);' +
-            'display:flex;align-items:center;justify-content:center;padding:20px;' +
+            'display:flex;padding:20px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;' +
             "font-family:ui-monospace,'Consolas','Cascadia Mono',monospace;-webkit-font-smoothing:antialiased;}" +
-            '#swim-dsc{max-width:560px;width:100%;background:#0e0e0e;border:1px solid #cccc44;border-radius:12px;' +
+            '#swim-dsc{margin:auto;max-width:560px;width:100%;box-sizing:border-box;background:#0e0e0e;border:1px solid #cccc44;border-radius:12px;' +
             'box-shadow:0 12px 48px rgba(0,0,0,.6);color:#d8d8b0;padding:22px 22px 18px;}' +
             '#swim-dsc h2{margin:0 0 12px;font-size:16px;letter-spacing:1px;color:#cccc44;font-weight:bold;}' +
             '#swim-dsc p{margin:0 0 11px;font-size:13.5px;line-height:1.6;}' +
@@ -40,6 +42,13 @@
             '#swim-dsc .warn{color:#ff8c00;font-weight:bold;}' +
             '#swim-dsc .fine{color:#888;font-size:12px;}' +
             '#swim-dsc .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;}' +
+            // Phones: the text is taller than the screen, so the overlay scrolls (margin:auto keeps it
+            // centered when it fits) and the buttons stay pinned to the bottom edge while reading.
+            '@media (max-width:600px),(max-height:560px){#swim-dsc-ov{padding:10px;}' +
+            '#swim-dsc{padding:16px 16px 0;}#swim-dsc h2{font-size:15px;margin-bottom:8px;}' +
+            '#swim-dsc p{font-size:12.5px;line-height:1.45;margin-bottom:8px;}' +
+            '#swim-dsc .btns{position:sticky;bottom:-10px;flex-wrap:nowrap;background:#0e0e0e;margin:10px -16px 0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));' +
+            'border-top:1px solid #333;border-radius:0 0 12px 12px;}#swim-dsc .btns button{flex:1 1 0;min-width:0;padding:12px 8px;}}' +
             '#swim-dsc button{flex:1;min-width:150px;font:inherit;font-size:13px;font-weight:bold;' +
             'padding:11px 14px;border-radius:8px;cursor:pointer;letter-spacing:.5px;}' +
             '#swim-dsc .ack{background:#1e2e1e;color:#bfe6bf;border:1px solid #3a5a3a;}' +

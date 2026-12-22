@@ -150,6 +150,42 @@ late a 100 ms sleep woke) and `gcPauseMs`, so a delivery peak can be checked aga
 actually being held up. Receipt is stamped before the process gate, so gate wait is not booked as
 delivery.
 
+## TBFM's lag measured both ways (2026-12-22): two causes, one of them ours
+Two read-only runs on the Pi, 10 flows: 12 minutes of `/api/feed` against the TBFM sockets' Recv-Q
+(01:06-01:18Z), then 15 minutes of `/api/tbfm/lag` after 20 minutes of uptime (01:51-02:07Z).
+
+**1. The everyday sawtooth (up to ~15 s) builds before the data reaches the Pi.**
+
+| medians, 83 windows of 10 s | delivery | msgs / 10 s | stall ms | GC ms | Recv-Q |
+|---|---|---|---|---|---|
+| delivery >= 4 s (34) | 10.2 s | 5,194 | 76 | 1,137 | 0 |
+| delivery < 4 s (49) | 0.5 s | 3,637 | 75 | 1,017 | 0 |
+
+- `upstreamSec` is 0-0.5 s for every center but ZDC, so the centers' own TBFM systems are on time.
+- `deliverySec` moves together across all centers (0.97-1.00 with the feed mean): it is in the
+  shared path.
+- Recv-Q was 0 in 30 of the 34 slow windows, so the data was not waiting in our kernel. SFDPS and
+  TFMS, on the same broker address, were on time through the peaks in the first run, so it is not
+  the network either.
+- It comes in bursts about 2 minutes apart, 30-60 s each, when volume jumps by about half.
+- It is not a flow ceiling that shows: 722 msg/s crossed at 4.2 s of lag, and 340-390 msg/s at
+  8-12 s. The peaks were also ~13 s at 6 flows (2026-11-03) and ~15 s at 10.
+
+What is left is the SCDS side: its queue, or its publisher handing bursts over late. That is by
+elimination. Our ack latency was not varied on its own; the 6 vs 10 flow comparison argues against
+it, but those were different days. **Do not add flows for this.**
+
+**2. Freezes are ours: the SD card.** Recv-Q passed 1 MB in 11 episodes across the two sessions, up
+to 66 s, and every feed fell behind at once (TBFM peak 63 s). The card ran 83% busy at 1.4 MB/s, 1.9 s per
+write; paging was almost nil (0.03 major faults/s). Threads in D state were in file and ext4
+journal waits. How a disk wait stops the receivers is not proven. `stallMaxMs` does **not** catch
+these (111 ms at most during two of them): the process is still scheduled, its threads are blocked.
+Use Recv-Q (`ss -tn`) for that. The remedy is less writing on that card; see `deployment-pi.md`.
+
+**ZDC publishes documents stamped 24-48 minutes back** (mean upstream), jumping between levels.
+They swamped every mean they were in, so past 2 minutes upstream a message is now only counted, as
+`staleMsgs`.
+
 ## Lag is the metric — `PosAge` cannot show this
 `FeedHealth` reports `lagSec`/`lagPeakSec` per feed (publisher's own timestamp vs our receipt,
 averaged over the 10 s window then reset), plus `kbPerSec` and `avgMsgBytes`. **Watch lagSec.**

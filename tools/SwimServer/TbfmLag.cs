@@ -24,6 +24,11 @@
 /// woke (<c>stallMaxMs</c>), beside the GC pause time of the same window (<c>gcPauseMs</c>).
 /// Delivery lag of seconds with a stall of milliseconds did not come from this process.</para>
 ///
+/// <para><b>Old documents are counted, not averaged.</b> ZDC publishes messages stamped tens of
+/// minutes back (24-48 min mean, 2026-12-22, every other center under 1 s), and a few of those own
+/// any mean they are in. Past <see cref="StaleSec"/> upstream a message is only counted in
+/// <c>staleMsgs</c>; its delivery time is still good and still counts.</para>
+///
 /// <para>The two stamps come from different clocks (each TBFM system's, SCDS's, ours). A small
 /// constant offset is clock skew; a value that swings by 10 s within minutes is not.</para>
 /// </summary>
@@ -32,13 +37,15 @@ partial class TbfmBridge
     private sealed class LagAcc
     {
         public double SrcSum, HopSum, DelSum, SrcMax;
-        public long N, HopN;
-        public void Reset() { SrcSum = HopSum = DelSum = SrcMax = 0; N = HopN = 0; }
+        public long N, SrcN, HopN, DelN, Stale;
+        public void Reset() { SrcSum = HopSum = DelSum = SrcMax = 0; N = SrcN = HopN = DelN = Stale = 0; }
     }
 
     /// <summary>One 10 s window of mean lag components, seconds. NaN = no sample.</summary>
     internal readonly record struct LagWindow(DateTime At, long Msgs, double Src, double Hop, double Del, double SrcMax,
-        double StallMaxMs = 0, double GcPauseMs = 0);
+        double StallMaxMs = 0, double GcPauseMs = 0, long Stale = 0);
+
+    internal const double StaleSec = 120;
 
     // Written under _processGate (Process is always called under it in production, and on one
     // thread in tests); swapped out by SampleLag under _lagLock.
@@ -102,9 +109,13 @@ partial class TbfmBridge
         {
             if (!_lagCur.TryGetValue(key, out var a)) _lagCur[key] = a = new LagAcc();
             a.N++;
+            if (del is { } d) { a.DelN++; a.DelSum += d; }
+            // Without a sender stamp the whole age is all there is to judge by.
+            if ((hop ?? src) > StaleSec * 1000) { a.Stale++; return; }
+            a.SrcN++;
             a.SrcSum += src;
             if (src > a.SrcMax) a.SrcMax = src;
-            if (hop is { } h && del is { } d) { a.HopN++; a.HopSum += h; a.DelSum += d; }
+            if (hop is { } h) { a.HopN++; a.HopSum += h; }
         }
     }
 
@@ -125,11 +136,11 @@ partial class TbfmBridge
                 // reporting null; the feed-wide row still records the empty window.
                 if (a.N == 0 && key != AllCenters) continue;
                 var w = new LagWindow(now, a.N,
-                    a.N > 0 ? a.SrcSum / a.N / 1000.0 : double.NaN,
+                    a.SrcN > 0 ? a.SrcSum / a.SrcN / 1000.0 : double.NaN,
                     a.HopN > 0 ? a.HopSum / a.HopN / 1000.0 : double.NaN,
-                    a.HopN > 0 ? a.DelSum / a.HopN / 1000.0 : double.NaN,
-                    a.N > 0 ? a.SrcMax / 1000.0 : double.NaN,
-                    stall, gcMs);
+                    a.DelN > 0 ? a.DelSum / a.DelN / 1000.0 : double.NaN,
+                    a.SrcN > 0 ? a.SrcMax / 1000.0 : double.NaN,
+                    stall, gcMs, a.Stale);
                 if (!_lagHist.TryGetValue(key, out var h)) _lagHist[key] = h = new List<LagWindow>();
                 h.Add(w);
                 if (h.Count > LagHistoryLen) h.RemoveRange(0, h.Count - LagHistoryLen);
@@ -153,7 +164,7 @@ partial class TbfmBridge
             return new
             {
                 windows = h.Count,
-                msgs = last.Msgs,
+                msgs = last.Msgs, staleMsgs = last.Stale,
                 totalSec = R(last.Src), upstreamSec = R(last.Hop), deliverySec = R(last.Del),
                 totalFloorSec = R(Min(w => w.Src)), totalPeakSec = R(Max(w => w.Src)),
                 upstreamFloorSec = R(Min(w => w.Hop)), upstreamPeakSec = R(Max(w => w.Hop)),
@@ -169,13 +180,14 @@ partial class TbfmBridge
                 note = "totalSec = receipt - envTime (the center's TBFM). upstreamSec = SCDS SenderTimestamp - envTime " +
                        "(FAA side). deliverySec = receipt - SenderTimestamp (broker, network, our receivers). " +
                        "stallMaxMs = the longest this process went unscheduled in the window; gcPauseMs = its GC pauses. " +
+                       "staleMsgs = messages stamped over 2 min before SCDS published them, left out of total and upstream. " +
                        "Means over 10 s windows; floor/peak over the retained windows.",
                 feed = Summary(all),
                 centers = _lagHist.Where(kv => kv.Key != AllCenters).OrderBy(kv => kv.Key)
                     .Select(kv => new { ctr = kv.Key, lag = Summary(kv.Value) }).ToArray(),
                 history = all.Select(w => new
                 {
-                    at = w.At.ToString("HH:mm:ss"), msgs = w.Msgs,
+                    at = w.At.ToString("HH:mm:ss"), msgs = w.Msgs, staleMsgs = w.Stale,
                     totalSec = R(w.Src), upstreamSec = R(w.Hop), deliverySec = R(w.Del),
                     stallMaxMs = R(w.StallMaxMs), gcPauseMs = R(w.GcPauseMs),
                 }).ToArray(),

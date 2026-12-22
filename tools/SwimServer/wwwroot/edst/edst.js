@@ -166,7 +166,7 @@
     const aclRows = new Map();
     const depRows = new Map();
     let aclLoaded = false, depLoaded = false;
-    let aclMeta = null;
+    let aclMeta = null, aclOld = false;
     let selected = null;            // { list: 'acl'|'dep', gufi }
     const letter = (f) => EramCodes.handoff(FAC, f);
     const readouts = [];            // FP readouts in the Plans Display, newest first
@@ -179,9 +179,13 @@
     // does not carry (SIGMETs, NOTAMs, GI messages, channel status, outages, winds aloft grid, the
     // UA, flight events) are drawn but grayed. The sector id and SIGN OFF are ours, not
     // ERAM's (a real position signs on at the console), and sit at the end of the MORE row.
+    // The manual's palette (edst.css :root) for what is drawn on a canvas.
+    const PAL = (() => {
+        const cs = getComputedStyle(document.documentElement), v = (k) => cs.getPropertyValue('--' + k).trim();
+        return { red: v('red'), yellow: v('yellow'), brown: v('brown'), coral: v('coral'), cyanText: v('cyanText'), orange: v('orange') };
+    })();
     const tb = $('toolbar');
     const NA = {
-        not: 'NOTAMs are not on our SWIM feeds',
         ua: 'The Update Area lists ERAM update messages, which are not on our SWIM feeds',
         status: 'Channel status is ERAM-internal', outage: 'Service outages are ERAM-internal',
         fel: 'Flight events are not on our SWIM feeds',
@@ -195,23 +199,23 @@
         const shown = (id) => S.views[id] && !S.views[id].hidden ? 'shown' : '';
         const row1 =
             btn('arrow', S.tbBottom ? '&#8593;' : '&#8595;', 'arrow', 'Move the toolbar') +
-            btn('more', 'MORE', S.tbMore ? 'shown' : '', 'Show or hide the second toolbar row') +
+            btn('more', 'MORE', 'more ' + (S.tbMore ? 'shown' : ''), 'Show or hide the second toolbar row') +
             btn('acl', `ACL<span class="n">${aclN}</span>`, shown('acl')) +
             btn('dep', `DEP<span class="n">${depN}</span>`, shown('dep')) +
             btn('gpd', 'GPD', shown('gpd'), 'Graphic Plan Display') +
             btn('plans', 'PLANS', shown('plans') + (readouts.length || trials.length ? '' : ' empty'), 'Plans Display') +
             btn('wx', 'WX<br>REPORT', 'two ' + shown('wx'), 'Weather Station Report (METARs)') +
-            sigButton() + notButton() + giButton() + na('ua', 'UA') +
+            sigButton() + notButton() + giButton() + na('ua', 'UA', 'c') +
             btn('keepall', 'KEEP<br>ALL', 'two ' + (S.keepAll ? 'on' : '')) +
             `<div class="tbgap"></div>` +
-            na('status', 'STATUS') + na('outage', 'OUTAGE') +
+            na('status', 'STATUS', 'c') + na('outage', 'OUTAGE', 'c') +
             `<div class="tb static clock" id="clock"></div>` +
             btn('nonadsb', 'NON-<br>ADSB', 'two ' + (S.nonAdsb ? 'on' : ''), 'Show the coral A for flights whose plan has no ADS-B out') +
             `<div class="tb static two msg">MSG<br>WAIT</div>`;
         const row2 = !S.tbMore ? '' :
             btn('wind', 'WIND', shown('wind') + (windOld() ? ' old' : ''), 'Wind Grid Display (winds aloft)') +
             btn('as', 'ALTIM<br>SET', 'two ' + shown('as'), 'Altimeter Settings') +
-            btn('mca', 'MCA', shown('mca'), 'Message Composition Area') + btn('ra', 'RA', shown('ra'), 'Response Area') + na('fel', 'FEL') +
+            btn('mca', 'MCA', 'c ' + shown('mca'), 'Message Composition Area') + btn('ra', 'RA', 'c ' + shown('ra'), 'Response Area') + na('fel', 'FEL', 'c') +
             `<div class="tbgap"></div>` +
             btn('sector', `${esc(FAC)} ${esc(SEC.padStart(2, '0'))}`, 'static ours', aclMeta && aclMeta.sectors
                 ? `Sectors on this list: ${aclMeta.sectors.join(' ')}` + (aclMeta.aixm ? ` (AIXM ${aclMeta.aixm.slice(11, 16)}Z)` : '')
@@ -221,6 +225,7 @@
             btn('signoff', 'SIGN OFF', 'ours', 'Not an ERAM toolbar button: pick another position');
         tb.innerHTML = `<div class="tbrow">${row1}</div>` + (row2 ? `<div class="tbrow r2">${row2}</div>` : '');
         tick();
+        document.documentElement.style.setProperty('--tbh', tb.offsetHeight + 'px');
     }
     function tick() {
         const c = $('clock');
@@ -257,6 +262,7 @@
         tb.classList.toggle('bottom', S.tbBottom);
         document.body.classList.toggle('tb-bottom', S.tbBottom);
         document.body.classList.toggle('tb-more', !!S.tbMore);
+        document.documentElement.style.setProperty('--tbh', tb.offsetHeight + 'px');
     }
 
     // ── Views ──────────────────────────────────────────────────────────────
@@ -283,7 +289,15 @@
         // Focus follows the cursor (TI 6110.101 2.3).
         v.addEventListener('mouseenter', () => { for (const o of Object.values(views)) o.classList.toggle('focus', o === v); });
         v.addEventListener('mouseleave', () => v.classList.remove('focus'));
-        v.addEventListener('mousedown', () => { v.style.zIndex = ++zTop; }, true);
+        // Raising (2.3): a press on the title bar, the side edges or the bottom edge brings the view
+        // to the front. A pick inside the view acts on what it hits and leaves the stack alone; the
+        // actions the manual says raise a view (Show, a readout, a toolbar button) raise it themselves.
+        v.addEventListener('mousedown', (e) => {
+            const r = v.getBoundingClientRect(), E = 6;
+            if (e.target.closest('.vtitle') || e.target === v || e.clientX - r.left < E || r.right - e.clientX < E || r.bottom - e.clientY < E) v.style.zIndex = ++zTop;
+        }, true);
+        // Where a view opens: see placeOnOpen().
+        new MutationObserver(() => { if (!v.hidden) requestAnimationFrame(() => placeOnOpen(id)); }).observe(v, { attributes: true, attributeFilter: ['hidden'] });
         // Title bar (TI 6110.101 2.2-2.3, 4.1.1, 5.1.1): the view minimize (-) at the left closes
         // the view; at the right the minimize and maximize/restore buttons. A minimized view comes
         // back from its toolbar button, which also raises and lowers it (2.3).
@@ -296,12 +310,18 @@
                 g.max = { left: v.style.left, top: v.style.top, width: v.style.width, height: v.style.height };
                 Object.assign(v.style, { left: '0px', top: '0px', width: desk.clientWidth + 'px', height: desk.clientHeight + 'px' });
             }
+            g.moved = true;
             remember(id);
         });
         // Move by the title bar (shared WinMgr). Stacking stays ours: raise on press, Lower pick.
         // Positions are kept per sector in S.views by remember(), not in WinMgr's store.
-        WinMgr.makeMovable(v, { handle: '.vtitle', raise: false, onMove: () => remember(id) });
-        new ResizeObserver(() => remember(id)).observe(v);
+        WinMgr.makeMovable(v, { handle: '.vtitle', raise: false, onMove: () => { g.moved = true; remember(id); } });
+        new ResizeObserver(() => {
+            // A big view whose size changed without us setting it was resized by its edges: from now
+            // on it keeps the user's place and size rather than its default slot.
+            if (!small && !v.hidden && !placing && g.w && (Math.abs(v.offsetWidth - g.w) > 2 || Math.abs(v.offsetHeight - g.h) > 2) && SLOT[id]) g.moved = true;
+            remember(id);
+        }).observe(v);
         if (small) {
             // TI 6110.101 ch. 11-12: these views have M, the title and the minimize pick only.
             const t = v.querySelector('.vtitle');
@@ -309,7 +329,79 @@
             t.insertAdjacentHTML('afterbegin', '<span class="mm" title="View menu" data-nodrag>M</span>');
             t.appendChild(t.querySelector('.min'));
         }
+        else if (id === 'acl' || id === 'dep' || id === 'plans') attachBars(v);
+        if (/\bmenuv\b/.test(cls || '')) v.querySelectorAll('.vtitle .min, .vtitle .icn, .vtitle .max').forEach((n) => n.remove());
         return v;
+    }
+    // Scroll bars (Figs 3-1, 3-3, 4-1): the vertical one on the left of the list, the horizontal one
+    // along the bottom; each a gray frame with outline arrows at the ends and an outlined thumb.
+    // Drawn here, over a list whose own bars are hidden, because a browser puts its bar on the right.
+    const TRI = { up: '8,2 14,13 2,13', down: '2,3 14,3 8,14', left: '2,8 13,2 13,14', right: '3,2 3,14 14,8' };
+    const triSvg = (k) => `<svg viewBox="0 0 16 16"><polygon points="${TRI[k]}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+    function attachBars(v) {
+        const body = v.querySelector('.vbody');
+        body.classList.add('cs');
+        const mk = (dir) => {
+            const el = document.createElement('div');
+            el.className = 'sb sb' + dir;
+            el.dataset.nodrag = '';
+            const [a, z] = dir === 'v' ? ['up', 'down'] : ['left', 'right'];
+            el.innerHTML = `<span class="sba" data-d="-1">${triSvg(a)}</span><span class="sbt"><span class="sbth"></span></span><span class="sba" data-d="1">${triSvg(z)}</span>`;
+            v.appendChild(el);
+            return el;
+        };
+        const sv = mk('v'), sh = mk('h');
+        const lineV = () => 22, lineH = () => 8 * 4;
+        const place = () => {
+            const top = body.offsetTop, h = body.clientHeight;
+            Object.assign(sv.style, { top: top + 'px', height: h + 'px' });
+            Object.assign(sh.style, { top: (top + h + 2) + 'px' });
+            for (const [el, pos, size, full] of [[sv, body.scrollTop, body.clientHeight, body.scrollHeight], [sh, body.scrollLeft, body.clientWidth, body.scrollWidth]]) {
+                const t = el.querySelector('.sbt'), th = el.querySelector('.sbth');
+                const span = el === sv ? t.clientHeight : t.clientWidth;
+                const len = Math.max(16, Math.min(1, size / Math.max(1, full)) * span);
+                const off = full > size ? (pos / (full - size)) * (span - len) : 0;
+                if (el === sv) Object.assign(th.style, { top: off + 'px', height: len + 'px' });
+                else Object.assign(th.style, { left: off + 'px', width: len + 'px' });
+            }
+        };
+        body.addEventListener('scroll', place);
+        new ResizeObserver(place).observe(body);
+        new MutationObserver(place).observe(body, { childList: true });
+        const wire = (el, vert) => {
+            el.addEventListener('mousedown', (e) => {
+                e.stopPropagation(); e.preventDefault();
+                const arrow = e.target.closest('.sba');
+                if (arrow) {
+                    // Left: one line; middle: one page (Fig 3-1 has single arrows only).
+                    const d = +arrow.dataset.d, page = e.button === 1;
+                    if (vert) body.scrollTop += d * (page ? body.clientHeight : lineV());
+                    else body.scrollLeft += d * (page ? body.clientWidth : lineH());
+                    return;
+                }
+                const th = el.querySelector('.sbth');
+                if (e.target === th) {
+                    const start = vert ? e.clientY : e.clientX, s0 = vert ? body.scrollTop : body.scrollLeft;
+                    const t = el.querySelector('.sbt'), span = vert ? t.clientHeight : t.clientWidth;
+                    const full = vert ? body.scrollHeight - body.clientHeight : body.scrollWidth - body.clientWidth;
+                    const len = vert ? th.offsetHeight : th.offsetWidth;
+                    const move = (ev) => {
+                        const k = ((vert ? ev.clientY : ev.clientX) - start) / Math.max(1, span - len);
+                        if (vert) body.scrollTop = s0 + k * full; else body.scrollLeft = s0 + k * full;
+                    };
+                    const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+                    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+                    return;
+                }
+                // The track pages toward the click.
+                const r = th.getBoundingClientRect();
+                const before = vert ? e.clientY < r.top : e.clientX < r.left;
+                if (vert) body.scrollTop += (before ? -1 : 1) * body.clientHeight;
+                else body.scrollLeft += (before ? -1 : 1) * body.clientWidth;
+            });
+        };
+        wire(sv, true); wire(sh, false);
+        requestAnimationFrame(place);
     }
     function rememberNow(id) {
         const v = views[id], g = S.views[id];
@@ -332,36 +424,134 @@
         zTop = Math.max(...Object.values(views).map((o) => +o.style.zIndex));
     }
 
+    // ── Where views open (TI 6110.101 2.3, 16.12) ─────────────────────────
+    // The manual gives ERAM windows "a logical default position that allows easy access to all
+    // windows" and no coordinates, so the slots are ours, in fractions of the screen so that they
+    // tile whatever the monitor: the Aircraft List over the Departure List on the left, the GPD (or
+    // the Wind Grid) over the Plans Display on the right, and a band along the bottom kept for the
+    // MCA and RA. A view the user has moved or resized keeps the user's place (g.moved) until UU R.
+    const SLOT = {
+        acl: [0, 0, 0.62, 0.6], dep: [0, 0.6, 0.62, 0.4],
+        gpd: [0.62, 0, 0.38, 0.6], wind: [0.62, 0, 0.38, 0.6], plans: [0.62, 0.6, 0.38, 0.4],
+    };
+    // The small text views (WX, ALTIM SET, SIG, NOT, GI, Airspace Status) open in the first free
+    // place, top right first, so that a new one never lands on another; the menu windows (Plan
+    // Options menus, Route Menu, templates) open beside the pick that called them.
+    const MENUV = new Set(['route', 'pm', 'tmpl', 'eqp', 'gfx']);
+    let placing = false;
+    let lastPick = null;
+    document.addEventListener('mousedown', (e) => { lastPick = { x: e.clientX, y: e.clientY }; }, true);
+    // Measured once (at start, on a window resize and on UU R), so that an RA that grows with its
+    // messages does not shift the slots of the views opened after it.
+    let bandCache = 0;
+    function bandH(fresh) {
+        if (bandCache && !fresh) return bandCache;
+        const m = views.mca, r = views.ra;
+        const h = (m && !m.hidden ? m.offsetHeight + 8 : 0) + (r && !r.hidden ? r.offsetHeight + 8 : 0) + 8;
+        bandCache = Math.max(desk.clientHeight * 0.15, Math.min(desk.clientHeight * 0.4, h));
+        return bandCache;
+    }
+    function slotRect(id) {
+        const W = desk.clientWidth, H = desk.clientHeight - bandH(), [fx, fy, fw, fh] = SLOT[id], gap = 4;
+        return { x: Math.round(fx * W) + (fx ? gap : 0), y: Math.round(fy * H) + (fy ? gap : 0),
+            w: Math.round(fw * W) - gap, h: Math.round(fh * H) - gap };
+    }
+    function setRect(id, r) {
+        const v = views[id], g = S.views[id];
+        placing = true;
+        v.style.left = r.x + 'px'; v.style.top = r.y + 'px';
+        if (r.w) { v.style.width = r.w + 'px'; v.style.height = r.h + 'px'; g.w = r.w; g.h = r.h; }
+        g.x = r.x; g.y = r.y;
+        requestAnimationFrame(() => { placing = false; });
+    }
+    const boxOf = (v) => ({ x: v.offsetLeft, y: v.offsetTop, w: v.offsetWidth, h: v.offsetHeight });
+    const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    function freeSpot(id, w, h, avoid) {
+        const W = desk.clientWidth, H = desk.clientHeight, step = 12;
+        const others = Object.entries(views).filter(([k, o]) => k !== id && !o.hidden && avoid(k)).map(([, o]) => boxOf(o));
+        // Top right first, down the column, then one column further left.
+        for (let x = W - w; x >= 0; x -= step) {
+            for (let y = 0; y + h <= H; y += step) {
+                const b = { x, y, w, h };
+                if (!others.some((o) => hits(o, b))) return b;
+            }
+        }
+        return null;
+    }
+    function placeOnOpen(id) {
+        const v = views[id], g = S.views[id];
+        if (!v || v.hidden || g.moved || g.max || id === 'mca' || id === 'ra') return;
+        const W = desk.clientWidth, H = desk.clientHeight;
+        if (!W || !H) return;
+        if (SLOT[id]) { setRect(id, slotRect(id)); return; }
+        const w = v.offsetWidth, h = v.offsetHeight;
+        if (MENUV.has(id)) {
+            const d = desk.getBoundingClientRect(), p = lastPick || { x: d.left + W / 3, y: d.top + H / 4 };
+            setRect(id, { x: Math.max(0, Math.min(W - w, p.x - d.left + 12)), y: Math.max(0, Math.min(H - h, p.y - d.top + 12)) });
+            return;
+        }
+        // A text view: clear of every open view if there is room, else clear of the other text views
+        // and the MCA/RA, else stepped down from the top right corner.
+        const spot = freeSpot(id, w, h, () => true) ||
+            freeSpot(id, w, h, (k) => !SLOT[k]) ||
+            { x: Math.max(0, W - w - 24 * Object.values(views).filter((o) => !o.hidden).length), y: 0 };
+        setRect(id, spot);
+    }
+    // A view the user never moved follows the screen when the window, or the toolbar (MORE, the
+    // up/down arrow), changes the room it has.
+    let relayT = 0;
+    new ResizeObserver(() => {
+        clearTimeout(relayT);
+        relayT = setTimeout(() => { mcaRaPlace(); bandH(true); for (const id of Object.keys(SLOT)) if (views[id] && !views[id].hidden && !S.views[id].moved && !S.views[id].max) setRect(id, slotRect(id)); save(); }, 150);
+    }).observe(desk);
+
     // ── Menus ──────────────────────────────────────────────────────────────
     const menu = $('menu');
-    function openMenu(anchor, title, items, exit) {
-        menu.innerHTML = `<div class="mt">${esc(title)}</div>` + items.map((it, i) =>
-            it === '-' ? '<div class="msep"></div>'
-                : it.input ? `<div class="mi inp ${it.off ? 'off' : ''}" data-i="${i}">${esc(it.label)}` +
-                    `<input data-i="${i}" value="${esc(it.input.value)}" size="${it.input.size || 7}" maxlength="${it.input.max || 7}" spellcheck="false"${it.off ? ' disabled' : ''}></div>`
-                : `<div class="mi ${it.on ? 'on' : ''} ${it.off ? 'off' : ''}" data-i="${i}">${esc(it.label)}</div>`).join('') +
-            // GPD menus close with an Exit button (Figs 5-10, 5-11).
-            (exit ? '<div class="mx"><span class="mexit">Exit</span></div>' : '');
-        // A typed field (Enter applies it; the item keeps the menu open by re-opening it).
-        for (const inp of menu.querySelectorAll('input')) {
-            inp.addEventListener('keydown', (e) => {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                const it = items[+inp.dataset.i];
-                if (it.input.set(inp.value.trim().toUpperCase()) === false) { inp.classList.add('bad'); return; }
-                menu.hidden = true;
-                it.act && it.act();
-            });
-        }
+    // A pop-up menu (Figs 3-23, 3-34, 3-35, 3-43): an aqua title, an optional line under it (the
+    // entry's CID and ACID), then the options. Items marked radio (a diamond) or check (a box) are
+    // choices that take effect on OK (Figs 3-34, 3-43); exit adds the Exit button (Figs 3-23, 5-10).
+    function openMenu(anchor, title, items, exit, sub) {
+        const choice = items.some((it) => it && (it.radio || it.check));
+        const mark = (it) => it.radio ? `<span class="mk">${it.on ? '&#9670;' : '&#9671;'}</span>` : it.check ? `<span class="mk ck">${it.on ? '&#10003;' : ''}</span>` : '';
+        const draw = () => {
+            menu.innerHTML = `<div class="mt">${esc(title)}</div>` + (sub ? `<div class="msub">${esc(sub)}</div>` : '') + items.map((it, i) =>
+                it === '-' ? '<div class="msep"></div>'
+                    : it.input ? `<div class="mi inp ${it.off ? 'off' : ''}" data-i="${i}">${esc(it.label)}` +
+                        `<input data-i="${i}" value="${esc(it.input.value)}" size="${it.input.size || 7}" maxlength="${it.input.max || 7}" spellcheck="false"${it.off ? ' disabled' : ''}></div>`
+                    : `<div class="mi ${it.on && !it.radio && !it.check ? 'on' : ''} ${it.off ? 'off' : ''} ${it.radio || it.check ? 'rc' : ''}" data-i="${i}">${mark(it)}${esc(it.label)}</div>`).join('') +
+                (choice ? '<div class="mx two"><span class="mok">OK</span><span class="mexit">Exit</span></div>'
+                    : exit ? '<div class="mx"><span class="mexit">Exit</span></div>' : '');
+            // A typed field (Enter applies it; the item keeps the menu open by re-opening it).
+            for (const inp of menu.querySelectorAll('input')) {
+                inp.addEventListener('keydown', (e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    const it = items[+inp.dataset.i];
+                    if (it.input.set(inp.value.trim().toUpperCase()) === false) { inp.classList.add('bad'); return; }
+                    menu.hidden = true;
+                    it.act && it.act();
+                });
+            }
+        };
+        draw();
         const r = anchor.getBoundingClientRect();
         menu.style.left = Math.min(r.left, innerWidth - 200) + 'px';
         menu.style.top = (r.bottom + 2) + 'px';
         menu.hidden = false;
         menu.onclick = (e) => {
             if (e.target.closest('.mexit')) { menu.hidden = true; return; }
+            if (e.target.closest('.mok')) {
+                menu.hidden = true;
+                for (const it of items) if (it && it.check && it.set) it.set(!!it.on);
+                const pick = items.find((it) => it && it.radio && it.on);
+                if (pick && pick.act) pick.act();
+                return;
+            }
             const el = e.target.closest('.mi');
             if (!el || el.classList.contains('off') || el.classList.contains('inp')) return;
             const it = items[+el.dataset.i];
+            if (it.radio) { for (const o of items) if (o && o.radio === it.radio) o.on = o === it; draw(); return; }
+            if (it.check) { it.on = !it.on; draw(); return; }
             menu.hidden = true;
             it.act && it.act();
         };
@@ -381,15 +571,15 @@
     }
     function optionsMenu(anchor) {
         openMenu(anchor, 'Options Menu', [
-            { label: 'Display Coordination Column', off: true },
-            { label: 'Track Delete Option', off: true },
-            { label: 'IAFDOF Manual', on: S.acl.iafdof, act: () => { S.acl.iafdof = !S.acl.iafdof; save(); renderAcl(); } },
-            { label: 'Non-RVSM Indicator', on: S.acl.nrvsm, act: () => { S.acl.nrvsm = !S.acl.nrvsm; save(); renderAcl(); } },
+            { label: 'Display Coordination Menu', check: true, off: true },
+            { label: 'Track Delete', check: true, off: true },
+            { label: 'IAFDOF Manual', check: true, on: S.acl.iafdof, set: (v) => { S.acl.iafdof = v; save(); renderAcl(); } },
+            { label: 'Non-RVSM Indicator', check: true, on: S.acl.nrvsm, set: (v) => { S.acl.nrvsm = v; save(); renderAcl(); } },
             '-',
             // Not ERAM options: links to the ERAM scope window (station link, ours).
-            { label: 'R-Side: Show Trial Plans', on: S.link.trial, act: () => { S.link.trial = !S.link.trial; save(); sendTrial(true); } },
-            { label: 'R-Side: Fix Pick = Direct-To', on: S.link.fixPick, act: () => { S.link.fixPick = !S.link.fixPick; save(); } },
-            { label: 'R-Side: Follow Flight Picks', on: S.link.pick, act: () => { S.link.pick = !S.link.pick; save(); } },
+            { label: 'R-Side: Show Trial Plans', check: true, on: S.link.trial, set: (v) => { S.link.trial = v; save(); sendTrial(true); } },
+            { label: 'R-Side: Fix Pick = Direct-To', check: true, on: S.link.fixPick, set: (v) => { S.link.fixPick = v; save(); } },
+            { label: 'R-Side: Follow Flight Picks', check: true, on: S.link.pick, set: (v) => { S.link.pick = v; save(); } },
         ]);
     }
 
@@ -492,7 +682,7 @@
     function aclTitle() {
         const sort = (S.acl.sectorFirst ? 'Sector/' : '') + SORT_NAMES[S.acl.sort];
         acl.querySelector('.tt').textContent =
-            `Aircraft List        ${sort}        ${S.acl.manual ? 'Manual' : 'Automatic'}`;
+            `${aclOld ? 'OLD ' : ''}Aircraft List        ${sort}        ${S.acl.manual ? 'Manual' : 'Automatic'}`;
     }
     function aclMenu() {
         const m = acl.querySelector('.vmenu');
@@ -514,15 +704,12 @@
         const a = b.dataset.a;
         if (a === 'sort') {
             const set = (k) => () => { S.acl.sort = k; save(); renderAcl(); };
+            const rad = (k, label) => ({ label, radio: 's', on: S.acl.sort === k, act: set(k) });
             openMenu(b, 'Sort Menu', [
-                { label: 'Sector/Non-Sector', on: S.acl.sectorFirst, act: () => { S.acl.sectorFirst = !S.acl.sectorFirst; save(); renderAcl(); } },
+                { label: 'Sector/Non-Sector', check: true, on: S.acl.sectorFirst, set: (v) => { S.acl.sectorFirst = v; save(); renderAcl(); } },
                 '-',
-                { label: 'ACID', on: S.acl.sort === 'acid', act: set('acid') },
-                { label: 'Boundary Time', on: S.acl.sort === 'boundary', act: set('boundary') },
-                { label: 'Conflict Status', on: S.acl.sort === 'cstat', act: set('cstat') },
-                { label: 'Conflict Time', on: S.acl.sort === 'ctime', act: set('ctime') },
-                { label: 'Destination', on: S.acl.sort === 'dest', act: set('dest') },
-                { label: 'Sector-by-Sector', on: S.acl.sort === 'sector', act: set('sector') },
+                rad('acid', 'ACID'), rad('boundary', 'Boundary Time'), rad('cstat', 'Conflict Status'),
+                rad('ctime', 'Conflict Time'), rad('dest', 'Destination'), rad('sector', 'Sector-by-Sector'),
             ]);
         } else if (a === 'post') {
             S.acl.manual = !S.acl.manual;
@@ -549,7 +736,7 @@
     function aclAddFind() {
         const af = acl.querySelector('.vaf');
         af.innerHTML = `<span>Add/Find</span><input id="aclAdd" maxlength="10" spellcheck="false">` +
-            `<span class="fac" id="aclFac"></span><span class="note" id="aclNote"></span>`;
+            `<span class="fac" id="aclFac"></span>`;
         af.querySelector('input').addEventListener('keydown', (e) => {
             if (e.key !== 'Enter') return;
             addFind('acl', e.target.value);
@@ -729,40 +916,64 @@
         return html;
     }
 
+    // A gray rule under every third entry of an area, from the Flight ID rightward (Figs 3-1, 3-3).
+    function groups3(list, rowHtml) {
+        return list.map((r, i) => rowHtml(r) + ((i + 1) % 3 === 0 && i + 1 < list.length ? '<div class="rule3"></div>' : '')).join('');
+    }
     function renderAcl() {
         aclTitle(); aclMenu(); aclHeader();
         const body = acl.querySelector('.vbody');
+        body.style.setProperty('--adw', S.nonAdsb ? '2ch' : '0ch');
         if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
         const rows = liveRows(aclRows, S.ent);
         if (!rows.length) {
             body.innerHTML = `<div class="empty">${aclLoaded ? 'No flights for this sector.' : 'Loading...'}</div>`;
         } else {
             const { sp, nm, vfr, mn } = areas(rows, S.ent, cmpAcl);
-            let html = sp.map(aclRowHtml).join('');
+            const area = (list) => groups3(list, aclRowHtml);
+            let html = area(sp);
             if (sp.length) html += '<div class="sep-special"></div>';
-            html += nm.map(aclRowHtml).join('');
+            html += area(nm);
             if (vfr.length && nm.length) html += '<div class="sep-vfr"></div>';
-            html += vfr.map(aclRowHtml).join('');
-            if (S.acl.manual) html += '<div class="sep-manual"></div>' + mn.map(aclRowHtml).join('');
-            else html += mn.map(aclRowHtml).join('');
+            html += area(vfr);
+            if (S.acl.manual) html += '<div class="sep-manual"></div>' + area(mn);
+            else html += area(mn);
             const st = body.scrollTop;
             body.innerHTML = html;
             body.scrollTop = st;
         }
-        // Facilities: the other centers this list hands to or receives from.
-        const facs = new Set();
+        // Facilities (3.1.3): the neighboring centers ERAM talks to, listed by center id under their
+        // handoff letters; all are up here, so none is gray. Neighbors are the centers whose
+        // boundary touches this one, plus any this list hands to or receives from.
+        const facs = new Set(neighborCenters());
         for (const r of rows) for (const u of [r.ctl, r.ho]) {
             const f = (u || '').split('/')[0];
-            if (f && f !== FAC && /^Z[A-Z]{2}$/.test(f)) facs.add(letter(f) || f);
+            if (f && f !== FAC && /^Z[A-Z]{2}$/.test(f)) facs.add(f);
         }
         const fe = $('aclFac');
-        if (fe) fe.innerHTML = facs.size ? 'Facilities: ' + [...facs].sort().map((x) => `<b>${esc(x)}</b>`).join('') : '';
-        const note = $('aclNote');
-        if (note && aclMeta) {
+        if (fe) fe.innerHTML = 'Facilities: ' + [...facs].sort().map((f) => `<b title="${esc(f)}">${esc(letter(f) || f)}</b>`).join('');
+        const af = acl.querySelector('.vaf');
+        if (af && aclMeta) {
             const pr = aclMeta.probe;
-            note.textContent = `posting ${aclMeta.ahead} min ahead` + (pr ? ` · probe: straight-line, ${pr.horizonMin} min, ${pr.redNm}/${pr.yellowNm} NM (ours, not ERAM's)` : '');
-            note.title = pr ? `Conflict probe approximation: each track projected along its SFDPS velocity, climbing or descending to its cleared altitude at ${pr.vertFpm} fpm, against ${pr.tracks} positioned IFR tracks. Conflicts below ${pr.floorFt} ft are not counted. ERAM's own probe follows the cleared route with a performance model and is not published on SWIM.` : '';
+            af.title = `Ours, not ERAM's: posting ${aclMeta.ahead} min ahead` + (pr ? `. Conflict probe approximation: each track projected along its SFDPS velocity for ${pr.horizonMin} min (red ${pr.redNm} NM, yellow ${pr.yellowNm} NM), climbing or descending to its cleared altitude at ${pr.vertFpm} fpm, against ${pr.tracks} positioned IFR tracks. Conflicts below ${pr.floorFt} ft are not counted. ERAM's own probe follows the cleared route with a performance model and is not published on SWIM.` : '');
         }
+    }
+    // Centers whose boundary shares a point with this one (ARTCC_BOUND vertices, to 0.05 degree).
+    let neighborCache = null;
+    function neighborCenters() {
+        if (neighborCache) return neighborCache;
+        if (!gpd || !gpd.bnd) return [];
+        const key = (p) => Math.round(p[0] * 20) + ',' + Math.round(p[1] * 20);
+        const mine = new Set();
+        for (const f of myBnd()) for (const r of SwimGeo.rings(f.geometry)) for (const p of r) mine.add(key(p));
+        const out = new Set();
+        for (const f of gpd.bnd.features || []) {
+            const id = bndId(f);
+            if (!id || id === FAC || out.has(id) || !/^Z[A-Z]{2}$/.test(id) || !f.geometry) continue;
+            if (SwimGeo.rings(f.geometry).some((r) => r.some((p) => mine.has(key(p))))) out.add(id);
+        }
+        neighborCache = [...out];
+        return neighborCache;
     }
 
     // ── Departure List ─────────────────────────────────────────────────────
@@ -784,12 +995,8 @@
         const a = b.dataset.a;
         if (a === 'sort') {
             const set = (k) => () => { S.dep.sort = k; save(); renderDep(); };
-            openMenu(b, 'Sort Menu', [
-                { label: 'ACID', on: S.dep.sort === 'acid', act: set('acid') },
-                { label: 'Destination', on: S.dep.sort === 'dest', act: set('dest') },
-                { label: 'Origin', on: S.dep.sort === 'origin', act: set('origin') },
-                { label: 'P-Time', on: S.dep.sort === 'ptime', act: set('ptime') },
-            ]);
+            const rad = (k, label) => ({ label, radio: 's', on: S.dep.sort === k, act: set(k) });
+            openMenu(b, 'Sort Menu', [rad('acid', 'ACID'), rad('dest', 'Destination'), rad('origin', 'Origin'), rad('ptime', 'P-Time')]);
         } else if (a === 'post') {
             S.dep.manual = !S.dep.manual;
             if (!S.dep.manual) for (const e of Object.values(S.dent)) if (e.area === 'manual') e.area = 'normal';
@@ -1209,23 +1416,25 @@
             { label: 'Delete', off: !!(p.r || p.y) && !e.stop, act: del },
             { label: 'Exit' },
         ];
-        openMenu(anchor, `${pad3(r.cid)} ${r.acid || ''}`, items);
+        openMenu(anchor, 'Plan Options Menu', items.filter((it) => it.label !== 'Exit'), true, `${pad3(r.cid)} ${r.acid || ''}`);
     }
 
     // ── Route Menu: Apply ATC Preferred Route (TI 6110.101 3.2.1.2) ─────────
-    const routeV = makeView('route', 'Route Menu', 'routemenu');
+    const routeV = makeView('route', 'Route Menu', 'routemenu menuv');
     routeV.querySelector('.vaf').remove();
     routeV.querySelector('.vhead').remove();
     routeV.hidden = true; S.views.route.hidden = true;
     let routeFor = null, routeTab = 'elig', routeData = null, routeFix = null;
+    // The bottom row of buttons (Figs 3-25, 3-28): Flight Data, Previous Route, TFM Reroute Menu, Exit.
     function routeMenuBar() {
         const r = routeFor;
         routeV.querySelector('.vmenu').innerHTML =
-            `<span class="mb" data-a="fd">Flight Data</span>` +
-            `<span class="mb ${r && r.prevRoute ? '' : 'off'}" data-a="prev">Previous Route</span>` +
-            `<span class="mb off" title="${esc(r && r.tfm ? 'Reroute ' + (r.tfm.name || '') + ' is an ATCSCC advisory; its pending amendment is not on SWIM' : 'No pending TFM reroute')}">TFM Reroute Menu</span>` +
-            `<span class="mb gap" data-a="exit">Exit</span>`;
+            `<span class="pb" data-a="fd">Flight Data</span>` +
+            `<span class="pb ${r && r.prevRoute ? '' : 'off'}" data-a="prev">Previous Route</span>` +
+            `<span class="pb off" title="${esc(r && r.tfm ? 'Reroute ' + (r.tfm.name || '') + ' is an ATCSCC advisory; its pending amendment is not on SWIM' : 'No pending TFM reroute')}">TFM Reroute Menu</span>` +
+            `<span class="pb" data-a="exit">Exit</span>`;
     }
+    routeV.appendChild(routeV.querySelector('.vmenu'));
     routeMenuBar();
     routeV.querySelector('.vmenu').addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-a]');
@@ -1274,11 +1483,10 @@
                 : `<div class="empty">${(routeData.prefs || []).length ? 'No eligible preferred route. See All.' : `No National Preferred Route for ${esc(r.orig)}-${esc(r.dest)}.`}</div>`;
         }
         const dep = depRows.has(r.gufi) && !aclRows.has(r.gufi);
-        // Direct-to-Fix: route fixes ahead, ten to a column (3.2.1.3).
+        // Direct-to-Fix (3.2.1.2): the route in a box, then its fixes ahead, ten to a column.
         let dct;
-        if (dep) dct = '<div class="empty">Departure List plans are not probed.</div>';
-        else if (routeFix == null) dct = '<div class="empty">Loading route...</div>';
-        else if (!routeFix.length) dct = '<div class="empty">No route fixes ahead.</div>';
+        if (dep) dct = '<div class="pmi off" title="Departure List plans are not probed">&nbsp;</div>';
+        else if (routeFix == null) dct = '<div class="pmi off">...</div>';
         else {
             const cols = [];
             for (let i = 0; i < routeFix.length; i += 10) cols.push(routeFix.slice(i, i + 10));
@@ -1286,22 +1494,24 @@
                 `<div class="dfx" data-dct="${esc(f.id)}" title="${esc(f.nm + ' NM' + (f.eta ? ', ' + f.eta + 'Z' : ''))}">${esc(f.id)}</div>`).join('') + `</div>`).join('') + `</div>`;
         }
         b.innerHTML =
-            `<div class="rmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}   ${esc(r.type || '')}   ${esc(r.orig || '')} &rarr; ${esc(r.dest || '')}  ${esc(r.alt || '')}</div>` +
-            `<div class="pmrow"><span class="pb ${dep ? 'off' : 'on'}">Trial Plan</span><span class="pb ${dep ? 'on ' : ''}off" title="${esc(RO)}">Amend</span>` +
-            `<span class="pb off" title="${esc(RO)}">Include PAR</span><span class="pb off" title="${esc(RO)}">Append *</span><span class="pb off" title="${esc(RO)}">Append &#8853;</span></div>` +
-            `<input class="rmin" maxlength="60" spellcheck="false" placeholder="direct-to fix, then Enter"${dep ? ' disabled' : ''}>` +
-            `<div class="rmh">ATC Intended Route</div>` +
-            `<div class="rmbox">${esc(fieldRoute(r))}</div>` +
-            `<div class="rmh">Direct-to-Fix</div>${dct}` +
-            `<div class="rmh">Apply ATC Preferred Route</div>` +
-            `<div class="rmtabs"><span data-tab="elig" class="${routeTab === 'elig' ? 'on' : ''}">Eligible</span>` +
-            `<span data-tab="all" class="${routeTab === 'all' ? 'on' : ''}">All</span></div>` +
-            `<div class="rml">${list}</div>` +
-            `<div class="rmn">National Preferred Routes stand in for facility APRs. Selecting one draws it on the GPD as a trial plan; nothing is amended (SWIM is read only).</div>`;
+            `<div class="pmid">${esc(r.acid || '')} ${esc(r.type || '')}</div>` +
+            `<div class="pmrow pmsplit rmtop"><span class="pb ${dep ? 'off' : 'on'}">Trial Plan</span><span class="pb off" title="${esc(RO)}">Amend</span></div>` +
+            `<input class="rmin" maxlength="60" spellcheck="false" value="${esc(fieldRoute(r))}" title="Type a fix and press Enter for a direct-to trial"${dep ? ' disabled' : ''}>` +
+            `<div class="hrule"></div>` +
+            `<div class="rmck off" title="${esc(RO)}"><span class="ckb"></span>Include PAR</div>` +
+            `<div class="rmck off" title="${esc(RO)}"><span class="ckb"></span>Append *<span class="ckb sp"></span>Append &#8853;</div>` +
+            `<div class="hrule"></div>` +
+            `<div class="rmh">Direct-to-Fix</div>` +
+            `<div class="rmbox">${esc(fieldRoute(r))}</div>${dct}` +
+            `<div class="hrule"></div>` +
+            `<div class="rmh" title="National Preferred Routes stand in for facility APRs. Selecting one draws it on the GPD as a trial plan; nothing is amended (SWIM is read only).">Apply ATC Preferred Route</div>` +
+            `<div class="rmtabs"><span data-tab="elig" class="${routeTab === 'elig' ? 'on' : ''}">ELIGIBLE</span>` +
+            `<span data-tab="all" class="${routeTab === 'all' ? 'on' : ''}">ALL</span></div>` +
+            `<div class="rml">${list}</div>`;
     }
     routeV.querySelector('.vbody').addEventListener('keydown', (ev) => {
         if (ev.key !== 'Enter' || !ev.target.classList.contains('rmin') || !routeFor) return;
-        const v = ev.target.value.trim().toUpperCase();
+        const v = ev.target.value.trim().toUpperCase().split(/[.\s]+/).filter(Boolean).pop() || '';
         if (!/^[A-Z0-9]{2,12}$/.test(v)) { ev.target.select(); return; }
         runTrial(routeFor, { fix: v }, `Direct ${v}`);
     });
@@ -1340,7 +1550,7 @@
     // /api/edst/trial (our straight-line probe), posted to the Plans Display as ACID.T<n>.
     // Amend, INT and Procedure are grayed: SWIM is read only, nothing can be sent to the host.
     // Stop Probe and hold data are kept in this browser only (a real D-side sends them to ERAM).
-    const pmV = makeView('pm', '', 'pmenu');
+    const pmV = makeView('pm', '', 'pmenu menuv');
     pmV.querySelector('.vaf').remove();
     pmV.querySelector('.vhead').remove();
     pmV.querySelector('.vmenu').remove();
@@ -1393,11 +1603,17 @@
     const pmBtn = (label, a, cls, tip) =>
         `<span class="pb ${cls || ''}" ${a ? `data-pa="${a}"` : ''}${tip ? ` title="${esc(tip)}"` : ''}>${esc(label)}</span>`;
     const RO = 'SWIM is read only: nothing can be sent to ERAM';
+    // Each Plan Options menu as its figure draws it (Figs 3-24, 3-29, 3-30, 3-32, 3-54): the ACID
+    // centered under the title, buttons with gray rules (the chosen one light gray), the choices
+    // centered, Exit at the bottom right. Our notes are tooltips, not text in the menu.
+    const PM_FIG_TITLE = { alt: 'Altitude Menu', spd: 'Speed Trial Plan Menu', prev: 'Previous Route Menu', stop: 'Stop Probe Menu', hold: 'HOLD DATA MENU' };
     function renderPm() {
         const b = pmV.querySelector('.vbody');
         if (!pm) { b.innerHTML = ''; return; }
         const r = pm.r, dep = pm.list === 'dep';
-        const head = `<div class="pmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}</div>`;
+        pmV.querySelector('.tt').textContent = PM_FIG_TITLE[pm.kind];
+        pmV.dataset.kind = pm.kind;
+        const exit = `<div class="pmrow pmend">${pmBtn('Exit', 'exit')}</div>`;
         let html = '';
         if (pm.kind === 'alt') {
             const cur = curFl(r);
@@ -1405,17 +1621,17 @@
             // (the linked ERAM scope) as QZ, QQ and QQ P.
             const md = pm.mode, rb = (lbl, m, tip) => pmBtn(lbl, 'mode:' + m, (md === m ? 'on' : '') + (dep || !HOST() ? ' off' : ''), dep ? 'Not on the Departure List' : !HOST() ? NOHOST : tip);
             const hasInt = !dep && (r.interim || /T/.test(entOf(pm.list, r.gufi).amAlt || ''));
-            html = head + `<div class="pmrow">` +
+            html = `<div class="pmid">${esc(r.acid || pad3(r.cid))}</div><div class="pmrow">` +
                 pmBtn('Trial Plan', 'mode:trial', dep ? 'off' : (md === 'trial' ? 'on' : ''), dep ? 'Departure List plans are not probed (3.4)' : '') +
-                rb('Amend', 'amend', 'Amend the assigned altitude (QZ)') + rb('INT', 'int', 'Interim altitude (QQ)') +
-                rb('Procedure', 'proc', 'Procedure altitude (QQ P)') + `</div>` +
-                `<input class="pmin" data-pin="alt" maxlength="3" value="${esc(r.assigned ? Math.round(r.assigned / 100) : '')}" spellcheck="false"${dep ? ' disabled' : ''}>` +
-                `<div class="pmlist">` + altChoices(cur, 8).map((fl) => {
+                rb('Amend', 'amend', 'Amend the assigned altitude (QZ)') + rb('INT', 'int', 'Interim altitude (QQ)') + `</div>` +
+                `<div class="pmrow">${rb('Procedure', 'proc', 'Procedure altitude (QQ P)')}</div>` +
+                `<input class="pmin" data-pin="alt" maxlength="7" value="${esc(String(cur).padStart(3, '0'))}" spellcheck="false"${dep ? ' disabled' : ''}>` +
+                `<div class="pmlist">` + altChoices(cur, 5).map((fl) => {
                     const bad = r.nonRvsm && fl >= 290 && fl <= 410;
                     return `<div class="pmi ${fl === cur ? 'cur' : ''} ${bad || dep ? 'off' : ''}" data-alt="${fl}"` +
                         `${bad ? ' title="Not RVSM approved"' : ''}>${String(fl).padStart(3, '0')}</div>`;
                 }).join('') + `</div>` +
-                `<div class="pmrow">${pmBtn(md === 'proc' ? 'Delete Procedure Alt.' : 'Delete Interim Alt.', 'delint', (md === 'int' || md === 'proc') && hasInt && HOST() ? '' : 'off')}</div>`;
+                `<div class="pmi pmdel ${(md === 'int' || md === 'proc') && hasInt && HOST() ? '' : 'off'}" data-pa="delint">${md === 'proc' ? 'Delete Procedure Alt.' : 'Delete Interim Alt.'}</div>` + exit;
         } else if (pm.kind === 'spd') {
             const m = pm.mach;
             const s = String(r.spd || '').toUpperCase();
@@ -1425,56 +1641,67 @@
             const step = m ? 1 : 10;
             const vals = []; for (let i = 6; i >= -6; i--) vals.push(base + i * step);
             const fmt = (v) => (m ? 'M' + String(v).padStart(2, '0') : String(v));
-            html = head + `<div class="pmrow">` + pmBtn('Trial Plan', 'mode:trial', pm.mode === 'trial' ? 'on' : '') +
+            const shown = (v) => (m ? '0.' + String(v).padStart(2, '0') : String(v));
+            html = `<div class="pmid">${esc(r.acid || pad3(r.cid))}</div>` +
+                `<div class="pmrow">${pmBtn('Trial Plan', 'mode:trial', pm.mode === 'trial' ? 'on' : '')}` +
                 pmBtn('Amend', 'mode:amend', pm.mode === 'amend' ? 'on' : '', 'Enter the speed in the shared heading/speed data') + `</div>` +
-                `<div class="pmrow">${pmBtn('IAS', 'ias', m ? '' : 'on')}${pmBtn('MACH', 'mach', m ? 'on' : '')}</div>` +
-                `<input class="pmin" data-pin="spd" maxlength="4" value="${esc(s)}" spellcheck="false">` +
+                `<div class="pmrow pmleft"><span class="pmlbl" data-pa="${m ? 'ias' : 'mach'}" title="Switch between IAS and MACH">${m ? 'MACH:' : 'IAS:'}</span>` +
+                `<input class="pmin" data-pin="spd" maxlength="4" value="${esc(m ? '.' + base : String(base))}" spellcheck="false"></div>` +
                 `<div class="pmcols"><div class="pmlist"><div class="pmh">${m ? 'MACH Value' : 'IAS Value'}</div>` +
-                vals.map((v) => `<div class="pmi ${v === base ? 'cur' : ''}" data-spd="${fmt(v)}">${m ? '.' + String(v).padStart(2, '0') : v}</div>`).join('') +
+                vals.map((v) => `<div class="pmi ${v === base ? 'cur' : ''}" data-spd="${fmt(v)}">${shown(v)}</div>`).join('') +
                 `</div><div class="pmlist"><div class="pmh">${m ? 'MACH' : 'IAS'} Increment</div>` +
-                [5, 4, 3, 2, 1, -1, -2, -3, -4, -5].map((k) => {
+                [5, 4, 3, 2, 1, 0, -1, -2, -3, -4, -5, -6, -7].map((k) => {
+                    if (k === 0) return '<div class="pmi off">&nbsp;</div>';
                     const v = base + k * (m ? 1 : 10);
                     const lbl = m ? (k > 0 ? '+.0' : '-.0') + Math.abs(k) : (k > 0 ? '+' : '-') + Math.abs(k * 10);
                     return `<div class="pmi" data-spd="${fmt(v)}" title="${fmt(v)}">${lbl}</div>`;
-                }).join('') + `</div></div>`;
+                }).join('') + `</div></div>` + exit;
         } else if (pm.kind === 'prev') {
-            html = head + `<div class="pmrow"><span class="dim">Coordination</span>&nbsp;${esc(r.coordFix || '')} ${esc(r.coordTime || '')}</div>` +
-                `<div class="pmbox">${esc(r.prevRoute || '(no previous route)')}</div>` +
-                `<div class="pmn">The route SFDPS first published for this flight, before ATC changed it.</div>` +
-                `<div class="pmrow">${pmBtn('Apply Previous Route', null, 'off', RO)}${pmBtn('Exit', 'exit', 'gap')}</div>`;
+            const rte = String(r.prevRoute || '');
+            const lines = []; for (let i = 0; i < rte.length || i === 0; i += 50) lines.push(rte.slice(i, i + 50));
+            html = `<div class="pmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}</div>` +
+                `<div class="pmtxt">FIX ${esc((r.coordFix || '').padEnd(10))}TIME ${esc(r.coordTime || '')}</div>` +
+                `<div class="pmtxt" title="The route SFDPS first published for this flight, before ATC changed it">RTE ${lines.map(esc).join('\n    ')}</div>` +
+                `<div class="pmrow pmsplit">${pmBtn('Apply Previous Route', null, 'off', RO)}${pmBtn('Exit', 'exit')}</div>`;
         } else if (pm.kind === 'stop') {
             const fx = pm.fixes;
-            html = head + `<div class="pmlist">` +
-                `<div class="pmi" data-stop="PRESENT POSITION">PRESENT POSITION</div>` +
-                (fx == null ? '<div class="empty">Loading route...</div>'
-                    : fx.filter((f) => f.id !== r.dest).slice(0, 5).map((f, i) =>
-                        `<div class="pmi" data-stop="${esc(f.id)}">FIX ${i + 1}  ${esc(f.id)}</div>`).join('')) +
-                `</div><div class="pmn">Kept in this browser: probing of this flight stops on this list.</div>` +
-                `<div class="pmrow">${pmBtn('Exit', 'exit', 'gap')}</div>`;
+            html = `<div class="pmid b">${esc(pad3(r.cid))} ${esc(r.acid || '')}</div>` +
+                `<div class="pmrow"><span class="pb" data-stop="PRESENT POSITION" title="Kept in this browser: probing of this flight stops on this list">Present Position</span></div>` +
+                `<div class="pmlist">` + (fx == null ? '<div class="pmi off">...</div>'
+                    : fx.filter((f) => f.id !== r.dest).map((f) => `<div class="pmi b" data-stop="${esc(f.id)}">${esc(f.id)}</div>`).join('')) +
+                `</div>` + exit;
         } else if (pm.kind === 'hold') {
-            const h = pm.hd, fx = pm.fixes;
-            const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-            const legs = ['STD', '5', '10', '15', '20', '25', 'MIN'];
+            const h = pm.hd, fx = pm.fixes || [];
             const partial = (!!h.dir) !== (!!h.leg);
             const ok = !!h.fix && !partial;
-            html = head + `<div class="pmh">Location</div><div class="pmlist hold">` +
-                `<div class="pmi ${h.fix === 'PP' ? 'cur' : ''}" data-hfix="PP" data-eta="">PRESENT POSITION${r.holding ? ' <span class="dim">(holding on radar)</span>' : ''}</div>` +
-                (fx == null ? '<div class="empty">Loading route...</div>' : fx.map((f) =>
-                    `<div class="pmi ${h.fix === f.id ? 'cur' : ''}" data-hfix="${esc(f.id)}" data-eta="${esc(f.eta || '')}">${esc(f.id.padEnd(8))} ${f.eta ? esc(f.eta) : '(----)'}</div>`).join('')) +
-                `</div><div class="pmh">Direction</div><div class="pmrow">` +
-                dirs.map((d) => pmBtn(d, 'dir:' + d, h.dir === d ? 'on' : '')).join('') + `</div>` +
-                `<div class="pmh">Turns</div><div class="pmrow">${pmBtn('LT', 'turns:LT', h.turns === 'LT' ? 'on' : '')}${pmBtn('RT', 'turns:RT', h.turns === 'RT' ? 'on' : '')}</div>` +
-                `<div class="pmh">Leg Lengths</div><div class="pmrow">` +
-                legs.map((l) => pmBtn(l === 'STD' || l === 'MIN' ? l : l + ' NM', 'leg:' + l, h.leg === l ? 'on' : '')).join('') + `</div>` +
-                `<div class="pmh">EFC</div><div class="pmrow">${pmBtn('-', 'efc:-1')}<span class="efc">${esc(h.efc || '----')}</span>${pmBtn('+', 'efc:1')}</div>` +
-                `<div class="pmrow">` + pmBtn('Hold/SPA', 'hold:spa', ok ? '' : 'off') + pmBtn('Hold', 'hold:hold', ok ? '' : 'off') +
-                pmBtn('Delete EFC', 'hold:efc', h.efc ? '' : 'off') + pmBtn('Delete Hold Instructions', 'hold:instr', h.dir || h.leg ? '' : 'off') +
-                pmBtn('Cancel Hold', 'hold:cancel', entOf(pm.list, r.gufi).hold ? '' : 'off') + pmBtn('Exit', 'exit', 'gap') + `</div>` +
-                `<div class="pmn">Hold data are kept in this browser; ERAM's hold data are not on SWIM.</div>`;
+            const fixRow = (id, eta, lbl) => `<div class="pmi ${h.fix === id ? 'cur' : ''}" data-hfix="${esc(id)}" data-eta="${esc(eta || '')}">` +
+                `<span class="hsel">${h.fix === id ? '*' : ' '}</span>${esc(lbl || (id.padEnd(7) + ' ' + (eta || '')))}</div>`;
+            const half = Math.ceil(fx.length / 2);
+            const col = (list) => list.map((f) => fixRow(f.id, f.eta)).join('');
+            const dirB = (d) => d ? pmBtn(d, 'dir:' + d, h.dir === d ? 'on' : '') : '<span class="pbsp"></span>';
+            const legB = (l) => pmBtn(l === 'STD' ? l : l + ' NM', 'leg:' + l, h.leg === l ? 'on' : '');
+            html = `<div class="pmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}${' '.repeat(6)}${esc(r.type || '')}</div>` +
+                `<div class="hsec"><div class="pmh">Location</div><div class="hcols"><div>` +
+                fixRow('PP', '', 'Present Position') + (pm.fixes == null ? '<div class="pmi off">...</div>' : col(fx.slice(0, half))) +
+                `</div><div class="hcompass" title="${r.holding ? 'Holding on radar' : ''}">${esc(h.dir || '')}</div><div>${col(fx.slice(half))}</div></div></div>` +
+                `<div class="hrule"></div><div class="hgrid">` +
+                `<div><div class="pmh">Direction</div><div class="dgrid">${['NW', 'N', 'NE', 'W', '', 'E', 'SW', 'S', 'SE'].map(dirB).join('')}</div></div>` +
+                `<div><div class="pmh">Turns</div><div class="pmrow">${pmBtn('LT', 'turns:LT', h.turns === 'LT' ? 'on' : '')}${pmBtn('RT', 'turns:RT', h.turns === 'RT' ? 'on' : '')}</div></div>` +
+                `<div><div class="pmh">Leg Lengths</div><div class="lgrid">${['STD', '15', '5', '20', '10', '25'].map(legB).join('')}</div>` +
+                `<div class="lunit"><span class="lbox"></span><span><span class="${h.leg === 'MIN' ? '' : 'on'}" data-pa="leg:${esc(h.leg && h.leg !== 'MIN' ? h.leg : 'STD')}">${h.leg === 'MIN' ? '&#9671;' : '&#9670;'} NM</span><br>` +
+                `<span data-pa="leg:MIN">${h.leg === 'MIN' ? '&#9670;' : '&#9671;'} MIN</span></span></div></div></div>` +
+                `<div class="pmrow">${pmBtn('Delete Hold Instructions', 'hold:instr', h.dir || h.leg ? '' : 'off')}</div>` +
+                `<div class="hrule"></div><div class="pmh">EFC</div>` +
+                `<div class="pmrow pmleft"><span class="efc">${esc(h.efc || '')}</span>${pmBtn('\u2212', 'efc:-1')}${pmBtn('+', 'efc:1')}</div>` +
+                `<div class="pmrow">${pmBtn('Delete EFC', 'hold:efc', h.efc ? '' : 'off')}</div>` +
+                `<div class="hrule"></div><div class="pmrow pmsplit"><span>` + pmBtn('Hold/SPA', 'hold:spa', ok ? '' : 'off') + pmBtn('Hold', 'hold:hold', ok ? '' : 'off') +
+                pmBtn('Cancel Hold', 'hold:cancel', entOf(pm.list, r.gufi).hold ? '' : 'off') + `</span>${pmBtn('Exit', 'exit')}</div>`;
+            pmV.title = "Hold data are kept in this browser; ERAM's hold data are not on SWIM.";
         }
+        if (pm.kind !== 'hold') pmV.title = '';
         b.innerHTML = html;
         const inp = b.querySelector('.pmin');
-        if (inp && !inp.disabled) inp.focus();
+        if (inp && !inp.disabled) { inp.focus(); inp.select(); }
     }
     const addMin = (hm, d) => {
         if (!/^\d{4}$/.test(hm || '')) return null;
@@ -2040,7 +2267,7 @@
         drawGpd();
         // The SIG list keeps the SIGMETs that touch this center, and the Wind Grid Display
         // centers on it, so both wait for the boundary.
-        renderSig(); drawWind(); renderToolbar();
+        renderSig(); drawWind(); renderToolbar(); renderAcl();
     }
     async function loadSectors() {
         if (gpd.sectors || !aclMeta || !aclMeta.sectors) return;
@@ -2168,7 +2395,7 @@
             }
             const list = ((r.probe || {}).list || []).filter((c) => sh.mode === 'all' || !sh.kind || c.kind === sh.kind);
             for (const c of list) {
-                const col = c.kind === 'R' ? '#ff3030' : '#f0f040';
+                const col = c.kind === 'R' ? PAL.red : PAL.yellow;
                 const [ax, ay] = P(c.at[0], c.at[1]);
                 const [bx, by] = P(c.otherAt[0], c.otherAt[1]);
                 g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.5; g.setLineDash([4, 3]);
@@ -2190,11 +2417,11 @@
             }
         }
         if (gpd.trial && gpd.trial.pts && gpd.trial.pts.length > 1) {
-            g.strokeStyle = '#00e0e0'; g.lineWidth = 1.5; g.setLineDash([8, 4]);
+            g.strokeStyle = PAL.cyanText; g.lineWidth = 1.5; g.setLineDash([8, 4]);
             g.beginPath();
             gpd.trial.pts.forEach((p, i) => { const [x, y] = P(p[0], p[1]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
             g.stroke(); g.setLineDash([]);
-            g.fillStyle = '#00e0e0';
+            g.fillStyle = PAL.cyanText;
             g.font = '11px ' + cvFont();
             for (const p of gpd.trial.pts) if (p[2]) { const [x, y] = P(p[0], p[1]); g.fillRect(x - 1.5, y - 1.5, 3, 3); g.fillText(p[2], x + 4, y - 3); }
             const p0 = gpd.trial.pts[Math.floor(gpd.trial.pts.length / 2)];
@@ -2207,7 +2434,7 @@
         const gr = gfx && !gfxV.hidden && aclRows.get(gfx.r.gufi);
         if (gr && gr.lat != null) {
             const pts = [[gr.lat, gr.lon], ...gfx.pts].map((p) => P(p[0], p[1]));
-            g.strokeStyle = '#00e0e0'; g.lineWidth = 1.5; g.setLineDash([3, 3]);
+            g.strokeStyle = PAL.cyanText; g.lineWidth = 1.5; g.setLineDash([3, 3]);
             g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
             g.lineWidth = 1;
             for (const [x, y] of pts.slice(1)) { g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.stroke(); }
@@ -2262,20 +2489,20 @@
             // Line 0
             const pr = r.probe || {};
             const ack = ackOf(r);
-            if (pr.x) { g.fillStyle = '#a0785a'; g.fillText('X X X', lx, yy); }
+            if (pr.x) { g.fillStyle = PAL.brown; g.fillText('X X X', lx, yy); }
             else {
                 const all = (k) => (pr.list || []).filter((c) => c.kind === k).every((c) => ack[c.acid + k]);
                 let cx = lx;
-                if (pr.r) { g.fillStyle = all('R') ? '#fff' : '#ff3030'; g.fillText(String(pr.r), cx, yy); }
+                if (pr.r) { g.fillStyle = all('R') ? '#fff' : PAL.red; g.fillText(String(pr.r), cx, yy); }
                 cx += 16;
-                if (pr.y) { g.fillStyle = all('Y') ? '#fff' : '#f0f040'; g.fillText(String(pr.y), cx, yy); }
+                if (pr.y) { g.fillStyle = all('Y') ? '#fff' : PAL.yellow; g.fillText(String(pr.y), cx, yy); }
             }
             yy += lh;
             g.fillStyle = '#fff';
             const idw = g.measureText(r.acid || '').width;
             if (sel) { g.fillRect(lx - 2, yy - 11, idw + 4, 14); g.fillStyle = '#000'; }
             g.fillText(r.acid || '', lx, yy);
-            if (r.nonAdsb && S.nonAdsb) { g.fillStyle = '#f08070'; g.fillText('A', lx + idw + 8, yy); }
+            if (r.nonAdsb && S.nonAdsb) { g.fillStyle = PAL.coral; g.fillText('A', lx + idw + 8, yy); }
             g.fillStyle = '#fff';
             yy += lh; g.fillText(gpdAlt(r, p), lx, yy);
             const dest = String(r.dest || '').slice(0, 4);
@@ -2573,7 +2800,7 @@
             const res = await fetch('/api/edst/acl?' + q, { cache: 'no-store' });
             const j = await res.json();
             if (!res.ok) throw new Error(j.error || res.status);
-            aclMeta = j;
+            aclMeta = j; aclOld = false;
             merge(j.flights || [], aclRows, S.ent, aclLoaded, S.acl.manual);
             aclLoaded = true;
             save();
@@ -2581,13 +2808,14 @@
             loadSectors(); gpdMenu(); drawGpd();
             if (routeFor && aclRows.has(routeFor.gufi)) routeFor = aclRows.get(routeFor.gufi);
         } catch (err) {
-            const n = $('aclNote');
-            if (n) n.textContent = 'OLD · ' + err.message;
+            // 2.2: a view whose data is old gets a yellow title bar with OLD before the title.
+            aclOld = true; aclTitle();
+            acl.querySelector('.vtitle').title = err.message;
             acl.querySelector('.vtitle').style.background = 'var(--yellow)';
         } finally {
             aclBusy = false;
         }
-        if (aclMeta) acl.querySelector('.vtitle').style.background = '';
+        if (!aclOld) acl.querySelector('.vtitle').style.background = '';
     }
     async function pollDep() {
         if (depBusy) return;
@@ -3463,8 +3691,11 @@
             date = `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())}/${d.getUTCFullYear()}`;
             time = `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
         }
-        windHead.innerHTML = `<span>Alt: ${(S.wind.alt * 100).toLocaleString('en-US')} Ft.   Date: ${date}   ` +
-            `Time: <span class="${windOld() ? 'old' : ''}" title="${w && w.source ? esc(w.source) + ', valid time' : 'Valid time'}">${time}</span></span>`;
+        // Fig 7-1: Alt and Date at the left, Time further right, the scale under them.
+        const sc = windHead.querySelector('.wscale');
+        windHead.innerHTML = `<div class="wline"><span>Alt: ${(S.wind.alt * 100).toLocaleString('en-US')} Ft.</span><span>Date: ${date}</span>` +
+            `<span class="wtime">Time: <span class="${windOld() ? 'old' : ''}" title="${w && w.source ? esc(w.source) + ', valid time' : 'Valid time'}">${time}</span></span></div>`;
+        windHead.appendChild(sc || Object.assign(document.createElement('div'), { className: 'wscale' }));
     }
     windV.querySelector('.vmenu').addEventListener('mousedown', (ev) => {
         const b = ev.target.closest('[data-a]');
@@ -3609,17 +3840,17 @@
             g.textAlign = 'left';
         }
         if (!drawn) {
-            g.fillStyle = '#e8e838'; g.font = 'bold 28px ' + fam; g.textAlign = 'center';
+            g.fillStyle = PAL.yellow; g.font = 'bold 28px ' + fam; g.textAlign = 'center';
             g.fillText(WXS.windOk === null ? 'LOADING' : 'NO WEATHER DATA', w / 2, h / 2);
             g.textAlign = 'left';
         }
-        // Scale (7.1): a bar with its ends labeled 0 and its length in NM.
-        const nm = Math.max(5, Math.round(S.wind.range / 8 / 5) * 5), px = nm * scale;
-        g.strokeStyle = '#aaa'; g.fillStyle = '#aaa'; g.lineWidth = 1; g.font = '11px ' + fam;
-        g.beginPath(); g.moveTo(12, h - 14); g.lineTo(12 + px, h - 14);
-        g.moveTo(12, h - 19); g.lineTo(12, h - 9); g.moveTo(12 + px, h - 19); g.lineTo(12 + px, h - 9);
-        g.stroke();
-        g.fillText('0', 9, h - 22); g.fillText(String(nm), 6 + px, h - 22);
+        // Scale (7.1, Fig 7-1): a bar under the indicators, its ends labeled 0 and its length in NM.
+        const nm = Math.max(5, Math.round(S.wind.range / 8 / 5) * 5), px = Math.round(nm * scale);
+        let sc = windHead.querySelector('.wscale');
+        if (!sc) { windInd(); sc = windHead.querySelector('.wscale'); }
+        sc.innerHTML = `<svg width="${px + 30}" height="20"><path d="M4 4H${4 + px}M4 1V7M${4 + px} 1V7" stroke="#c0c0c0" fill="none"/>` +
+            `<text x="2" y="18" fill="#c0c0c0" font-size="11" font-family="${esc(fam)}">0</text>` +
+            `<text x="${px}" y="18" fill="#c0c0c0" font-size="11" font-family="${esc(fam)}">${nm}</text></svg>`;
     }
     new ResizeObserver(() => drawWind()).observe(windBody);
 
@@ -3945,14 +4176,14 @@
             return ok();
         }
         if (a.length === 1 && x === 'R') {                                                       // 16.12
-            for (const id of ['acl', 'dep', 'gpd', 'plans', 'ra']) {
-                const d = DEF.views[id], v = views[id];
-                Object.assign(S.views[id], { x: d.x, y: d.y, w: d.w, h: d.h, max: null });
-                v.style.left = d.x + 'px'; v.style.top = d.y + 'px';
-                if (d.w) { v.style.width = d.w + 'px'; v.style.height = d.h + 'px'; }
-            }
+            // The lists, GPD, Plans Display and the Response Display go back to their default
+            // sizes and places; one minimized or closed takes them the next time it opens.
             S.views.ra.placed = false; S.views.mca.placed = false;
-            mcaRaPlace();
+            mcaRaPlace(); bandH(true);
+            for (const id of ['acl', 'dep', 'gpd', 'plans']) {
+                Object.assign(S.views[id], { moved: false, max: null });
+                if (!views[id].hidden) setRect(id, slotRect(id));
+            }
             return ok();
         }
         if (a.length === 1 && x === 'C') { cleanUp(aclRows, S.ent); renderAcl(); renderToolbar(); return ok(); }   // 16.13
@@ -4007,7 +4238,9 @@
         if (r && (r.cid || r.acid)) mca.appendWord(r.cid ? pad3(r.cid) : r.acid);
     }, true);
     mcaRaStyle(); mcaRender();
-    requestAnimationFrame(mcaRaPlace);
+    // First the MCA and RA (their band sets the others' slots), then every open view that keeps its
+    // default place.
+    requestAnimationFrame(() => { mcaRaPlace(); bandH(true); for (const id of Object.keys(views)) placeOnOpen(id); });
 
     // Facility letters are shared with the ERAM scope (shared/eram-codes.js); without them the
     // facility ids are shown.

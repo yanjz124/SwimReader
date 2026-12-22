@@ -50,7 +50,7 @@
         ] },
         { name: 'Tower', apps: [
             P({ k: 'fdio', name: 'FDIO', icon: 'tool', url: '/fdio', desc: 'Flight strip printer and FDIO terminal' }),
-            P({ k: 'tdlspos', name: 'TDLS Clearance Delivery...', icon: 'tool', ask: 'apt', url: p => '/tdls/' + lid(p.apt).toLowerCase() + '/position' }),
+            P({ k: 'tdlspos', name: 'TDLS Clearance Delivery...', icon: 'tool', ask: 'apt', desc: 'TDLS clearance delivery position: PDC and DCL for one airport', url: p => '/tdls/' + lid(p.apt).toLowerCase() + '/position' }),
             P({ k: 'dsp', name: 'Departure Spacing Program', icon: 'tool', url: '/dsp/phl' }),
             '-',
             W({ k: 'tdls', name: 'TDLS Clearances', url: '/tdls', desc: 'Datalink clearances and tower departures, live or any past day' }),
@@ -78,7 +78,7 @@
     ];
     const APPS = {};
     GROUPS.forEach(g => g.apps.forEach(a => { if (a !== '-') APPS[a.k] = a; }));
-    const ON_DESKTOP = ['eram', 'edst', 'stars', 'asdex', 'folder:tmu', 'fdio', 'track', 'table', 'nas', 'airport'];
+    const ON_DESKTOP = ['eram', 'edst', 'stars', 'asdex', 'folder:tmu', 'fdio', 'tdlspos', 'track', 'table', 'nas', 'airport'];
     // Down the right edge (user 12-21): the research pages, then a folder for the odds and ends
     // (user: "for the more random ones we can have them in a folder"). '|' starts a new column.
     // The TMU Workstation icon is a folder of every workstation tool (user 12-22: "more than that
@@ -505,7 +505,7 @@
         d.className = 'dicon';
         d.tabIndex = 0;
         d.innerHTML = `<div class="img ${a.icon || 'web'}"></div><div class="lbl"></div>`;
-        d.querySelector('.lbl').textContent = a.name;
+        d.querySelector('.lbl').textContent = a.name.replace(/\.\.\.$/, '');
         d.title = (a.desc ? a.desc + '. ' : '') + 'Double-click to open.';
         d.addEventListener('pointerdown', () => { scope.querySelectorAll('.dicon.sel').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); });
         d.addEventListener('dblclick', () => launch(a));

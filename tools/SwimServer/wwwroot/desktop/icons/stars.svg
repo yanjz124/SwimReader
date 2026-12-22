@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- STARS desktop icon: DCB strip, range rings, position symbol and data block -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="30" fill="#000"/>
+<svg x="3" y="3" width="42" height="30" viewBox="3 3 42 30">
+<g fill="none" stroke="#5a5a5a"><circle cx="19" cy="23" r="8.5"/><circle cx="19" cy="23" r="16.5"/><circle cx="19" cy="23" r="25"/></g>
+<path d="M4 33 L34 13" stroke="#8c8c8c" stroke-dasharray="3 2"/>
+</svg>
+<rect x="3" y="3" width="42" height="5" fill="#0a5a0a"/>
+<path d="M9.5 3v5M16.5 3v5M23.5 3v5M30.5 3v5M37.5 3v5" stroke="#000"/>
+<path d="M21 21 L28 15.5" stroke="#30f030" stroke-width="1.3"/>
+<circle cx="19" cy="23" r="4" fill="#1e78ff"/>
+<path d="M19 20.8 v4.4 M17.3 20.8 h3.4" stroke="#fff" stroke-width="1.3"/>
+<path d="M29.5 13 h12 M29.5 17 h9" stroke="#30f030" stroke-width="2"/>
+</svg>

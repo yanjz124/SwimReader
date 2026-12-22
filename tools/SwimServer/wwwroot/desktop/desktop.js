@@ -31,7 +31,7 @@
         { name: 'Scopes', apps: [
             P({ k: 'eram', name: 'ERAM', icon: 'scope eram', picker: '/eram', desc: 'En route center radar for any ARTCC sector' }),
             P({ k: 'edst', name: 'EDST', icon: 'tool', url: '/eram/edst', desc: 'ERAM D-side lists, conflict probe and GPD' }),
-            P({ k: 'stars', name: 'STARS', icon: 'scope', picker: '/stars', desc: 'Terminal approach radar for any TRACON' }),
+            P({ k: 'stars', name: 'STARS', icon: 'scope stars', picker: '/stars', desc: 'Terminal approach radar for any TRACON' }),
             P({ k: 'asdex', name: 'ASDE-X', icon: 'scope asdex', picker: '/asdex', desc: 'Airport surface radar' }),
         ] },
         { name: 'Traffic Management', apps: [

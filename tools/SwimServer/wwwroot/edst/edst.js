@@ -2174,7 +2174,8 @@
     }
 
     // ── Flight Plan, Amendment and Equipment Templates (3.2.6-3.2.8) ───────
-    // Read only: the fields can be typed in, but Send is grayed because nothing goes to ERAM.
+    // The Amendment Template's Send amends in this page (trainer); the Flight Plan Template's Send is
+    // grayed, as no new flight can be made from SWIM data.
     // The Amendment Template opens filled from the selected entry (Table 3-4); with nothing
     // selected, the blank Flight Plan Template (Table 3-3). Not resizable (3.2.6).
     const T = window.EdstTemplates;
@@ -2188,8 +2189,9 @@
     tmplV.hidden = true; S.views.tmpl.hidden = true;
     let tmpl = null;    // { r, eqpDone }
     function openTemplate(r) {
-        tmpl = { r: r || null, eqpDone: false };
-        const f = r ? T.amendFields(r) : {};
+        // The flight as this page shows it, with its own route and altitude amendments.
+        const f = r ? T.amendFields(Object.assign({}, r, { route: fieldRoute(r), alt: shownAlt(r) })) : {};
+        tmpl = { r: r || null, eqpDone: false, init: f };
         tmplV.querySelector('.tt').textContent = r ? 'Amendment Template' : 'Flight Plan Template';
         const fld = (k, label, max) => k === 'eqp'
             ? `<div class="tf"><span class="tb2" data-t="eqp">EQP...</span><input data-f="eqp" maxlength="${max}" value="${esc(f.eqp || '')}"></div>`
@@ -2202,7 +2204,7 @@
             (r ? `<div class="trow right"><span class="tb2" data-t="createfp">Create FP...</span></div>` : '') +
             `<div class="tl">RMK</div>` +
             `<textarea data-f="rmk" rows="2" maxlength="${T.RMK_MAX}" spellcheck="false">${esc(f.rmk || '')}</textarea>` +
-            `<div class="trow ends"><span class="tb2 off" title="Read only: nothing is sent to ERAM">Send</span><span class="tb2" data-t="exit">Exit</span></div>`;
+            `<div class="trow ends"><span class="tb2 ${r ? '' : 'off'}" ${r ? 'data-t="send" title="Amend the route and altitude in this page only (other fields are noted, not applied)"' : 'title="A new flight plan cannot be created from SWIM data"'}>Send</span><span class="tb2" data-t="exit">Exit</span></div>`;
         for (const el of tmplV.querySelectorAll('input, textarea')) el.addEventListener('input', () => { el.value = el.value.toUpperCase(); });
         tmplV.hidden = false; S.views.tmpl.hidden = false; tmplV.style.zIndex = ++zTop; save();
         const first = tmplV.querySelector('input[data-f="aid"]');
@@ -2213,6 +2215,7 @@
         if (!b || b.classList.contains('off')) return;
         const t = b.dataset.t;
         if (t === 'exit') closeTemplate();
+        else if (t === 'send') sendTemplate();
         else if (t === 'eqp') openEquipment();
         else if (t === 'createfp') {
             // Create FP: the Flight Plan Template filled from this one; equipment data dropped.
@@ -2222,6 +2225,26 @@
             for (const el of tmplV.querySelectorAll('[data-f]')) if (el.dataset.f !== 'eqp') el.value = vals[el.dataset.f] || '';
         }
     });
+    // Send (3.3.10.1, trainer): each changed field is an amendment noted on the Plans Display; the
+    // route and the altitude also change what the lists, readouts and the linked scope show.
+    tmplV.querySelector('.vbody').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.tagName === 'INPUT' && tmpl && tmpl.r) { e.preventDefault(); sendTemplate(); }
+    });
+    function sendTemplate() {
+        if (!tmpl || !tmpl.r) return;
+        const r = tmpl.r, init = tmpl.init || {};
+        const vals = {};
+        for (const el of tmplV.querySelectorAll('[data-f]')) vals[el.dataset.f] = el.value.trim().toUpperCase().replace(/\s+/g, el.dataset.f === 'rmk' ? ' ' : '.');
+        const norm = (x) => String(x || '').trim().toUpperCase().replace(/\s+/g, '.');
+        const changed = Object.keys(vals).filter((k) => norm(vals[k]) !== norm(init[k]));
+        if (!changed.length) { closeTemplate(); return; }
+        for (const k of changed) {
+            if (k === 'rte') amendRoute(r, vals.rte);
+            else if (k === 'alt' && /^\d{1,3}(B\d{1,3})?$/.test(vals.alt)) amendAlt(r, 'amend', /^\d+$/.test(vals.alt) ? vals.alt.padStart(3, '0') : vals.alt);
+            else note(r, `AM ${pad3(r.cid)} ${k.toUpperCase()} ${vals[k] || '(blank)'}`, 'amok');
+        }
+        closeTemplate();
+    }
     function closeTemplate() { tmplV.hidden = true; S.views.tmpl.hidden = true; eqpV.hidden = true; S.views.eqp.hidden = true; tmpl = null; save(); }
 
     const eqpV = fixedView('eqp', 'Equipment Template', 'eqpt');

@@ -74,6 +74,9 @@
         // window signs on to it (ours; shared/eram-link.js).
         if (window.EramLink) {
             EramLink.on('position', (m) => {
+                // After SIGN OFF the open scope only fills in the form; following it would sign
+                // this window straight back on.
+                if (Q.has('signoff')) { sel.value = m.fac; $('soSec').value = m.sec; return; }
                 const q = new URLSearchParams({ fac: m.fac, sec: m.sec });
                 if ($('soApts').value.trim()) q.set('apts', $('soApts').value.trim().toUpperCase().split(/[\s,]+/).filter(Boolean).join(','));
                 location.search = q.toString();
@@ -268,7 +271,7 @@
         else if (id === 'mca' || id === 'ra') { mcaRaToggle(id); }
         else if (id === 'nonadsb') { S.nonAdsb = !S.nonAdsb; renderAcl(); renderDep(); }
         else if (id === 'keepall') { S.keepAll = !S.keepAll; renderAcl(); renderDep(); }
-        else if (id === 'signoff') { location.search = ''; return; }
+        else if (id === 'signoff') { location.search = 'signoff=1'; return; }
         else if (id === 'rside') { if (window.EramLink) EramLink.openPartner(FAC, SEC); return; }
         else if (id === 'fullscr') { if (window.EramLink) EramLink.toggleFullscreen(); return; }
         save(); renderToolbar();
@@ -610,7 +613,7 @@
     function optionsMenu(anchor) {
         openMenu(anchor, 'Options Menu', [
             // Ours: the Old (manual) or New (vEDST) look; the page reloads to redraw in it.
-            { label: 'Display: New (vEDST)', check: true, on: getLook() === 'new', set: (v) => { setLook(v ? 'new' : 'old'); location.reload(); } },
+            { label: 'Display: New', check: true, on: getLook() === 'new', set: (v) => { setLook(v ? 'new' : 'old'); location.reload(); } },
             '-',
             { label: 'Display Coordination Menu', check: true, off: true },
             { label: 'Track Delete', check: true, off: true },

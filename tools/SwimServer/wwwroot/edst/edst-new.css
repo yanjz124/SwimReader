@@ -42,7 +42,7 @@ html.vedst .tb.arrow { width: 2ch; font-size: 17px; line-height: 2em; }
 html.vedst .tb.more { width: 7ch; }
 
 /* Views (floatingWindow .resizable): a 3 px #888 frame inside a 1 px #adadad outline. */
-html.vedst .view { border: 3px solid #888; outline: 1px solid #adadad; color: #adadad; }
+html.vedst .view:not(.mcara) { border: 3px solid #888; outline: 1px solid #adadad; color: #adadad; }
 /* Title bar (windowTitleBar.module.scss): 24 px, bevelled #888 blocks (#008585 with focus),
    black 18 px text spaced 12 px apart; a bar glyph left, a small and a large square right. */
 html.vedst .vtitle { height: 24px; font-size: 18px; background: #000; gap: 0; }

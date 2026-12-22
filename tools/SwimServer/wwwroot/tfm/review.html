@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en" data-gtk-page>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Demand vs. Capacity Review</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='12' y='40' width='20' height='50' fill='%23338ced'/><rect x='40' y='20' width='20' height='70' fill='%23338ced'/><rect x='68' y='55' width='20' height='35' fill='%23338ced'/></svg>">
+<link rel="stylesheet" href="/shared/common.css?v=2">
+<link rel="stylesheet" href="/tbfm/tbfm.css?v=3">
+<link rel="stylesheet" href="/shared/frame.css?v=4">
+<link rel="stylesheet" href="/shared/aptnav.css">
+<link rel="stylesheet" href="/tfm/review.css">
+<!-- GTK look on the home desktop; phones keep the dark look (shared/gtk.js) -->
+<script src="/shared/gtk.js"></script>
+<link rel="stylesheet" href="/shared/gtk-theme.css">
+<link rel="stylesheet" href="/shared/gtk.css">
+<link rel="stylesheet" href="/tbfm/tbfm.gtk.css">
+<script src="/shared/live.js"></script>
+</head>
+<body class="has-up">
+<header>
+    <a class="nav-home" href="/">&larr; HOME</a>
+    <h1 id="title">DEMAND VS. CAPACITY REVIEW</h1>
+    <span class="header-label" id="aptname"></span>
+    <span id="status">loading…</span>
+</header>
+<nav class="aptnav" id="aptnav" hidden></nav>
+
+<div class="filterbar">
+    <a class="mapbtn" id="all" href="/tfm/review" hidden>All airports</a>
+    <label for="side">SHOW</label>
+    <select id="side"><option value="arr">arrivals</option><option value="dep">departures</option></select>
+    <label for="lead">FORECAST MADE</label>
+    <select id="lead">
+        <option value="1">1 hour ahead</option>
+        <option value="2" selected>2 hours ahead</option>
+        <option value="4">4 hours ahead</option>
+        <option value="6">6 hours ahead</option>
+    </select>
+    <label for="days">WINDOW</label>
+    <select id="days">
+        <option value="1">1 day</option>
+        <option value="3">3 days</option>
+        <option value="7" selected>7 days</option>
+        <option value="14">14 days</option>
+        <option value="30">30 days</option>
+    </select>
+</div>
+
+<div id="content"><div class="empty">Loading…</div></div>
+
+<div class="note">
+    <b>Forecast</b> is the TFMS demand count for the hour as the demand chart showed it that far ahead.
+    It counts only flights TFMS had sent within the previous 30 minutes, so long leads can read low.
+    <b>Rate</b> is the published AAR (ADR for departures) in force during the hour: TFMS first, then TFDM,
+    then a TBFM restriction. <b>Actual</b> is TFMS runway times; a flight TFMS calls complete without one is
+    counted at its last estimate. <b>Score</b> is actual as a percent of the lesser of forecast and rate, the
+    form of the FAA's ASPM efficiency rate, so a quiet hour is not marked down for an unused rate.
+    Hours with less than 50 minutes of feed are not scored. Recording began when this page was deployed.
+</div>
+
+<script src="/shared/aptnav.js"></script>
+<script src="/tfm/review.js"></script>
+<script src="/idle-timer.js?v=3"></script>
+<script src="/shared/frame.js?v=4"></script>
+<script src="/shared/disclaimer.js?v=4"></script>
+</body>
+</html>

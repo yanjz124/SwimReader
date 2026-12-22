@@ -97,6 +97,8 @@ tools/SwimServer/ladd/*.csv
 **/*CUI_SP_PRVCY*
 # Downloaded OurAirports dataset (refreshed monthly by AirportDirectory)
 tools/SwimServer/airport-data/
+# Hourly demand vs capacity recorder (per deployment)
+tools/SwimServer/demand-history/
 
 # vNAS adaptation cache — regenerated at runtime, per host. vnas-airspace/ is the Fixed Airspace
 # Volume bodies plus the _fetched.json freshness sidecar: ~4 MB, re-pulled whenever vNAS's

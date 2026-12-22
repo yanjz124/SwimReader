@@ -56,6 +56,7 @@ static class TfmsRoutes
     }
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _complianceCache = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _postOpsCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> _reviewCache = new();
 
     public static void Register(WebApplication app, ServerContext ctx)
     {
@@ -765,6 +766,8 @@ static class TfmsRoutes
 
         // The pages. Stamped like /nas so a returning browser never keeps an old build.
         app.MapGet("/tfm/demand", (HttpContext c) => StampedPage(c, "demand.html"));
+        app.MapGet("/tfm/review", (HttpContext c) => StampedPage(c, "review.html"));
+        app.MapGet("/tfm/review/{apt:regex(^[A-Za-z0-9]+$)}", (HttpContext c, string apt) => StampedPage(c, "review.html"));
         app.MapGet("/tfm/advisories", (HttpContext c) => StampedPage(c, "advisories.html"));
         app.MapGet("/tfm/compliance", (HttpContext c) => StampedPage(c, "compliance.html"));
         app.MapGet("/tfm/prd", (HttpContext c) => StampedPage(c, "prd.html"));
@@ -775,6 +778,42 @@ static class TfmsRoutes
         // more of it is mapped to FSM's prefixes (DemandChart.EtdPrefix).
         app.MapGet("/api/tfms/time-types", () => Results.Json(
             TfmsBridge.TimeTypeValues.OrderByDescending(kv => kv.Value).ToDictionary(kv => kv.Key, kv => kv.Value), ctx.JsonOpts));
+
+        // Demand vs. capacity after the fact (DemandHistory): recorded hours, forecast at ?lead=
+        // hours ahead against the rate in force and what landed (?side=dep: departed). An hour is
+        // written once and never changes, so answers are cached 5 min.
+        app.MapGet("/api/tfm/demand-review", (HttpContext c) => Review(c, null));
+        app.MapGet("/api/tfm/demand-review/{apt}", (HttpContext c, string apt) =>
+        {
+            var lid = NasRoutes.Lid(apt.Trim().ToUpperInvariant());
+            return lid.Length is < 2 or > 4 || !lid.All(char.IsAsciiLetterOrDigit) ? Results.BadRequest() : Review(c, lid);
+        });
+        IResult Review(HttpContext c, string? lid)
+        {
+            if (ctx.DemandHistory is not { } hist) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            var qs = c.Request.Query;
+            int days = int.TryParse(qs["days"], out var d) ? Math.Clamp(d, 1, 30) : 7;
+            int lead = DemandHistory.Leads[DemandReview.LeadIndex(int.TryParse(qs["lead"], out var l) ? l : 2)];
+            bool arr = qs["side"] != "dep";
+            var key = $"{lid}|{days}|{lead}|{arr}";
+            var now = DateTime.UtcNow;
+            if (_reviewCache.TryGetValue(key, out var hit) && now - hit.At < TimeSpan.FromMinutes(5)) return Results.Json(hit.Body, ctx.JsonOpts);
+            object body;
+            if (lid is null) body = DemandReview.Summary(hist.Read(now.AddDays(-days)), lead, arr, days);
+            else
+            {
+                var tzName = AirportTimeZone.For(ctx.FindAirport?.Invoke(lid));
+                TimeZoneInfo? tz = null;
+                if (tzName != null) { try { tz = TimeZoneInfo.FindSystemTimeZoneById(tzName); } catch { tzName = null; } }
+                // Whole local days: today so far and the days-1 before it.
+                var local = tz is null ? now : TimeZoneInfo.ConvertTimeFromUtc(now, tz);
+                var from = now - local.TimeOfDay - TimeSpan.FromDays(days - 1);
+                body = DemandReview.Airport(lid, hist.Read(from, lid), lead, arr, days, tz, tzName);
+            }
+            if (_reviewCache.Count > 200) _reviewCache.Clear();
+            _reviewCache[key] = (now, body);
+            return Results.Json(body, ctx.JsonOpts);
+        }
 
         // POET-style post-ops history (PostOpsRecorder): grouped planned-vs-actual summaries plus
         // the matching legs. Cached 5 min per query; LADD callsigns are dropped unless revealed.

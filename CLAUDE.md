@@ -61,6 +61,7 @@ date hold the same material.)
 | KML Sector Boundaries (legacy — see FAVs above) | [`kml-sectors.md`](docs/notes/kml-sectors.md) |
 | TBFM metering → ERAM STA / DELAY RDBs (needs its own subscription) | [`tbfm.md`](docs/notes/tbfm.md) |
 | Airport demand vs capacity (`/tfm/demand`) | [`tfm-demand-fsm.md`](docs/notes/tfm-demand-fsm.md) |
+| Demand vs. capacity after the fact (`/tfm/review`) | [`demand-review.md`](docs/notes/demand-review.md) |
 | Sector load (`/tfm/sectors`) | [`sector-load.md`](docs/notes/sector-load.md) |
 | ATCSCC advisories (`/tfm/advisories`) | [`atcscc-advisories.md`](docs/notes/atcscc-advisories.md) |
 | EDST lists (`/eram/edst`) | [`edst.md`](docs/notes/edst.md) |

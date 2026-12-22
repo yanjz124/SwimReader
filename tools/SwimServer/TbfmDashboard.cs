@@ -75,8 +75,14 @@ partial class TbfmBridge
     private static string? RealTracon(TbfmLink? l) =>
         l?.Tracon is { Length: > 0 } t && t != "EDC" ? t : null;
 
-    private static double? DelayOf(DateTime? sta, DateTime? eta) =>
-        sta.HasValue && eta.HasValue ? Math.Round((sta.Value - eta.Value).TotalMinutes, 1) : null;
+    /// <summary>TBFM schedules a few hours ahead at most, so an STA and ETA further apart than this
+    /// are not one arrival: one of them is a bad timestamp. Seen live as an 11,985,386 min hold
+    /// at PDX, which put 199,777 hold hours in the metering report.</summary>
+    internal const double MaxDelayMin = 12 * 60;
+
+    internal static double? DelayOf(DateTime? sta, DateTime? eta) =>
+        sta.HasValue && eta.HasValue && Math.Abs((sta.Value - eta.Value).TotalMinutes) <= MaxDelayMin
+            ? Math.Round((sta.Value - eta.Value).TotalMinutes, 1) : null;
 
     private static string? Fl(TbfmFlight f, string k) => f.Flt.TryGetValue(k, out var v) ? v : null;
     private static string? Mr(TbfmFlight f, string k) => f.Mrp.TryGetValue(k, out var v) ? v : null;

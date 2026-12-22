@@ -33,13 +33,14 @@ body { background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif;
     <div class="msg">The following flights are requesting priority handling to their original destination.</div>
     <div id="rec"><div class="empty">Loading…</div></div>
 
-    <h2>Diverting now <span class="ours">(TFMS diversion indicator)</span></h2>
+    <h2>Destination changed <span class="ours">(TFMS diversion indicator: A changed in flight, G before departure)</span></h2>
     <div id="div"><div class="empty">Loading…</div></div>
 
     <div class="note">
         A flight is listed when its flight plan carries <b>DVRSN</b> in the remarks (field 11) and it
         has not landed or been cancelled. FSM also requires the ADL's DVREC flag (a destination change
-        on the original flight), which is not on our feeds, so this list is a superset of what FSM
+        on the original flight). TFMS's diversion indicator looks like that flag, but that reading is
+        not confirmed, so it is listed separately below and this list may be a superset of what FSM
         would prioritize. <b>Diverted To</b> is the airport the recovery departs from; <b>ORIG</b> is
         the original flight's origin when its record is still held (SFDPS keeps one an hour, so it is
         often blank). ETD is TFMS's, CTD the EDCT from SFDPS, ETE from departure to SFDPS's ETA.

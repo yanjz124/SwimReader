@@ -9,9 +9,10 @@ namespace SwimServer;
 /// Digital ATIS from STDDS TDES (<c>DATISData</c>), the broadcast text each tower publishes to
 /// pilots over datalink.
 ///
-/// <b>The element names are not known here.</b> The TDES message spec is on NSRR behind
-/// registration, and before this the bridge ignored the message, so no sample was ever read.
-/// <see cref="Read"/> therefore works by shape rather than by name: the broadcast is the longest
+/// <b>The rules were written without a sample.</b> The TDES message spec is on NSRR behind
+/// registration. The real names, read live on 2026-12-22 with nothing misread, are airportID,
+/// DATISTime, editType (A/D/C), atisCode, time, dataHeader and dataBody (docs/notes/datis.md).
+/// <see cref="Read"/> works by shape rather than by name: the broadcast is the longest
 /// text leaf, the airport a 3-4 letter value under an element whose name says airport or station
 /// (else the topic), the type ARR/DEP from a type element or from the text ("DEP INFO"), and the
 /// letter and time from a letter/time element or from the header ("INFO S 1551Z"). The raw XML of

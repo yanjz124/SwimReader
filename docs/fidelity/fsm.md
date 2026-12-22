@@ -11,12 +11,12 @@ Sources: **ALG** = FSM v8.4 Algorithms (App. C RBS++, C.5.7 ground stop, C.6 air
 | Feature | Source | Status | Ours / reason |
 |---|---|---|---|
 | Bar graph window, 15/30/60, tabs, legend, colors | REF | REAL | |
-| Status colors (Arrived, Active, EDCT, Irregular, Departing, Past Dept) | REF | REAL | EDCT from SFDPS; Irregular from TFMS diversion flag only |
+| Status colors (Arrived, Active, EDCT, Irregular, Departing, Past Dept) | REF | REAL | EDCT from SFDPS; Irregular from TFMS diversion flag only (AIRBORN_NOCTL / GROUND_NOCTL, read as the ADL DVREC A / G) |
 | "Arr/Dep Status" tab, between Status and Aircraft Category | REF, E13 | REAL | Enabled on live data; FSM grays it in GDT mode, and our model is drawn in its own graph |
 | "Arr/Dep Status" tab content | | OURS | No source shows the tab open. Ours splits demand by firmness (landed or departed, airborne, filed, schedule only) |
 | User Category tab | REF, E13 | REMOVED | In no screenshot; the tab set is the eight above. User category stays an ADL field (Flight Detail "User") |
 | Rate line from AAR/ADR | FSM | APPROX | TFMS aptc, TFDM, TBFM; TFDM forecast dots are ours |
-| ETD/ETA prefixes | ADL items 7, 10 | APPROX | Only A/P/S/E/C derived; L/T/N/R/M never produced |
+| ETD/ETA prefixes | ADL items 7, 10 | APPROX | A/P/S/E/M from TFMS's time type (M = METERED), else A/P/S/E/C derived; L/T/N/R never produced |
 | GDP modeler | ALG App. C | APPROX | No compression, substitutions, purge flags or GAAP/UDP; see the rows below |
 | GDP revision: a flight holding an EDCT is previously controlled (included if ETA after start, exempt test on CTD, old CTA as schedule, Q2 by old slot ahead of Q3) | ALG C.3 Steps 1c-ii, 2b, 2g, 3c | REAL | |
 | Earliest arrival and delay of a controlled flight from its base departure | ALG C.3 Step 3c, 8b-i (BETD, BETA) | APPROX | Base departure is TFMS original departure when earlier than the ETD; the feed has no BETD |
@@ -32,7 +32,7 @@ Sources: **ALG** = FSM v8.4 Algorithms (App. C RBS++, C.5.7 ground stop, C.6 air
 | AFP modeler: the GDP algorithm on FCA entry times (ENTRY for ETA, IENTRY for wheel arrival, ETE = ENTRY - ETD) | ALG C.4 | APPROX | Same omissions as the GDP modeler (no compression, substitutions, purge, GAAP/UDP) |
 | AFP inputs: no arrival fix, aircraft type and carrier only, departure centers, exempt arrival airports | ALG C.4 inputs d-e, m, n | REAL | No specific flight or departure airport exemptions |
 | AFP: a flight controlled by an airport GDP or another FCA's AFP is exempt by control element and its slot removed | ALG C.4 Steps 2n, 2o, 7a | APPROX | Control element read from TFMS FCA flight lists: on this FCA's it is this program's, another's is that AFP's, none is taken as an airport GDP's. Override AFP not offered |
-| AFP entry time | ALG C.4 (ENTRY) | APPROX | TFMS's entry time when the area has a TFMS flight list; otherwise the first crossing of the TFMS route traversal into the polygon or across the line, interpolated between timed waypoints |
+| AFP entry time | ALG C.4 (ENTRY) | APPROX | TFMS's entry time when the area has a TFMS flight list; otherwise the first crossing of the TFMS route traversal into the polygon or across the line, interpolated between timed waypoints. Live, no area has both a list and a shape, so it is always the crossing |
 | AFP altitude band | ADV AFP line 4 | APPROX | Printed in the advisory; not applied to the flights, since the TFMS traversal has no altitudes |
 | AFP rate with none entered | | OURS | An FCA has no published capacity; the model runs at the demand's own hourly average and says so |
 | AFP chosen in GDT Setup (Program Type AFP - DAS, then an FCA list) | ALG C.4 | APPROX | FSM opens the FCA as its own data set; ours picks it in the GDT window over the airport data set. The list is TFMS FEAs and FCAs whose window has not ended |

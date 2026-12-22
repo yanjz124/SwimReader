@@ -274,6 +274,12 @@
             if (!r.ok) throw new Error('HTTP ' + r.status);
             const d = await r.json();
             if (mine !== seq) return;   // a newer window was picked while this one loaded
+            if (d.building) {
+                content.replaceChildren(el('div', 'empty', 'Reading the recorded days. The first look at a window can take a minute or two.'));
+                $('status').textContent = 'building…';
+                setTimeout(() => { if (mine === seq) load(); }, 5000);
+                return;
+            }
             if (d.enabled === false) {
                 content.replaceChildren(el('div', 'empty', 'TBFM is not configured on this server, so nothing is recorded.'));
                 $('status').textContent = '';

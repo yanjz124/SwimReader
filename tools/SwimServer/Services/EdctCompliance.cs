@@ -15,10 +15,13 @@ namespace SwimServer;
 /// <paramref name="Ctl"/> is the control type this EDCT came from as far as the caller can tell
 /// (GS, AFP or GDP; null when no program explains it), and <paramref name="GsStart"/>/
 /// <paramref name="GsEnd"/> the ground stop's period when it is a ground stop's CTD.
+/// <paramref name="Held"/> is true when the EDCT is the one SFDPS showed up to the departure message
+/// (<see cref="FlightState.EdctAtDeparture"/>), which is known to predate that message.
 /// </summary>
 sealed record CtlSample(string Aid, string Dep, string Apt, string? Type, DateTime Edct,
                         DateTime? Atd, string? Tmi, string? Status, string? Fca,
-                        string? Ctl = null, DateTime? GsStart = null, DateTime? GsEnd = null);
+                        string? Ctl = null, DateTime? GsStart = null, DateTime? GsEnd = null,
+                        bool Held = false);
 
 /// <summary>
 /// One line of <c>ctl-outcomes/YYYY-MM-DD.jsonl</c>: one flight that carried an EDCT, written once
@@ -49,13 +52,17 @@ sealed class CtlOutcome
     public int Edcts { get; set; }
 
     /// <summary>The CTD compliance is measured against: the EDCT the flight held when it
-    /// departed (RT-FSA's rule). It is the last EDCT seen in a pass without a departure time,
-    /// or, if the flight was first seen already airborne, the EDCT it carried then.</summary>
+    /// departed (RT-FSA's rule): the last one first seen at or before its departure time. SFDPS's
+    /// departure message can run minutes behind the takeoff, and an EDCT revised in between is not
+    /// one the flight held.</summary>
     public DateTime? Ctd { get; set; }
     /// <summary>False when <see cref="Ctd"/> was only ever seen after departure (we started
     /// watching late, or the EDCT appeared after takeoff), so a revision just before takeoff
     /// could have been missed.</summary>
     public bool CtdPre { get; set; }
+    /// <summary>The EDCTs seen so far and when, while the flight is still open and on the ground.
+    /// Dropped once it departs or closes, so day files never carry it.</summary>
+    public List<CtdStep>? Steps { get; set; }
 
     public DateTime? Atd { get; set; }
     /// <summary>When the departure time first appeared, which starts the settle clock.</summary>
@@ -82,6 +89,9 @@ sealed class CtlOutcome
     public string? Anomaly { get; set; }
 }
 
+/// <summary>One EDCT a flight was seen holding: when it was first seen, and the control it came from.</summary>
+sealed record CtdStep(DateTime At, DateTime Ctd, string? Ctl, string? Fca, DateTime? GsStart, DateTime? GsEnd);
+
 /// <summary>
 /// Records the outcome of every flight that carries an EDCT, one JSON line per flight, for the
 /// RT-FSA style compliance report (<see cref="ComplianceReport"/>, <c>/tfm/compliance</c>).
@@ -94,7 +104,7 @@ sealed class CtlOutcome
 /// <para><b>Closing:</b> a flight is written <see cref="SettleAfter"/> after its departure time first
 /// appeared, or once no SFDPS copy has carried it for <see cref="SettleAfter"/> (cancelled,
 /// purged, or released from the program before departing), or after <see cref="MaxOpen"/>.
-/// SFDPS keeps a departed flight with its EDCT for up to an hour, so a closed leg is remembered
+/// SFDPS keeps a departed flight (and we its EDCT) for up to an hour, so a closed leg is remembered
 /// and its later samples are ignored rather than opening a second record.</para>
 ///
 /// <para>LADD flights never reach it: the caller omits them, as every other consumer does.</para>
@@ -184,20 +194,39 @@ sealed class CtlOutcomeRecorder
         o.Status = s.Status ?? o.Status;
         o.Fca = s.Fca ?? o.Fca;
 
-        if (o.Atd is null && s.Atd is null)
-        {
-            // Still on the ground: this is the CTD it would be measured against if it left now.
-            if (o.Ctd != s.Edct) o.Edcts++;
-            o.Ctd = s.Edct;
-            o.CtdPre = true;
-            Control(o, s);
-            return;
-        }
         if (o.Atd is null)
         {
-            o.Atd = s.Atd;
+            // A pending record from before Steps existed: its CTD was seen no later than its last pass.
+            if (o.Steps is null && o.Ctd is { } old)
+                o.Steps = new() { new(o.First, old, o.Ctl, o.Fca, o.GsStart, o.GsEnd) };
+            bool first = o.Steps is null;
+            o.Steps ??= new();
+            var last = o.Steps.Count > 0 ? o.Steps[^1] : null;
+            if (last is null || last.Ctd != s.Edct || last.Ctl != s.Ctl || last.Fca != s.Fca)
+            {
+                if (last?.Ctd != s.Edct) o.Edcts++;
+                o.Steps.Add(new(now, s.Edct, s.Ctl, s.Fca, s.GsStart, s.GsEnd));
+            }
+            if (s.Atd is not { } atd)
+            {
+                // Still on the ground: this is the CTD it would be measured against if it left now.
+                o.Ctd = s.Edct;
+                o.CtdPre = true;
+                Control(o, o.Steps[^1]);
+                return;
+            }
+            o.Atd = atd;
             o.AtdSeen = now;
-            if (o.Ctd is null) { o.Ctd = s.Edct; o.CtdPre = false; o.Edcts++; Control(o, s); }
+            var held = o.Steps.Where(x => x.At <= atd).ToList();
+            // Seen for the first time already airborne, but SFDPS had it on the flight before the
+            // departure message (we restarted, or the EDCT came and the flight left between passes).
+            if (held.Count == 0 && first && s.Held) held = o.Steps;
+            o.CtdPre = held.Count > 0;
+            var upTo = o.CtdPre ? held : o.Steps.Take(1).ToList();
+            o.Ctd = upTo[^1].Ctd;
+            o.Ctl = null; o.GsCtd = o.GsStart = o.GsEnd = null;
+            foreach (var x in upTo) Control(o, x);
+            o.Steps = null;
             return;
         }
         // After departure the CTD is frozen: RT-FSA measures against the CTD held at departure,
@@ -217,11 +246,11 @@ sealed class CtlOutcomeRecorder
     // The control type follows the CTD: a ground stop's CTD makes it GS, and a later CTD that no
     // program explains (an EDCT update, a blanket, a substitution) keeps the GS label, as RT-FSA
     // does ("If an update is issued for a GS flight, RT-FSA shows the update time").
-    private static void Control(CtlOutcome o, CtlSample s)
+    private static void Control(CtlOutcome o, CtdStep s)
     {
         if (s.Ctl == "GS" && s.GsEnd is not null)
         {
-            o.GsCtd = s.Edct;
+            o.GsCtd = s.Ctd;
             o.GsStart = s.GsStart;
             o.GsEnd = s.GsEnd;
         }
@@ -241,6 +270,7 @@ sealed class CtlOutcomeRecorder
                     done.Add(o);
             foreach (var o in done)
             {
+                o.Steps = null;
                 var k = (o.Aid, o.Dep, o.Apt);
                 _open.Remove(k);
                 _closed[k] = (o.Atd, now);
@@ -361,7 +391,7 @@ sealed class CtlOutcomeRecorder
         var groups = new Dictionary<(string, string, string), List<FlightState>>();
         foreach (var f in flights)
         {
-            if (string.IsNullOrEmpty(f.EdctTime) || string.IsNullOrEmpty(f.Callsign)) continue;
+            if (string.IsNullOrEmpty(f.EdctTime ?? f.EdctAtDeparture) || string.IsNullOrEmpty(f.Callsign)) continue;
             if (string.IsNullOrEmpty(f.Origin) || string.IsNullOrEmpty(f.Destination)) continue;
             if (f.FlightStatus is "CANCELLED") continue;
             if (LaddService.IsBlocked(f.Callsign, f.Registration, f.ModeSCode)) continue;
@@ -374,7 +404,7 @@ sealed class CtlOutcomeRecorder
         {
             DateTime? edct = null; FlightState? lead = null;
             foreach (var f in TrackRoutes.CurrentLegFirst(copies))
-                if (ParseIso(f.EdctTime) is { } e) { edct = e; lead = f; break; }
+                if (ParseIso(f.EdctTime ?? f.EdctAtDeparture) is { } e) { edct = e; lead = f; break; }
             if (edct is null || lead is null) continue;
             DateTime? atd = null;
             foreach (var f in copies)
@@ -388,7 +418,8 @@ sealed class CtlOutcomeRecorder
             string? ctl = gs is not null ? "GS" : fca is not null ? "AFP"
                         : gdpInForce?.Invoke(apt, now ?? DateTime.UtcNow) == true ? "GDP" : null;
             list.Add(new CtlSample(aid, dep, apt, lead.AircraftType, edct.Value, atd,
-                                   lead.TmiIds, lead.FlightStatus, fca, ctl, gs?.Start, gs?.End));
+                                   lead.TmiIds, lead.FlightStatus, fca, ctl, gs?.Start, gs?.End,
+                                   Held: string.IsNullOrEmpty(lead.EdctTime)));
         }
         return list;
     }

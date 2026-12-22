@@ -92,9 +92,10 @@ internal static class DemandChart
     /// from TFMS's own type attribute (<c>fed</c>) or was worked out here. Derived: A has a runway
     /// departure time; E is airborne without one (TFMS modeled the OFF time backwards); P has a
     /// filed route; S otherwise (schedule data only). L and T need CDM messages, N an early intent
-    /// and R a reroute, M a TBFM release time on TFMS's side: none is visible here, so a flight in
-    /// any of those states reads P or S. From the feed only ACTUAL, PROPOSED and SCHEDULED are
-    /// mapped, since the attribute's other values have not been seen.
+    /// and R a reroute: none is visible here, so a flight in any of those states reads P or S.
+    /// The feed's values, seen live 2026-12-22, are ACTUAL, PROPOSED, SCHEDULED, ESTIMATED and
+    /// METERED (a TBFM release time, the ADL's M). ESTIMATED is the ADL's E, which is an airborne
+    /// flight only, so on the ground it falls back to the derived letter.
     /// </summary>
     public static (string Pre, bool Fed) EtdPrefix(string? etdType, DateTime? rwyDep, bool airborne, bool hasRoute)
     {
@@ -103,6 +104,8 @@ internal static class DemandChart
             case "ACTUAL": return ("A", true);
             case "PROPOSED": return ("P", true);
             case "SCHEDULED": return ("S", true);
+            case "METERED": return ("M", true);
+            case "ESTIMATED" when airborne: return ("E", true);
         }
         if (rwyDep.HasValue) return ("A", false);
         if (airborne) return ("E", false);
@@ -112,7 +115,8 @@ internal static class DemandChart
     /// <summary>
     /// FSM's ETA prefix (ADL item 10): A landed, E airborne, C controlled on the ground (an EDCT),
     /// else E. L (airline arrival estimate) needs CDM data and is not produced. Only ACTUAL is
-    /// mapped from TFMS's attribute.
+    /// mapped from TFMS's attribute: its other live values (ESTIMATED, SCHEDULED) say nothing the
+    /// flight's own state does not, and would hide the C of a controlled flight.
     /// </summary>
     public static (string Pre, bool Fed) EtaPrefix(string? etaType, string? status, DateTime? rwyArr,
                                                   bool departed, bool controlled)
@@ -161,6 +165,27 @@ internal static class DemandChart
         }
         return null;
     }
+
+    /// <summary>
+    /// The ADL's DVREC letter (spec v14.1 item 61) for TFMS's diversion indicator, or null: A when
+    /// the destination was changed while the flight was active, G while it was still proposed. The
+    /// live values are <c>NO_DIVERSION</c>, <c>AIRBORN_NOCTL</c> and <c>GROUND_NOCTL</c>; reading
+    /// the first word as that letter is ours (no document lists them), and fits the flights seen
+    /// carrying them. NOCTL looks like "not controlled" and is not interpreted.
+    /// </summary>
+    public static string? Dvrec(string? indicator)
+    {
+        var d = (indicator ?? "").Trim().ToUpperInvariant();
+        return d.StartsWith("AIRBORN") ? "A" : d.StartsWith("GROUND") ? "G" : null;
+    }
+
+    /// <summary>The indicator in words for a status page, or null when there is no diversion.</summary>
+    public static string? DiversionText(string? indicator) => Dvrec(indicator) switch
+    {
+        "A" => "destination changed in flight",
+        "G" => "destination changed before departure",
+        _ => IsDiverted(indicator) ? indicator!.Trim() : null,
+    };
 
     /// <summary>TFMS's diversion indicator says a diversion. Its negative is <c>NO_DIVERSION</c>,
     /// so anything blank or starting with NO is not one.</summary>

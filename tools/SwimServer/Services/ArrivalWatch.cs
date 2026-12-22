@@ -66,7 +66,7 @@ sealed class ArrivalWatch
     DateTime _since = DateTime.MinValue;
 
     /// <summary>When the watch began (process start, or the first pass). Earlier time is not covered.</summary>
-    public DateTime WatchingSince => _since;
+    public DateTime? WatchingSince => _since == DateTime.MinValue ? null : _since;
 
     static string Lid(string? a) => a is { Length: 4 } && a[0] == 'K' ? a[1..] : (a ?? "").ToUpperInvariant();
 
@@ -209,14 +209,16 @@ sealed class ArrivalWatch
                     nm = h.Nm, dir = h.Dir, dep = h.Dep, type = h.Type, star = h.Star,
                 }).ToList();
             var lands = _landings.Where(l => l.Apt == apt).ToList();
-            var covered = Math.Min(60, Math.Max(0, (now - _since).TotalMinutes));
+            // Before the first pass nothing is covered: no landings then means not watched.
+            var since = WatchingSince ?? now;
+            var covered = Math.Min(60, Math.Max(0, (now - since).TotalMinutes));
             var last60 = lands.Count(l => l.T > now.AddMinutes(-60) && l.T <= now);
             var slot0 = new DateTime(now.Ticks - now.Ticks % TimeSpan.FromMinutes(15).Ticks, DateTimeKind.Utc);
             var slots = Enumerable.Range(0, 8).Select(k =>
             {
                 var start = slot0.AddMinutes(-15 * (7 - k));
                 var end = start.AddMinutes(15);
-                var cov = Math.Max(0, ((end < now ? end : now) - (start > _since ? start : _since)).TotalMinutes);
+                var cov = Math.Max(0, ((end < now ? end : now) - (start > since ? start : since)).TotalMinutes);
                 return new { start, n = lands.Count(l => l.T >= start && l.T < end), covered = Math.Round(Math.Min(15, cov)) };
             }).ToList();
             var bands = new[] { 10, 20, 30, 40 }.Select(b => new
@@ -228,7 +230,7 @@ sealed class ArrivalWatch
                 .Select(l => new { cs = l.Cs, t = l.T, dep = l.Dep, type = l.Type, star = l.Star, how = l.How }).ToList();
             return new
             {
-                apt, ts = now, watchingSince = _since,
+                apt, ts = now, watchingSince = WatchingSince,
                 holding,
                 holds,
                 landings = new

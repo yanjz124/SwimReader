@@ -10373,6 +10373,7 @@ if (window.EramLink && !REPLAY_PAGE) {
     EramLink.on('route', (m) => {
         const f = stationFind(m);
         if (f && m.route) routeOverride.set(f.gufi, { route: String(m.route), base: f.route || '' });
+        else if (f) routeOverride.delete(f.gufi);   // the D-side undid its amendment (Previous Route)
     });
     // An entry typed at the D-side MCA (ours: on a real station one ERAM host serves both
     // positions). It runs here, on the flight data both positions share; its feedback and any

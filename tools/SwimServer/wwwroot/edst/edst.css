@@ -540,3 +540,4 @@ body.tb-bottom #desk { top: 0; bottom: var(--tbh, 50px); }
 .tfmrr .rjw { position: relative; }
 .tfmrr .rrask { position: absolute; left: calc(100% + 2px); bottom: 0; z-index: 3; background: #000; border: 2px solid #808080; padding: 0 8px 4px; white-space: nowrap; }
 .tfmrr .rrask .mt { margin: 0 -8px 4px; }
+.rt.rtbox { outline: 1px solid var(--cyanText); outline-offset: 1px; }

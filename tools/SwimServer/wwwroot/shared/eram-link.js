@@ -29,6 +29,7 @@
     const ROLE = /\/eram\/edst/.test(location.pathname) ? 'dside' : 'rside';
     const handlers = {};
     let ch = null;
+    let peerAt = 0;     // when a message from the other position last arrived
     try { ch = new BroadcastChannel(NAME); } catch (e) { ch = null; }
 
     function read() {
@@ -45,6 +46,7 @@
         ch.onmessage = (ev) => {
             const m = ev.data;
             if (!m || m.from === ROLE) return;
+            peerAt = Date.now();
             for (const fn of handlers[m.type] || []) {
                 try { fn(m); } catch (e) { console.warn('[eram-link]', e); }
             }
@@ -90,5 +92,8 @@
         role: ROLE, available: !!ch, normSec,
         station: read, announce, send, on, openPartner, toggleFullscreen,
         hello() { send('hello', {}); },
+        // Whether the other position has been heard from in this window's life (a window that
+        // closed since is only found out when a request to it times out).
+        peerSeen: () => peerAt > 0,
     };
 })();

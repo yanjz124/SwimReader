@@ -328,6 +328,7 @@
             t.querySelector('.icn').remove(); t.querySelector('.max').remove();
             t.insertAdjacentHTML('afterbegin', '<span class="mm" title="View menu" data-nodrag>M</span>');
             t.appendChild(t.querySelector('.min'));
+            skinScroll(v.querySelector('.vbody'), { side: id === 'wx' || id === 'as' ? 'right' : 'left', auto: true });
         }
         else if (id === 'acl' || id === 'dep' || id === 'plans') attachBars(v);
         if (/\bmenuv\b/.test(cls || '')) v.querySelectorAll('.vtitle .min, .vtitle .icn, .vtitle .max').forEach((n) => n.remove());
@@ -338,25 +339,41 @@
     // Drawn here, over a list whose own bars are hidden, because a browser puts its bar on the right.
     const TRI = { up: '8,2 14,13 2,13', down: '2,3 14,3 8,14', left: '2,8 13,2 13,14', right: '3,2 3,14 14,8' };
     const triSvg = (k) => `<svg viewBox="0 0 16 16"><polygon points="${TRI[k]}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
-    function attachBars(v) {
-        const body = v.querySelector('.vbody');
+    function attachBars(v) { skinScroll(v.querySelector('.vbody'), { horiz: true }); }
+    // The same bars on any scrolling box. side: which edge the vertical bar sits on (the lists,
+    // SIG and GI have it on the left, WX and ALTIM SET on the right: Figs 9-1 to 12-1); horiz: a
+    // bottom bar too; auto: shown only while the content overflows (9.1, 10.1: "a scroll bar is
+    // displayed when the number of lines exceeds" the LINES setting). The bars go in the box's
+    // offset parent, beside the box; a box re-rendered with innerHTML gets them again.
+    function skinScroll(body, o) {
+        o = Object.assign({ side: 'left', horiz: false, auto: false }, o || {});
+        if (body._sk) return;
+        body._sk = true;
         body.classList.add('cs');
+        if (!o.horiz) body.classList.add('nh');
+        const host = body.offsetParent || body.parentElement;
         const mk = (dir) => {
             const el = document.createElement('div');
             el.className = 'sb sb' + dir;
             el.dataset.nodrag = '';
             const [a, z] = dir === 'v' ? ['up', 'down'] : ['left', 'right'];
             el.innerHTML = `<span class="sba" data-d="-1">${triSvg(a)}</span><span class="sbt"><span class="sbth"></span></span><span class="sba" data-d="1">${triSvg(z)}</span>`;
-            v.appendChild(el);
+            host.appendChild(el);
             return el;
         };
-        const sv = mk('v'), sh = mk('h');
+        const sv = mk('v'), sh = o.horiz ? mk('h') : null;
         const lineV = () => 22, lineH = () => 8 * 4;
         const place = () => {
+            const over = body.scrollHeight > body.clientHeight + 1;
+            const show = !o.auto || over;
+            sv.hidden = !show;
+            body.classList.toggle('sb-' + o.side, o.auto && show);
             const top = body.offsetTop, h = body.clientHeight;
-            Object.assign(sv.style, { top: top + 'px', height: h + 'px' });
-            Object.assign(sh.style, { top: (top + h + 2) + 'px' });
+            const x = o.side === 'left' ? body.offsetLeft + 3 : body.offsetLeft + body.offsetWidth - 23;
+            Object.assign(sv.style, { top: top + 'px', height: h + 'px', left: x + 'px' });
+            if (sh) Object.assign(sh.style, { top: (top + h + 2) + 'px', left: (body.offsetLeft + 26) + 'px', width: Math.max(0, body.offsetWidth - 30) + 'px', right: 'auto' });
             for (const [el, pos, size, full] of [[sv, body.scrollTop, body.clientHeight, body.scrollHeight], [sh, body.scrollLeft, body.clientWidth, body.scrollWidth]]) {
+                if (!el) continue;
                 const t = el.querySelector('.sbt'), th = el.querySelector('.sbth');
                 const span = el === sv ? t.clientHeight : t.clientWidth;
                 const len = Math.max(16, Math.min(1, size / Math.max(1, full)) * span);
@@ -367,7 +384,7 @@
         };
         body.addEventListener('scroll', place);
         new ResizeObserver(place).observe(body);
-        new MutationObserver(place).observe(body, { childList: true });
+        new MutationObserver(place).observe(body, { childList: true, subtree: true, characterData: true });
         const wire = (el, vert) => {
             el.addEventListener('mousedown', (e) => {
                 e.stopPropagation(); e.preventDefault();
@@ -400,7 +417,7 @@
                 else body.scrollLeft += (before ? -1 : 1) * body.clientWidth;
             });
         };
-        wire(sv, true); wire(sh, false);
+        wire(sv, true); if (sh) wire(sh, false);
         requestAnimationFrame(place);
     }
     function rememberNow(id) {
@@ -1508,6 +1525,7 @@
             `<div class="rmtabs"><span data-tab="elig" class="${routeTab === 'elig' ? 'on' : ''}">ELIGIBLE</span>` +
             `<span data-tab="all" class="${routeTab === 'all' ? 'on' : ''}">ALL</span></div>` +
             `<div class="rml">${list}</div>`;
+        skinScroll(b.querySelector('.rml'), { side: 'right', auto: true });
     }
     routeV.querySelector('.vbody').addEventListener('keydown', (ev) => {
         if (ev.key !== 'Enter' || !ev.target.classList.contains('rmin') || !routeFor) return;
@@ -2632,6 +2650,8 @@
             cols +
             `<div class="gfxpts">${gfx.pts.length ? gfx.pts.map((p) => llTxt(p[0], p[1])).join(' ') : 'Pick points on the GPD, then a rejoin fix.'}</div>` +
             `<div class="trow ends"><span class="pb${gfx.pts.length ? '' : ' off'}" data-g="undo">Undo Point</span><span class="pb" data-g="exit">Exit</span></div>`;
+        const gc = gfxV.querySelector('.gfxcols');
+        if (gc) skinScroll(gc, { side: 'right', auto: true });
     }
     gfxV.querySelector('.vbody').addEventListener('click', async (ev) => {
         if (!gfx) return;

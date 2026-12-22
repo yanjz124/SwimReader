@@ -214,11 +214,14 @@ body { background: #393939; overflow: hidden; height: 100vh; }
 /* hide Leaflet attribution noise */
 .leaflet-control-attribution { display: none; }
 
-/* ── Crosshair cursor ── */
-#map { cursor: none !important; }
-.leaflet-container { cursor: none !important; }
-.leaflet-grab, .leaflet-dragging { cursor: none !important; }
-.leaflet-marker-icon { cursor: none !important; overflow: visible !important; }
+/* ── Crosshair cursor ──
+   A crosshair everywhere. Over the display itself (map, DCB, lists, command text) the system
+   pointer is hidden and #crosshair is drawn instead; DISPLAY_UI in scope.js must match this
+   list. Our own web panels (status bar, flight list, popups, replay) use the system crosshair. */
+html, html * { cursor: crosshair !important; }
+#map, #map *, #dcb, #dcb *, #cs-list, #cs-list *, #cmd-overlay, #cmd-overlay *,
+#ldr-dir-overlay, #ldr-dir-overlay *, #zulu-clock, #zulu-clock * { cursor: none !important; }
+.leaflet-marker-icon { overflow: visible !important; }
 #crosshair {
     position: fixed; left: 0; top: 0; pointer-events: none; z-index: 9999; display: none;
 }

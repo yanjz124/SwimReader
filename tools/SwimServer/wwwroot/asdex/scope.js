@@ -11,10 +11,16 @@ const HALO_CACHE_MS = 250;
 let pendingPointer = null, pointerFrame = 0;
 let haloPoints = [], haloPointsT = -Infinity;
 
+// Parts of the display drawn over the map: the crosshair stays, but no target lights up beneath
+// them. Must match the `cursor: none` list in scope.css.
+const DISPLAY_UI = '#dcb, #cs-list, #cmd-overlay, #ldr-dir-overlay, #zulu-clock';
+
 document.addEventListener('mousemove', e => {
-    // Hide crosshair if over status bar, UI panels, or popups
-    const overUI = !!e.target.closest('.nav-home, #statusbar, #flight-list, #holdbar-panel, #replay-panel, #ldr-dir-overlay, #zulu-clock, #cmd-overlay, #fp-popup, #cs-list, #dcb');
-    pendingPointer = { x: e.clientX, y: e.clientY, overUI };
+    // Everything that is neither the map nor DISPLAY_UI shows the system crosshair (scope.css),
+    // so the drawn one hides there.
+    const overDisplay = !!e.target.closest(DISPLAY_UI);
+    const overUI = !overDisplay && !e.target.closest('#map');
+    pendingPointer = { x: e.clientX, y: e.clientY, overUI, overDisplay };
     if (!pointerFrame) pointerFrame = requestAnimationFrame(applyPointer);
 });
 
@@ -45,7 +51,7 @@ function applyPointer() {
     // Proximity halo: nearest marker within radius. Done before the crosshair write below, so no
     // layout is forced in between.
     let bestTid = null, bestDist = Infinity;
-    if (typeof markers !== 'undefined') {
+    if (!p.overDisplay && typeof markers !== 'undefined') {
         for (const t of haloCenters(performance.now())) {
             const dist = Math.hypot(p.x - t.x, p.y - t.y);
             if (dist < HALO_RADIUS && dist < bestDist) { bestDist = dist; bestTid = t.tid; }

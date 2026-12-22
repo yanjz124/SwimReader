@@ -12,6 +12,20 @@ namespace SwimServer.Tests;
 /// </summary>
 public class NasViewTests
 {
+    [Fact]
+    public void ResetStartsTheClientOverWithASnapshot()
+    {
+        var v = new NasView();
+        var snap = Snap(E(1, lat: 40, lon: -75, cs: "ASA100"));
+        Assert.Equal("snapshot", v.Compute(snap)!.Type);
+        Assert.Null(v.Compute(snap));
+
+        v.Reset();
+        var p = v.Compute(snap)!;
+        Assert.Equal("snapshot", p.Type);
+        Assert.Single(p.Add!);
+    }
+
     // ── The antimeridian ───────────────────────────────────────────────────────────────
 
     /// <summary>

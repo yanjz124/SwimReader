@@ -45,9 +45,16 @@ class NasView
     // Per entity: a hash of the volatile fields and a hash of the identity, kept apart so an
     // ordinary position update costs seven numbers while a target that gains a callsign is
     // re-sent in full.
-    private readonly Dictionary<long, (int Vol, int Ident)> _sent = new();
+    private Dictionary<long, (int Vol, int Ident)> _sent = new();
 
     public int Tracked => _sent.Count;
+
+    /// <summary>Forget what this client was told, so its next payload is a full snapshot.</summary>
+    public void Reset()
+    {
+        _sent = new();
+        First = true;
+    }
 
     /// <summary>
     /// Apply a <c>{cmd:"view", ...}</c> message. Returns false for anything it cannot use, which

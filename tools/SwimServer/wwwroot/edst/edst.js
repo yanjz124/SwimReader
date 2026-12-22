@@ -328,6 +328,7 @@
             t.querySelector('.icn').remove(); t.querySelector('.max').remove();
             t.insertAdjacentHTML('afterbegin', '<span class="mm" title="View menu" data-nodrag>M</span>');
             t.appendChild(t.querySelector('.min'));
+            skinScroll(v.querySelector('.vbody'), { side: id === 'wx' || id === 'as' ? 'right' : 'left', auto: true });
         }
         else if (id === 'acl' || id === 'dep' || id === 'plans') attachBars(v);
         if (/\bmenuv\b/.test(cls || '')) v.querySelectorAll('.vtitle .min, .vtitle .icn, .vtitle .max').forEach((n) => n.remove());
@@ -338,25 +339,41 @@
     // Drawn here, over a list whose own bars are hidden, because a browser puts its bar on the right.
     const TRI = { up: '8,2 14,13 2,13', down: '2,3 14,3 8,14', left: '2,8 13,2 13,14', right: '3,2 3,14 14,8' };
     const triSvg = (k) => `<svg viewBox="0 0 16 16"><polygon points="${TRI[k]}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
-    function attachBars(v) {
-        const body = v.querySelector('.vbody');
+    function attachBars(v) { skinScroll(v.querySelector('.vbody'), { horiz: true }); }
+    // The same bars on any scrolling box. side: which edge the vertical bar sits on (the lists,
+    // SIG and GI have it on the left, WX and ALTIM SET on the right: Figs 9-1 to 12-1); horiz: a
+    // bottom bar too; auto: shown only while the content overflows (9.1, 10.1: "a scroll bar is
+    // displayed when the number of lines exceeds" the LINES setting). The bars go in the box's
+    // offset parent, beside the box; a box re-rendered with innerHTML gets them again.
+    function skinScroll(body, o) {
+        o = Object.assign({ side: 'left', horiz: false, auto: false }, o || {});
+        if (body._sk) return;
+        body._sk = true;
         body.classList.add('cs');
+        if (!o.horiz) body.classList.add('nh');
+        const host = body.offsetParent || body.parentElement;
         const mk = (dir) => {
             const el = document.createElement('div');
             el.className = 'sb sb' + dir;
             el.dataset.nodrag = '';
             const [a, z] = dir === 'v' ? ['up', 'down'] : ['left', 'right'];
             el.innerHTML = `<span class="sba" data-d="-1">${triSvg(a)}</span><span class="sbt"><span class="sbth"></span></span><span class="sba" data-d="1">${triSvg(z)}</span>`;
-            v.appendChild(el);
+            host.appendChild(el);
             return el;
         };
-        const sv = mk('v'), sh = mk('h');
+        const sv = mk('v'), sh = o.horiz ? mk('h') : null;
         const lineV = () => 22, lineH = () => 8 * 4;
         const place = () => {
+            const over = body.scrollHeight > body.clientHeight + 1;
+            const show = !o.auto || over;
+            sv.hidden = !show;
+            body.classList.toggle('sb-' + o.side, o.auto && show);
             const top = body.offsetTop, h = body.clientHeight;
-            Object.assign(sv.style, { top: top + 'px', height: h + 'px' });
-            Object.assign(sh.style, { top: (top + h + 2) + 'px' });
+            const x = o.side === 'left' ? body.offsetLeft + 3 : body.offsetLeft + body.offsetWidth - 23;
+            Object.assign(sv.style, { top: top + 'px', height: h + 'px', left: x + 'px' });
+            if (sh) Object.assign(sh.style, { top: (top + h + 2) + 'px', left: (body.offsetLeft + 26) + 'px', width: Math.max(0, body.offsetWidth - 30) + 'px', right: 'auto' });
             for (const [el, pos, size, full] of [[sv, body.scrollTop, body.clientHeight, body.scrollHeight], [sh, body.scrollLeft, body.clientWidth, body.scrollWidth]]) {
+                if (!el) continue;
                 const t = el.querySelector('.sbt'), th = el.querySelector('.sbth');
                 const span = el === sv ? t.clientHeight : t.clientWidth;
                 const len = Math.max(16, Math.min(1, size / Math.max(1, full)) * span);
@@ -367,7 +384,7 @@
         };
         body.addEventListener('scroll', place);
         new ResizeObserver(place).observe(body);
-        new MutationObserver(place).observe(body, { childList: true });
+        new MutationObserver(place).observe(body, { childList: true, subtree: true, characterData: true });
         const wire = (el, vert) => {
             el.addEventListener('mousedown', (e) => {
                 e.stopPropagation(); e.preventDefault();
@@ -400,7 +417,7 @@
                 else body.scrollLeft += (before ? -1 : 1) * body.clientWidth;
             });
         };
-        wire(sv, true); wire(sh, false);
+        wire(sv, true); if (sh) wire(sh, false);
         requestAnimationFrame(place);
     }
     function rememberNow(id) {
@@ -1508,6 +1525,7 @@
             `<div class="rmtabs"><span data-tab="elig" class="${routeTab === 'elig' ? 'on' : ''}">ELIGIBLE</span>` +
             `<span data-tab="all" class="${routeTab === 'all' ? 'on' : ''}">ALL</span></div>` +
             `<div class="rml">${list}</div>`;
+        skinScroll(b.querySelector('.rml'), { side: 'right', auto: true });
     }
     routeV.querySelector('.vbody').addEventListener('keydown', (ev) => {
         if (ev.key !== 'Enter' || !ev.target.classList.contains('rmin') || !routeFor) return;
@@ -2632,6 +2650,8 @@
             cols +
             `<div class="gfxpts">${gfx.pts.length ? gfx.pts.map((p) => llTxt(p[0], p[1])).join(' ') : 'Pick points on the GPD, then a rejoin fix.'}</div>` +
             `<div class="trow ends"><span class="pb${gfx.pts.length ? '' : ' off'}" data-g="undo">Undo Point</span><span class="pb" data-g="exit">Exit</span></div>`;
+        const gc = gfxV.querySelector('.gfxcols');
+        if (gc) skinScroll(gc, { side: 'right', auto: true });
     }
     gfxV.querySelector('.vbody').addEventListener('click', async (ev) => {
         if (!gfx) return;
@@ -4005,21 +4025,50 @@
         g.hidden = !g.hidden; v.hidden = g.hidden;
         if (!g.hidden) { v.style.zIndex = ++zTop; mcaRaPlace(); }
     }
-    // View menus: MCA has PA LINES, WIDTH (30 or 50), FONT, BRIGHT (Fig 1-16); RA has WIDTH
-    // (25 or 50), FONT, BRIGHT and CLEAR (Fig 1-18).
+    // View menus (Figs 1-16, 1-18): a gray header with the view name and X, then one green row per
+    // setting; RA ends with CLEAR on black. WIDTH switches 30/50 (MCA) or 25/50 (RA); PA LINES,
+    // FONT 1-3 and BRIGHT 0-100 (steps of 2) go down on a left click and up on a middle click
+    // (1.2.6.2-1.2.6.3).
+    let mrMenu = null;
+    function mcaRaMenuClose() { if (mrMenu) mrMenu.remove(); mrMenu = null; }
     function mcaRaMenu(id, e) {
+        mcaRaMenuClose();
         const c = id === 'mca' ? S.mcaV : S.raV;
-        const set = (k, val) => () => { c[k] = val; save(); mcaRaStyle(); };
-        const step = (k, lo, hi, d) => () => { c[k] = Math.max(lo, Math.min(hi, c[k] + d)); save(); mcaRaStyle(); };
-        const widths = id === 'mca' ? [30, 50] : [25, 50];
-        const items = [];
-        if (id === 'mca') items.push({ label: `PA LINES ${c.paLines}  +`, act: step('paLines', 2, 30, 1) }, { label: `PA LINES ${c.paLines}  -`, act: step('paLines', 2, 30, -1) });
-        items.push(...widths.map((w) => ({ label: `WIDTH ${w}`, on: c.width === w, act: set('width', w) })),
-            { label: `FONT ${c.font}  +`, act: step('font', 1, 3, 1) }, { label: `FONT ${c.font}  -`, act: step('font', 1, 3, -1) },
-            { label: `BRIGHT ${c.bright}  +`, act: step('bright', 0, 100, 2) }, { label: `BRIGHT ${c.bright}  -`, act: step('bright', 0, 100, -2) });
-        if (id === 'ra') items.push('-', { label: 'CLEAR', act: () => raShow([]) });
-        openMenu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY }) }, id === 'mca' ? 'MCA' : 'RA', items);
+        const ws = id === 'mca' ? [30, 50] : [25, 50];
+        const rows = () => {
+            const out = [];
+            if (id === 'mca') out.push({ label: `PA LINES ${c.paLines}`, step: (d) => { c.paLines = Math.max(2, Math.min(30, c.paLines + d)); } });
+            out.push({ label: `WIDTH ${c.width}`, step: () => { c.width = c.width === ws[0] ? ws[1] : ws[0]; } },
+                { label: `FONT ${c.font}`, step: (d) => { c.font = Math.max(1, Math.min(3, c.font + d)); } },
+                { label: `BRIGHT ${c.bright}`, step: (d) => { c.bright = Math.max(0, Math.min(100, c.bright + 2 * d)); } });
+            if (id === 'ra') out.push({ label: 'CLEAR', clear: true, step: () => raShow([]) });
+            return out;
+        };
+        const m = document.createElement('div');
+        m.className = 'mrmenu';
+        const draw = () => {
+            m.innerHTML = `<div class="mrt"><span>${id === 'mca' ? 'MCA' : 'RA'}</span><span class="mrx">X</span></div>` +
+                rows().map((r, i) => `<div class="mrr${r.clear ? ' clr' : ''}" data-i="${i}">${r.label}</div>`).join('');
+        };
+        draw();
+        const act = (ev, d) => {
+            ev.preventDefault(); ev.stopPropagation();
+            if (ev.target.closest('.mrx')) { mcaRaMenuClose(); return; }
+            const row = ev.target.closest('.mrr');
+            if (!row) return;
+            rows()[+row.dataset.i].step(d);
+            save(); mcaRaStyle(); draw();
+        };
+        m.addEventListener('mousedown', (ev) => { ev.stopPropagation(); if (ev.button === 1) ev.preventDefault(); });
+        m.addEventListener('click', (ev) => act(ev, -1));
+        m.addEventListener('auxclick', (ev) => { if (ev.button === 1) act(ev, 1); });
+        document.body.appendChild(m);
+        mrMenu = m;
+        const r = m.getBoundingClientRect();
+        m.style.left = Math.max(0, Math.min(innerWidth - r.width, e.clientX)) + 'px';
+        m.style.top = Math.max(0, Math.min(innerHeight - r.height, e.clientY)) + 'px';
     }
+    document.addEventListener('mousedown', (ev) => { if (mrMenu && !mrMenu.contains(ev.target)) mcaRaMenuClose(); });
 
     // One message at a time; a new one replaces it and raises the view. It shows 4 to 10 lines,
     // then scrolls, up to 300 lines (1.2.6.3).

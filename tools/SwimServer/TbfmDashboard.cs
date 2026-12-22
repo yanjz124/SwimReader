@@ -367,6 +367,19 @@ partial class TbfmBridge
             })
             .ToArray();
 
+    /// <summary>Airport acceptance rates TBFM is restricting to, by LID (its default means none).</summary>
+    public Dictionary<string, int> RestrictedAars()
+    {
+        var outp = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in _centers.Values.SelectMany(c => c.Rates.Values.Where(r => r.Kind == "aar")).OrderBy(r => r.Received))
+        {
+            var lid = NasRoutes.Lid(r.Id);
+            if (r.Rate is { } v && v > 0 && v < UnrestrictedRate) outp[lid] = (int)v;
+            else outp.Remove(lid);   // a newer "unrestricted" ends an older restriction
+        }
+        return outp;
+    }
+
     // ── /api/tbfm/airports — the directory ───────────────────────────────────
 
     /// <summary>One row per airport TBFM is metering arrivals into.</summary>

@@ -158,6 +158,32 @@ static class TbfmRoutes
             return Results.Json(body, ctx.JsonOpts);
         });
 
+        // ── Prediction accuracy (PredictionReport, over the same recorded outcomes) ──
+        app.MapGet("/api/tbfm/accuracy", (HttpContext c) => Accuracy(c, null));
+        app.MapGet("/api/tbfm/accuracy/{apt}", (HttpContext c, string apt) => Accuracy(c, apt));
+        IResult Accuracy(HttpContext c, string? apt)
+        {
+            if (ctx.Flow is null) return Results.Json(new { enabled = false }, ctx.JsonOpts);
+            if (apt != null)
+            {
+                apt = apt.Trim().ToUpperInvariant();
+                if (apt.Length == 4 && apt[0] == 'K') apt = apt[1..];
+                if (apt.Length is < 2 or > 4 || !apt.All(char.IsLetterOrDigit)) return Results.BadRequest();
+            }
+            int days = Math.Min(Days(c), PredictionReport.MaxDays);
+            bool reveal = LaddService.Reveal(c);
+            var body = Cached($"acc|{apt}|{days}|{reveal}", () =>
+            {
+                var d = ctx.Flow.Days(days);
+                var tzName = apt == null ? null : AirportTimeZone.For(ctx.FindAirport?.Invoke(apt));
+                TimeZoneInfo? tz = null;
+                if (tzName != null) { try { tz = TimeZoneInfo.FindSystemTimeZoneById(tzName); } catch { tzName = null; } }
+                return PredictionReport.Build(apt, ctx.Flow.Read(d), d.ToArray(), tz, tzName,
+                    cs => LaddService.MaskCallsign(cs, null, reveal) ?? cs);
+            });
+            return Results.Json(body, ctx.JsonOpts);
+        }
+
         // The TGUI's Traffic Count history and Delay Reporting (TI 6480.10G 2.3.15, 2.3.40,
         // 2.3.63): one airport's recorded metered flights for the last `hours` (1-48, default 24)
         // or one UTC `date`, plus the days on file. Cached a minute, since it re-reads day files.
@@ -199,6 +225,7 @@ static class TbfmRoutes
         });
 
         app.MapGet("/tbfm/report", async (HttpContext c) => await Page(c, ctx, "report.html"));
+        app.MapGet("/tbfm/accuracy", async (HttpContext c) => await Page(c, ctx, "accuracy.html"));
         app.MapGet("/tbfm", async (HttpContext c) => await Page(c, ctx, "directory.html"));
         // Literal before parameter, so "center" can't be taken for an airport id.
         app.MapGet("/tbfm/center/{center:regex(^[A-Za-z0-9]+$)}", async (HttpContext c, string center) =>
@@ -212,6 +239,8 @@ static class TbfmRoutes
         // TGUI-style timeline ("the ladder") for one airport, over the same /api/tbfm/airport data.
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/report", async (HttpContext c, string apt) =>
             await Page(c, ctx, "report.html"));
+        app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/accuracy", async (HttpContext c, string apt) =>
+            await Page(c, ctx, "accuracy.html"));
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/idst", async (HttpContext c, string apt) =>
             await Page(c, ctx, "idst.html"));
         app.MapGet("/tbfm/{apt:regex(^[A-Za-z0-9]+$)}/tgui", async (HttpContext c, string apt) =>

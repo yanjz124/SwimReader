@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" data-gtk-page>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prediction Accuracy</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>◎</text></svg>">
+<link rel="stylesheet" href="/shared/common.css?v=2">
+<link rel="stylesheet" href="/tbfm/tbfm.css?v=3">
+<link rel="stylesheet" href="/shared/frame.css?v=4">
+<link rel="stylesheet" href="/shared/aptnav.css">
+<link rel="stylesheet" href="/tbfm/report.css">
+<link rel="stylesheet" href="/tbfm/accuracy.css">
+<!-- GTK look on the home desktop; phones keep the dark look (shared/gtk.js) -->
+<script src="/shared/gtk.js"></script>
+<link rel="stylesheet" href="/shared/gtk-theme.css">
+<link rel="stylesheet" href="/shared/gtk.css">
+<link rel="stylesheet" href="/tbfm/tbfm.gtk.css">
+</head>
+<body class="has-up">
+<header>
+    <a class="nav-home" href="/">&larr; HOME</a>
+    <h1 id="title">PREDICTION ACCURACY</h1>
+    <span class="header-label" id="aptname"></span>
+    <span id="status">loading…</span>
+</header>
+<nav class="aptnav" id="aptnav" hidden></nav>
+
+<div class="filterbar">
+    <label for="days">WINDOW</label>
+    <select id="days">
+        <option value="1">last day</option>
+        <option value="3">3 days</option>
+        <option value="7" selected>7 days</option>
+        <option value="14">14 days</option>
+        <option value="30">30 days</option>
+    </select>
+    <span class="count" id="range"></span>
+</div>
+
+<div id="content"><div class="empty">Loading…</div></div>
+
+<div class="note" id="note">
+    <b>Error</b> is the actual landing minus the predicted one: + means it landed later than
+    predicted. <b>Actual</b> is TFMS's runway arrival time, which is in whole minutes, so
+    differences under a minute mean nothing. <b>STA</b> is TBFM's scheduled runway time and
+    <b>ETA</b> its undelayed estimate, so STA is the one meant to come true. Only flights TBFM
+    metered and TFMS reported landing are scored. TBFM's last runway time is left out because it
+    keeps updating through touchdown, so it is not a prediction. Errors over 2 hours are treated
+    as a different leg of the same callsign and dropped.
+</div>
+
+<script src="/shared/aptnav.js"></script>
+<script src="/tbfm/report-ui.js"></script>
+<script src="/tbfm/accuracy.js"></script>
+<script src="/idle-timer.js?v=3"></script>
+<script src="/shared/frame.js?v=4"></script>
+<script src="/shared/disclaimer.js?v=4"></script>
+</body>
+</html>

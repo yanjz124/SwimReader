@@ -29,7 +29,7 @@ html.vedst body { background: #000; }
 
 /* Toolbar (edst.module.scss .headerCol button): 7ch by 2em, one grey rule, grey text, a shown
    view filled #595959, a disabled one #707070. */
-html.vedst .toolbar { font-size: 17px; --tbw: 7ch; gap: 1px; padding: 1px; }
+html.vedst .toolbar { font-size: 15px; --tbw: 7ch; gap: 1px; padding: 1px; }
 html.vedst .tbrow { gap: 2px; }
 html.vedst .tbrow.r2 { padding-left: calc(7.4ch + 4px); }
 html.vedst .tb { border: 1px solid #adadad; color: #adadad; height: 2em; line-height: 0.95em; padding: 0; text-align: center; }
@@ -108,3 +108,40 @@ html.vedst .view.small .vtitle .min::before { display: none; }
 
 /* Sign on. */
 html.vedst .signon .st { background: #008585; }
+
+/* Plans Display (plansDisplay.module.scss): one line per plan, CID ACID in a green 20ch field
+   (filled green when selected), the plan text, and a green M:SS box that turns red at 0:00. */
+html.vedst .ro.nrow { display: flex; align-items: center; white-space: pre; color: #adadad; background: none !important; }
+html.vedst .ro.nrow .rh { width: 20ch; flex: 0 0 auto; color: #00ad00; padding: 0 4px; }
+html.vedst .ro.nrow.sel .rh { background: #00ad00; color: #000; }
+html.vedst .ro.nrow .ntx { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+html.vedst .ro.nrow .nexp { flex: 0 0 auto; width: 6ch; margin: 0 4ch 0 2ch; border: 1px solid #00ad00; color: #00ad00; text-align: center; }
+html.vedst .ro.nrow .nexp.gone { border-color: #ad0000; color: #ad0000; }
+html.vedst .mb.dl { padding: 0 3px; }
+
+/* Route Menu and other movable menus (movableMenu.module.scss, routeMenu.module.scss): #707070
+   buttons with #d6d6d6 text and a #adadad rule, the picked one #ad6c6c, blue #008888 and black
+   variants, #414141 segment headers, a 58ch body. */
+html.vedst .routemenu .vbody { padding: 0; text-align: left; width: 58ch; color: #d6d6d6; font-size: 16px; }
+html.vedst .nrow2 { display: flex; gap: 2px; padding: 2px; align-items: center; }
+html.vedst .nrow2.ntop { border-top: 1px solid #adadad; }
+html.vedst .nsp { flex: 1; }
+html.vedst .nb { background: #888; color: #d6d6d6; border: 1px solid #adadad; padding: 0 4px; cursor: pointer; white-space: nowrap; }
+html.vedst .nb:hover { border-color: #f0f0f0; }
+html.vedst .nb.selected { background: #ad6c6c; }
+html.vedst .nb.blue { background: #008888; }
+html.vedst .nb.black { background: #000; }
+html.vedst .nb.black.sel2 { background: #888; }
+html.vedst .nb.off { color: #adadad; cursor: default; pointer-events: none; }
+html.vedst .nb.black.off { color: #666; }
+html.vedst .nseg { background: #414141; border: 1px solid #adadad; text-align: center; margin: 2px 0; }
+html.vedst .ninp { border: 1px solid #adadad; margin: 0 2px 2px; display: flex; }
+html.vedst .ninp input { flex: 1; background: #000; color: #d6d6d6; border: 1px solid transparent; font: inherit; outline: none; text-transform: uppercase; }
+html.vedst .ninp input:hover { border-color: #f0f0f0; }
+html.vedst .nroute { border: 1px solid #adadad; margin: 0 2px 2px; padding: 0 2px; overflow-wrap: anywhere; white-space: normal; }
+html.vedst .ndcts { display: grid; grid-template-columns: repeat(4, 11ch); gap: 0 12px; padding: 0 12px 4px; }
+html.vedst .ndct { padding: 0 4px; border: 1px solid transparent; cursor: pointer; }
+html.vedst .ndct:hover { border-color: #f0f0f0; }
+html.vedst .npref { border: 2px solid #414141; max-height: 6em; margin: 0 2px 2px; padding-left: 1.4ch; }
+html.vedst .routemenu .vmenu { justify-content: flex-end; gap: 2px; padding: 2px; border-top: 1px solid #adadad; border-bottom: 0; }
+html.vedst .ro.nrow.sel { outline: none; }

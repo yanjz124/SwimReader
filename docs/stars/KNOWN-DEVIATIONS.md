@@ -525,7 +525,9 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   direction until it conflicts, then takes the first free direction and holds it 10 s; it also
   avoids every target symbol and history dot (the manual names position symbols only); the
   clearance grows as the range shrinks and shrinks as blocks fill the screen. Not built: leader
-  length positioning and the conflict/MCI exception (a hand-set direction never moves).
+  length positioning and the conflict/MCI exception (a hand-set direction never moves). On a
+  crowded screen two refinement sweeps re-place each movable block against all the others'
+  final places, weighting a covered target 6, a history dot 3 and another block 2 (2026-12-22).
 
 (Phase implementations will append G36+ as discovered.)
 

@@ -9,7 +9,10 @@
  *   2. Never cover a target or a history trail if any slot avoids it. Obstacles carry a
  *      weight (targets heaviest, then history dots, then other blocks) that ranks slots when
  *      the screen is saturated and nothing is free.
- *   3. The clearance kept around a block is not fixed: it grows as the scope zooms in (there
+ *   3. On a crowded screen, two more sweeps let each block that may move this pass take its
+ *      cheapest slot against every other block's final place (the greedy pass only sees the
+ *      blocks placed before it), so an early block yields to a later one that has no choice.
+ *   4. The clearance kept around a block is not fixed: it grows as the scope zooms in (there
  *      is room) and shrinks as the blocks cover more of the screen (there isn't).
  *
  * Pure: no DOM, no map. Each scope measures its own blocks and obstacles and applies the
@@ -18,7 +21,7 @@
 const SwimAutoOffset = (function () {
     'use strict';
 
-    const W_TARGET = 6, W_HIST = 3, W_BLOCK = 1;
+    const W_TARGET = 6, W_HIST = 3, W_BLOCK = 2;
     const PAD_MIN = 1, PAD_MAX = 10;
     const CELL = 64;
 
@@ -96,23 +99,30 @@ const SwimAutoOffset = (function () {
         const p = opts.pad == null ? 3 : opts.pad;
         const g = grid();
         for (const o of opts.obstacles) g.add(o.wt ? o : Object.assign({}, o, { wt: W_BLOCK }));
-        const hits = (r) => { for (const o of g.near(r)) if (overlaps(r, o, p)) return true; return false; };
-        const cost = (r) => { let a = 0; for (const o of g.near(r)) a += overlapArea(r, o, p) * (o.wt || W_BLOCK); return a; };
-        const put = (r) => g.add(Object.assign({}, r, { wt: W_BLOCK }));
+        const blocks = [];                      // [{id, r}] blocks placed so far this pass
+        const blockHits = (r, self) => blocks.some((b) => b.id !== self && overlaps(r, b.r, p));
+        const blockCost = (r, self) => { let a = 0; for (const b of blocks) if (b.id !== self) a += overlapArea(r, b.r, p) * W_BLOCK; return a; };
+        const hits = (r, self) => { for (const o of g.near(r)) if (overlaps(r, o, p)) return true; return blockHits(r, self); };
+        const cost = (r, self) => { let a = 0; for (const o of g.near(r)) a += overlapArea(r, o, p) * (o.wt || W_BLOCK); return a + blockCost(r, self); };
         const firstFree = (e, order) => {
-            for (const pos of order) { const r = opts.rectFor(e, pos); if (!hits(r)) return { pos, r }; }
+            for (const pos of order) { const r = opts.rectFor(e, pos); if (!hits(r, e.id)) return { pos, r }; }
             return null;
         };
         const cheapest = (e, order) => {
             let best = null;
             for (const pos of order) {
-                const r = opts.rectFor(e, pos), c = cost(r);
+                const r = opts.rectFor(e, pos), c = cost(r, e.id);
                 if (!best || c < best.c) best = { pos, r, c };
             }
             return best;
         };
-        const moved = [];
         const st = opts.state;
+        const done = new Map();                 // id -> {e, order, pos, start, free, slot}
+        const put = (e, order, pos, r, start, free) => {
+            const slot = { id: e.id, r };
+            blocks.push(slot);
+            done.set(e.id, { e, order, pos, start, free, slot });
+        };
         // Deterministic order, so who yields to whom doesn't change as tracks come and go.
         const entries = opts.entries.slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
         for (const e of entries) {
@@ -123,27 +133,41 @@ const SwimAutoOffset = (function () {
                 const start = opts.initial ? opts.initial(e) : null;
                 if (start == null) {
                     const pick = firstFree(e, order) || cheapest(e, order);
-                    st.pos.set(e.id, pick.pos); st.movedAt.set(e.id, opts.now);
-                    put(pick.r); moved.push([e.id, pick.pos]);
+                    put(e, order, pick.pos, pick.r, null, true);
                     continue;
                 }
                 cur = start;
             }
             const curRect = opts.rectFor(e, cur);
-            if (!hits(curRect)) { put(curRect); continue; }          // still clear: leave it
+            if (!hits(curRect, e.id)) { put(e, order, cur, curRect, cur, false); continue; }   // still clear: leave it
             // Held only after an auto move; a block never moved may move at once.
             const last = st.movedAt.get(e.id);
-            if (last != null && opts.now - last < opts.holdMs) { put(curRect); continue; }
+            if (last != null && opts.now - last < opts.holdMs) { put(e, order, cur, curRect, cur, false); continue; }
             let best = firstFree(e, order);
             if (!best) {
                 // Saturated: move only if it measurably lowers the weighted overlap.
                 const alt = cheapest(e, order);
-                if (!alt || alt.c >= cost(curRect)) { put(curRect); continue; }
-                best = alt;
+                best = alt && alt.c < cost(curRect, e.id) ? alt : { pos: cur, r: curRect };
             }
-            if (best.pos !== cur) { st.movedAt.set(e.id, opts.now); moved.push([e.id, best.pos]); }
-            st.pos.set(e.id, best.pos);
-            put(best.r);
+            put(e, order, best.pos, best.r, cur, true);
+        }
+        // Crowded screens: the greedy pass places each block against those before it only, so a
+        // block placed early may sit on one placed later. Two more sweeps let every block free to
+        // move this pass take its cheapest slot against all the others' final places.
+        for (let sweep = 0; sweep < 2; sweep++) {
+            let changed = false;
+            for (const d of done.values()) {
+                if (!d.free) continue;
+                const now = cost(d.slot.r, d.e.id);
+                if (now === 0) continue;
+                const alt = cheapest(d.e, d.order);
+                if (alt && alt.c < now) { d.pos = alt.pos; d.slot.r = alt.r; changed = true; }
+            }
+            if (!changed) break;
+        }
+        const moved = [];
+        for (const [id, d] of done) {
+            if (d.pos !== d.start) { st.movedAt.set(id, opts.now); moved.push([id, d.pos]); st.pos.set(id, d.pos); }
         }
         return moved;
     }

@@ -178,11 +178,12 @@ sealed class PostOpsRecorder
 
     /// <summary>Every recorded PostOpsFlight in the given day files, one per flight: a crash after an
     /// append but before the pending save closes the same flight twice (see
-    /// <see cref="SwimServer.JsonlFile.DistinctBy"/>).</summary>
-    public IEnumerable<PostOpsFlight> Read(IEnumerable<string> days) =>
-        SwimServer.JsonlFile.DistinctBy(ReadAll(days), o => o.Aid + "|" + o.Dep + "|" + o.Arr + "|" + o.First.Ticks);
+    /// <see cref="SwimServer.JsonlFile.DistinctBy"/>). Lines <paramref name="want"/> turns down are
+    /// skipped without being parsed.</summary>
+    public IEnumerable<PostOpsFlight> Read(IEnumerable<string> days, Func<string, bool>? want = null) =>
+        SwimServer.JsonlFile.DistinctBy(ReadAll(days, want), o => o.Aid + "|" + o.Dep + "|" + o.Arr + "|" + o.First.Ticks);
 
-    private IEnumerable<PostOpsFlight> ReadAll(IEnumerable<string> days)
+    private IEnumerable<PostOpsFlight> ReadAll(IEnumerable<string> days, Func<string, bool>? want)
     {
         foreach (var d in days)
         {
@@ -190,7 +191,7 @@ sealed class PostOpsRecorder
             if (!File.Exists(path)) continue;
             foreach (var line in File.ReadLines(path))
             {
-                if (line.Length < 2) continue;
+                if (line.Length < 2 || want?.Invoke(line) == false) continue;
                 PostOpsFlight? o = null;
                 try { o = JsonSerializer.Deserialize<PostOpsFlight>(line, Json); } catch { }
                 if (o != null) yield return o;
@@ -282,6 +283,14 @@ static class PostOpsReport
 
     /// <summary>Each field may hold a comma-separated list, matched as "any of" (POET's search logic:
     /// several values in one field are OR, separate fields are AND).</summary>
+    /// <summary>False only when the raw line cannot match the query's airports or callsign, so
+    /// most of a day file needs no parsing for a one-airport search. <see cref="Matches"/> decides.</summary>
+    public static bool MayMatch(string line, Query q)
+    {
+        bool Has(string v) => line.Contains(v, StringComparison.OrdinalIgnoreCase);
+        return Any(q.Dep, v => Has(Lid(v))) && Any(q.Arr, v => Has(Lid(v))) && Any(q.Aid, Has);
+    }
+
     public static bool Matches(PostOpsFlight f, Query q) =>
         Any(q.Dep, v => Eq(f.Dep, v)) && Any(q.Arr, v => Eq(f.Arr, v))
         && Any(q.Carrier, v => string.Equals(Carrier(f.Aid), v, StringComparison.OrdinalIgnoreCase))

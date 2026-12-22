@@ -434,7 +434,10 @@ came back as a 524, because it parsed every airport's lines and held the request
 the asked airport's lines are parsed, a slow read answers `{building: true}` and the window asks again,
 and an answer over 5 minutes old is never served. Checked live the same day: straight after a restart
 the first DEN read took about 5 minutes, all of it answered as `building`; ORD, ATL and DEN again
-then took under a second each. `/api/tfm/postops` (POET) still holds its request and gave a 524 on `arr=DEN&days=1`.
+then took under a second each. `/api/tfm/postops` (POET) gave the same 524 on
+`arr=DEN&days=1` and now works the same way, its charts included: lines that cannot match the airport or
+callsign asked for are not parsed. Opening POET no longer runs a one-day search just to learn which
+days are on file (`?info=1`).
 
 ## Prediction accuracy (`/tbfm/accuracy`, `/tbfm/{apt}/accuracy`)
 

@@ -309,7 +309,7 @@ var flowRecorder = new FlowOutcomeRecorder(Path.Combine(Directory.GetCurrentDire
                                           && string.Equals(Lid(f.Destination), Lid(apt), StringComparison.OrdinalIgnoreCase));
         if (TrackRoutes.CurrentLegFirst(legs).FirstOrDefault() is { } sf)
         {
-            edct = FlowOutcomeRecorder.ParseIso(sf.EdctTime);
+            edct = FlowOutcomeRecorder.ParseIso(sf.EdctTime ?? sf.EdctAtDeparture);
             atd = FlowOutcomeRecorder.ParseIso(sf.ActualDepartureTime);
         }
         if (t == null && edct == null && atd == null) return null;
@@ -351,7 +351,7 @@ var postOps = new PostOpsRecorder(Path.Combine(Directory.GetCurrentDirectory(), 
                    && System.Text.RegularExpressions.Regex.IsMatch(rmk, @"(^|[^A-Z0-9])NRP([^A-Z0-9]|$)",
                        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         var (filed, route, filedNm, flownNm, ctrs) = PostOpsRoutes(sf);
-        return new PostOpsJoin(FlowOutcomeRecorder.ParseIso(sf.EdctTime), nrp,
+        return new PostOpsJoin(FlowOutcomeRecorder.ParseIso(sf.EdctTime ?? sf.EdctAtDeparture), nrp,
             FlowOutcomeRecorder.ParseIso(sf.ActualDepartureTime), filed, route, filedNm, flownNm, ctrs);
     });
 
@@ -1712,7 +1712,9 @@ var taisSnapshotTimer = new Timer(_ =>
 
 // Prevent GC from collecting timers in Release mode — JIT considers local vars dead after last use,
 // so timers silently stop firing. Registering a shutdown callback keeps them reachable.
-var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, healthTimer, nasrTimer, batchTimer, flightGroupTimer, asdexBatchTimer, asdexPurgeTimer, stddsAuxPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, flowTimer, ctlTimer, postOpsTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer /*, poFlushTimer, investigationFlushTimer */ };
+// Every timer above must be listed: six were not, and arrival holding, the TFDM purge and the TBFM
+// purge never ran on the Pi. TimerRootTests fails if one is left out.
+var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, healthTimer, nasrTimer, batchTimer, flightGroupTimer, asdexBatchTimer, asdexPurgeTimer, stddsAuxPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, flowTimer, ctlTimer, postOpsTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer, arrivalWatchTimer, tfdmFlushTimer, tfdmPurgeTimer, tfdmQueueSampleTimer, tbfmPurgeTimer, pinCleanupTimer /*, poFlushTimer, investigationFlushTimer */ };
 // Re-encode finished replay hours gzip → zstd (~10x smaller) so the replay budget reaches much further back.
 ReplayCompactor.Start(replayDir, app.Lifetime.ApplicationStopping);
 // Bundled STARS feed (stars/SwimReader.Server.exe in the desktop package). No-op elsewhere.
@@ -1983,10 +1985,9 @@ void ProcessFlight(XElement flight, string rawXml)
         if (rwyTime is not null)
         {
             var actTime = rwyTime.Elements().FirstOrDefault(e => e.Name.LocalName == "actual")?.Attribute("time")?.Value;
-            if (!string.IsNullOrEmpty(actTime)) state.ActualDepartureTime = actTime;
             // EDCT (Expected Departure Clearance Time) — assigned by GDP/CTOP/Ground Stop
             var ctlTime = rwyTime.Elements().FirstOrDefault(e => e.Name.LocalName == "controlled")?.Attribute("time")?.Value;
-            state.EdctTime = string.IsNullOrEmpty(ctlTime) ? null : ctlTime;
+            state.SetRunwayTimes(actTime, ctlTime);
         }
         else
         {

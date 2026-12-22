@@ -3176,9 +3176,9 @@
     });
 
     // ── Wind Grid Display (TI 6110.101 ch. 7) ─────────────────────────────
-    // ERAM draws a regular grid from its weather model. Here the points are the stations of the
-    // FD winds and temperatures aloft forecast (/api/wx/winds), interpolated between the FD levels
-    // to the selected altitude, so they sit at the FD stations rather than on a regular grid.
+    // ERAM draws a regular grid from its weather model. Here the grid is NOAA's GFS model through
+    // Open-Meteo (/api/wx/winds), about 3 degrees apart, interpolated between its pressure levels
+    // to the selected altitude.
     // Each point is a dot with a short arrow pointing downwind and the speed in knots under it;
     // Show Temp shows whole degrees Celsius instead.
     const windV = makeView('wind', 'Wind Grid Display', 'gpd windv');
@@ -3213,7 +3213,7 @@
             time = `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
         }
         windHead.innerHTML = `<span>Alt: ${(S.wind.alt * 100).toLocaleString('en-US')} Ft.   Date: ${date}   ` +
-            `Time: <span class="${windOld() ? 'old' : ''}" title="FD forecast valid time${w && w.useTo ? ', for use until ' + esc(String(w.useTo).slice(11, 16)) + 'Z' : ''}">${time}</span></span>`;
+            `Time: <span class="${windOld() ? 'old' : ''}" title="${w && w.source ? esc(w.source) + ', valid time' : 'Valid time'}">${time}</span></span>`;
     }
     windV.querySelector('.vmenu').addEventListener('mousedown', (ev) => {
         const b = ev.target.closest('[data-a]');
@@ -3285,7 +3285,7 @@
         if (e.target.closest('[data-x]')) { S.wind.altMenu = false; save(); altMenu(); windMenu(); }
     });
 
-    // Interpolates one FD station's levels ([ft, dir, spd, temp, lv]) to an altitude: wind as
+    // Interpolates one grid point's levels ([ft, dir, spd, temp, lv]) to an altitude: wind as
     // east/north components, linearly between the levels either side. Null outside its levels.
     function windAt(levels, ft) {
         let lo = null, hi = null;
@@ -3379,16 +3379,8 @@
         if (!force && have && Date.now() - (WXS.windAt || 0) < 10 * 60000 && !windOld()) { windInd(); drawWind(); return; }
         windBusy = true;
         try {
-            // The FD product for now: the 6-hour forecast until its use period ends, then the 12, then the 24.
-            let got = null;
-            for (const f of ['06', '12', '24']) {
-                const r = await fetch('/api/wx/winds?fcst=' + f, { cache: 'no-store' });
-                const j = await r.json();
-                if (!j.ok) break;
-                got = j;
-                if (!j.useTo || Date.now() <= Date.parse(j.useTo)) break;
-            }
-            if (got) { WXS.wind = got; WXS.windOk = true; WXS.windAt = Date.now(); }
+            const got = await (await fetch('/api/wx/winds', { cache: 'no-store' })).json();
+            if (got.ok) { WXS.wind = got; WXS.windOk = true; WXS.windAt = Date.now(); }
             else WXS.windOk = false;
         } catch (e) { WXS.windOk = false; }
         finally { windBusy = false; }

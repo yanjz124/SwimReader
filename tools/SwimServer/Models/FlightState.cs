@@ -100,6 +100,22 @@ class FlightState
     public string? CoordinationFix { get; set; }
     /// <summary>EDCT (Expected Departure Clearance Time) — assigned by GDP/CTOP/Ground Stop. ISO 8601 string.</summary>
     public string? EdctTime { get; set; }
+    /// <summary>The EDCT the flight held when it departed. SFDPS's departure message carries the
+    /// actual time and no controlled time, so <see cref="EdctTime"/> goes null at takeoff; without
+    /// this, nothing after departure can say what the flight was controlled to.</summary>
+    public string? EdctAtDeparture { get; set; }
+
+    /// <summary>Applies one <c>departure/runwayTime</c>: its actual and controlled times, either of
+    /// which may be absent. No controlled time means no EDCT now: either the flight has departed
+    /// (the message has an actual time, and the EDCT is kept as <see cref="EdctAtDeparture"/>) or
+    /// it was released from its program.</summary>
+    public void SetRunwayTimes(string? actual, string? controlled)
+    {
+        if (!string.IsNullOrEmpty(actual)) ActualDepartureTime = actual;
+        if (!string.IsNullOrEmpty(controlled)) { EdctTime = controlled; return; }
+        if (!string.IsNullOrEmpty(actual) && !string.IsNullOrEmpty(EdctTime)) EdctAtDeparture = EdctTime;
+        EdctTime = null;
+    }
 
     // Ownership / handoff
     public string? ReportingFacility { get; set; }
@@ -285,7 +301,7 @@ class FlightState
         Latitude = Latitude, Longitude = Longitude,
         GroundSpeed = GroundSpeed, RequestedSpeed = RequestedSpeed,
         TrackVelocityX = TrackVelocityX, TrackVelocityY = TrackVelocityY,
-        ActualDepartureTime = ActualDepartureTime, ETA = ETA, EdctTime = EdctTime,
+        ActualDepartureTime = ActualDepartureTime, ETA = ETA, EdctTime = EdctTime, EdctAtDeparture = EdctAtDeparture,
         CoordinationTime = CoordinationTime, CoordinationFix = CoordinationFix,
         ReportingFacility = ReportingFacility,
         ControllingFacility = ControllingFacility, ControllingSector = ControllingSector,
@@ -329,7 +345,7 @@ class FlightState
             Latitude = s.Latitude, Longitude = s.Longitude,
             GroundSpeed = s.GroundSpeed, RequestedSpeed = s.RequestedSpeed,
             TrackVelocityX = s.TrackVelocityX, TrackVelocityY = s.TrackVelocityY,
-            ActualDepartureTime = s.ActualDepartureTime, ETA = s.ETA, EdctTime = s.EdctTime,
+            ActualDepartureTime = s.ActualDepartureTime, ETA = s.ETA, EdctTime = s.EdctTime, EdctAtDeparture = s.EdctAtDeparture,
             CoordinationTime = s.CoordinationTime, CoordinationFix = s.CoordinationFix,
             ReportingFacility = s.ReportingFacility,
             ControllingFacility = s.ControllingFacility, ControllingSector = s.ControllingSector,
@@ -591,6 +607,7 @@ class FlightSnapshot
     public string? ActualDepartureTime { get; set; }
     public string? ETA { get; set; }
     public string? EdctTime { get; set; }
+    public string? EdctAtDeparture { get; set; }
     public string? CoordinationTime { get; set; }
     public string? CoordinationFix { get; set; }
     public string? ReportingFacility { get; set; }

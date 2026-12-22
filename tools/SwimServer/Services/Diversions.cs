@@ -11,8 +11,9 @@ namespace SwimServer;
 /// <para><b>Which flights.</b> FSM v8.4 C.3.2 calls a flight a Diversion Recovery when its ADL
 /// DVREC field is A or G, its DVT flag is Y, and it is not cancelled. DVT is "flight plan has been
 /// processed with the keyword DVRSN in field 11" (ADL spec, field 88), and operators are told to
-/// put DVRSN in the remarks when filing back (dispatcher TMI guidance). DVREC (a destination change
-/// on the original flight) is ADL-only and is not on our feeds, so the test here is DVRSN in the
+/// put DVRSN in the remarks when filing back (dispatcher TMI guidance). DVREC is a destination
+/// change on the original flight; TFMS's diversion indicator looks like it (see
+/// <see cref="DemandChart.Dvrec"/>) but that is not confirmed, so the test here is DVRSN in the
 /// SFDPS remarks and not cancelled: a superset of what FSM would prioritize.</para>
 ///
 /// <para><b>ORIG</b> is the original flight's origin: another SFDPS record with the same callsign

@@ -428,7 +428,7 @@ SwimLive.every(load, 8000);
 const mins = m => m == null ? '' : (m >= 60 ? Math.floor(m / 60) + 'h' + String(Math.round(m % 60)).padStart(2, '0') : Math.round(m) + 'm');
 function renderArrivals(a) {
     const L = a.landings, F = a.finals;
-    const since = hhmm(a.watchingSince) + 'Z';
+    const since = a.watchingSince ? hhmm(a.watchingSince) + 'Z' : 'not yet';
     const rate = L.perHr != null ? `<b>${L.perHr}</b>/hr` : `<span class="dim">${L.last60} in ${L.covered} min</span>`;
     const slotMax = Math.max(1, ...L.slots.map(s => s.n));
     const slots = L.slots.map(s => `<div class="aw-slot${s.covered < 15 ? ' part' : ''}" title="${hhmm(s.start)}Z: ${s.n} landed${s.covered < 15 ? ' (watched ' + s.covered + ' of 15 min)' : ''}">`

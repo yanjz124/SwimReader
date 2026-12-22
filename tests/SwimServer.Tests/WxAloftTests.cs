@@ -5,71 +5,44 @@ public class WxAloftTests
 {
     static readonly DateTime Now = new(2026, 12, 21, 3, 0, 0, DateTimeKind.Utc);
 
-    // Shaped like the FD text product (values made up).
-    const string Fd = """
-        000
-        FBUS31 KWNO 210156
-        FD1US1
-        DATA BASED ON 210000Z
-        VALID 210600Z   FOR USE 0200-0900Z. TEMPS NEG ABV 24000
-
-        FT  3000    6000    9000   12000   18000   24000  30000  34000  39000
-        ABI      2109+12 2616+02 2620-04 2635-17 2652-28 274943 276353 277061
-        BHM 2510 2307+08 2616+02 2620-04 2635-17 2652-28 274943 760553 779960
-        DEN              9900-05 2620-04 2635-17 2652-28 274943 276353 277061
+    // One point as Open-Meteo answers it (values made up): two hours, ground at 1,000 m, so 925
+    // and 850 hPa are under or too close to the terrain.
+    const string Winds = """
+        [{"latitude":39.0,"longitude":-104.5,"elevation":1000,"hourly":{
+          "time":["2026-12-21T03:00","2026-12-21T04:00"],
+          "wind_speed_925hPa":[9,9],"wind_direction_925hPa":[200,200],"temperature_925hPa":[9,9],
+          "wind_speed_850hPa":[9,9],"wind_direction_850hPa":[200,200],"temperature_850hPa":[9,9],
+          "wind_speed_700hPa":[0.2,19.6],"wind_direction_700hPa":[227,230],"temperature_700hPa":[4.4,4.0],
+          "wind_speed_250hPa":[129.8,null],"wind_direction_250hPa":[272,270],"temperature_250hPa":[-50.5,-50]}}]
         """;
 
     [Fact]
-    public void ParsesTimesLevelsAndStations()
+    public void ParsesTheGridAndDropsLevelsNearTheGround()
     {
-        var p = WxAloft.ParseFd(Fd, Now);
-        Assert.Equal(new DateTime(2026, 12, 21, 0, 0, 0, DateTimeKind.Utc), p.Based);
-        Assert.Equal(new DateTime(2026, 12, 21, 6, 0, 0, DateTimeKind.Utc), p.Valid);
-        Assert.Equal(new DateTime(2026, 12, 21, 2, 0, 0, DateTimeKind.Utc), p.UseFrom);
-        Assert.Equal(new DateTime(2026, 12, 21, 9, 0, 0, DateTimeKind.Utc), p.UseTo);
-        Assert.Equal(new[] { 3000, 6000, 9000, 12000, 18000, 24000, 30000, 34000, 39000 }, p.LevelsFt);
-        Assert.Equal(new[] { "ABI", "BHM", "DEN" }, p.Stations.Select(s => s.Id));
+        var g = WxAloft.ParseWinds(Winds)!;
+        Assert.Equal(new[] { Now, Now.AddHours(1) }, g.Hours);
+        var p = Assert.Single(g.Points);
+        Assert.Equal(new[] { 9880, 34000 }, p.ByHour[0].Select(l => l.Ft));
+        Assert.True(p.ByHour[0][0].LightVariable);
+        Assert.Equal(new WxAloft.WindLevel(34000, 272, 130, -50, false), p.ByHour[0][1]);
+        Assert.Equal(new WxAloft.WindLevel(9880, 230, 20, 4, false), Assert.Single(p.ByHour[1]));   // null at 250
     }
 
     [Fact]
-    public void BlankLowLevelsAlignGroupsToTheHighestLevels()
+    public void PicksTheNearestHour_AndNoneOnceTheGridHasRunOut()
     {
-        var p = WxAloft.ParseFd(Fd, Now);
-        var abi = p.Stations.Single(s => s.Id == "ABI");
-        Assert.Equal(6000, abi.Levels[0].Ft);
-        Assert.Equal(210, abi.Levels[0].Dir);
-        Assert.Equal(9, abi.Levels[0].Spd);
-        Assert.Equal(12, abi.Levels[0].Temp);
-        var den = p.Stations.Single(s => s.Id == "DEN");
-        Assert.Equal(9000, den.Levels[0].Ft);
-        Assert.True(den.Levels[0].LightVariable);
-        Assert.Equal(-5, den.Levels[0].Temp);
+        var g = WxAloft.ParseWinds(Winds)!;
+        Assert.Equal(0, WxAloft.HourIndex(g, Now.AddMinutes(20)));
+        Assert.Equal(1, WxAloft.HourIndex(g, Now.AddMinutes(50)));
+        Assert.Equal(-1, WxAloft.HourIndex(g, Now.AddHours(4)));
     }
 
     [Fact]
-    public void DecodesTheHundredKnotFormAndNegativeHighTemps()
+    public void AnErrorAnswerIsNoWinds()
     {
-        var p = WxAloft.ParseFd(Fd, Now);
-        var bhm = p.Stations.Single(s => s.Id == "BHM");
-        var at34 = bhm.Levels.Single(l => l.Ft == 34000);
-        Assert.Equal(260, at34.Dir);       // 76 - 50 = 26
-        Assert.Equal(105, at34.Spd);       // 05 + 100
-        Assert.Equal(-53, at34.Temp);
-        var at39 = bhm.Levels.Single(l => l.Ft == 39000);
-        Assert.Equal(270, at39.Dir);
-        Assert.Equal(199, at39.Spd);       // 7799: 199 kt or more
-        Assert.Equal(-60, at39.Temp);
-        var at3 = bhm.Levels.Single(l => l.Ft == 3000);
-        Assert.Null(at3.Temp);             // no temperature at 3,000 ft
-        Assert.Equal(250, at3.Dir);
-    }
-
-    [Fact]
-    public void RejectsNonWindGroups()
-    {
-        Assert.Null(WxAloft.Decode("ABCD", 3000));
-        Assert.Null(WxAloft.Decode("0010", 3000));   // direction 00 is not a wind
-        Assert.NotNull(WxAloft.Decode("3610", 3000));
+        Assert.Null(WxAloft.ParseWinds("""{"error":true,"reason":"limit"}"""));
+        Assert.Null(WxAloft.ParseWinds("<html>"));
+        Assert.Null(WxAloft.ParseWinds("[]"));
     }
 
     [Fact]

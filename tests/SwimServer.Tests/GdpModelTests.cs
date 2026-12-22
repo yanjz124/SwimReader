@@ -347,7 +347,7 @@ public class DemandFsmTests
     {
         Assert.False(DemandChart.IsDiverted("NO_DIVERSION"));
         Assert.False(DemandChart.IsDiverted(null));
-        Assert.True(DemandChart.IsDiverted("DIVERSION_RECOVERY"));
+        Assert.True(DemandChart.IsDiverted("AIRBORN_NOCTL"));
     }
 
     [Fact]

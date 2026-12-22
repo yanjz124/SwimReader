@@ -412,6 +412,9 @@ Rules that render as a plausible number when wrong:
   a runway arrival time when TBFM let go; errors over 2 h are dropped as a wrong-leg join. The page
   says how many it could score.
 - **EDCT compliance** is takeoff minus EDCT inside -5/+5 min.
+- **A delay over 12 h is a bad timestamp, not a hold** (`TbfmBridge.MaxDelayMin`), dropped live and
+  when reading old day files. One PDX flight had put an 11,985,386 min hold and 199,777 hold
+  hours in the report.
 
 **Not verified live when written** (no .NET in the container that wrote it): the first day files
 appear ~15 min after deploy, and TFMS's `RunwayArrival` coverage decides how much of the accuracy
@@ -427,6 +430,14 @@ count rules live in the page (`TguiModel.delayPeriods`, `countBins`, node-tested
 threshold and closeout are each TGUI user's settings.
 
 ## Holding and landings seen on radar (`ArrivalWatch`, ported from vatflow)
+
+**It never ran on the Pi until 2026-12-22.** Its timer was missing from `allTimers` in Program.cs,
+and in Release a top-level `var x = new Timer(...)` that nothing reads again is garbage collected.
+Every test passed. The live signs were `watchingSince` of 0001-01-01 and no hold on any post-ops leg.
+The TFDM flush, purge and queue sample, the TBFM purge and the pin cleanup were lost the same way
+(KORD held 4,048 TFDM flights; TBFM held 32,217 records for 5,895 live ones). `LiveFeedFindingsTests`
+now fails if any timer is left out of the list. Before the first pass `watchingSince` is null and
+`covered` 0, so "not watched" can't read as "no landings".
 
 TBFM says how much hold it *assigned*; nothing said what the aircraft *flew*. `ArrivalWatch`
 (`Services/ArrivalWatch.cs`, pinned by `ArrivalWatchTests`) runs vatflow's `shared/arrival-track.js`
@@ -518,7 +529,11 @@ reference folder, not in the repo).
 - ORIG is found from another SFDPS record with the same callsign ending where the recovery starts;
   often blank since SFDPS keeps records an hour. Priority and Comments are browser-local.
 - A second table lists TFMS flights whose `diversionIndicator` is not `NO_DIVERSION`, with the
-  raw values held (`indicatorValues`), because that vocabulary has not been checked live.
+  raw values held (`indicatorValues`). Live on 2026-12-22: `NO_DIVERSION`, `AIRBORN_NOCTL` (26) and
+  `GROUND_NOCTL` (3). `DemandChart.Dvrec` reads them as the ADL's A and G (item 61: destination
+  changed after or before the flight was active), which fits the flights seen (SKQ37 re-filed MLU to
+  BTR, DAL178 back to ATL). No document lists the values, so that reading is ours, and the table
+  says "destination changed", not "diverting".
 
 ## Post-ops history (`/tfm/poet`), POET style
 
@@ -564,9 +579,18 @@ TFMS `RunwayDeparture`. In-progress flights are saved to `flight-cache/ctl-pendi
 The rules follow the RT-FSA 9.0 User's Guide ("Compliance Report", "Exclusions", "How RT-FSA
 Measures Compliance", Appendix A and B). 9.0 changed nothing in compliance from 8.4; its new
 features are pop-up and compression reports. The guide is not in the repo.
-- **GDP/AFP: measured against the CTD held at departure**, the last EDCT seen while still on the
-  ground; a later amendment is ignored. A flight first seen airborne uses the EDCT it carried then
-  (`ctdPre: false`). Window (-5, +5), inclusive, adjustable per query.
+- **GDP/AFP: measured against the CTD held at departure**, the last EDCT first seen at or before the
+  departure time; a later one is ignored. Window (-5, +5), inclusive, adjustable per query.
+- **SFDPS drops the EDCT in the departure message** (actual time present, controlled time absent).
+  Until 2026-12-22 that emptied `EdctTime` before the recorder looked again: over three days 618 of
+  631 controlled flights were recorded as never departed, and most of the 13 measured were
+  EDCTs that appeared hours after takeoff. `FlightState.SetRunwayTimes` now keeps the value as
+  `EdctAtDeparture`, which the recorder, the metering join and the post-ops join read. Day files
+  written before that cannot be repaired: they have no departure time.
+- **The departure message runs minutes behind the takeoff**, so an EDCT revised in between is not one
+  the flight held (DAL359). `CtlOutcome.Steps` keeps each EDCT with when it was seen until the flight
+  departs. When none was seen by then (`ctdPre: false`), the flight is left out and counted as
+  "CTD seen only after takeoff".
 - **GS: compliant if ARTD >= the stop's CTD**, no late bound. FSM gives every ground-stopped flight
   a CTD of the stop's end + 1 minute (Appendix A), so `TmiAdvisories.GroundStopFor` marks a CTD as a
   ground stop's when it is within a minute of an actual TFMS `gsAdvisory` end + 1 for the
@@ -584,7 +608,7 @@ features are pop-up and compression reports. The guide is not in the repo.
   a later departure time more than `AtdTolerance` = 5 min from the first). "ARTD disappears" is not
   applied: one SFDPS copy dropping out can take it away while the flight is fine.
 - A flight is written 20 min after its departure time appears, or 20 min after SFDPS stops
-  carrying it. SFDPS keeps a departed flight with its EDCT for up to an hour, so a closed leg is
+  carrying it. SFDPS keeps a departed flight for up to an hour, so a closed leg is
   remembered and its echoes are ignored rather than recorded twice.
 - **Element** is the FCA for an AFP, else the destination.
 

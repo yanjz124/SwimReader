@@ -7,131 +7,107 @@ namespace SwimServer;
 /// <summary>
 /// Weather for the EDST SIG view and Wind Grid Display (TI 6110.101 ch. 10 and ch. 7).
 /// ERAM gets SIGMETs and CWAs over its own weather links and winds from a gridded model; neither
-/// is on SWIM, so both come from the Aviation Weather Center's public API, which the Pi can reach:
+/// is on SWIM, so they come from public APIs the Pi can reach. From the Aviation Weather Center:
 ///   - SIGMETs: /api/data/airsigmet?format=json (domestic SIGMETs, convective and not).
 ///   - CWAs:    /api/data/cwa?format=json (Center Weather Advisories, one CWSU per ARTCC).
-///   - Winds:   /api/data/windtemp (the FD winds and temperatures aloft text product).
+/// From Open-Meteo (CC BY 4.0, free for non-commercial use): NOAA GFS winds and temperatures on
+/// pressure levels. The FD text product used first was retired with the NAM model in November
+/// 2026; the AWC endpoint now only answers that it is discontinued.
 /// The parsers here are pure so they can be tested without the network.
 /// </summary>
 static partial class WxAloft
 {
-    // ── FD winds and temperatures aloft ─────────────────────────────────────────
+    // ── Winds and temperatures aloft ────────────────────────────────────────────
 
     public sealed record WindLevel(int Ft, int? Dir, int Spd, int? Temp, bool LightVariable);
-    public sealed record WindStation(string Id, List<WindLevel> Levels);
-    public sealed record WindProduct(DateTime? Based, DateTime? Valid, DateTime? UseFrom, DateTime? UseTo,
-        List<int> LevelsFt, List<WindStation> Stations);
-
-    [GeneratedRegex(@"DATA BASED ON (\d{2})(\d{2})(\d{2})Z")]
-    private static partial Regex BasedRx();
-    [GeneratedRegex(@"VALID (\d{2})(\d{2})(\d{2})Z(?:\s+FOR USE (\d{4})-(\d{4})Z)?")]
-    private static partial Regex ValidRx();
-    [GeneratedRegex(@"^\d{4}(?:[+-]\d{2}|\d{2})?$")]
-    private static partial Regex WindTokRx();
+    /// <summary>One grid point: its levels for each hour of <see cref="WindGrid.Hours"/>.</summary>
+    public sealed record WindPoint(string Id, double Lat, double Lon, List<List<WindLevel>> ByHour);
+    public sealed record WindGrid(List<DateTime> Hours, List<WindPoint> Points);
 
     /// <summary>
-    /// Parses one or more FD blocks. Each "FT" line gives the levels of the rows under it. A row
-    /// is a 3-character station and one group per level; a group is left blank where the level is
-    /// within 1,500 ft of the station (and for temperature at 3,000 ft), which only ever happens at
-    /// the low end, so the groups present are aligned to the highest levels.
+    /// GFS pressure levels and their pressure altitude in the standard atmosphere. Above the
+    /// transition altitude that is exactly the flight level; below it is off by the altimeter setting.
     /// </summary>
-    public static WindProduct ParseFd(string text, DateTime nowUtc)
+    public static readonly (int Hpa, int Ft)[] WindLevels =
     {
-        DateTime? based = null, valid = null, from = null, to = null;
-        var levels = new List<int>();
-        var allLevels = new SortedSet<int>();
-        var stations = new Dictionary<string, WindStation>(StringComparer.OrdinalIgnoreCase);
-        foreach (var raw in text.Replace("\r", "").Split('\n'))
-        {
-            var line = raw.TrimEnd();
-            if (line.Length == 0) continue;
-            var b = BasedRx().Match(line);
-            if (b.Success && based is null) based = DayHourMin(b, nowUtc);
-            var v = ValidRx().Match(line);
-            if (v.Success && valid is null)
+        (925, 2500), (850, 4780), (700, 9880), (600, 13800), (500, 18290), (400, 23570),
+        (300, 30070), (250, 34000), (200, 38660), (150, 44650), (100, 53080),
+    };
+
+    /// <summary>Levels closer to the ground than this are dropped, as the FD product did: the model
+    /// fills pressure levels under the terrain with invented values.</summary>
+    const double WindMinAglFt = 1500;
+
+    /// <summary>The Open-Meteo GFS request: every <see cref="WindLevels"/> value on a 3 by 3.5 degree
+    /// grid over the lower 48, for the 28 hours from <paramref name="nowUtc"/>. One request
+    /// covers the current hour and forecasts to 24 hours for as long as it is cached.</summary>
+    public static string WindUrl(DateTime nowUtc)
+    {
+        var la = new List<string>(); var lo = new List<string>();
+        for (var a = 25.0; a <= 49; a += 3)
+            for (var o = -124.0; o <= -68; o += 3.5)
             {
-                valid = DayHourMin(v, nowUtc);
-                if (v.Groups[4].Success && valid is { } vd)
+                la.Add(a.ToString(CultureInfo.InvariantCulture));
+                lo.Add(o.ToString(CultureInfo.InvariantCulture));
+            }
+        var vars = WindLevels.SelectMany(l => new[]
+            { $"wind_speed_{l.Hpa}hPa", $"wind_direction_{l.Hpa}hPa", $"temperature_{l.Hpa}hPa" });
+        static string H(DateTime t) => t.ToString("yyyy-MM-dd'T'HH':00'", CultureInfo.InvariantCulture);
+        return "https://api.open-meteo.com/v1/gfs?latitude=" + string.Join(',', la) + "&longitude=" + string.Join(',', lo)
+             + "&hourly=" + string.Join(',', vars) + "&wind_speed_unit=kn&timezone=GMT"
+             + "&start_hour=" + H(nowUtc) + "&end_hour=" + H(nowUtc.AddHours(28));
+    }
+
+    /// <summary>Parses the Open-Meteo answer (one object per point), or null when it holds no winds.</summary>
+    public static WindGrid? ParseWinds(string json)
+    {
+        using var doc = TryParse(json);
+        if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) return null;
+        List<DateTime>? hours = null;
+        var points = new List<WindPoint>();
+        foreach (var e in doc.RootElement.EnumerateArray())
+        {
+            if (Num(e, "latitude") is not { } lat || Num(e, "longitude") is not { } lon) continue;
+            if (!e.TryGetProperty("hourly", out var h) || h.ValueKind != JsonValueKind.Object
+                || !h.TryGetProperty("time", out var tm) || tm.ValueKind != JsonValueKind.Array) continue;
+            hours ??= tm.EnumerateArray().Select(t => ParseHour(t.GetString())).ToList();
+            var groundFt = (Num(e, "elevation") ?? 0) / 0.3048;
+            var byHour = hours.Select(_ => new List<WindLevel>()).ToList();
+            foreach (var (hpa, ft) in WindLevels)
+            {
+                if (ft < groundFt + WindMinAglFt) continue;
+                var spd = Series(h, $"wind_speed_{hpa}hPa");
+                var dir = Series(h, $"wind_direction_{hpa}hPa");
+                var temp = Series(h, $"temperature_{hpa}hPa");
+                for (var i = 0; i < hours.Count; i++)
                 {
-                    from = NearHhmm(v.Groups[4].Value, vd);
-                    to = NearHhmm(v.Groups[5].Value, vd);
-                    if (from is { } f && to is { } t && t <= f) to = t.AddDays(1);
+                    if (At(spd, i) is not { } s || At(dir, i) is not { } d) continue;
+                    var kt = (int)Math.Round(s);
+                    byHour[i].Add(new WindLevel(ft, kt == 0 ? null : (int)Math.Round(d), kt,
+                        At(temp, i) is { } t ? (int)Math.Round(t) : null, kt == 0));
                 }
             }
-            var tok = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (tok.Length > 1 && tok[0] == "FT")
-            {
-                levels = tok.Skip(1).Select(s => int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1)
-                    .Where(n => n > 0).ToList();
-                foreach (var l in levels) allLevels.Add(l);
-                continue;
-            }
-            if (levels.Count == 0 || tok.Length < 2 || tok[0].Length != 3 || !tok[0].All(char.IsLetterOrDigit)) continue;
-            var groups = tok.Skip(1).ToList();
-            if (groups.Count > levels.Count || !groups.All(g => WindTokRx().IsMatch(g))) continue;
-            var id = tok[0].ToUpperInvariant();
-            if (!stations.TryGetValue(id, out var st)) stations[id] = st = new WindStation(id, new List<WindLevel>());
-            var off = levels.Count - groups.Count;
-            for (var i = 0; i < groups.Count; i++)
-            {
-                var ft = levels[off + i];
-                if (Decode(groups[i], ft) is not { } w) continue;
-                st.Levels.RemoveAll(x => x.Ft == ft);
-                st.Levels.Add(w);
-            }
+            if (byHour.Any(l => l.Count > 0))
+                points.Add(new WindPoint("G" + points.Count.ToString("000", CultureInfo.InvariantCulture), lat, lon, byHour));
         }
-        foreach (var s in stations.Values) s.Levels.Sort((a, c) => a.Ft.CompareTo(c.Ft));
-        return new WindProduct(based, valid, from, to, allLevels.ToList(),
-            stations.Values.Where(s => s.Levels.Count > 0).OrderBy(s => s.Id, StringComparer.Ordinal).ToList());
+        return hours is { Count: > 0 } && points.Count > 0 ? new WindGrid(hours, points) : null;
+
+        static DateTime ParseHour(string? s) => DateTime.Parse(s ?? "", CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        static JsonElement? Series(JsonElement h, string name) =>
+            h.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v : null;
+        static double? At(JsonElement? a, int i) =>
+            a is { } v && i < v.GetArrayLength() && v[i].ValueKind == JsonValueKind.Number ? v[i].GetDouble() : null;
     }
 
-    /// <summary>
-    /// One FD group: DDSS, DDSS+TT / DDSS-TT, or DDSSTT above 24,000 ft where temperatures are
-    /// negative and the sign is left off. 9900 is light and variable. A direction of 51-86 means
-    /// the speed is 100 kt or more (subtract 50 from the direction, add 100 to the speed), and
-    /// 99 kt in that form is 199 kt or more.
-    /// </summary>
-    public static WindLevel? Decode(string g, int ft)
+    /// <summary>Index of the hour nearest <paramref name="want"/>, or -1 when the grid ends more
+    /// than 90 minutes away from it (a stale copy that has run out).</summary>
+    public static int HourIndex(WindGrid g, DateTime want)
     {
-        if (!WindTokRx().IsMatch(g)) return null;
-        var dd = int.Parse(g[..2], CultureInfo.InvariantCulture);
-        var ss = int.Parse(g.Substring(2, 2), CultureInfo.InvariantCulture);
-        int? temp = null;
-        if (g.Length == 7) temp = int.Parse(g.Substring(5, 2), CultureInfo.InvariantCulture) * (g[4] == '-' ? -1 : 1);
-        else if (g.Length == 6) temp = -int.Parse(g.Substring(4, 2), CultureInfo.InvariantCulture);
-        if (dd == 99 && ss == 0) return new WindLevel(ft, null, 0, temp, true);
-        if (dd >= 51 && dd <= 86) { dd -= 50; ss += 100; }
-        if (dd < 1 || dd > 36) return null;
-        return new WindLevel(ft, dd * 10, ss, temp, false);
-    }
-
-    static DateTime? DayHourMin(Match m, DateTime now)
-    {
-        var day = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
-        var hh = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
-        var mm = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
-        if (day < 1 || day > 31 || hh > 23 || mm > 59) return null;
-        // The day of month nearest to now: this month, or the one before/after at a month's edge.
-        DateTime? best = null;
-        foreach (var mo in new[] { -1, 0, 1 })
-        {
-            var b = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(mo);
-            if (day > DateTime.DaysInMonth(b.Year, b.Month)) continue;
-            var t = b.AddDays(day - 1).AddHours(hh).AddMinutes(mm);
-            if (best is null || Math.Abs((t - now).TotalHours) < Math.Abs((best.Value - now).TotalHours)) best = t;
-        }
+        var best = -1; var off = TimeSpan.FromMinutes(90);
+        for (var i = 0; i < g.Hours.Count; i++)
+            if ((g.Hours[i] - want).Duration() < off) { best = i; off = (g.Hours[i] - want).Duration(); }
         return best;
-    }
-
-    static DateTime? NearHhmm(string hhmm, DateTime near)
-    {
-        if (hhmm.Length != 4 || !int.TryParse(hhmm, NumberStyles.None, CultureInfo.InvariantCulture, out var n)) return null;
-        var h = n / 100 % 24; var m = n % 100;
-        if (m > 59) return null;
-        var t = near.Date.AddHours(h).AddMinutes(m);
-        if ((t - near).TotalHours > 12) t = t.AddDays(-1);
-        else if ((near - t).TotalHours > 12) t = t.AddDays(1);
-        return t;
     }
 
     // ── SIGMETs and CWAs ──────────────────────────────────────────────────────

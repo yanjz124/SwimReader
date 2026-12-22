@@ -95,5 +95,5 @@ C.3.2 (diversion recovery); a copy of the ATCSCC Diversion Recovery page (column
 | Special charts: Percent Changed Arrival Fix vs Filed Arrival Fix, Percentage Changed Arrival Fix vs Filed Arrival Time Bin, Percent Circular Holding vs Filed Arrival Fix | POET pp 116-118, Fig 125 | APPROX | "Filed arrival fix" is the first arrival fix TFMS sent. ETMS Altitude vs Time, Time vs Ground Speed and the TZ ETA charts are grayed (no per-point times or TZ messages recorded) |
 | Search shared by URL | none | OURS | So a search can be linked; the real tool saves search files |
 | Diversion Recovery columns | real page copy | REAL | |
-| Diversion list rule | FSM C.3.2 | APPROX | DVRSN in SFDPS remarks; DVREC is ADL-only |
+| Diversion list rule | FSM C.3.2 | APPROX | DVRSN in SFDPS remarks. TFMS's diversion indicator reads like DVREC (A/G) but no document confirms it, so those flights are a separate table |
 | Priority, Comments | real page | APPROX | Browser-local |

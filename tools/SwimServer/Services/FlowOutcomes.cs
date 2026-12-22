@@ -265,9 +265,19 @@ sealed class FlowOutcomeRecorder
                 if (line.Length < 2) continue;
                 FlowOutcome? o = null;
                 try { o = JsonSerializer.Deserialize<FlowOutcome>(line, Json); } catch { }
-                if (o != null) yield return o;
+                if (o != null) yield return DropBadDelays(o);
             }
         }
+    }
+
+    /// <summary>Clears delays no real schedule can have (<see cref="TbfmBridge.MaxDelayMin"/>).
+    /// Files written before the bound existed hold a few from bad timestamps.</summary>
+    internal static FlowOutcome DropBadDelays(FlowOutcome o)
+    {
+        static double? Ok(double? v) => v is { } d && Math.Abs(d) > TbfmBridge.MaxDelayMin ? null : v;
+        o.FirstMin = Ok(o.FirstMin); o.LastMin = Ok(o.LastMin);
+        o.PeakMin = Ok(o.PeakMin); o.RwyPeakMin = Ok(o.RwyPeakMin);
+        return o;
     }
 
     /// <summary>Flights still being scheduled, for "today so far" (copies, safe to read).</summary>

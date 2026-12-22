@@ -75,25 +75,29 @@ public class StarsDataBlockContractTests
     }
 
     [Fact]
-    public void NoBeaconTargetsAreAPersistedAuxToggleThatDefaultsHidden()
+    public void NoBeaconTargetsShowByDefaultAndTheAuxToggleLivesInTheUrl()
     {
         var src = ScopeJs();
-        Assert.Contains("ShowNoBeaconTargets: false,", src);
-        Assert.Contains("ShowNoBeaconTargets: prefSet.ShowNoBeaconTargets,", src);
+        Assert.Contains("HideNoBeaconTargets: false,", src);
+        // Written to and read from the URL; not in the localStorage snapshot, which would
+        // keep hiding targets on a URL that doesn't ask for it.
+        Assert.Contains("setOrDel(\"nobcn\", prefSet.HideNoBeaconTargets ? 1 : null, null);", src);
+        Assert.Contains("prefSet.HideNoBeaconTargets = q.get(\"nobcn\") === \"1\";", src);
+        Assert.DoesNotContain("HideNoBeaconTargets: prefSet.HideNoBeaconTargets", src);
         Assert.Contains("case \"NO_BCN\":", src);
         // Hidden from both the draw pass and click picking.
-        Assert.Equal(2, Regex.Matches(src, @"!prefSet\.ShowNoBeaconTargets && isNoBeaconTarget\(").Count);
+        Assert.Equal(2, Regex.Matches(src, @"prefSet\.HideNoBeaconTargets && isNoBeaconTarget\(").Count);
     }
 
     [Fact]
-    public void PrimaryReturnsAlwaysDrawAndNeverGetADataBlock()
+    public void PrimaryReturnsAreHiddenByNoBcnAndNeverGetADataBlock()
     {
-        // DGScope: a PrimaryOnly target always draws its return and diamond, and gets a
-        // data block only if FDB or Associated (RadarWindow.cs:6657), F1 or not.
+        // NO BCN hides primary-only returns too (owner's choice; DGScope always draws them).
+        // When shown, one gets a data block only if FDB or Associated (RadarWindow.cs:6657).
         var src = ScopeJs();
         var start = src.IndexOf("function isNoBeaconTarget(", StringComparison.Ordinal);
         var body = src.Substring(start, src.IndexOf('}', start) - start);
-        Assert.Contains("if (isPrimaryOnly(t)) return false;", body);
+        Assert.DoesNotContain("isPrimaryOnly", body);
         Assert.Contains("&& (isFdb || (!!fp && Object.keys(fp).length > 0) || !isPrimaryOnly(t));", src);
     }
 

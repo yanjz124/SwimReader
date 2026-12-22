@@ -432,7 +432,9 @@ threshold and closeout are each TGUI user's settings.
 It is built through `SlowReports` too (2026-12-22): a cold read for DEN outran Cloudflare's 100 s and
 came back as a 524, because it parsed every airport's lines and held the request while it did. Now only
 the asked airport's lines are parsed, a slow read answers `{building: true}` and the window asks again,
-and an answer over 5 minutes old is never served.
+and an answer over 5 minutes old is never served. Checked live the same day: straight after a restart
+the first DEN read took about 5 minutes, all of it answered as `building`; ORD, ATL and DEN again
+then took under a second each. `/api/tfm/postops` (POET) still holds its request and gave a 524 on `arr=DEN&days=1`.
 
 ## Prediction accuracy (`/tbfm/accuracy`, `/tbfm/{apt}/accuracy`)
 

@@ -1452,7 +1452,7 @@
         plansMenu();
         const b = plans.querySelector('.vbody');
         const cur = readouts.map((ro, i) => ro.msg
-            ? `<div class="ro ${plansSel === ro ? 'sel' : ''}" data-ro="${i}"><div class="rh"><span>${esc(ro.acid || '')}  ${esc(ro.t)}</span></div><span class="${esc(ro.cls || '')}">${esc(ro.msg)}</span></div>`
+            ? `<div class="ro ${plansSel === ro ? 'sel' : ''}" data-ro="${i}"><div class="rh"><span>${esc(ro.hd || `${ro.acid || ''}  ${ro.t}`)}</span></div><span class="${esc(ro.cls || '')}">${esc(ro.msg)}</span></div>`
             : `<div class="ro ${plansSel === ro ? 'sel' : ''}" data-ro="${i}"><div class="rh"><span>FP READOUT ${esc(ro.t)}</span></div>${esc(readoutText(ro))}</div>`).join('');
         const tri = trials.map((tr, i) => {
             const res = tr.res;
@@ -2035,6 +2035,8 @@
             // this page's own amendment restores SWIM's route; otherwise it is a page-only amendment.
             if (amended.has(r.gufi)) { amended.delete(r.gufi); fixCache.delete(r.gufi); if (tfmDone.get(r.gufi) === 'applied') tfmDone.delete(r.gufi); note(r, `AM ${pad3(r.cid)} RTE ${fieldRoute(r)}`, 'amok'); if (window.EramLink) EramLink.send('route', { gufi: r.gufi, callsign: r.acid, route: null }); renderAcl(); renderDep(); }
             else amendRoute(r, String(r.prevRoute || '').replace(/\/\d{4}$/, ''));
+            // Fig 6-1: the entry is CID ACID.PR with "Previous Route" beside it.
+            if (readouts[0] && readouts[0].gufi === r.gufi && readouts[0].msg) { readouts[0].hd = `${pad3(r.cid)} ${r.acid}.PR  Previous Route`; renderPlans(); }
             closePm(); return;
         }
         if (a === 'delint') {
@@ -4041,6 +4043,8 @@
     const wcv = document.createElement('canvas');
     windBody.appendChild(wcv);
     const wind = { recenter: false, P: null, inv: null };
+    // 7.3.3: the cursor is an X while a new center is picked.
+    const XCUR = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"><path d="M2 2L13 13M13 2L2 13" stroke="white" stroke-width="1.5"/></svg>') + '") 7 7, crosshair';
     function windOld() {
         const w = WXS.wind;
         if (WXS.windOk === false) return true;
@@ -4165,7 +4169,7 @@
             wcv.width = Math.round(w * dpr); wcv.height = Math.round(h * dpr);
             wcv.style.width = w + 'px'; wcv.style.height = h + 'px';
         }
-        wcv.style.cursor = wind.recenter ? 'crosshair' : 'default';
+        wcv.style.cursor = wind.recenter ? XCUR : 'default';
         const g = wcv.getContext('2d');
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
@@ -4215,6 +4219,11 @@
                 g.fillText(String(v.spd), x, y + 14);
             }
             g.textAlign = 'left';
+        }
+        // 7.3.3: while Recenter is armed a crosshair marks the current center.
+        if (wind.recenter) {
+            g.strokeStyle = '#e6e6e6'; g.lineWidth = 1;
+            g.beginPath(); g.moveTo(w / 2 - 12, h / 2); g.lineTo(w / 2 + 12, h / 2); g.moveTo(w / 2, h / 2 - 12); g.lineTo(w / 2, h / 2 + 12); g.stroke();
         }
         if (!drawn) {
             g.fillStyle = PAL.yellow; g.font = 'bold 28px ' + fam; g.textAlign = 'center';

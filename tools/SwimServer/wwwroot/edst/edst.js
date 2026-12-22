@@ -87,6 +87,8 @@
             plans: { x: 1020, y: 490, w: 560, h: 300, hidden: true },
             gpd: { x: 260, y: 40, w: 820, h: 620, hidden: true },
             route: { x: 320, y: 120, w: 680, h: 460, hidden: true },
+            tfmqv: { x: 340, y: 140, w: 0, h: 0, hidden: true },
+            tfmrr: { x: 360, y: 120, w: 0, h: 0, hidden: true },
             pm: { x: 380, y: 90, w: 520, h: 440, hidden: true },
             wx: { x: 1200, y: 8, w: 0, h: 0, hidden: true },
             as: { x: 1200, y: 260, w: 0, h: 0, hidden: true },
@@ -461,7 +463,7 @@
     // The small text views (WX, ALTIM SET, SIG, NOT, GI, Airspace Status) open in the first free
     // place, top right first, so that a new one never lands on another; the menu windows (Plan
     // Options menus, Route Menu, templates) open beside the pick that called them.
-    const MENUV = new Set(['route', 'pm', 'tmpl', 'eqp', 'gfx']);
+    const MENUV = new Set(['route', 'pm', 'tmpl', 'eqp', 'gfx', 'tfmqv', 'tfmrr']);
     let placing = false;
     let lastPick = null;
     document.addEventListener('mousedown', (e) => { lastPick = { x: e.clientX, y: e.clientY }; }, true);
@@ -796,7 +798,7 @@
     // The Hold Data and TFM columns open only while some entry has data for them (3.1.3).
     const liveRows = (rows, ents) => [...rows.values()].filter((r) => !(ents[r.gufi] || {}).del);
     function aclHoldCol() { return liveRows(aclRows, S.ent).some((r) => (S.ent[r.gufi] || {}).hold); }
-    function aclTfmCol() { return liveRows(aclRows, S.ent).some((r) => r.tfm); }
+    function aclTfmCol() { return liveRows(aclRows, S.ent).some((r) => tfmState(r)); }
     // The feed ends field 10 with the destination's time en route (KMSY/1821); the manual's list
     // figures (Figs 3-1, 4-1) and readouts end at the destination, so it is dropped.
     // Route amendments, for simulation (owner's choice 2026-12-22): SWIM is read only, so an
@@ -828,9 +830,31 @@
         if (m) return './.' + route.slice(m.index + m[1].length);
         return `./.${fix}..${r.dest || ''}`;
     }
+    // TFM indicator (101 3.1.3.9): SFDPS names the ATCSCC reroute a flight is assigned (TMI_IDS),
+    // and the advisory gives the route for its city pair. A route that already flies the
+    // protected (required) part shows a white T, not pickable; otherwise the reroute is pending and
+    // the T is cyan and opens the TFM Quick View. Rejecting or applying a reroute is ours and lives
+    // in this page only, like route amendments.
+    const RR = window.EdstReroute;
+    const tfmDone = new Map();      // gufi -> 'rejected' | 'applied'
+    function tfmState(r) {
+        const t = r && r.tfm;
+        if (!t || tfmDone.get(r.gufi) === 'rejected') return null;
+        if (t.req && RR.conforms(fieldRoute(r), t.req)) return 'white';
+        if (tfmDone.get(r.gufi) === 'applied') return t.req ? 'white' : null;
+        return t.route ? 'cyan' : 'white';
+    }
+    function tfmCell(r) {
+        const st = tfmState(r), t = r.tfm;
+        if (!st) return '';
+        const what = (t.tmi || '') + (t.name ? ' ' + t.name : '');
+        return st === 'cyan'
+            ? `<span class="tfm cyan" data-k="tfm" title="${esc('Pending reroute ' + what + ': left or middle click for the TFM Quick View')}">T</span>`
+            : `<span class="tfm" title="${esc(t.route ? 'The route flies the protected segment of ' + what : 'Reroute ' + what + (t.name ? ' has no route for this city pair' : ' is not in the advisories we have'))}">T</span>`;
+    }
     // A proposed plan has no assigned altitude yet: the Departure List shows the filed one (4.1.3.4).
     const depAlt = (r) => r.alt || (r.reqAlt != null ? String(r.reqAlt).padStart(3, '0') : '');
-    function depTfmCol() { return liveRows(depRows, S.dent).some((r) => r.tfm); }
+    function depTfmCol() { return liveRows(depRows, S.dent).some((r) => tfmState(r)); }
     function holdCell(e) {
         if (!e.hold) return '';
         const h = e.hold;
@@ -953,7 +977,7 @@
             `<span class="c c-cd ${S.acl.code ? '' : 'closed'}">${S.acl.code ? esc(r.code || '') : ''}</span>` +
             `<span class="c c-hs ${hsCls()}">${hsCell(r, e)}</span>` +
             (aclHoldCol() ? `<span class="c c-hd">${holdCell(e)}</span>` : '') +
-            (aclTfmCol() ? `<span class="c c-t">${r.tfm ? `<span class="tfm" title="${esc('In the traffic of ATCSCC reroute ' + (r.tfm.name || '') + (r.tfm.tmi ? ' (' + r.tfm.tmi + ')' : ''))}">T</span>` : ''}</span>` : '') +
+            (aclTfmCol() ? `<span class="c c-t">${tfmCell(r)}</span>` : '') +
             `<span class="c c-rm">${r.remarks ? `<span class="rmk ${e.rmkRead ? '' : 'unread'}" data-k="rmk">*</span>` : ''}</span>` +
             `<span class="c c-rt" data-k="rt">${routeCell(r, e)}</span></div>`;
         if (e.ftOpen || ft || e.hsEdit) {
@@ -1106,7 +1130,7 @@
             `<span class="c c-ty ${S.dep.type ? '' : 'closed'}">${S.dep.type ? esc(r.type || '') : ''}</span>` +
             `<span class="c c-alt"><span class="alt ${r.nonRvsm ? 'nonrvsm' : ''}">${esc(depAlt(r))}</span></span>` +
             `<span class="c c-cd ${S.dep.code ? '' : 'closed'}">${S.dep.code ? esc(r.code || '') : ''}</span>` +
-            (depTfmCol() ? `<span class="c c-t">${r.tfm ? `<span class="tfm" title="${esc('In the traffic of ATCSCC reroute ' + (r.tfm.name || '') + (r.tfm.tmi ? ' (' + r.tfm.tmi + ')' : ''))}">T</span>` : ''}</span>` : '') +
+            (depTfmCol() ? `<span class="c c-t">${tfmCell(r)}</span>` : '') +
             `<span class="c c-rm">${r.remarks ? `<span class="rmk ${e.rmkRead ? '' : 'unread'}" data-k="rmk">*</span>` : ''}</span>` +
             `<span class="c c-rt" data-k="rt">${routeCell(r, e)}</span></div>`;
         if (e.ftOpen || ft) {
@@ -1205,6 +1229,8 @@
             } else if (k === 'apr') {
                 if (btn === 0 && r) { selected = { list, gufi: g }; openRouteMenu(r); }
                 else if (btn === 1 && r) readout(r);
+            } else if (k === 'tfm') {
+                if ((btn === 0 || btn === 1) && r) { selected = { list, gufi: g }; openQuickView(r, kEl); }
             } else if (k === 'hd') {
                 if (btn === 0) e.rtHold = !e.rtHold;
                 else if (btn === 1 && r) { openPm('hold', r, list); return; }
@@ -1483,7 +1509,7 @@
         routeV.querySelector('.vmenu').innerHTML =
             `<span class="pb" data-a="fd">Flight Data</span>` +
             `<span class="pb ${r && r.prevRoute ? '' : 'off'}" data-a="prev">Previous Route</span>` +
-            `<span class="pb off" title="${esc(r && r.tfm ? 'Reroute ' + (r.tfm.name || '') + ' is an ATCSCC advisory; its pending amendment is not on SWIM' : 'No pending TFM reroute')}">TFM Reroute Menu</span>` +
+            `<span class="pb ${r && tfmState(r) === 'cyan' ? '' : 'off'}" data-a="tfm" title="${r && tfmState(r) === 'cyan' ? '' : 'No pending TFM reroute'}">TFM Reroute Menu</span>` +
             `<span class="pb" data-a="exit">Exit</span>`;
     }
     function closeRouteMenu() { routeV.hidden = true; S.views.route.hidden = true; save(); }
@@ -1494,6 +1520,7 @@
         if (!b || b.classList.contains('off')) return;
         if (b.dataset.a === 'exit') closeRouteMenu();
         else if (b.dataset.a === 'fd' && routeFor) readout(routeFor);
+        else if (b.dataset.a === 'tfm' && routeFor) { const r = routeFor; closeRouteMenu(); openRerouteMenu(r); }
         else if (b.dataset.a === 'prev' && routeFor) openPm('prev', routeFor, depRows.has(routeFor.gufi) && !aclRows.has(routeFor.gufi) ? 'dep' : 'acl');
     });
     function equipSuffix(type) {
@@ -1614,6 +1641,149 @@
         gpd.trial = { gufi: r.gufi, id: tr.id, route: p.route, pts };
         sendTrial(); renderPlans();
         openGpd(); gpdShow(r.gufi, 'show');
+    });
+
+    // ── TFM Quick View and TFM Reroute Menu (TI 6110.101 3.2.10-3.2.11) ─────
+    // The pending reroute line runs from the divergent fix to the convergent fix: fixes on the
+    // current route in white, fixes off it in cyan, the protected segment between yellow chevrons
+    // (Figs 3-55/3-56). Apply Reroute amends the route in this page (route amendments row), Reject
+    // takes the T away; neither reaches ERAM, which SWIM cannot write to.
+    function rrLine(r, list) {
+        const cur = new Set(RR.elems(fieldRoute(r)));
+        const span = RR.protectedSpan(list, r.tfm.req);
+        return RR.pieces(list).map((p, i) => {
+            const on = cur.has(p.e) && !RR.isAwy(p.e);
+            const prevOn = i > 0 && cur.has(list[i - 1]) && !RR.isAwy(list[i - 1]);
+            const sep = p.sep ? `<span class="${on && prevOn ? '' : 'cy'}">${p.sep}</span>` : '';
+            const open = span && span[0] === i ? '<span class="chev">&#x27A4;</span>' : '';
+            const close = span && span[1] === i ? '<span class="chev">&#x2B9C;</span>' : '';
+            return sep + open + `<span class="${on ? '' : 'cy'}">${esc(p.e)}</span>` + close;
+        }).join('');
+    }
+    function rrTitle(r) { return `${r.acid || ''} ${(r.type || '').replace(/^[A-Z]\//, '')}`.trim(); }
+    function rrMerge(r) { return RR.merge(fieldRoute(r), r.tfm.route); }
+    function rrUnable(r) {
+        if (!rrMerge(r).seg.length) return 'No Fixes Remaining';
+        return null;
+    }
+    function applyReroute(r) {
+        const m = rrMerge(r);
+        tfmDone.set(r.gufi, 'applied');
+        amendRoute(r, m.route);
+    }
+    const qvV = makeView('tfmqv', 'TFM Quick View', 'tfmqv menuv');
+    qvV.querySelectorAll('.vtitle .mm, .vtitle .min').forEach((n) => n.remove());
+    qvV.querySelector('.vaf').remove(); qvV.querySelector('.vhead').remove(); qvV.querySelector('.vmenu').remove();
+    qvV.hidden = true; S.views.tfmqv.hidden = true;
+    let qvFor = null;
+    function closeQv() { qvV.hidden = true; S.views.tfmqv.hidden = true; qvFor = null; save(); }
+    function openQuickView(r) {
+        const why = rrUnable(r);
+        if (why) { raShow([why]); return; }
+        qvFor = r;
+        qvV.querySelector('.tt').textContent = `TFM Quick View: ${rrTitle(r)}`;
+        qvV.querySelector('.vbody').innerHTML =
+            `<div class="qvl">${rrLine(r, rrMerge(r).seg)}</div>` +
+            `<div class="pmrow pmsplit"><span class="pb" data-q="rr">TFM Reroute Menu</span><span class="pb" data-q="apply">Apply Reroute</span><span class="pb qx" data-q="exit">Exit</span></div>`;
+        qvV.hidden = false; S.views.tfmqv.hidden = false; qvV.style.zIndex = ++zTop; save();
+    }
+    qvV.querySelector('.vbody').addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-q]');
+        if (!b || !qvFor) return;
+        const r = qvFor;
+        closeQv();
+        if (b.dataset.q === 'rr') openRerouteMenu(r);
+        else if (b.dataset.q === 'apply') applyReroute(r);
+    });
+
+    const rrV = makeView('tfmrr', 'TFM Reroute', 'tfmrr menuv');
+    rrV.querySelectorAll('.vtitle .mm, .vtitle .min').forEach((n) => n.remove());
+    rrV.querySelector('.vaf').remove(); rrV.querySelector('.vhead').remove(); rrV.querySelector('.vmenu').remove();
+    rrV.hidden = true; S.views.tfmrr.hidden = true;
+    let rrFor = null, rrMode = 'trial', rrFixes = null, rrAsk = null;
+    function closeRr() { rrV.hidden = true; S.views.tfmrr.hidden = true; rrFor = null; rrAsk = null; save(); }
+    function openRerouteMenu(r) {
+        const why = rrUnable(r);
+        if (why) { raShow([why]); return; }
+        rrFor = r; rrMode = 'trial'; rrFixes = null; rrAsk = null;
+        rrV.querySelector('.tt').textContent = `TFM Reroute: ${rrTitle(r)}`;
+        renderRr();
+        rrV.hidden = false; S.views.tfmrr.hidden = false; rrV.style.zIndex = ++zTop; save();
+        if (aclRows.has(r.gufi)) routeFixes(r).then((f) => { if (rrFor === r) { rrFixes = f; renderRr(); } });
+    }
+    function renderRr() {
+        const r = rrFor;
+        if (!r) return;
+        const m = rrMerge(r), t = r.tfm;
+        const cur = RR.elems(fieldRoute(r));
+        const conf = t.req && RR.conforms(fieldRoute(r), t.req);
+        const curLine = conf ? rrLineWhite(cur, t.req) : esc(RR.join(cur));
+        const reqSet = new Set(RR.elems(t.req));
+        const fixes = (rrFixes || []).map((f) => f.id);
+        const ahead = fixes.length ? fixes : RR.elems(m.route).filter((e) => !RR.isAwy(e) && !RR.isProc(e) && e !== '/').slice(1);
+        const inp = rrV.querySelector('.rrin');
+        const typed = inp ? inp.value : m.route;
+        rrV.querySelector('.vbody').innerHTML =
+            `<div class="pmrow pmsplit rmtop"><span class="pb ${rrMode === 'trial' ? 'on' : ''}" data-r="trial">Trial Plan</span>` +
+            `<span class="pb ${rrMode === 'amend' ? 'on' : ''}" data-r="amend">Amend</span></div>` +
+            `<div class="rmh">Current Route</div><div class="rrcur">${curLine}</div>` +
+            `<div class="hrule"></div>` +
+            `<div class="rmh">Pending TFM Reroute: ${esc(t.tmi || '')}</div>` +
+            `<div class="qvl">${rrLine(r, m.seg)}</div>` +
+            `<input class="rrin" maxlength="300" spellcheck="false" value="${esc(typed)}">` +
+            (rrFixes && rrFixes.length && m.div && !fixes.includes(m.div) ? '<div class="rrwarn">WARNING: Flight Beyond Divergent Fix</div>' : '') +
+            `<div class="pmrow"><span class="pb" data-r="apply">Apply Reroute</span></div>` +
+            `<div class="hrule"></div>` +
+            `<div class="rmh">Direct-to-Fix</div>` +
+            `<div class="rrdct">${ahead.map((f) => { const c = reqSet.has(f) ? '<span class="chev">&#x27A4;</span>' : '<span class="chev"> </span>'; return `<div class="dfx" data-d="${esc(f)}">${c}${esc(f)}${reqSet.has(f) ? '<span class="chev">&#x2B9C;</span>' : ''}</div>`; }).join('')}</div>` +
+            `<div class="pmrow pmsplit"><span class="rjw"><span class="pb" data-r="reject">Reject</span>${rrAsk ? rrAskHtml() : ''}</span>` +
+            `<span class="pb" data-r="route">Route Menu</span><span class="pb qx" data-r="exit">Exit</span></div>`;
+    }
+    function rrLineWhite(cur, req) {
+        const span = RR.protectedSpan(cur, req);
+        return RR.pieces(cur).map((p, i) => p.sep + (span && span[0] === i ? '&gt;' : '') + esc(p.e) + (span && span[1] === i ? '&lt;' : '')).join('');
+    }
+    function rrAskHtml() {
+        const own = rrFor && ((rrFor.ctl || '') === `${FAC}/${SEC}` || (rrFor.ctl || '').endsWith('/' + SEC.replace(/^0/, '')));
+        return own
+            ? `<div class="rrask"><div class="mt">Reject Confirmation</div><div>Reject Pending Reroute?</div><div class="pmrow pmsplit"><span class="pb" data-r="yes">Yes</span><span class="pb" data-r="no">No</span></div></div>`
+            : `<div class="rrask"><div class="mt">Reject Eligibility</div><div>INELIGIBLE: NOT YOUR CONTROL</div><div>Continue reject?</div><div class="pmrow pmsplit"><span class="pb" data-r="yes">Yes</span><span class="pb" data-r="no">No</span></div></div>`;
+    }
+    async function rrSend(r, route) {
+        closeRr();
+        if (rrMode === 'amend') { tfmDone.set(r.gufi, 'applied'); amendRoute(r, route); return; }
+        // Trial Plan: the merged route is probed like an APR trial and posted to the Plans Display.
+        const q = new URLSearchParams({ route, orig: r.orig || '', dest: r.dest || '' });
+        let pts = [];
+        try {
+            const res = await fetch('/api/tfm/route-resolve?' + q);
+            const j = await res.json();
+            pts = (j.pts || []).map((x) => [x[0], x[1], x[2]]);
+        } catch (err) { pts = []; }
+        await runTrial(r, pts.length ? { path: pathParam(pts) } : null, `Reroute ${r.tfm.tmi || ''}`.trim(),
+            Object.assign({ amend: { route } }, pts.length ? {} : { note: 'Route could not be resolved, so it was not probed' }));
+        renderPlans();
+    }
+    rrV.querySelector('.vbody').addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter' || !ev.target.classList.contains('rrin') || !rrFor) return;
+        const v = ev.target.value.trim().toUpperCase();
+        if (v) rrSend(rrFor, v);
+    });
+    rrV.querySelector('.vbody').addEventListener('click', (ev) => {
+        const r = rrFor;
+        if (!r) return;
+        const d = ev.target.closest('[data-d]');
+        if (d) { rrSend(r, directRoute(r, d.dataset.d)); return; }
+        const b = ev.target.closest('[data-r]');
+        if (!b) { if (rrAsk && !ev.target.closest('.rrask')) { rrAsk = null; renderRr(); } return; }
+        const a = b.dataset.r;
+        if (a === 'trial' || a === 'amend') { rrMode = a; renderRr(); }
+        else if (a === 'apply') rrSend(r, (rrV.querySelector('.rrin').value || '').trim().toUpperCase() || rrMerge(r).route);
+        else if (a === 'reject') { rrAsk = true; renderRr(); }
+        else if (a === 'yes') { tfmDone.set(r.gufi, 'rejected'); note(r, `Pending reroute ${r.tfm.tmi || ''} rejected`.trim()); closeRr(); renderAcl(); renderDep(); }
+        else if (a === 'no') { rrAsk = null; renderRr(); }
+        else if (a === 'route') { closeRr(); openRouteMenu(r); }
+        else if (a === 'exit') closeRr();
     });
 
     // ── Plan Options menus (TI 6110.101 3.2.1-3.2.2) ───────────────────────

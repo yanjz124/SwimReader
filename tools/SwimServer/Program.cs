@@ -1737,7 +1737,7 @@ var taisSnapshotTimer = new Timer(_ =>
 // Prevent GC from collecting timers in Release mode — JIT considers local vars dead after last use,
 // so timers silently stop firing. Registering a shutdown callback keeps them reachable.
 // Every timer above must be listed: six were not, and arrival holding, the TFDM purge and the TBFM
-// purge never ran on the Pi. TimerRootTests fails if one is left out.
+// purge never ran on the Pi. LiveFeedFindingsTests fails if one is left out.
 var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, healthTimer, nasrTimer, batchTimer, flightGroupTimer, asdexBatchTimer, asdexPurgeTimer, stddsAuxPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, flowTimer, ctlTimer, postOpsTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer, arrivalWatchTimer, tfdmFlushTimer, tfdmPurgeTimer, tfdmQueueSampleTimer, tbfmPurgeTimer, pinCleanupTimer, demandTimer /*, poFlushTimer, investigationFlushTimer */ };
 // Re-encode finished replay hours gzip → zstd (~10x smaller) so the replay budget reaches much further back.
 ReplayCompactor.Start(replayDir, app.Lifetime.ApplicationStopping);

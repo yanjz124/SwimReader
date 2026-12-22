@@ -284,6 +284,7 @@ function refreshSsa() {
   const mciEl = renderMciSuppList(caList) || caList;
   const zoneEl = renderCaZoneList(mciEl) || mciEl;
   const below = renderCoastList(renderHospitalList(zoneEl) || zoneEl);
+  window.StarsMaps?.renderList();          // GEO MAPS / CURRENT video map list (§4.5.2-4.5.4)
   window.StarsRestrict?.renderLists();     // GEO RESTRICTIONS list + workstation notes (§6.6, §6.15)
 
   // Keep the preview (MCA) pinned just below the SSA so it follows when the SSA

@@ -104,7 +104,18 @@ function rpoKeyName(e) {
 }
 function openPopout(id) {
   if (!window.dcb) return;
-  window.dcb.popout = id; window.dcb.popoutAnchorId = id; window.dcb.render();
+  window.dcb.openSubmenu(id);
+}
+// Put a key's on-screen label in the Preview area; the typed rest runs on Enter.
+function startLabel(label) {
+  window.StarsRestrict?.cancel();
+  PA.fpReadout = null; PA.trkReadout = null;
+  PA.textReadout = null; PA.sigFirst = null; window.StarsEmergency?.reset();
+  PA.response = "";
+  PA.buffer = label + "\n";
+  PA.keyLabel = label;
+  PA.f7Initiated = false; PA.caInitiated = false;
+  refreshPreview();
 }
 // Returns true when the key was one of Table D-3's.
 function handleRpoKey(e) {
@@ -112,17 +123,7 @@ function handleRpoKey(e) {
   const k = name && RPO_KEYS[name];
   if (!k) return false;
   e.preventDefault();
-  if (k.label) {
-    window.StarsRestrict?.cancel();
-    PA.fpReadout = null; PA.trkReadout = null;
-    PA.textReadout = null; PA.sigFirst = null; window.StarsEmergency?.reset();
-    PA.response = "";
-    PA.buffer = k.label + "\n";
-    PA.keyLabel = k.label;
-    PA.f7Initiated = false; PA.caInitiated = false;
-    refreshPreview();
-    return true;
-  }
+  if (k.label) { startLabel(k.label); return true; }
   switch (k.act) {
     case "core":     clearPreviewAndTools(); break;
     case "clear":    window.dcb?.escape(); clearPreviewAndTools(); break;
@@ -289,13 +290,14 @@ function onKeyDown(e) {
       if (!action) return;
       if (action === "recenter" && typeof window.recenterScope === "function") {
         window.recenterScope();
-      } else if (action === "open-maps" && window.toggleMapSelector) {
-        // DGScope RadarWindow.cs:3595 — Ctrl+F2 opens VideoMapSelector (every map, not just DCB-bound).
-        window.toggleMapSelector();
-      } else if (action === "open-maps" && window.dcb) {
-        window.dcb.popout = "MAPS"; window.dcb.popoutAnchorId = "MAPS"; window.dcb.render();
-      } else if (action === "open-brite" && window.dcb) {
-        window.dcb.popout = "BRITE"; window.dcb.popoutAnchorId = "BRITE"; window.dcb.render();
+      } else if (action === "open-maps" && e.shiftKey) {
+        window.toggleMapSelector?.();      // ours: the checklist of every map, DGScope's Ctrl+F2
+      } else if (action === "open-maps") {
+        // CRC's <MAPS> key: opens the MAPS submenu, and <MAPS>(###)<ENTER> toggles a map.
+        openPopout("MAPS");
+        startLabel("MAP");
+      } else if (action === "open-brite") {
+        openPopout("BRITE");
       } else if (action === "dcb-visible" && window.prefSet) {
         window.prefSet.DCBVisible = !window.prefSet.DCBVisible;
         const root = document.getElementById("dcb");
@@ -1372,7 +1374,7 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
     return;
   }
   // F T — aircraft lists (TI 6191.409 §4.9.6, §4.9.11, §4.9.15). The list letter: C Coast/Suspend,
-  // M LA/CA/MCI, Q MCI Suppression (§7.18-7.19), V VFR, none = Flight Plan list. The VFR and Flight Plan lists hold flight plans
+  // M LA/CA/MCI, X video maps (§4.5.3-4.5.4), Q MCI Suppression (§7.18-7.19), V VFR, none = Flight Plan list. The VFR and Flight Plan lists hold flight plans
   // not yet tracked, which TAIS does not publish, so they do not exist here (ILL FNCT).
   //   F T <list> + slew          move the list's top-left corner to the slewed point
   //   F T <list> <n> Enter       size the list to n lines (1-100)
@@ -1380,7 +1382,7 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
   if (sub === "T") {
     const list = k.slice(2).join("");
     const LOC = { C: "CoastListLocation", M: "LaCaMciListLocation", Q: "MciSuppListLocation", RA: "RestrictListLocation",
-                  H: "HospitalListLocation" };
+                  H: "HospitalListLocation", X: "MapListLocation" };
     if (list === "RA") {                                            // GEO RESTRICTIONS list (§6.6.9)
       if (!enter) {
         const m = window.mouseScreen?.();
@@ -1397,6 +1399,7 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
       const m = window.mouseScreen?.();
       if (m) prefSet[LOC[list]] = { X: m.x, Y: m.y };
       if (list === "H") { prefSet.ShowHospitalList = true; loadHospitalList(); }   // §7.7 Note
+      if (list === "X") prefSet.MapListMode = prefSet.MapListMode || "GEO";         // §4.5.3: a hidden list is shown
       window.refreshSsa?.();
       return;
     }
@@ -1414,6 +1417,11 @@ function processMultifunction(k, parts, clicked, clickedplane, enter) {
       prefSet.ShowHospitalList = !prefSet.ShowHospitalList;
       loadHospitalList();
       window.refreshSsa?.();
+      return;
+    }
+    if (list === "X") {                                             // Map category list (§4.5.4)
+      window.StarsMaps.toggleList(prefSet.MapListMode || "GEO");
+      window.dcb?.render();
       return;
     }
     if (list === "Q") {                                             // MCI Suppression list (§7.18)

@@ -532,7 +532,19 @@ repo. Their text layer is scrambled; reading them takes OCR (`pdftoppm` + `tesse
   crowded screen two refinement sweeps re-place each movable block against all the others'
   final places, weighting a covered target 6, a history dot 3 and another block 2 (2026-12-22).
 
-(Phase implementations will append G36+ as discovered.)
+### G36 — Video maps per position and area, and the MAPS submenu (2026-12-22)
+- **CRC / vNAS:** the DCB maps are "determined by the TCP that the display is configured for"; a
+  `mapGroup` has 38 slots: 6 on the Main DCB and 32 on the MAPS submenu, then GEO MAPS and
+  CURRENT (docs Fig. 4 draws 32, though its table says 30; 409 Table 2-6 says up to 32).
+- **Ours:** the scope can be opened on an area with no TCP signed on, which CRC cannot do. It then
+  uses the group of that area's positions, a starred position first. A TCP that no group lists
+  falls back to the area's group and then to the facility's first, where CRC would have no maps.
+- **Ours:** a submenu that does not fit after its button slides back over the bar, and wraps into
+  more rows when longer than the bar. The CURRENT list's title ("CURRENT MAPS") and the lists'
+  starting place are guesses; a long list scrolls with the wheel. Whether CRC lets an always
+  visible map be switched off is not documented; here it cannot be.
+
+(Phase implementations will append G37+ as discovered.)
 
 ### G33 — SSA INTRAIL lines follow TI 6191.409 Rev 30 fields M2/M3 (2026-12-21)
 - **What was wrong:** the SSA printed "INTRAIL ON: " followed by every active

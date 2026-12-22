@@ -46,7 +46,7 @@ features and points there; it does not repeat it.
 | MULTI FUNC 9 and other letters with no handler | 410 (9 is DoD, supervisor) | GRAYED | ILL FNCT |
 | Unrecognized command | 409 §2.15 | REAL | FORMAT (was silent) |
 | Emergency airports / hospital list | 409 §7.1-7.7 | APPROX | NASR stand-ins (G31) |
-| Video maps and map groups per position | vNAS adaptation | CRC | |
+| Video maps and map groups per position and area | vNAS adaptation (mapGroups, tcps, positions); CRC STARS docs, Video Maps | CRC | The signed-on TCP's group, else the group of the open area's positions, else the first group (G36). Maps flagged always visible are always drawn; the Top-Down-only ones (airport diagrams) are left out, as we have no Top-Down mode |
 | Handoffs, point outs | 409 / CRC | APPROX | Local only, nothing is sent (G18) |
 | ATPA volumes | 409 §8 (p. 8-53 to 8-57) | APPROX | No FAA adaptation: the volumes come from the facility's DGScope ScopeServer profile (PCT has one; others have none, and ATPA stays off there). No per-TCP "of interest" adaptation, so every profile volume counts (G19, G33) |
 | CRDA | 409 | GRAYED | No published runway-pair adaptation (G19) |
@@ -74,5 +74,7 @@ features and points there; it does not repeat it.
 | VOL, CURSOR HOME, CSR SPD, MAP UNCOR, UNCOR, BEACON MODE-2, RTQC, MCP, DWELL, TPA/ATPA | 409 Table 2-6 | GRAYED | No audio, cursor or sensor controls in a browser; no uncorrelated search targets, Mode-2 codes or test targets on the feed. TPA/ATPA work through the *B, *D+ and F 2 ATPA commands instead of the submenu |
 | PDB SPD, NO BCN (Aux DCB) | none | OURS | Owner-requested toggles, after the real buttons: PDB ground speed is a facility setting in CRC; NO BCN hides momentary untagged clutter |
 | BRITE submenu | 409 4.10, Fig 4-13, Table 4-1 | REAL | Same 17 categories in the same order, plus DONE (the FMA-only AMZ/RWY/NTZ/REF are not built) |
-| MAPS submenu | 409 4.5.1, Fig 4-4 | APPROX | DONE, CLR ALL and map buttons 7-32 from the vNAS map group; the site-adaptable category lists (CURRENT, GEO MAPS...) are not in vNAS adaptation and are not drawn |
+| MAPS submenu | 409 4.5.1, Fig 4-4; CRC STARS docs Fig. 4 | CRC | DONE, CLR ALL, 32 map buttons (slots 7-38), GEO MAPS, CURRENT. AIRPORT and SYS PROC are not in vNAS adaptation. Wraps to a second row when the window is too narrow (G36) |
+| Video map lists: GEO MAPS, CURRENT, MULTI FUNC T X | 409 4.5.2-4.5.4, Fig 4-5; CRC STARS docs Fig. 21 | CRC | Reference only, as in the manual. The title of the CURRENT list and the starting place are ours (G36) |
+| Ctrl+F2 MAPS key, then map number and Enter | CRC STARS command reference | CRC | Opens the MAPS submenu and starts a MAP entry. DGScope's checklist of every map moved to Ctrl+Shift+F2 (ours) |
 | CHAR SIZE, SITE submenus | 409 Fig 2-8, 4.2 | REAL | SITE offers FUSED only (MULTI grayed); see CLAUDE.md on the empty site list |

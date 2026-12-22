@@ -160,7 +160,9 @@ static class TbfmRoutes
         });
 
         // ── Prediction accuracy (PredictionReport, over the same recorded outcomes) ──
-        app.MapGet("/api/tbfm/accuracy", (HttpContext c) => Accuracy(c, null));
+        // The Delegate cast matters: a lambda taking only HttpContext binds as a RequestDelegate, which
+        // drops the returned IResult and sends an empty 200.
+        app.MapGet("/api/tbfm/accuracy", (Delegate)((HttpContext c) => Accuracy(c, null)));
         app.MapGet("/api/tbfm/accuracy/{apt}", (HttpContext c, string apt) => Accuracy(c, apt));
         async Task<IResult> Accuracy(HttpContext c, string? apt)
         {

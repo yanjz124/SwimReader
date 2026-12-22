@@ -17,6 +17,16 @@ static class WxRoutes
 
     static readonly ConcurrentDictionary<string, object> Cache = new();
     static readonly SemaphoreSlim Gate = new(1, 1);
+    // Each fetch sets its own limit. The shared NEXRAD client gives up at 10 s, which the winds
+    // grid (about 1 MB, 6 to 15 s) passes.
+    static readonly HttpClient Http = NewClient();
+
+    static HttpClient NewClient()
+    {
+        var h = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        h.DefaultRequestHeaders.UserAgent.ParseAdd("SwimReader/1.0");
+        return h;
+    }
 
     public static void Register(WebApplication app, ServerContext ctx)
     {
@@ -27,8 +37,8 @@ static class WxRoutes
             var c = await Get("sig", TimeSpan.FromMinutes(2), async () =>
             {
                 var now = DateTime.UtcNow;
-                var sig = await Fetch(ctx, "https://aviationweather.gov/api/data/airsigmet?format=json");
-                var cwa = await Fetch(ctx, "https://aviationweather.gov/api/data/cwa?format=json");
+                var sig = await Fetch("https://aviationweather.gov/api/data/airsigmet?format=json");
+                var cwa = await Fetch("https://aviationweather.gov/api/data/cwa?format=json");
                 if (sig is null && cwa is null) return null;
                 var items = new List<WxAloft.SigItem>();
                 if (sig is not null) items.AddRange(WxAloft.ParseAirSigmet(sig, now));
@@ -54,7 +64,7 @@ static class WxRoutes
             var f = Math.Clamp(fcst ?? 0, 0, 24);
             var c = await Get("wind", TimeSpan.FromHours(3), async () =>
             {
-                var text = await Fetch(ctx, WxAloft.WindUrl(DateTime.UtcNow), 40);
+                var text = await Fetch(WxAloft.WindUrl(DateTime.UtcNow), 40);
                 return text is null ? null : WxAloft.ParseWinds(text);
             });
             var g = c?.Value as WxAloft.WindGrid;
@@ -82,7 +92,7 @@ static class WxRoutes
         {
             var c = await Get("tcf", TimeSpan.FromMinutes(5), async () =>
             {
-                var text = await Fetch(ctx, "https://aviationweather.gov/api/data/tcf?format=geojson");
+                var text = await Fetch("https://aviationweather.gov/api/data/tcf?format=geojson");
                 return text is null ? null : Tcf.Parse(text);
             });
             if (c is null) return Results.Json(new { ok = false, areas = Array.Empty<object>() }, ctx.JsonOpts, statusCode: 502);
@@ -99,12 +109,12 @@ static class WxRoutes
         });
     }
 
-    static async Task<string?> Fetch(ServerContext ctx, string url, int timeoutSec = 15)
+    static async Task<string?> Fetch(string url, int timeoutSec = 15)
     {
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSec));
-            using var resp = await ctx.NexradHttp.GetAsync(url, cts.Token);
+            using var resp = await Http.GetAsync(url, cts.Token);
             if (!resp.IsSuccessStatusCode) return null;
             var text = await resp.Content.ReadAsStringAsync(cts.Token);
             return string.IsNullOrWhiteSpace(text) ? null : text;

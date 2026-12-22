@@ -468,7 +468,9 @@ Every test passed. The live signs were `watchingSince` of 0001-01-01 and no hold
 The TFDM flush, purge and queue sample, the TBFM purge and the pin cleanup were lost the same way
 (KORD held 4,048 TFDM flights; TBFM held 32,217 records for 5,895 live ones). `LiveFeedFindingsTests`
 now fails if any timer is left out of the list. Before the first pass `watchingSince` is null and
-`covered` 0, so "not watched" can't read as "no landings".
+`covered` 0, so "not watched" can't read as "no landings". After a restart, tracks restored from the
+flight cache land at their last fix, before the watch began, so the hourly count starts at
+`watchingSince` (ATL read 52 landings in 15 watched minutes).
 
 TBFM says how much hold it *assigned*; nothing said what the aircraft *flew*. `ArrivalWatch`
 (`Services/ArrivalWatch.cs`, pinned by `ArrivalWatchTests`) runs vatflow's `shared/arrival-track.js`

@@ -61,6 +61,7 @@ date hold the same material.)
 | KML Sector Boundaries (legacy — see FAVs above) | [`kml-sectors.md`](docs/notes/kml-sectors.md) |
 | TBFM metering → ERAM STA / DELAY RDBs (needs its own subscription) | [`tbfm.md`](docs/notes/tbfm.md) |
 | Airport demand vs capacity (`/tfm/demand`) | [`tfm-demand-fsm.md`](docs/notes/tfm-demand-fsm.md) |
+| Demand vs. capacity after the fact (`/tfm/review`) | [`demand-review.md`](docs/notes/demand-review.md) |
 | Sector load (`/tfm/sectors`) | [`sector-load.md`](docs/notes/sector-load.md) |
 | ATCSCC advisories (`/tfm/advisories`) | [`atcscc-advisories.md`](docs/notes/atcscc-advisories.md) |
 | EDST lists (`/eram/edst`) | [`edst.md`](docs/notes/edst.md) |
@@ -81,6 +82,7 @@ date hold the same material.)
 | API Reference (`/api-docs`) | [`api-reference.md`](docs/notes/api-reference.md) |
 | Installable app: PWA + Android shell (`mobile/`) | [`pwa-android.md`](docs/notes/pwa-android.md) |
 | Deployment on the Raspberry Pi: host, services, auto-deploy, logging, Cloudflare | [`deployment-pi.md`](docs/notes/deployment-pi.md) |
+| Moving to the PC server: checklist, and why no x64 build is needed | [`server-move.md`](docs/notes/server-move.md) |
 | Replay recording and playback: storage, crash safety, seek, pacing, the replay clock | [`replay.md`](docs/notes/replay.md) |
 
 ## Architecture Overview

@@ -61,6 +61,8 @@ class ServerContext
     /// <summary>Airborne holding, landings and finals load per arrival field. Null in tests.</summary>
     public ArrivalWatch? Arrivals { get; init; }
     public PostOpsRecorder? PostOps { get; init; }
+    /// <summary>Hourly forecast demand, rate and actual per airport (/tfm/review). Null in tests.</summary>
+    public DemandHistory? DemandHistory { get; init; }
     public FcaHistory? FcaHistory { get; init; }
     public ArtccBounds? ArtccBounds { get; init; }
     /// <summary>OurAirports/NASR airport lookup (for an airport's time zone). Null in tests.</summary>

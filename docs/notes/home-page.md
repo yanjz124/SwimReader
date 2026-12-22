@@ -55,7 +55,7 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   light page under the light theme, the old inverted dark page (`swagger-dark.css`) under the
   dark theme and on phones. `offline.html` is left alone: it is the installed app's (phone)
   fallback and is the only file the service worker caches, so it could not load the GTK files.
-  Our TFM web pages (`/tfm` flight list, `/tfm/aptc`, `/tfm/flow`, `/tfm/route`) share
+  Our TFM web pages (`/tfm/review` on the TBFM boards' `tbfm.gtk.css`; `/tfm` flight list, `/tfm/aptc`, `/tfm/flow`, `/tfm/route`) share
   `tfm/tfm.gtk.css`. Not converted, as replicas: demand, advisories, RT-FSA compliance, POET, PRD
   (built on the demand look) and Diversion Recovery (the DRT web page's white table).
   NAS Map and Heatmap load `shared/ws-embed.js`, so in a desktop window their HOME button hides

@@ -76,5 +76,5 @@ The test reads this table: every replica page must be listed, and every ledger m
 each feature's source. The rows marked OPEN in it are the line-by-line audit still to do.
 
 Pages that follow no real screen (TFDM airport board, TBFM arrival board and metering report,
-PRD check, NAS map, heatmap, track a flight) are our own tools. They are not replicas and
+demand vs. capacity review, PRD check, NAS map, heatmap, track a flight) are our own tools. They are not replicas and
 have no ledger; if one is ever made to imitate a real screen, add `data-sim` and a ledger.

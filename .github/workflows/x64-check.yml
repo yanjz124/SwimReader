@@ -1,0 +1,36 @@
+name: x64 check
+
+# On demand only (Actions -> x64 check -> Run workflow): proves the build CI publishes for the
+# Pi also runs on an x64 Linux server. There is no separate x64 build to make, because the
+# published tarballs are architecture-neutral (see deploy/smoke-test.sh), so everyday CI
+# does no extra work for it. The move itself: docs/notes/server-move.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Master commit to check (blank = latest; only the newest 15 have builds)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 50   # so an older sha resolves
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Start both services from the published build
+        env:
+          SHA: ${{ inputs.sha }}
+        run: bash deploy/smoke-test.sh "${SHA:-HEAD}"

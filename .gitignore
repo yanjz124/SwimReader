@@ -81,6 +81,13 @@ tools/SwimServer/tdls-history/
 # stray `git add .` must never publish them, and ignoring them also keeps `git clean -fd` away.
 tools/SwimServer/aircraft-db/
 tools/SwimServer/incidents/
+# Recorded outcomes and per-deployment state, same reason: `git clean -fd` would delete them.
+tools/SwimServer/flow-outcomes/
+tools/SwimServer/ctl-outcomes/
+tools/SwimServer/postops/
+tools/SwimServer/fca-history/
+tools/SwimServer/ws-shares/
+src/SwimReader.Server/dstars-cache/
 x64/
 x86/
 telegram-subs.json
@@ -97,6 +104,8 @@ tools/SwimServer/ladd/*.csv
 **/*CUI_SP_PRVCY*
 # Downloaded OurAirports dataset (refreshed monthly by AirportDirectory)
 tools/SwimServer/airport-data/
+# Hourly demand vs capacity recorder (per deployment)
+tools/SwimServer/demand-history/
 
 # vNAS adaptation cache — regenerated at runtime, per host. vnas-airspace/ is the Fixed Airspace
 # Volume bodies plus the _fetched.json freshness sidecar: ~4 MB, re-pulled whenever vNAS's

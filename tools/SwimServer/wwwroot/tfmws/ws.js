@@ -108,6 +108,7 @@
         rtfsa: { name: 'RT-FSA', kind: 'web', w: 1000, h: 700, url: () => '/tfm/compliance', match: /^\/tfm\/compliance/ },
         report: { name: 'Metering Report', kind: 'web', w: 1000, h: 700, url: () => '/tbfm/report', match: /^\/tbfm\/(.+\/)?report/ },
         accuracy: { name: 'Prediction Accuracy', kind: 'web', w: 1000, h: 700, url: () => '/tbfm/accuracy', match: /^\/tbfm\/(.+\/)?accuracy/ },
+        review: { name: 'Demand vs. Capacity Review', kind: 'web', w: 1000, h: 740, url: () => '/tfm/review', match: /^\/tfm\/review/ },
         prd: { name: 'Preferred Route Check', kind: 'web', w: 980, h: 680, url: () => '/tfm/prd', match: /^\/tfm\/prd/ },
         // POET is a Windows program (POET v2.2 User Guide p. 3: poet.exe, a desktop shortcut), not
         // a web page: its own window, titled as Figure 3's main window, with no browser around it.
@@ -533,6 +534,7 @@
                 ['RT-FSA', () => launch('rtfsa')],
                 ['Metering Report', () => launch('report')],
                 ['Prediction Accuracy', () => launch('accuracy')],
+                ['Demand vs. Capacity Review', () => launch('review')],
                 ['Preferred Route Check', () => launch('prd')],
                 ['Post-Ops (POET)', () => launch('poet')],
                 ['Diversion Recovery', () => launch('dvrec')],

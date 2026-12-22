@@ -1015,6 +1015,7 @@ FeedHealth.Start();
 // first all-days query after every restart fell back to a full scan (~5 s) while it loaded, and
 // raced the index rebuild's own disk writes. It builds on a background thread either way.
 TdlsCallsignIndex.EnsureBuilt(tdlsHistoryDir);
+TdlsGateIndex.Start(tdlsHistoryDir, historyDir);
 if (FeedGuard.LiveFeed)
 {
     // Background so a Solace receiver hung inside the SDK can't keep the process

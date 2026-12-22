@@ -451,6 +451,13 @@ and bar chart code both pages use.
 - **TBFM and TFMS are scored on the same flights**: a mark counts only when all three times exist.
 - Some fields hardly ever freeze a schedule (ORD and JFK 0.2% of flights), so the page falls back to the
   first STA there.
+- **TBFM's category is not a filter.** The first version kept only ARRIVAL and SATELLITE_ARRIVAL and
+  lost about 3 in 10 landings (ATL 1,370 of 1,982). A TFMS landing there is what counts. The metering
+  report's airport list (`FlowReport.Summary`) still filters, so its flight totals are lower.
+- **Reports are built in the background (`SlowReports`)**: the first live load of 4 day files took over
+  100 s cold and Cloudflare returned a 524 (1.5 s once the files were in memory). A request waits
+  20 s, then gets `{building: true}` and the page asks again; an old answer is served while a new one
+  builds, one build at a time.
 - Errors over 2 hours are dropped as a wrong leg, and the number dropped is shown.
 
 ## Holding and landings seen on radar (`ArrivalWatch`, ported from vatflow)

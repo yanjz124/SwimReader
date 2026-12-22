@@ -278,19 +278,21 @@ sealed class FlowOutcomeRecorder
 
     /// <summary>Every recorded FlowOutcome in the given day files, one per flight: a crash after an
     /// append but before the pending save closes the same flight twice (see
-    /// <see cref="JsonlFile.DistinctBy"/>).</summary>
-    public IEnumerable<FlowOutcome> Read(IEnumerable<string> days) =>
-        JsonlFile.DistinctBy(ReadAll(days), o => o.Aid + "|" + o.Apt + "|" + o.First.Ticks);
+    /// <see cref="JsonlFile.DistinctBy"/>). With <paramref name="apt"/>, only that airport's, and
+    /// the other airports' lines are skipped without being parsed.</summary>
+    public IEnumerable<FlowOutcome> Read(IEnumerable<string> days, string? apt = null) =>
+        JsonlFile.DistinctBy(ReadAll(days, apt), o => o.Aid + "|" + o.Apt + "|" + o.First.Ticks);
 
-    private IEnumerable<FlowOutcome> ReadAll(IEnumerable<string> days)
+    private IEnumerable<FlowOutcome> ReadAll(IEnumerable<string> days, string? apt)
     {
+        var needle = apt is null ? null : $"\"apt\":\"{apt}\"";
         foreach (var d in days)
         {
             var path = Path.Combine(_dir, d + ".jsonl");
             if (!File.Exists(path)) continue;
             foreach (var line in File.ReadLines(path))
             {
-                if (line.Length < 2) continue;
+                if (line.Length < 2 || (needle != null && !line.Contains(needle, StringComparison.Ordinal))) continue;
                 FlowOutcome? o = null;
                 try { o = JsonSerializer.Deserialize<FlowOutcome>(line, Json); } catch { }
                 if (o != null) yield return DropBadDelays(o);

@@ -27,12 +27,23 @@ const toggle = (id, fn) => { if (!$(id).hidden) H.closeWin(id); else fn(); };
 const CATS = [['super', 'SUP'], ['heavy', 'H'], ['b757', '757'], ['large', 'L'], ['small', 'S']];
 const catOf = type => /^(A388|A38|B748|AN22|A124|A225)/.test(M.acType(type)) ? 'super' : M.sizeClass(type);
 
-async function history(q) {
-    const r = await fetch(`/api/tbfm/history/${encodeURIComponent(APT)}?${q}`, { cache: 'no-store' });
-    if (!r.ok) throw new Error(r.status);
-    const d = await r.json();
-    if (d.enabled === false) throw new Error('recorder off');
-    return d;
+// A cold read of the day files can take a minute or two; the server answers "building" until
+// it is done, so ask again. One loop per query, however many callers.
+const histRuns = new Map();
+function history(q) {
+    if (!histRuns.has(q)) histRuns.set(q, fetchHistory(q).finally(() => histRuns.delete(q)));
+    return histRuns.get(q);
+}
+async function fetchHistory(q) {
+    for (let i = 0; i < 20; i++) {
+        const r = await fetch(`/api/tbfm/history/${encodeURIComponent(APT)}?${q}`, { cache: 'no-store' });
+        if (!r.ok) throw new Error(r.status);
+        const d = await r.json();
+        if (d.enabled === false) throw new Error('recorder off');
+        if (!d.building) return d;
+        await new Promise(done => setTimeout(done, 3000));
+    }
+    throw new Error('timed out');
 }
 
 // Print: the report alone in a plain window, handed to the browser's print dialog.

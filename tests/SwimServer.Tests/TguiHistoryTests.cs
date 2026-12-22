@@ -49,6 +49,27 @@ public class TguiHistoryTests
     }
 
     [Fact]
+    public void Read_ForOneAirport_SkipsTheOthers()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "tgh-" + Guid.NewGuid().ToString("N"));
+        var r = new FlowOutcomeRecorder(dir, null);
+        File.WriteAllLines(Path.Combine(dir, "2026-12-21.jsonl"), new[] { "PHL", "BOS", "PHL" }.Select((apt, i) =>
+            System.Text.Json.JsonSerializer.Serialize(new FlowOutcome { Aid = "F" + i, Apt = apt, Dep = "PHL", First = T0 }, FlowOutcomeRecorder.Json)));
+        Assert.Equal(new[] { "F0", "F2" }, r.Read(new[] { "2026-12-21" }, "PHL").Select(o => o.Aid));
+        Assert.Equal(3, r.Read(new[] { "2026-12-21" }).Count());
+    }
+
+    [Fact]
+    public async Task SlowReport_AnAnswerPastTheStaleLimitIsNotServed()
+    {
+        int n = 0;
+        var r = new SlowReports(TimeSpan.Zero, TimeSpan.FromSeconds(5), staleLimit: TimeSpan.FromMilliseconds(50));
+        Assert.Equal(1, await r.Get("k", () => ++n));
+        await Task.Delay(120);
+        Assert.Equal(2, await r.Get("k", () => ++n));
+    }
+
+    [Fact]
     public void DayFiles_IncludeTheDayAfter()
     {
         var d = TguiHistory.DayFiles(T0.AddHours(-20), T0);

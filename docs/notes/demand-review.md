@@ -48,7 +48,12 @@ left 49 live minutes).
 | Departures | 825 / 851 (-3%) | 761 / 851 (-11%) | 641 / 851 (-25%) | 225 / 314 (-28%), 16Z only |
 
 - One-hour arrivals ran high, 895 against 797. DEN at 16Z is 44 of that 98: 112 forecast against 68
-  landed, with an AAR of 102 published. Whether that was spillover into 17Z was not checked.
+  landed. That was metering, not a counting fault. In the TBFM records for the same bank (last
+  runway STA where no landing was joined), 69 flights fall in 16Z and 77 in 17Z; taking each
+  flight's peak hold back off gives 101 and 43. The median hold was about 20 minutes. 17Z then landed
+  61 against 45 forecast, with 51 live minutes.
+- So **the forecast is demand before metering delay**: TFMS's ETA an hour out did not carry the hold. At a metered
+  airport a forecast above the landings, followed by an hour the other way, is delay moving the bank.
 - The 6 h column leaves out 13Z and 14Z because their forecasts were taken two to three hours after
   the deploy, before the table had filled. The 4 h ones may still be low for the same reason.
 - `parkedCount` was 16,693 at 18Z, up from 1,965 an hour after the deploy. Much of it is the next

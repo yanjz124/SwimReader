@@ -23,5 +23,5 @@ The EUIE is a 2001 prototype, so CRC is treated as the better reference for the 
 | SAFETY LOGIC, TEMP DATA, LOCAL, DB AREA, TRK SUSP, INIT/TERM CNTL, OPER MODE, PREF | CRC | GRAYED | Local-only track control deliberately not built (owner, 2026-12-20) |
 | RANGE in hundreds of feet | CRC | APPROX | Computed from map scale |
 | VECTOR as seconds | CRC gives range only | APPROX | Unit not documented |
-| Auto offset (OFFSET) | none | OURS | Optional aid, off by default. Shared engine with ERAM and STARS (`shared/auto-offset.js`, 2026-12-21, owner's ask): avoids target symbols and DCB HISTORY dots when any slot can; margin by zoom and density |
+| Auto offset (OFFSET) | none | OURS | Optional aid, off by default. Shared engine with ERAM and STARS (`shared/auto-offset.js`, 2026-12-21, owner's ask): avoids target symbols and DCB HISTORY dots when any slot can; margin by zoom and density; two refinement sweeps on crowded screens (2026-12-22) |
 | Map rotation (ROT) | CRC | CRC | |

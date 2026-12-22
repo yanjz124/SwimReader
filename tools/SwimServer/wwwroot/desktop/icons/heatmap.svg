@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Traffic Heatmap desktop icon -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="30" fill="#000"/>
+<path d="M4 27 C14 25 20 6 44 8" stroke="#2a3fb0" stroke-width="9" fill="none" opacity=".8"/>
+<path d="M6 8 C18 12 28 24 43 29" stroke="#2a3fb0" stroke-width="7" fill="none" opacity=".8"/>
+<path d="M9 26 C17 23 22 9 40 9M12 11 C20 14 28 23 38 27" stroke="#d0342c" stroke-width="4" fill="none"/>
+<ellipse cx="21.500" cy="17" rx="6" ry="5" fill="#ff9a1f"/>
+<ellipse cx="21.500" cy="17" rx="3" ry="2.500" fill="#fff7a0"/>
+</svg>

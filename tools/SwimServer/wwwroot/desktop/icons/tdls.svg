@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- TDLS Clearance Delivery desktop icon -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="30" fill="#000"/>
+<path d="M3 3h42v30h-42z" fill="#fff"/>
+<path d="M3 3h42v5h-42z" fill="#8a8a8a"/>
+<path d="M4 4h6v3h-6zM12 4h6v3h-6zM20 4h6v3h-6z" fill="#18e818"/>
+<path d="M3 8h42v3h-42z" fill="#12b812"/>
+<path d="M6 14h7M6 17.500h7M17 14h7M17 17.500h7M28 14h7" stroke="#222" stroke-width="1.700"/>
+<path d="M3 21h20.500v3h-20.500zM24.500 21h20.500v3h-20.500z" fill="#80f080"/>
+<path d="M24 21v12" stroke="#b0b0b0"/>
+<path d="M6 27.500h12M6 30.500h9" stroke="#222" stroke-width="1.300"/>
+</svg>

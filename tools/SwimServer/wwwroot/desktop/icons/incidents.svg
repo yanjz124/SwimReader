@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Incident Archive desktop icon -->
+<path d="M3 10h42v28h-42z" fill="#c49a5a" stroke="#7a5a2a"/>
+<path d="M1 3h46v9h-46z" fill="#d9b277" stroke="#7a5a2a"/>
+<path d="M19 7.500h10" stroke="#7a5a2a" stroke-width="2.500"/>
+<path d="M24 15 L34 34 H14 Z" fill="#ffd400" stroke="#222" stroke-width="1.500"/>
+<path d="M24 21.500v6" stroke="#222" stroke-width="2.600"/>
+<circle cx="24" cy="31" r="1.500" fill="#222"/>
+</svg>

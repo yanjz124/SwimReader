@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- ITWS desktop icon -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="30" fill="#000"/>
+<path d="M9 13 C12 5 22 6 26 9 C34 6 42 13 38 21 C36 29 24 30 18 27 C10 28 6 20 9 13Z" fill="#1fa838"/>
+<path d="M15 14 C19 9 27 11 31 13 C36 17 33 24 27 24 C19 26 13 20 15 14Z" fill="#f0e020"/>
+<path d="M20 15 C24 12 30 15 28 19 C26 23 19 21 20 15Z" fill="#e02a20"/>
+<path d="M10 31 L39 7" stroke="#fff" stroke-width="2"/>
+</svg>

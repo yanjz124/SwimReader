@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- API Reference desktop icon -->
+<path d="M5 2h38v36h-38z" fill="#fff" stroke="#888"/>
+<path d="M5 2h38v7h-38z" fill="#4a9a4a"/>
+<path d="M18 14c-4 0-1 8-6 9.500c5 1.500 2 9.500 6 9.500M30 14c4 0 1 8 6 9.500c-5 1.500-2 9.500-6 9.500" fill="none" stroke="#2f6fbe" stroke-width="2.600"/>
+<circle cx="20.500" cy="24" r="1.600" fill="#e08a2c"/>
+<circle cx="24.500" cy="24" r="1.600" fill="#e08a2c"/>
+<circle cx="28.500" cy="24" r="1.600" fill="#e08a2c"/>
+</svg>

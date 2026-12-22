@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Flight Table desktop icon -->
+<rect x=".5" y=".5" width="47" height="39" rx="2" fill="#fff" stroke="#777"/>
+<path d="M1 1h46v6h-46z" fill="#4a86c8"/>
+<path d="M1 7h46v6h-46z" fill="#d5dae0"/>
+<path d="M1 19.500h46v6.500h-46z" fill="#cfe2f7"/>
+<path d="M1 13h46M1 19.500h46M1 26h46M1 32.500h46M16 7v32M27 7v32M37 7v32" stroke="#a5adb6"/>
+<path d="M4 10h8M19 10h5M30 10h4M40 10h4" stroke="#444" stroke-width="2"/>
+<path d="M4 16.500h9M4 23h8M4 29.500h9M4 36h7" stroke="#2f6fbe" stroke-width="2"/>
+<path d="M19 16.500h5M19 23h5M19 29.500h5M30 16.500h4M30 23h4M30 29.500h4M40 16.500h4M40 23h4M40 29.500h4" stroke="#777" stroke-width="1.600"/>
+</svg>

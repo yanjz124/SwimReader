@@ -270,6 +270,7 @@ static class ApiDocs
         ["/api/tbfm/airports"] = "Lists airports TBFM is metering arrivals into, with flight counts, delayed count and total/max delay, centers, TRACON, AAR and next STA.",
         ["/api/tbfm/center/{center}"] = "Returns one center's TBFM meter-point board built from its own live schedules; 404 if the center is unknown.",
         ["/api/tbfm/centers"] = "One row per TBFM center system: heartbeat and message age, schedule count, delay totals, TRACONs, adaptation size and acceptance rates.",
+        ["/api/tbfm/lag"] = "Splits TBFM message age per center into upstream (the center's TBFM to the SCDS publisher) and delivery (SCDS publish to our receipt), with 10-minute floors and peaks.",
         ["/api/tbfm/debug"] = "Returns TBFM feed diagnostics: message and record counts, unknown message kinds with samples, element name counts and recent raw samples.",
         ["/api/arrivals"] = "Arrival fields with aircraft seen holding now (a 330-degree turn within 9 minutes, 25-200 nm out), from SFDPS radar tracks. Rules ported from vatflow.",
         ["/api/arrivals/{apt}"] = "One arrival field: who is holding now, holds in the last 24 h, landings per hour and per 15 minutes since the watch began, and inbound count within 40 nm by 10 nm band.",

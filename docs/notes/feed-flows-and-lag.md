@@ -125,6 +125,31 @@ Both floors now reach ~0, which is the test. TBFM's samples still sit at 13-15 s
 the same upstream sawtooth described for 6 flows above, so a single reading of it still looks
 broken; the floor is what changed. Overnight (02:15Z) the floors were 0.3 s and 0.1 s.
 
+## TBFM at 10 flows: the lag is not flows and not parsing (2026-12-18)
+Sampled read-only on the Pi, 15:39-15:43Z, on a process restarted at 15:38 by an auto-deploy
+(so only ~29 windows): TBFM 374-519 msg/s, lag **4.4-17.4 s**, busy 3-13%, wait 0.1-2%,
+discards 0. Two facts point away from our flow count and our parse path:
+
+- **TFMS spiked at the same time** — 11.4, 14.4, 8.9 s at 15:40:33-15:41:33Z, exactly while TBFM
+  peaked at 15-17 s — on its **own** queue and sessions, 3 flows, floor 0.2-0.5 s. Two
+  independent queues stalling together is a shared cause: the SCDS side, the network, or the Pi
+  itself (load average **~15 on 4 cores** for the whole 15 minutes before; a starved dispatch
+  thread is not counted in `busyPct`, which only times our handler).
+- **Throughput is lowest at the lag peaks and highest as lag falls** (318 msg/s at 17.4 s, 505-519
+  as it dropped to 4-7 s): delivery pauses, then drains. Parsing that could not keep up would show
+  the opposite, high busy with flat throughput.
+
+So adding flows past 10 is not the next step. `GET /api/tbfm/lag` (`TbfmLag.cs`) splits each
+message's age at the Solace `SenderTimestamp` against the TBFM document's own `envTime`:
+`upstreamSec` (the center's TBFM to the SCDS publisher, FAA side) and `deliverySec` (SCDS publish
+to our receipt), **per center**. All centers share one FIFO queue, so a stall on our side or the
+broker's moves `deliverySec` for every center in step; a delay in `upstreamSec`, or in some
+centers only, is in the FAA's pipeline. Read it over 10 minutes with the box not building, and
+compare the timing of TBFM's delivery peaks with TFMS's lag. `history` also carries `stallMaxMs` (how
+late a 100 ms sleep woke) and `gcPauseMs`, so a delivery peak can be checked against this process
+actually being held up. Receipt is stamped before the process gate, so gate wait is not booked as
+delivery.
+
 ## Lag is the metric — `PosAge` cannot show this
 `FeedHealth` reports `lagSec`/`lagPeakSec` per feed (publisher's own timestamp vs our receipt,
 averaged over the 10 s window then reset), plus `kbPerSec` and `avgMsgBytes`. **Watch lagSec.**

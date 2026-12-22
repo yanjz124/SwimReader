@@ -145,3 +145,40 @@ html.vedst .ndct:hover { border-color: #f0f0f0; }
 html.vedst .npref { border: 2px solid #414141; max-height: 6em; margin: 0 2px 2px; padding-left: 1.4ch; }
 html.vedst .routemenu .vmenu { justify-content: flex-end; gap: 2px; padding: 2px; border-top: 1px solid #adadad; border-bottom: 0; }
 html.vedst .ro.nrow.sel { outline: none; }
+
+/* Altitude Menu (altMenu.module.scss): an 11ch #888 column, #d6d6d6 text, each row ruled
+   #adadad, the picked mode #ad6c6c, the altitudes in a black box with a T column. */
+html.vedst .view.pmenu.nmenu[data-kind="alt"] .vbody { padding: 0; background: #888; color: #d6d6d6; width: 11ch; text-align: center; }
+html.vedst .nar { border: 1px solid #adadad; min-height: 1em; cursor: pointer; }
+html.vedst .nar:hover { border-color: #f0f0f0; }
+html.vedst .nar.selected { background: #ad6c6c; border-color: #f0f0f0; }
+html.vedst .nar.off { color: #adadad; cursor: default; pointer-events: none; }
+html.vedst .nain { width: 100%; background: #000; color: #adadad; border: 0; font: inherit; text-transform: uppercase; outline: none; text-align: center; }
+html.vedst .nasel { background: #000; border: 1px solid #adadad; padding: 2px; display: flex; flex-direction: column; }
+html.vedst .narow { display: flex; margin: 1px 6px; color: #adadad; }
+html.vedst .nacol { padding: 0 2px; cursor: pointer; }
+html.vedst .nacol:hover { outline: 1px solid #f0f0f0; }
+html.vedst .nacol.cur { background: #ad6c6c; color: #d6d6d6; }
+html.vedst .nacol.off { color: #575757; pointer-events: none; }
+html.vedst .natmp { padding: 0 2px 0 8px; cursor: pointer; }
+html.vedst .natmp:hover { outline: 1px solid #f0f0f0; }
+html.vedst .natmp.off { pointer-events: none; color: #575757; }
+
+/* Speed Information (SpeedMenu, optionMenu): a grey header, the ACID line, three columns. */
+html.vedst .view.pmenu.nmenu[data-kind="spd"] .vbody { color: #adadad; text-align: left; }
+html.vedst .nfid { padding: 0 4px 4px; }
+html.vedst .nsin { width: 5ch; }
+html.vedst .nsign { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #adadad; border-bottom: 1px solid #adadad; padding: 2px 0.5ch; }
+html.vedst .nsrow { display: flex; gap: 2ch; padding: 0 1ch; }
+html.vedst .nsrow span { cursor: pointer; padding: 0 2px; }
+html.vedst .nsrow span:last-child { margin-left: auto; }
+html.vedst .nsrow span:hover { outline: 1px solid #f0f0f0; }
+
+/* Hold Data (HoldMenu, movableMenu): #707070 body, #d6d6d6 text, #888 buttons. */
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .vbody { background: #707070; color: #d6d6d6; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .pb { background: #888; color: #d6d6d6; border: 1px solid #adadad; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .pb.on { background: #ad6c6c; border-color: #f0f0f0; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .pb.off { color: #adadad; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .pmh { color: #d6d6d6; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .pmid { display: none; }
+html.vedst .view.pmenu.nmenu[data-kind="hold"] .vbody { text-transform: uppercase; }

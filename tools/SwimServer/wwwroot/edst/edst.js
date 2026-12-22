@@ -1977,7 +1977,48 @@
         pmV.dataset.kind = pm.kind;
         const exit = `<div class="pmrow pmend">${pmBtn('Exit', 'exit')}</div>`;
         let html = '';
-        if (pm.kind === 'alt') {
+        pmV.classList.toggle('nmenu', NEW && (pm.kind === 'alt' || pm.kind === 'spd' || pm.kind === 'hold'));
+        pmV.dataset.kind = pm.kind;
+        if (NEW && pm.kind === 'alt') {
+            // vEDST AltMenu: ACID, TRIAL PLAN / AMEND, FP<alt>, PROCEDURE (grayed), seven
+            // altitudes around the center (the wheel moves them), each with a T for a temporary
+            // (interim) altitude while AMEND is picked.
+            const cur = dep && r.reqAlt != null && !r.alt ? +String(shownAlt(r)).replace(/\D.*$/, '') || r.reqAlt : curFl(r);
+            if (pm.center == null) pm.center = Math.max(40, Math.min(560, Math.round(cur / 10) * 10));
+            const md = pm.mode === 'trial' ? 'trial' : 'amend';
+            pmV.querySelector('.tt').textContent = r.acid || pad3(r.cid);
+            html = `<div class="nar ${md === 'trial' ? 'selected' : ''} ${dep ? 'off' : ''}" data-pa="mode:trial">TRIAL PLAN</div>` +
+                `<div class="nar ${md === 'amend' ? 'selected' : ''}" data-pa="mode:amend">AMEND</div>` +
+                `<div class="nar off">FP${esc(String(shownAlt(r)).replace(/^0+(?=\d)/, ''))}</div>` +
+                `<div class="nar off">${dep ? 'NO ALT' : 'PROCEDURE'}</div>` +
+                `<input class="pmin nain" data-pin="alt" maxlength="7" value="" placeholder="" spellcheck="false">` +
+                `<div class="nasel" data-wheel="alt">` + [30, 20, 10, 0, -10, -20, -30].map((d) => {
+                    const fl = pm.center + d;
+                    const bad = r.nonRvsm && fl >= 290 && fl <= 410;
+                    return `<div class="narow"><span class="nacol ${fl === cur ? 'cur' : ''} ${bad ? 'off' : ''}" data-alt="${fl}">${String(fl).padStart(3, '0')}</span>` +
+                        (dep ? '' : `<span class="natmp ${md === 'amend' ? '' : 'off'}" data-talt="${fl}" title="Temporary (interim) altitude">T</span>`) + `</div>`;
+                }).join('') + `</div>`;
+        } else if (NEW && pm.kind === 'spd') {
+            // vEDST SpeedMenu: Speed Information, ACID type, Amend / Scratchpad, Speed:, KNOTS
+            // + - MACH, eleven rows of knots, knots+5 and Mach, Exit.
+            const s = String(r.spd || '').toUpperCase();
+            const v = /(\d{3})/.exec(s);
+            if (pm.center == null) pm.center = Math.round((v ? +v[1] : ((r.rAlt || 0) >= 10000 ? 280 : 250)) / 10) * 10;
+            if (pm.machC == null) pm.machC = 79;
+            const sg = pm.sign || '';
+            pmV.querySelector('.tt').textContent = 'Speed Information';
+            const row = (i) => {
+                const k = pm.center + i * 10, m = pm.machC + i;
+                return `<div class="nsrow"><span data-spd="${k}${sg}">${String(k).padStart(3, '0')}${sg}</span>` +
+                    `<span data-spd="${k + 5}${sg}">${String(k + 5).padStart(3, '0')}${sg}</span>` +
+                    `<span data-spd="M${String(m).padStart(2, '0')}${sg}">.${String(m).padStart(2, '0')}${sg}</span></div>`;
+            };
+            html = `<div class="nfid">${esc(r.acid || '')} ${esc(r.type || '')}</div>` +
+                `<div class="pmrow pmsplit">${pmBtn('Amend', 'mode:amend', pm.mode !== 'scratch' ? 'on' : '')}${pmBtn('Scratchpad', 'mode:scratch', pm.mode === 'scratch' ? 'on' : '')}</div>` +
+                `<div class="pmrow pmleft">Speed: <input class="pmin nsin" data-pin="spd" maxlength="4" value="${pm.center}" spellcheck="false"></div>` +
+                `<div class="nsign"><span>KNOTS</span><span>${pmBtn('+', 'sign:+', sg === '+' ? 'on' : '')}${pmBtn('-', 'sign:-', sg === '-' ? 'on' : '')}</span><span>MACH</span></div>` +
+                `<div data-wheel="spd">${[5, 4, 3, 2, 1, 0, -1, -2, -3, -4, -5].map(row).join('')}</div>` + exit;
+        } else if (pm.kind === 'alt') {
             const cur = dep && r.reqAlt != null && !r.alt ? +String(shownAlt(r)).replace(/\D.*$/, '') || r.reqAlt : curFl(r);
             // Radio buttons (3.2.1.1): Trial Plan probes; Amend, INT and Procedure go to the host
             // (the linked ERAM scope) as QZ, QQ and QQ P.
@@ -2060,6 +2101,7 @@
                 `<div class="hrule"></div><div class="pmrow pmsplit"><span>` + pmBtn('Hold/SPA', 'hold:spa', ok ? '' : 'off') + pmBtn('Hold', 'hold:hold', ok ? '' : 'off') +
                 pmBtn('Cancel Hold', 'hold:cancel', entOf(pm.list, r.gufi).hold ? '' : 'off') + `</span>${pmBtn('Exit', 'exit')}</div>`;
             pmV.title = "Hold data are kept in this browser; ERAM's hold data are not on SWIM.";
+            if (NEW) pmV.querySelector('.tt').textContent = `HOLD DATA ${pad3(r.cid)} ${r.acid || ''} ${r.type || ''}`;
         }
         if (pm.kind !== 'hold') pmV.title = '';
         b.innerHTML = html;
@@ -2074,9 +2116,16 @@
     pmV.querySelector('.vbody').addEventListener('click', (ev) => {
         if (!pm) return;
         const r = pm.r;
+        const t = ev.target.closest('[data-talt]');
+        if (t && !t.classList.contains('off')) {
+            const val = String(t.dataset.talt).padStart(3, '0');
+            amendAlt(r, 'int', val).then((okd) => { if (okd) closePm(); });
+            return;
+        }
         const el = ev.target.closest('[data-pa],[data-alt],[data-spd],[data-stop],[data-hfix]');
         if (!el || el.classList.contains('off')) return;
         if (el.dataset.alt) { altPick(r, el.dataset.alt); return; }
+        if (el.dataset.spd && NEW) { spdAmend(r, pm.list, el.dataset.spd); closePm(); return; }
         if (el.dataset.spd && pm.mode === 'amend') { spdAmend(r, pm.list, el.dataset.spd); closePm(); return; }
         if (el.dataset.spd) {
             const q = { spd: el.dataset.spd };
@@ -2098,6 +2147,7 @@
         const [a, v] = el.dataset.pa.split(':');
         if (a === 'exit') { closePm(); return; }
         if (a === 'mode') { pm.mode = v; renderPm(); return; }
+        if (a === 'sign') { pm.sign = pm.sign === v ? '' : v; renderPm(); return; }
         if (a === 'applyprev') {
             // 3.3.15: the route goes back to the previous one, noted on the Plans Display. Undoing
             // this page's own amendment restores SWIM's route; otherwise it is a page-only amendment.
@@ -2135,6 +2185,16 @@
         }
         renderPm();
     });
+    // New look: the wheel scrolls the altitude and speed lists (vEDST AltMenu, SpeedMenu).
+    pmV.querySelector('.vbody').addEventListener('wheel', (ev) => {
+        const w = ev.target.closest('[data-wheel]');
+        if (!w || !pm) return;
+        ev.preventDefault();
+        const d = ev.deltaY > 0 ? -1 : 1;
+        if (w.dataset.wheel === 'alt') pm.center = Math.max(40, Math.min(560, pm.center + d * 10));
+        else { pm.center = Math.max(100, Math.min(600, pm.center + d * 10)); pm.machC = Math.max(40, Math.min(99, pm.machC + d)); }
+        renderPm();
+    }, { passive: false });
     pmV.querySelector('.vbody').addEventListener('keydown', (ev) => {
         const t = ev.target;
         if (!pm || !t.dataset.pin || ev.key !== 'Enter') return;
@@ -2146,7 +2206,7 @@
             const okv = pm.mode === 'amend' ? /^\d{1,3}(B\d{1,3})?$/.test(v) : pm.mode === 'int' ? /^[A-Z]?\d{1,3}$/.test(v) : /^\d{1,3}$/.test(v);
             if (!okv) { t.select(); return; }
             altPick(pm.r, v);
-        } else if (pm.mode === 'amend') {
+        } else if (pm.mode === 'amend' || NEW) {
             spdAmend(pm.r, pm.list, v); closePm();
         } else {
             const q = { spd: v };

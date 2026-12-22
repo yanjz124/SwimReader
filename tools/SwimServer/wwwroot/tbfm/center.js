@@ -503,11 +503,13 @@
         const late = board && board.lastMessageSec != null ? board.lastMessageSec : null;
         const ages = ((traffic && traffic.flights) || []).map(t => t.posAgeSec).filter(v => v != null).sort((a, b) => a - b);
         const med = ages.length ? ages[Math.floor(ages.length / 2)] : 0;
+        // The center's own messages reaching us late (ZDC, 46 min on 2026-12-22) counts as delayed data too.
+        const feedLate = (board && board.dataDelaySec) || 0;
         const now = new Date();
         const hms = d => d ? d.toISOString().slice(11, 19) : '';
         let kind = '';
         if (late == null || late > 300) kind = 'red';
-        else if (med > 60) kind = 'yellow';
+        else if (med > 60 || feedLate) kind = 'yellow';
         // An <svg> has no `hidden` property (that is HTMLElement's), so the attribute itself.
         x.toggleAttribute('hidden', !kind);
         x.setAttribute('class', 'pg-bigx ' + kind);
@@ -516,7 +518,8 @@
                 + `<div class="kv"><span>Current Time:</span><span>${hms(now)}</span><span>Last Update:</span><span>${hms(lastUpdate) || '--:--:--'}</span></div>`;
         } else if (kind === 'yellow') {
             $('late-body').innerHTML = 'PGUI is receiving delayed track data.<br>Please contact TBFM administrator.'
-                + `<br>Track data delayed by ${med} seconds.`;
+                + (feedLate ? `<br>TBFM data delayed by ${Math.round(feedLate / 60)} minutes.`
+                    : `<br>Track data delayed by ${med} seconds.`);
         }
         if (kind !== alertShown) {
             if (kind !== 'red') $('w-fail').hidden = true;

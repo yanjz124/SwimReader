@@ -20,8 +20,8 @@ public class TbfmBridgeTests
         _now.AddMinutes(minutesFromNow).ToString("yyyy-MM-ddTHH:mm:ssZ");
 
     private string Air(string ctr, string aid, string tmaId, string body,
-                              string apt = "OAK", string airType = "AMD") =>
-        $"<env xmlns=\"{Ns}\" envSrce=\"TMA.{ctr}.FAA.GOV\" envTime=\"{T(0)}\">" +
+                              string apt = "OAK", string airType = "AMD", int sent = 0) =>
+        $"<env xmlns=\"{Ns}\" envSrce=\"TMA.{ctr}.FAA.GOV\" envTime=\"{T(sent)}\">" +
         $"<tma msgId=\"1\" msgTime=\"{T(0)}\">" +
         $"<air airType=\"{airType}\" aid=\"{aid}\" dap=\"SAN\" apt=\"{apt}\" tmaId=\"{tmaId}\" gufi=\"KX000000AA\">" +
         body + "</air></tma></env>";
@@ -68,6 +68,41 @@ public class TbfmBridgeTests
 
         b.Process(Air("ZLA", "TST101", "L2", "", airType: "DEL"));
         Assert.False(InEram(b, "TST101"));
+    }
+
+    [Fact]
+    public void AnOlderDocumentNeitherOverwritesNorDeletesANewerOne()
+    {
+        var b = NewBridge();
+        string Sta(int m) => $"<sta><mfx>PXN</mfx><sta_sfx>{T(m)}</sta_sfx></sta>";
+        b.Process(Air("ZDC", "TST130", "W1", Sta(30), airType: "NEW", sent: -5));
+        b.Process(Air("ZDC", "TST130", "W1", Sta(12), sent: -46));
+        b.Process(Air("ZDC", "TST130", "W1", "", airType: "DEL", sent: -46));
+        Assert.Equal(T(30), Eram(b, "TST130").GetProperty("staPoint").GetDateTime().ToString("yyyy-MM-ddTHH:mm:ssZ"));
+
+        b.Process(Air("ZDC", "TST130", "W1", Sta(33)));
+        Assert.Equal(T(33), Eram(b, "TST130").GetProperty("staPoint").GetDateTime().ToString("yyyy-MM-ddTHH:mm:ssZ"));
+    }
+
+    [Fact]
+    public void ATimeAlreadyPastWhenALateDocumentArrivesIsNotShown()
+    {
+        var b = NewBridge();
+        b.Process(Air("ZDC", "TST131", "W2", $"<sta><mfx>PXN</mfx><sta_sfx>{T(-10)}</sta_sfx></sta>", sent: -46));
+        Assert.False(InEram(b, "TST131"));
+    }
+
+    [Fact]
+    public void ACenterRunningLateReportsItsOldestStream()
+    {
+        var b = NewBridge();
+        b.Process(Air("ZDC", "TST132", "W3", "", sent: -46));
+        b.Process(Air("ZDC", "TST133", "W4", "", sent: -5));
+        b.Process(Air("ZNY", "TST134", "W5", ""));
+        var now = DateTime.UtcNow;
+        JsonElement Row(string c) => Json(b.CenterBoard(c)!).GetProperty("dataDelaySec");
+        Assert.InRange(Row("ZDC").GetInt32(), 46 * 60 - 5, 46 * 60 + 60);
+        Assert.Equal(JsonValueKind.Null, Row("ZNY").ValueKind);
     }
 
     [Fact]

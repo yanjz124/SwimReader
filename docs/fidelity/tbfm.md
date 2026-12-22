@@ -83,7 +83,7 @@ its "TMA PGUI Display" screenshot (layout, sequence list, data blocks; colors sa
 | Flight Plan window (f while dwelling): CID, AID, type, beacon, runway, requested altitude; route; meter point | fig. A-22 | REAL | |
 | General Menu: move scratch pad, move sequence list, undo last zoom | 6480.10 3.3 | REAL | |
 | General Menu: the option panels | none | APPROX | A browser keeps F5, F11 and F12 for itself on some systems, so the panels are on the menu too |
-| Update Failure dialog with red X; Delayed Data dialog with yellow X | 6480.10 3.8, figs. 3-1, 3-2 | APPROX | Thresholds are site adaptation: ours are 5 min with no TBFM message (red) and median track over 60 s old (yellow) |
+| Update Failure dialog with red X; Delayed Data dialog with yellow X | 6480.10 3.8, figs. 3-1, 3-2 | APPROX | Thresholds are site adaptation: ours are 5 min with no TBFM message (red) and median track over 60 s old, or the center's own messages arriving over 2 min late (yellow) |
 | "No Active Flights" in green below the clock | 6480.10 3.8 | REAL | |
 | Mouse wheel zoom and drag pan | none | APPROX | The real map moves with z / u / m and the arrows; a browser user expects the mouse too |
 | Traffic positions | TBFM has none | APPROX | Joined to SFDPS by callsign |

@@ -80,6 +80,23 @@ public class TbfmLagTests
     }
 
     [Fact]
+    public void OldDocumentsAreCountedButLeftOutOfUpstream()
+    {
+        var b = NewBridge();
+        var t0 = new DateTime(2026, 12, 22, 2, 0, 0, DateTimeKind.Utc);
+        var sender = new DateTimeOffset(t0.AddSeconds(1)).ToUnixTimeMilliseconds();
+        b.NoteLag("ZDC", t0, sender, t0.AddSeconds(3));
+        b.NoteLag("ZDC", t0.AddMinutes(-48), sender, t0.AddSeconds(5));
+        b.SampleLag(t0.AddSeconds(10));
+
+        var zdc = Center(Json(b.LagSnapshot()), "ZDC");
+        Assert.Equal(2, zdc.GetProperty("msgs").GetInt64());
+        Assert.Equal(1, zdc.GetProperty("staleMsgs").GetInt64());
+        Assert.Equal(1.0, zdc.GetProperty("upstreamSec").GetDouble());
+        Assert.Equal(3.0, zdc.GetProperty("deliverySec").GetDouble());
+    }
+
+    [Fact]
     public void StallIsReportedForItsWindowOnly()
     {
         var b = NewBridge();

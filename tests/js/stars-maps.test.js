@@ -61,22 +61,18 @@ test('all 38 slots of a map group reach the DCB', () => {
 });
 
 const half = (n) => Array.from({ length: n }, () => ({ half: true }));
-function onScreen(l, bar) {
-  return l.start >= 0 && l.start + l.length <= bar
-    && l.cells.every(c => c.along + 80 <= l.length && c.band < l.bands);
-}
-
-test('the MAPS submenu keeps every button on screen at any bar length', () => {
+test('the MAPS submenu is one strip right after its button', () => {
   const items = half(36);                                    // DONE, CLR ALL, 32 maps, GEO MAPS, CURRENT
-  for (const bar of [2560, 1920, 1440, 1024, 768, 400, 90]) {
+  for (const [bar, length] of [[1920, 1440], [1500, 1100], [1024, 624]]) {
     const l = M.submenuLayout(items, bar, 400);
-    assert.ok(onScreen(l, bar), `bar ${bar}`);
-    const spots = new Set(l.cells.map(c => `${c.along}/${c.band}/${c.second}`));
-    assert.strictEqual(spots.size, 36, `overlap at bar ${bar}`);
+    assert.deepStrictEqual([l.start, l.length], [400, length], `bar ${bar}`);
+    assert.strictEqual(new Set(l.cells.map(c => `${c.along}/${c.second}`)).size, 36);
   }
-  assert.deepStrictEqual([M.submenuLayout(items, 1920, 400).start, M.submenuLayout(items, 1920, 400).bands], [400, 1]);
-  assert.deepStrictEqual([M.submenuLayout(items, 1500, 400).start, M.submenuLayout(items, 1500, 400).bands], [60, 1]);
-  assert.strictEqual(M.submenuLayout(items, 1024, 400).bands, 2);
+});
+
+test('a submenu whose button is at the end of the bar slides back', () => {
+  const l = M.submenuLayout([...half(17), { half: false }], 1024, 960);     // BRITE at 1024
+  assert.deepStrictEqual([l.start, l.length], [224, 800]);
 });
 
 test('a full-size button starts its own cell after an odd half button', () => {

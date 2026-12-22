@@ -11,6 +11,7 @@
   const SUBMENU_SLOTS = 32;     // "Up to 32 map buttons" (409 Table 2-6); CRC Fig. 4 draws 32
   const SLOTS = INLINE_SLOTS + SUBMENU_SLOTS;   // = the 38 entries of a vNAS mapGroup.mapIds
   const CELL = 80;
+  const MIN_STRIP = 4 * CELL;
 
   const norm = (s) => String(s ?? "").trim().toUpperCase();
 
@@ -70,29 +71,26 @@
   }
 
   /**
-   * Lay out a DCB submenu. Buttons fill 80 px cells along the bar, two half buttons to a cell.
-   * The strip starts after its anchor button; when it does not fit there it slides back over the
-   * bar, and when it is longer than the whole bar it wraps into extra rows (columns on a
-   * left/right DCB). Every button is therefore always on screen.
+   * Lay out a DCB submenu: one strip of 80 px cells along the bar, two half buttons to a cell,
+   * starting right after its anchor button. What does not fit runs off the end and is reached
+   * with the wheel; the strip never wraps or covers the anchor. The exception is an anchor so
+   * close to the end of the bar that almost nothing would show (BRITE at 1024 px): then the
+   * strip slides back over the bar.
    *   items: [{half}], barLength: px, anchorEnd: px along the bar
-   * Returns { start, length, bands, cells: [{along, band, second}] }.
+   * Returns { start, length, cells: [{along, second}] }; length is the visible part.
    */
   function submenuLayout(items, barLength, anchorEnd) {
-    const place = [];
+    const cells = [];
     let cell = -1, open = false;
     for (const it of items) {
-      if (it.half && open) { place.push({ cell, second: true }); open = false; }
-      else { cell++; place.push({ cell, second: false }); open = !!it.half; }
+      if (it.half && open) { cells.push({ along: cell * CELL, second: true }); open = false; }
+      else { cell++; cells.push({ along: cell * CELL, second: false }); open = !!it.half; }
     }
-    const count = cell + 1;
-    const perBand = Math.min(count, Math.max(1, Math.floor(barLength / CELL)));
-    const bands = count ? Math.ceil(count / perBand) : 0;
-    const length = perBand * CELL;
-    const start = Math.max(0, Math.min(anchorEnd, barLength - length));
-    return {
-      start, length, bands,
-      cells: place.map(p => ({ along: (p.cell % perBand) * CELL, band: Math.floor(p.cell / perBand), second: p.second })),
-    };
+    const total = (cell + 1) * CELL;
+    const room = barLength - anchorEnd;
+    if (room >= Math.min(total, MIN_STRIP)) return { start: anchorEnd, length: Math.min(total, room), cells };
+    const length = Math.min(total, barLength);
+    return { start: barLength - length, length, cells };
   }
 
   const isShown = (m) => !!(m.visible || m.always);

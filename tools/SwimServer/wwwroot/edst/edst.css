@@ -170,7 +170,7 @@ body.tb-bottom #desk { top: 0; bottom: var(--tbh, 50px); }
 .why { color: var(--dim); font-size: 11px; margin-left: 1ch; }
 
 /* ── Plans display (FP readouts) ─────────────────────────────────────── */
-.plans .vbody { padding: 4px 8px; }
+.plans .vbody { padding: 4px 8px 4px 30px; }
 .ro { border-bottom: 1px solid #444; padding: 5px 0; white-space: pre-wrap; word-break: break-all; }
 .ro .rh { display: flex; justify-content: space-between; color: #fff; }
 .ro .rh button { background: #000; color: #fff; border: 1px solid var(--btn); padding: 0 6px; cursor: pointer; }
@@ -378,7 +378,10 @@ body.tb-bottom #desk { top: 0; bottom: var(--tbh, 50px); }
 /* ── Wind Grid Display (TI 6110.101 ch. 7) ─────────────────────────────── */
 /* One row of buttons (7.1.2), not the GPD's stacked rows. */
 .gpd.windv .vmenu { flex-direction: row; }
-.windv .vhead.windind { padding-left: 8px; border-bottom: 1px solid #444; }
+.windv .vhead.windind { display: block; padding: 2px 8px 0; border-bottom: 1px solid #444; }
+.windv .windind .wline { display: flex; gap: 2.5ch; white-space: pre; }
+.windv .windind .wtime { margin-left: 8ch; }
+.windv .windind .wscale { height: 20px; }
 .windv .windind .old { color: var(--yellow); }
 .altmenu { position: absolute; background: #000; border: 1px solid #aaa; width: 222px; user-select: none; }
 .altmenu .smt { background: #555; color: #fff; padding: 0 8px; }

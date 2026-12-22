@@ -289,7 +289,15 @@
         // Focus follows the cursor (TI 6110.101 2.3).
         v.addEventListener('mouseenter', () => { for (const o of Object.values(views)) o.classList.toggle('focus', o === v); });
         v.addEventListener('mouseleave', () => v.classList.remove('focus'));
-        v.addEventListener('mousedown', () => { v.style.zIndex = ++zTop; }, true);
+        // Raising (2.3): a press on the title bar, the side edges or the bottom edge brings the view
+        // to the front. A pick inside the view acts on what it hits and leaves the stack alone; the
+        // actions the manual says raise a view (Show, a readout, a toolbar button) raise it themselves.
+        v.addEventListener('mousedown', (e) => {
+            const r = v.getBoundingClientRect(), E = 6;
+            if (e.target.closest('.vtitle') || e.target === v || e.clientX - r.left < E || r.right - e.clientX < E || r.bottom - e.clientY < E) v.style.zIndex = ++zTop;
+        }, true);
+        // Where a view opens: see placeOnOpen().
+        new MutationObserver(() => { if (!v.hidden) requestAnimationFrame(() => placeOnOpen(id)); }).observe(v, { attributes: true, attributeFilter: ['hidden'] });
         // Title bar (TI 6110.101 2.2-2.3, 4.1.1, 5.1.1): the view minimize (-) at the left closes
         // the view; at the right the minimize and maximize/restore buttons. A minimized view comes
         // back from its toolbar button, which also raises and lowers it (2.3).
@@ -302,12 +310,18 @@
                 g.max = { left: v.style.left, top: v.style.top, width: v.style.width, height: v.style.height };
                 Object.assign(v.style, { left: '0px', top: '0px', width: desk.clientWidth + 'px', height: desk.clientHeight + 'px' });
             }
+            g.moved = true;
             remember(id);
         });
         // Move by the title bar (shared WinMgr). Stacking stays ours: raise on press, Lower pick.
         // Positions are kept per sector in S.views by remember(), not in WinMgr's store.
-        WinMgr.makeMovable(v, { handle: '.vtitle', raise: false, onMove: () => remember(id) });
-        new ResizeObserver(() => remember(id)).observe(v);
+        WinMgr.makeMovable(v, { handle: '.vtitle', raise: false, onMove: () => { g.moved = true; remember(id); } });
+        new ResizeObserver(() => {
+            // A big view whose size changed without us setting it was resized by its edges: from now
+            // on it keeps the user's place and size rather than its default slot.
+            if (!small && !v.hidden && !placing && g.w && (Math.abs(v.offsetWidth - g.w) > 2 || Math.abs(v.offsetHeight - g.h) > 2) && SLOT[id]) g.moved = true;
+            remember(id);
+        }).observe(v);
         if (small) {
             // TI 6110.101 ch. 11-12: these views have M, the title and the minimize pick only.
             const t = v.querySelector('.vtitle');
@@ -409,6 +423,87 @@
         views[id].style.zIndex = 1;
         zTop = Math.max(...Object.values(views).map((o) => +o.style.zIndex));
     }
+
+    // ── Where views open (TI 6110.101 2.3, 16.12) ─────────────────────────
+    // The manual gives ERAM windows "a logical default position that allows easy access to all
+    // windows" and no coordinates, so the slots are ours, in fractions of the screen so that they
+    // tile whatever the monitor: the Aircraft List over the Departure List on the left, the GPD (or
+    // the Wind Grid) over the Plans Display on the right, and a band along the bottom kept for the
+    // MCA and RA. A view the user has moved or resized keeps the user's place (g.moved) until UU R.
+    const SLOT = {
+        acl: [0, 0, 0.62, 0.6], dep: [0, 0.6, 0.62, 0.4],
+        gpd: [0.62, 0, 0.38, 0.6], wind: [0.62, 0, 0.38, 0.6], plans: [0.62, 0.6, 0.38, 0.4],
+    };
+    // The small text views (WX, ALTIM SET, SIG, NOT, GI, Airspace Status) open in the first free
+    // place, top right first, so that a new one never lands on another; the menu windows (Plan
+    // Options menus, Route Menu, templates) open beside the pick that called them.
+    const MENUV = new Set(['route', 'pm', 'tmpl', 'eqp', 'gfx']);
+    let placing = false;
+    let lastPick = null;
+    document.addEventListener('mousedown', (e) => { lastPick = { x: e.clientX, y: e.clientY }; }, true);
+    // Measured once (at start, on a window resize and on UU R), so that an RA that grows with its
+    // messages does not shift the slots of the views opened after it.
+    let bandCache = 0;
+    function bandH(fresh) {
+        if (bandCache && !fresh) return bandCache;
+        const m = views.mca, r = views.ra;
+        const h = (m && !m.hidden ? m.offsetHeight + 8 : 0) + (r && !r.hidden ? r.offsetHeight + 8 : 0) + 8;
+        bandCache = Math.max(desk.clientHeight * 0.15, Math.min(desk.clientHeight * 0.4, h));
+        return bandCache;
+    }
+    function slotRect(id) {
+        const W = desk.clientWidth, H = desk.clientHeight - bandH(), [fx, fy, fw, fh] = SLOT[id], gap = 4;
+        return { x: Math.round(fx * W) + (fx ? gap : 0), y: Math.round(fy * H) + (fy ? gap : 0),
+            w: Math.round(fw * W) - gap, h: Math.round(fh * H) - gap };
+    }
+    function setRect(id, r) {
+        const v = views[id], g = S.views[id];
+        placing = true;
+        v.style.left = r.x + 'px'; v.style.top = r.y + 'px';
+        if (r.w) { v.style.width = r.w + 'px'; v.style.height = r.h + 'px'; g.w = r.w; g.h = r.h; }
+        g.x = r.x; g.y = r.y;
+        requestAnimationFrame(() => { placing = false; });
+    }
+    const boxOf = (v) => ({ x: v.offsetLeft, y: v.offsetTop, w: v.offsetWidth, h: v.offsetHeight });
+    const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    function freeSpot(id, w, h, avoid) {
+        const W = desk.clientWidth, H = desk.clientHeight, step = 12;
+        const others = Object.entries(views).filter(([k, o]) => k !== id && !o.hidden && avoid(k)).map(([, o]) => boxOf(o));
+        // Top right first, down the column, then one column further left.
+        for (let x = W - w; x >= 0; x -= step) {
+            for (let y = 0; y + h <= H; y += step) {
+                const b = { x, y, w, h };
+                if (!others.some((o) => hits(o, b))) return b;
+            }
+        }
+        return null;
+    }
+    function placeOnOpen(id) {
+        const v = views[id], g = S.views[id];
+        if (!v || v.hidden || g.moved || g.max || id === 'mca' || id === 'ra') return;
+        const W = desk.clientWidth, H = desk.clientHeight;
+        if (!W || !H) return;
+        if (SLOT[id]) { setRect(id, slotRect(id)); return; }
+        const w = v.offsetWidth, h = v.offsetHeight;
+        if (MENUV.has(id)) {
+            const d = desk.getBoundingClientRect(), p = lastPick || { x: d.left + W / 3, y: d.top + H / 4 };
+            setRect(id, { x: Math.max(0, Math.min(W - w, p.x - d.left + 12)), y: Math.max(0, Math.min(H - h, p.y - d.top + 12)) });
+            return;
+        }
+        // A text view: clear of every open view if there is room, else clear of the other text views
+        // and the MCA/RA, else stepped down from the top right corner.
+        const spot = freeSpot(id, w, h, () => true) ||
+            freeSpot(id, w, h, (k) => !SLOT[k]) ||
+            { x: Math.max(0, W - w - 24 * Object.values(views).filter((o) => !o.hidden).length), y: 0 };
+        setRect(id, spot);
+    }
+    // A view the user never moved follows the screen when the window, or the toolbar (MORE, the
+    // up/down arrow), changes the room it has.
+    let relayT = 0;
+    new ResizeObserver(() => {
+        clearTimeout(relayT);
+        relayT = setTimeout(() => { mcaRaPlace(); bandH(true); for (const id of Object.keys(SLOT)) if (views[id] && !views[id].hidden && !S.views[id].moved && !S.views[id].max) setRect(id, slotRect(id)); save(); }, 150);
+    }).observe(desk);
 
     // ── Menus ──────────────────────────────────────────────────────────────
     const menu = $('menu');
@@ -3596,8 +3691,11 @@
             date = `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())}/${d.getUTCFullYear()}`;
             time = `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
         }
-        windHead.innerHTML = `<span>Alt: ${(S.wind.alt * 100).toLocaleString('en-US')} Ft.   Date: ${date}   ` +
-            `Time: <span class="${windOld() ? 'old' : ''}" title="${w && w.source ? esc(w.source) + ', valid time' : 'Valid time'}">${time}</span></span>`;
+        // Fig 7-1: Alt and Date at the left, Time further right, the scale under them.
+        const sc = windHead.querySelector('.wscale');
+        windHead.innerHTML = `<div class="wline"><span>Alt: ${(S.wind.alt * 100).toLocaleString('en-US')} Ft.</span><span>Date: ${date}</span>` +
+            `<span class="wtime">Time: <span class="${windOld() ? 'old' : ''}" title="${w && w.source ? esc(w.source) + ', valid time' : 'Valid time'}">${time}</span></span></div>`;
+        windHead.appendChild(sc || Object.assign(document.createElement('div'), { className: 'wscale' }));
     }
     windV.querySelector('.vmenu').addEventListener('mousedown', (ev) => {
         const b = ev.target.closest('[data-a]');
@@ -3746,13 +3844,13 @@
             g.fillText(WXS.windOk === null ? 'LOADING' : 'NO WEATHER DATA', w / 2, h / 2);
             g.textAlign = 'left';
         }
-        // Scale (7.1): a bar with its ends labeled 0 and its length in NM.
-        const nm = Math.max(5, Math.round(S.wind.range / 8 / 5) * 5), px = nm * scale;
-        g.strokeStyle = '#aaa'; g.fillStyle = '#aaa'; g.lineWidth = 1; g.font = '11px ' + fam;
-        g.beginPath(); g.moveTo(12, h - 14); g.lineTo(12 + px, h - 14);
-        g.moveTo(12, h - 19); g.lineTo(12, h - 9); g.moveTo(12 + px, h - 19); g.lineTo(12 + px, h - 9);
-        g.stroke();
-        g.fillText('0', 9, h - 22); g.fillText(String(nm), 6 + px, h - 22);
+        // Scale (7.1, Fig 7-1): a bar under the indicators, its ends labeled 0 and its length in NM.
+        const nm = Math.max(5, Math.round(S.wind.range / 8 / 5) * 5), px = Math.round(nm * scale);
+        let sc = windHead.querySelector('.wscale');
+        if (!sc) { windInd(); sc = windHead.querySelector('.wscale'); }
+        sc.innerHTML = `<svg width="${px + 30}" height="20"><path d="M4 4H${4 + px}M4 1V7M${4 + px} 1V7" stroke="#c0c0c0" fill="none"/>` +
+            `<text x="2" y="18" fill="#c0c0c0" font-size="11" font-family="${esc(fam)}">0</text>` +
+            `<text x="${px}" y="18" fill="#c0c0c0" font-size="11" font-family="${esc(fam)}">${nm}</text></svg>`;
     }
     new ResizeObserver(() => drawWind()).observe(windBody);
 
@@ -4078,14 +4176,14 @@
             return ok();
         }
         if (a.length === 1 && x === 'R') {                                                       // 16.12
-            for (const id of ['acl', 'dep', 'gpd', 'plans', 'ra']) {
-                const d = DEF.views[id], v = views[id];
-                Object.assign(S.views[id], { x: d.x, y: d.y, w: d.w, h: d.h, max: null });
-                v.style.left = d.x + 'px'; v.style.top = d.y + 'px';
-                if (d.w) { v.style.width = d.w + 'px'; v.style.height = d.h + 'px'; }
-            }
+            // The lists, GPD, Plans Display and the Response Display go back to their default
+            // sizes and places; one minimized or closed takes them the next time it opens.
             S.views.ra.placed = false; S.views.mca.placed = false;
-            mcaRaPlace();
+            mcaRaPlace(); bandH(true);
+            for (const id of ['acl', 'dep', 'gpd', 'plans']) {
+                Object.assign(S.views[id], { moved: false, max: null });
+                if (!views[id].hidden) setRect(id, slotRect(id));
+            }
             return ok();
         }
         if (a.length === 1 && x === 'C') { cleanUp(aclRows, S.ent); renderAcl(); renderToolbar(); return ok(); }   // 16.13
@@ -4140,7 +4238,9 @@
         if (r && (r.cid || r.acid)) mca.appendWord(r.cid ? pad3(r.cid) : r.acid);
     }, true);
     mcaRaStyle(); mcaRender();
-    requestAnimationFrame(mcaRaPlace);
+    // First the MCA and RA (their band sets the others' slots), then every open view that keeps its
+    // default place.
+    requestAnimationFrame(() => { mcaRaPlace(); bandH(true); for (const id of Object.keys(views)) placeOnOpen(id); });
 
     // Facility letters are shared with the ERAM scope (shared/eram-codes.js); without them the
     // facility ids are shown.

@@ -4132,9 +4132,11 @@
             if (v === '') return;
             if (!/^\d{1,3}$/.test(v)) { inp.value = ''; return; }
             const n = Math.min(590, +v);
-            setAlt(ALT_BTNS.reduce((best, a) => Math.abs(a - n) < Math.abs(best - n) ? a : best, 0));
+            setAlt(windRound(n));
         });
     }
+    // 16.7 b: to the nearest button, a value at the halfway point up; 591-999 is 590.
+    const windRound = (n) => ALT_BTNS.reduce((best, v) => Math.abs(v - n) <= Math.abs(best - n) ? v : best, ALT_BTNS[0]);
     function setAlt(a) { S.wind.alt = a; save(); altMenu(); windInd(); drawWind(); }
     altEl.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return;
@@ -4556,14 +4558,14 @@
     // Keyboard shortcuts, TI 6110.101 ch. 16. Each is typed as UU, a space, then the rest.
     function uuCommand(a) {
         const [x, y] = a;
-        if (!x) return err('FORMAT');
+        if (!x) { showRaise('acl'); return ok(); }                                              // 16.1: UU alone
         if (a.length === 1 && x === 'A') { showRaise('acl'); return ok(); }                     // 16.1
         if (a.length === 1 && x === 'D') { showRaise('dep'); return ok(); }                     // 16.4
         if (a.length === 1 && x === 'G') { showRaise('gpd'); drawGpd(); return ok(); }          // 16.5
         if (x === 'W' && a.length <= 2) {                                                        // 16.7
             if (y && !/^\d{3}$/.test(y)) return err('FORMAT');
             showRaise('wind'); openWind();
-            if (y) setAlt(ALT_BTNS.reduce((best, v) => Math.abs(v - +y) < Math.abs(best - +y) ? v : best, ALT_BTNS[0]));
+            if (y) setAlt(windRound(+y));
             return ok();
         }
         if (a.length === 1 && x === 'P') {                                                       // 16.8

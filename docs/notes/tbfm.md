@@ -591,9 +591,14 @@ only if it departed. Kept 90 days; open legs in `flight-cache/postops-pending.js
   until then every pass reopened the settled leg and wrote it again: one DEN landing was on file 48
   times, one day of DEN arrivals read as 13,602 flights, and the first search after a restart took
   13 minutes. Written legs are now remembered until TFMS has been silent on them for 3 h
-  (`flight-cache/postops-closed.json` carries them over a restart). `Read` keeps the first copy of a
+  (`flight-cache/postops-closed.json` carries them over a restart). `Read` joins the copies of a
   leg (same callsign and city pair, landing within an hour), so older day files count right too, but
   12-19 to 12-22 stay large and slow to read. Counts and averages seen in POET before this were wrong.
+- **TFMS silence does not close an airborne leg.** After a restart the TFMS picture starts empty, so
+  the 20-minute rule closed every leg in the air without its arrival. The repeats above used to hide
+  that. The first version of the fix (#310) dropped the later copy that had the landing, and 421 of
+  856 DEN legs showed no arrival. Now such a leg stays open until an hour past its planned arrival, and
+  one closed without a landing is taken up again when the landing comes.
 - **Planned** OFF/ON are TFMS's `originalDeparture`/`originalArrival`, else the first ETD/ETA
   seen. POET's plan is ETMS-modeled from the filed plan, so these approximate it.
 - **Actual** OFF/ON are TFMS runway times, else SFDPS's actual departure (joined at close by

@@ -23,8 +23,9 @@ using System.Text.Json.Serialization;
 /// </list>
 /// <para>POET's Distance metric (filed versus flown track length) is not computed.</para>
 ///
-/// <para>Only legs that departed are written. A leg is closed 20 minutes after TFMS stops sending
-/// it, or 15 minutes after its runway arrival, and written once. History starts at deploy.</para>
+/// <para>Only legs that departed are written. A leg is closed 15 minutes after its runway arrival, or
+/// 20 minutes after TFMS stops sending it once it is an hour past its planned arrival, and
+/// written once. History starts at deploy.</para>
 /// </summary>
 sealed class PostOpsFlight
 {
@@ -116,7 +117,9 @@ sealed class PostOpsRecorder
             foreach (var s in samples)
             {
                 var key = (s.Aid.ToUpperInvariant(), s.Dep, s.Arr);
-                if (_closed.TryGetValue(key, out var was) && SameLeg(was.Off, was.On, s.Off, s.On))
+                // A leg closed before its landing was known is taken up again when the landing comes.
+                if (_closed.TryGetValue(key, out var was) && SameLeg(was.Off, was.On, s.Off, s.On)
+                    && (was.On.HasValue || !s.On.HasValue))
                 {
                     _closed[key] = was with { Seen = now };
                     continue;
@@ -142,13 +145,19 @@ sealed class PostOpsRecorder
             }
     }
 
+    /// <summary>A leg that took off, has not landed and is not yet an hour past its planned arrival.
+    /// TFMS going quiet on it is no reason to close it: after a restart the TFMS picture starts
+    /// empty, and every airborne leg would be closed without its arrival.</summary>
+    static bool StillFlying(PostOpsFlight o, DateTime now) =>
+        o.Off is { } off && o.On == null && now < (o.PlanOn is { } p && p > off ? p.AddHours(1) : off.AddHours(6));
+
     public List<PostOpsFlight> TakeSettled(DateTime now)
     {
         var done = new List<PostOpsFlight>();
         lock (_lock)
         {
             foreach (var (k, o) in _open)
-                if (now - o.Last >= GoneAfter || (o.On is { } on && now - on >= AfterOn)) done.Add(o);
+                if ((now - o.Last >= GoneAfter && !StillFlying(o, now)) || (o.On is { } on && now - on >= AfterOn)) done.Add(o);
             foreach (var o in done) _open.Remove((o.Aid, o.Dep, o.Arr));
         }
         if (_join != null)
@@ -205,20 +214,58 @@ sealed class PostOpsRecorder
     }
 
     /// <summary>Every recorded PostOpsFlight in the given day files, one per flight. Files written
-    /// before the recorder remembered closed legs hold many copies of each landing; the first copy
-    /// is kept, because only it saw the whole flight (first arrival fix, holding). Lines
+    /// before the recorder remembered closed legs hold many copies of each landing, and a leg closed
+    /// before it landed has a second copy with the arrival; <see cref="Merge"/> joins them. Lines
     /// <paramref name="want"/> turns down are skipped without being parsed.</summary>
-    public IEnumerable<PostOpsFlight> Read(IEnumerable<string> days, Func<string, bool>? want = null)
+    public List<PostOpsFlight> Read(IEnumerable<string> days, Func<string, bool>? want = null)
     {
-        var seen = new Dictionary<(string, string, string), List<(DateTime? Off, DateTime? On)>>();
+        var all = new List<PostOpsFlight>();
+        var seen = new Dictionary<(string, string, string), List<PostOpsFlight>>();
         foreach (var o in ReadAll(days, want))
         {
             var key = (o.Aid, o.Dep, o.Arr);
             if (!seen.TryGetValue(key, out var legs)) seen[key] = legs = new(1);
-            if (legs.Any(l => SameLeg(l.Off, l.On, o.Off, o.On))) continue;
-            legs.Add((o.Off, o.On));
-            yield return o;
+            if (legs.Find(l => SameLeg(l.Off, l.On, o.Off, o.On)) is { } same) { Merge(same, o); continue; }
+            legs.Add(o);
+            all.Add(o);
         }
+        return all;
+    }
+
+    /// <summary>Fold another copy of the same leg into <paramref name="a"/>. The copy that started
+    /// earlier has the first arrival fix and plan; what either one lacks comes from the other.</summary>
+    private static void Merge(PostOpsFlight a, PostOpsFlight b)
+    {
+        if (b.First < a.First)
+        {
+            a.First = b.First;
+            a.PlanOff = b.PlanOff ?? a.PlanOff;
+            a.PlanOn = b.PlanOn ?? a.PlanOn;
+            a.FixFirst = b.FixFirst ?? a.FixFirst;
+        }
+        if (b.Last > a.Last)
+        {
+            a.Last = b.Last;
+            a.FixLast = b.FixLast ?? a.FixLast;
+            a.Status = b.Status ?? a.Status;
+            // The flown track is complete only in a copy that saw the landing.
+            if (a.On == null && b.On != null) a.FlownNm = b.FlownNm ?? a.FlownNm;
+        }
+        a.Type ??= b.Type;
+        a.Off ??= b.Off;
+        a.On ??= b.On;
+        a.PlanOff ??= b.PlanOff;
+        a.PlanOn ??= b.PlanOn;
+        a.FixFirst ??= b.FixFirst;
+        a.FixLast ??= b.FixLast;
+        a.Hold |= b.Hold;
+        a.Nrp |= b.Nrp;
+        a.Edct ??= b.Edct;
+        a.Filed ??= b.Filed;
+        a.Route ??= b.Route;
+        a.FiledNm ??= b.FiledNm;
+        a.FlownNm ??= b.FlownNm;
+        a.Ctrs ??= b.Ctrs;
     }
 
     private IEnumerable<PostOpsFlight> ReadAll(IEnumerable<string> days, Func<string, bool>? want)

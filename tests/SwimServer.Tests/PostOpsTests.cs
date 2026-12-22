@@ -58,7 +58,7 @@ public class PostOpsTests
         rec.Observe(new[] { S(etd: T0.AddMinutes(5), eta: T0.AddMinutes(130)) }, T0);
         rec.Observe(new[] { S(origDep: T0, origArr: T0.AddMinutes(120), etd: T0.AddMinutes(9)) }, T0.AddMinutes(1));
         rec.Observe(new[] { S(off: T0.AddMinutes(10), fix: "HOBTT", hold: true) }, T0.AddMinutes(2));
-        var done = rec.TakeSettled(T0.AddMinutes(30));
+        var done = rec.TakeSettled(T0.AddMinutes(181));   // an hour past the planned arrival
         var f = Assert.Single(done);
         Assert.Equal(T0, f.PlanOff);
         Assert.Equal(T0.AddMinutes(120), f.PlanOn);
@@ -113,6 +113,39 @@ public class PostOpsTests
         rec.Tick(new[] { S(off: T0.AddMinutes(420), on: T0.AddMinutes(520)) }, T0.AddMinutes(540));
         Assert.Equal(2, File.ReadAllLines(Path.Combine(dir, "2026-12-20.jsonl")).Length);
         Assert.Equal(2, rec.Read(rec.Days(7)).Count());
+    }
+
+    [Fact]
+    public void AnAirborneLegOutlivesTfmsSilenceAfterARestart()
+    {
+        string dir = TempDir(), cache = TempDir();
+        var rec = new PostOpsRecorder(dir, null);
+        rec.Tick(new[] { S(off: T0, origDep: T0, origArr: T0.AddMinutes(150)) }, T0.AddMinutes(5));
+        rec.SavePending(cache);
+        rec = new PostOpsRecorder(dir, null);
+        rec.LoadPending(cache);
+        rec.Tick(Array.Empty<PostOpsSample>(), T0.AddMinutes(60));   // TFMS has not sent it again yet
+        Assert.Empty(rec.Days(7));
+        rec.Tick(new[] { S(off: T0, on: T0.AddMinutes(155), fix: "HOBTT") }, T0.AddMinutes(175));
+        var f = Assert.Single(rec.Read(rec.Days(7)));
+        Assert.Equal(T0.AddMinutes(155), f.On);
+        Assert.Equal("CHPPR", f.FixFirst);
+    }
+
+    [Fact]
+    public void ALegClosedWithoutItsArrivalGetsItWhenTheLandingComes()
+    {
+        var dir = TempDir();
+        var rec = new PostOpsRecorder(dir, null);
+        rec.Tick(new[] { S(off: T0, origDep: T0, origArr: T0.AddMinutes(60)) }, T0);
+        rec.Tick(Array.Empty<PostOpsSample>(), T0.AddMinutes(125));   // an hour past the plan: given up
+        Assert.Null(Assert.Single(rec.Read(rec.Days(7))).On);
+        rec.Tick(new[] { S(off: T0) }, T0.AddMinutes(130));
+        for (int m = 180; m < 300; m++) rec.Tick(new[] { S(off: T0, on: T0.AddMinutes(170)) }, T0.AddMinutes(m));
+        Assert.Equal(2, File.ReadAllLines(Path.Combine(dir, "2026-12-20.jsonl")).Length);
+        var f = Assert.Single(rec.Read(rec.Days(7)));
+        Assert.Equal(T0.AddMinutes(170), f.On);
+        Assert.Equal(T0.AddMinutes(60), f.PlanOn);
     }
 
     [Fact]

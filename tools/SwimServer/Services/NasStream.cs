@@ -72,6 +72,9 @@ class NasStream
             {
                 // One client's failure must not stop the broadcast to the others.
                 Console.WriteLine($"[NAS-WS] client {id[..8]}: {ex.Message}");
+                // Its record of what was sent may be half updated, and would fail again on every
+                // tick for the life of the socket. Start this client over with a snapshot.
+                c.View.Reset();
             }
         }
     }

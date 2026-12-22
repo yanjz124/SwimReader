@@ -301,7 +301,7 @@
         new MutationObserver(() => { if (!v.hidden) requestAnimationFrame(() => placeOnOpen(id)); }).observe(v, { attributes: true, attributeFilter: ['hidden'] });
         // Title bar (TI 6110.101 2.2-2.3, 4.1.1, 5.1.1): the view minimize (-) at the left closes
         // the view; at the right the minimize and maximize/restore buttons. A minimized view comes
-        // back from its toolbar button, which also raises and lowers it (2.3).
+        // back from its toolbar button, which also closes it again (see raiseOrToggle).
         const hide = () => { g.hidden = true; v.hidden = true; save(); renderToolbar(); };
         v.querySelector('.min').addEventListener('click', hide);
         v.querySelector('.icn').addEventListener('click', hide);
@@ -430,16 +430,22 @@
         clearTimeout(remT[id]);
         remT[id] = setTimeout(() => { rememberNow(id); save(); }, 200);
     }
+    // TI 6110.101 2.2 has the ACL, DEP, GPD, PLANS and WIND buttons display a closed view and
+    // otherwise raise or lower it. The owner asked (2026-12-22) for these buttons to switch the view
+    // on and off like the others, so: a closed view opens, a view another view covers comes to the
+    // front, and an uncovered view closes.
+    function covered(id) {
+        const v = views[id], r = v.getBoundingClientRect(), z = +v.style.zIndex || 0;
+        return Object.entries(views).some(([k, o]) => k !== id && !o.hidden && (+o.style.zIndex || 0) > z && (() => {
+            const q = o.getBoundingClientRect();
+            return q.width && q.height && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top;
+        })());
+    }
     function raiseOrToggle(id) {
         const v = views[id], g = S.views[id];
         if (v.hidden) { v.hidden = false; g.hidden = false; v.style.zIndex = ++zTop; }
-        else if (+v.style.zIndex === zTop) lower(id);
-        else v.style.zIndex = ++zTop;
-    }
-    function lower(id) {
-        for (const o of Object.values(views)) o.style.zIndex = (+o.style.zIndex || 1) + 1;
-        views[id].style.zIndex = 1;
-        zTop = Math.max(...Object.values(views).map((o) => +o.style.zIndex));
+        else if (covered(id)) v.style.zIndex = ++zTop;
+        else { v.hidden = true; g.hidden = true; }
     }
 
     // ── Where views open (TI 6110.101 2.3, 16.12) ─────────────────────────

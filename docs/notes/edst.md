@@ -56,8 +56,16 @@ conflict probe re-run with that flight's altitude, speed (wind kept, IAS to TAS 
 1,000 ft) or a direct-to applied, plus the current plan's counts. Direct-to-Fix lists the route
 fixes still ahead (`GET /api/edst/fixes?gufi=`, NASR-resolved, with ETAs). Stop Probe, hold data,
 Delete, IAFDOF are local to the browser. Rows also carry `prevRoute` (SFDPS first route),
-coordination fix/time, ICAO fields for the readout, `tfm` (an ATCSCC ROUTE advisory in force whose
-traffic includes the flight: the T column and the TMI id in remarks) and `holding` (ArrivalWatch).
+coordination fix/time, ICAO fields for the readout, `tfm` and `holding` (ArrivalWatch).
+
+**Which reroute a flight is in: SFDPS `TMI_IDS`.** Measured live 2026-12-22 across ZDC/ZNY/ZOB
+(1,242 ACL rows): reroute ids look like `RRDCC02401-`, which is `RR` + the advisory's own
+`TMI ID: RRDCC024` + two more digits (not decoded). So `tfm` is now `{ tmi, name, route, req }`
+for the advisory SFDPS names, with `route`/`req` the advisory's row for the city pair
+(`FaaRouteParsers.RouteFor`; an origin and a destination segment are joined at their shared fix).
+Before this, `tfm` was any advisory whose traffic included the city pair, which marked flights the
+reroute was never sent to. The cyan T, Quick View and TFM Reroute Menu (101 3.2.10-3.2.11) are
+built on it; the merge into the route is `edst/reroute.js`.
 Not built: the coordination column, Trial Restrictions/Departure, SIG and WIND views.
 
 **Toolbar and the WX / ALTIM SET views (TI 6110.101 2.1, ch. 11-12).** The toolbar is the

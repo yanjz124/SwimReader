@@ -102,6 +102,33 @@ TMI ID: RRDCC998
         Assert.Equal("APE", r.Routes[1].Required);
     }
 
+    [Theory]
+    [InlineData("RRDCC02401-", "RRDCC024")]
+    [InlineData("GSEWR01 RRDCC52601-", "RRDCC526")]
+    [InlineData("GSEWR01", null)]
+    [InlineData(null, null)]
+    public void ReadsTheAssignedRerouteFromSfdpsTmiIds(string? tmiIds, string? id)
+    {
+        Assert.Equal(id, FaaRouteParsers.AssignedReroutes(tmiIds).FirstOrDefault());
+    }
+
+    [Fact]
+    public void PicksTheRouteForACityPair()
+    {
+        var r = FaaRouteParsers.ParseReroute("12192026", 76, "ATCSCC ADVZY 076 DCC 12/19/2026 ROUTE RQD /FL", ThreeCol)!;
+        var a = FaaRouteParsers.RouteFor(r, "KPHL", "KCLT", _ => null)!.Value;
+        Assert.Equal("DITCH T224 LEEAH ALLEX Q 409 CRPLR", a.route);
+        Assert.Equal("DITCH T224 LEEAH", a.required);
+        Assert.Equal("RBV Q430 COPES Q99", FaaRouteParsers.RouteFor(r, "KTEB", "KMIA", _ => null)!.Value.route);
+        Assert.Null(FaaRouteParsers.RouteFor(r, "KBOS", "KMIA", _ => null));
+
+        // An origin segment and a destination segment share ATL, written once.
+        var f = FaaRouteParsers.ParseReroute("12302026", 12, "ATCSCC ADVZY 012 DCC 12/30/2026 ROUTE RQD", FromTo)!;
+        var j = FaaRouteParsers.RouteFor(f, "KMIA", "KCLE", _ => null)!.Value;
+        Assert.Equal("WINCO Q79 OMN ATL J97 APE CLE", j.route);
+        Assert.Equal("WINCO Q79 OMN", j.required);
+    }
+
     [Fact]
     public void NotAReroute()
     {

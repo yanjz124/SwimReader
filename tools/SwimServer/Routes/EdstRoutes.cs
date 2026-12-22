@@ -357,11 +357,21 @@ static class EdstRoutes
         public required HashSet<string> Holding { get; init; }
         public required Func<string, string?> CenterOf { get; init; }
 
+        public required IReadOnlyCollection<FaaReroute> All { get; init; }
+
+        /// <summary>The ATCSCC reroute SFDPS says this flight is assigned (TMI_IDS), with the
+        /// advisory's route for its city pair. A flight merely inside a reroute's traffic is not
+        /// marked: ERAM shows a T only for a reroute sent to the flight (101 3.1.3.9).</summary>
         public object? RerouteFor(FlightState fl)
         {
-            foreach (var r in Reroutes)
-                if (FaaRouteParsers.InTraffic(r, fl.Origin, fl.Destination, CenterOf))
-                    return new { name = r.Name, tmi = r.TmiId };
+            foreach (var id in FaaRouteParsers.AssignedReroutes(fl.TmiIds))
+            {
+                var r = Reroutes.FirstOrDefault(x => string.Equals(x.TmiId, id, StringComparison.OrdinalIgnoreCase))
+                    ?? All.Where(x => string.Equals(x.TmiId, id, StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Seq).FirstOrDefault();
+                if (r is null) return new { tmi = id };
+                var rt = FaaRouteParsers.RouteFor(r, fl.Origin, fl.Destination, CenterOf);
+                return new { name = r.Name, tmi = r.TmiId, route = rt?.route, req = rt?.required };
+            }
             return null;
         }
     }
@@ -372,6 +382,7 @@ static class EdstRoutes
         return new TfmCtx
         {
             Reroutes = prd.Reroutes.Where(r => (r.Start is null || r.Start <= now) && (r.End is null || r.End >= now)).ToList(),
+            All = prd.Reroutes,
             Holding = ctx.Arrivals?.HoldingKeys(now) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             CenterOf = apt =>
             {

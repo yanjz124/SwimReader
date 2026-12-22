@@ -497,6 +497,7 @@ body.tb-bottom #desk { top: 0; bottom: var(--tbh, 50px); }
 .cs.sb-left { padding-left: 26px !important; }
 .cs.sb-right { padding-right: 26px !important; }
 .sb { position: absolute; display: flex; border: 2px solid #808080; color: #9a9a9a; background: #000; user-select: none; z-index: 2; }
+.sb[hidden] { display: none; }
 .sbv { left: 3px; width: 20px; flex-direction: column; }
 .sbh { left: 26px; right: 4px; height: 20px; }
 .sba { flex: 0 0 auto; width: 16px; height: 16px; cursor: pointer; display: block; }
@@ -518,3 +519,33 @@ body.tb-bottom #desk { top: 0; bottom: var(--tbh, 50px); }
 .mrmenu .mrx { padding: 2px 8px; border-left: 2px solid #000; cursor: pointer; }
 .mrmenu .mrr { background: #008000; padding: 3px 8px; margin-top: 3px; cursor: pointer; }
 .mrmenu .mrr.clr { background: #000; }
+/* TFM Quick View and TFM Reroute Menu (101 Figs 3-55 to 3-59) */
+.tfm.cyan { color: var(--cyanText); cursor: pointer; }
+.tfmqv .vbody { padding: 10px 12px 4px; }
+.tfmqv .qvl, .tfmrr .qvl { text-align: center; margin: 4px 0 8px; white-space: nowrap; }
+.tfmqv .pmsplit { gap: 10px; }
+.tfmqv .qx, .tfmrr .qx { border-color: #fff; }
+.qvl .cy { color: var(--cyanText); }
+.chev { color: var(--yellow); }
+.tfmrr .vbody { padding: 8px 10px 4px; min-width: 44ch; }
+.tfmrr .rmh { margin: 4px auto 4px; text-align: center; width: 80%; border-bottom: 2px solid #808080; padding-bottom: 2px; }
+.tfmrr .rrcur { text-align: center; white-space: nowrap; margin-bottom: 6px; }
+.tfmrr .rrin { width: 100%; box-sizing: border-box; background: #000; color: var(--fg); border: 2px solid #808080; font: inherit; padding: 1px 4px; }
+.tfmrr .rrwarn { color: var(--yellow); text-align: center; margin: 4px 0; }
+.tfmrr .rrdct { padding: 2px 6px 6px; max-height: 14em; overflow: auto; }
+.tfmrr .rrdct .chev { display: inline-block; width: 1.4ch; }
+.tfmrr .dfx { cursor: pointer; }
+.tfmrr .dfx:hover { outline: 1px solid var(--cyanText); outline-offset: -1px; }
+.view.tfmrr, .tfmrr .vbody { overflow: visible; }
+.tfmrr .rjw { position: relative; }
+.tfmrr .rrask { position: absolute; left: calc(100% + 2px); bottom: 0; z-index: 3; background: #000; border: 2px solid #808080; padding: 0 8px 4px; white-space: nowrap; }
+.tfmrr .rrask .mt { margin: 0 -8px 4px; }
+.rt.rtbox { outline: 1px solid var(--cyanText); outline-offset: 1px; }
+
+/* Figs 8-1, 12-1: the text views' header is slate gray with light text, M and minimize in
+   their own boxes split by a lighter gray. */
+.view.small .vtitle { background: #6e7277; color: #d2d2d4; }
+.view.small .vtitle .tt, .view.small .vtitle .nfs { color: #d2d2d4; }
+.view.small .vtitle .mm, .view.small .vtitle .min { color: #d2d2d4; border-color: #aaabaf !important; }
+.view.small .vtitle .mm { border-right: 3px solid #aaabaf; }
+.view.small .vtitle .min { border-left: 3px solid #aaabaf; font-weight: normal; }

@@ -87,6 +87,8 @@
             plans: { x: 1020, y: 490, w: 560, h: 300, hidden: true },
             gpd: { x: 260, y: 40, w: 820, h: 620, hidden: true },
             route: { x: 320, y: 120, w: 680, h: 460, hidden: true },
+            tfmqv: { x: 340, y: 140, w: 0, h: 0, hidden: true },
+            tfmrr: { x: 360, y: 120, w: 0, h: 0, hidden: true },
             pm: { x: 380, y: 90, w: 520, h: 440, hidden: true },
             wx: { x: 1200, y: 8, w: 0, h: 0, hidden: true },
             as: { x: 1200, y: 260, w: 0, h: 0, hidden: true },
@@ -461,7 +463,7 @@
     // The small text views (WX, ALTIM SET, SIG, NOT, GI, Airspace Status) open in the first free
     // place, top right first, so that a new one never lands on another; the menu windows (Plan
     // Options menus, Route Menu, templates) open beside the pick that called them.
-    const MENUV = new Set(['route', 'pm', 'tmpl', 'eqp', 'gfx']);
+    const MENUV = new Set(['route', 'pm', 'tmpl', 'eqp', 'gfx', 'tfmqv', 'tfmrr']);
     let placing = false;
     let lastPick = null;
     document.addEventListener('mousedown', (e) => { lastPick = { x: e.clientX, y: e.clientY }; }, true);
@@ -796,13 +798,14 @@
     // The Hold Data and TFM columns open only while some entry has data for them (3.1.3).
     const liveRows = (rows, ents) => [...rows.values()].filter((r) => !(ents[r.gufi] || {}).del);
     function aclHoldCol() { return liveRows(aclRows, S.ent).some((r) => (S.ent[r.gufi] || {}).hold); }
-    function aclTfmCol() { return liveRows(aclRows, S.ent).some((r) => r.tfm); }
+    function aclTfmCol() { return liveRows(aclRows, S.ent).some((r) => tfmState(r)); }
     // The feed ends field 10 with the destination's time en route (KMSY/1821); the manual's list
     // figures (Figs 3-1, 4-1) and readouts end at the destination, so it is dropped.
     // Route amendments, for simulation (owner's choice 2026-12-22): SWIM is read only, so an
     // amended route lives in this page alone. A reload clears it, and a route from SWIM that differs
     // from the one that was amended replaces it.
     const amended = new Map();      // gufi -> { route, base: the SWIM route it was made over }
+    const localAlt = new Map();     // gufi -> { v, base: the SWIM altitude it was made over }
     const fieldRoute = (r) => {
         const a = amended.get(r.gufi);
         if (a) {
@@ -811,6 +814,20 @@
         }
         return (r.route || '').replace(/\/\d{4}$/, '');
     };
+    // The Alt field: an altitude amended in this page (no scope open) until SWIM's changes, then
+    // the shared flight data from the scope, then SWIM's.
+    const rawAlt = (r) => r.alt || (r.reqAlt != null ? String(r.reqAlt).padStart(3, '0') : '');
+    function shownAlt(r, e) {
+        const a = localAlt.get(r.gufi);
+        if (a) {
+            if (a.base === rawAlt(r)) return a.v;
+            localAlt.delete(r.gufi);
+        }
+        return (e && e.amAlt) || rawAlt(r);
+    }
+    // Previous Route (3.2.9): before a route amended in this page, SWIM's route; otherwise the first
+    // route SFDPS published, when ATC has changed it since.
+    const prevRouteOf = (r) => amended.has(r.gufi) && fieldRoute(r) !== (r.route || '').replace(/\/\d{4}$/, '') ? (r.route || '').replace(/\/\d{4}$/, '') : r.prevRoute;
     function amendRoute(r, route) {
         route = String(route || '').trim().toUpperCase().replace(/\s+/g, '.');
         if (!route) return;
@@ -828,9 +845,34 @@
         if (m) return './.' + route.slice(m.index + m[1].length);
         return `./.${fix}..${r.dest || ''}`;
     }
+    // TFM indicator (101 3.1.3.9): SFDPS names the ATCSCC reroute a flight is assigned (TMI_IDS),
+    // and the advisory gives the route for its city pair. A route that already flies the
+    // protected (required) part shows a white T, not pickable; otherwise the reroute is pending and
+    // the T is cyan and opens the TFM Quick View. Rejecting or applying a reroute is ours and lives
+    // in this page only, like route amendments.
+    const RR = window.EdstReroute;
+    const tfmDone = new Map();      // gufi -> 'rejected' | 'applied'
+    function tfmState(r) {
+        const t = r && r.tfm;
+        if (!t || tfmDone.get(r.gufi) === 'rejected') return null;
+        if (t.req && RR.conforms(fieldRoute(r), t.req)) return 'white';
+        if (tfmDone.get(r.gufi) === 'applied') return t.req ? 'white' : null;
+        return t.route ? 'cyan' : 'white';
+    }
+    // The Departure List's T is white and not pickable (4.1.3.5); its reroute is reached through
+    // the Route Menu's TFM Reroute Menu button.
+    function tfmCell(r, dl) {
+        const st = tfmState(r), t = r.tfm;
+        if (!st) return '';
+        const what = (t.tmi || '') + (t.name ? ' ' + t.name : '');
+        if (dl && st === 'cyan') return `<span class="tfm" title="${esc('Pending reroute ' + what + ': Plan Options, Route..., TFM Reroute Menu')}">T</span>`;
+        return st === 'cyan'
+            ? `<span class="tfm cyan" data-k="tfm" title="${esc('Pending reroute ' + what + ': left or middle click for the TFM Quick View')}">T</span>`
+            : `<span class="tfm" title="${esc(t.route ? 'The route flies the protected segment of ' + what : 'Reroute ' + what + (t.name ? ' has no route for this city pair' : ' is not in the advisories we have'))}">T</span>`;
+    }
     // A proposed plan has no assigned altitude yet: the Departure List shows the filed one (4.1.3.4).
-    const depAlt = (r) => r.alt || (r.reqAlt != null ? String(r.reqAlt).padStart(3, '0') : '');
-    function depTfmCol() { return liveRows(depRows, S.dent).some((r) => r.tfm); }
+    const depAlt = (r) => shownAlt(r);
+    function depTfmCol() { return liveRows(depRows, S.dent).some((r) => tfmState(r)); }
     function holdCell(e) {
         if (!e.hold) return '';
         const h = e.hold;
@@ -901,6 +943,14 @@
         let route = fieldRoute(r);
         // Leading origin and trailing destination stay: the ACL shows the whole field-10 route.
         if (!route && r.dest) route = r.dest;
+        // TFM (3.1.3.10, 3.3.12.5): white chevrons around the protected segment the route flies;
+        // a cyan box around the field while a reroute is pending for a flight this sector controls.
+        const ts = tfmState(r);
+        if (ts === 'white' && r.tfm.req && RR.conforms(route, r.tfm.req)) {
+            const el = RR.elems(route), sp = RR.protectedSpan(el, r.tfm.req);
+            if (sp) return `<span class="rt">` + RR.pieces(el).map((p, i) => p.sep + (i === sp[0] ? '&gt;' : '') + esc(p.e) + (i === sp[1] ? '&lt;' : '')).join('') + `</span>`;
+        }
+        if (ts === 'cyan' && r.reason === 'owned') return `<span class="rt rtbox">${esc(route)}</span>`;
         if (!(r.apr && r.apr.notify)) return `<span class="rt">${esc(route)}</span>`;
         // APR notification: the departure fix in blue (TI 6110.101 3.1.3).
         const parts = route.split(/([.\s]+)/);
@@ -949,11 +999,11 @@
             `<span class="c c-mv">${e.area === 'special' ? '<span class="mv" data-k="mv" title="Left: up, middle: down">^</span>' : ''}</span>` +
             `<span class="c c-hb"><span class="hb" data-k="hb">${ft ? '*' : ''}</span></span>` +
             `<span class="c c-ty ${S.acl.type ? '' : 'closed'}" data-k="ty">${S.acl.type ? esc(r.type || '') : ''}</span>` +
-            `<span class="c c-alt"><span class="alt ${r.nonRvsm && S.acl.nrvsm ? 'nonrvsm' : ''} ${S.acl.iafdof && e.iaf ? 'iaf' + e.iaf : ''}" data-k="alt" title="${r.nonRvsm ? 'Not RVSM approved (no W in item 10a)' : ''}">${esc(e.amAlt || r.alt || '')}</span></span>` +
+            `<span class="c c-alt"><span class="alt ${r.nonRvsm && S.acl.nrvsm ? 'nonrvsm' : ''} ${S.acl.iafdof && e.iaf ? 'iaf' + e.iaf : ''}" data-k="alt" title="${r.nonRvsm ? 'Not RVSM approved (no W in item 10a)' : ''}">${esc(shownAlt(r, e))}</span></span>` +
             `<span class="c c-cd ${S.acl.code ? '' : 'closed'}">${S.acl.code ? esc(r.code || '') : ''}</span>` +
             `<span class="c c-hs ${hsCls()}">${hsCell(r, e)}</span>` +
             (aclHoldCol() ? `<span class="c c-hd">${holdCell(e)}</span>` : '') +
-            (aclTfmCol() ? `<span class="c c-t">${r.tfm ? `<span class="tfm" title="${esc('In the traffic of ATCSCC reroute ' + (r.tfm.name || '') + (r.tfm.tmi ? ' (' + r.tfm.tmi + ')' : ''))}">T</span>` : ''}</span>` : '') +
+            (aclTfmCol() ? `<span class="c c-t">${tfmCell(r)}</span>` : '') +
             `<span class="c c-rm">${r.remarks ? `<span class="rmk ${e.rmkRead ? '' : 'unread'}" data-k="rmk">*</span>` : ''}</span>` +
             `<span class="c c-rt" data-k="rt">${routeCell(r, e)}</span></div>`;
         if (e.ftOpen || ft || e.hsEdit) {
@@ -1104,9 +1154,9 @@
             `<span class="c c-ed ${depShowEdct() ? '' : 'none'}">${esc(r.edct || '')}</span>` +
             `<span class="c c-hb"><span class="hb" data-k="hb">${ft ? '*' : ''}</span></span>` +
             `<span class="c c-ty ${S.dep.type ? '' : 'closed'}">${S.dep.type ? esc(r.type || '') : ''}</span>` +
-            `<span class="c c-alt"><span class="alt ${r.nonRvsm ? 'nonrvsm' : ''}">${esc(depAlt(r))}</span></span>` +
+            `<span class="c c-alt"><span class="alt ${r.nonRvsm ? 'nonrvsm' : ''}" data-k="alt">${esc(depAlt(r))}</span></span>` +
             `<span class="c c-cd ${S.dep.code ? '' : 'closed'}">${S.dep.code ? esc(r.code || '') : ''}</span>` +
-            (depTfmCol() ? `<span class="c c-t">${r.tfm ? `<span class="tfm" title="${esc('In the traffic of ATCSCC reroute ' + (r.tfm.name || '') + (r.tfm.tmi ? ' (' + r.tfm.tmi + ')' : ''))}">T</span>` : ''}</span>` : '') +
+            (depTfmCol() ? `<span class="c c-t">${tfmCell(r, true)}</span>` : '') +
             `<span class="c c-rm">${r.remarks ? `<span class="rmk ${e.rmkRead ? '' : 'unread'}" data-k="rmk">*</span>` : ''}</span>` +
             `<span class="c c-rt" data-k="rt">${routeCell(r, e)}</span></div>`;
         if (e.ftOpen || ft) {
@@ -1205,6 +1255,8 @@
             } else if (k === 'apr') {
                 if (btn === 0 && r) { selected = { list, gufi: g }; openRouteMenu(r); }
                 else if (btn === 1 && r) readout(r);
+            } else if (k === 'tfm') {
+                if ((btn === 0 || btn === 1) && r) { selected = { list, gufi: g }; openQuickView(r, kEl); }
             } else if (k === 'hd') {
                 if (btn === 0) e.rtHold = !e.rtHold;
                 else if (btn === 1 && r) { openPm('hold', r, list); return; }
@@ -1295,6 +1347,17 @@
             if (el) el.scrollIntoView({ block: 'nearest' });
             return;
         }
+        // 3.3.3a: an aircraft on the other list is found there, and that list is raised.
+        const other = list === 'acl' ? depRows : aclRows, olist = list === 'acl' ? 'dep' : 'acl';
+        const oh = [...other.values()].find((r) => r.acid === v || (r.cid && r.cid.replace(/^0+/, '') === v.replace(/^0+/, '')) || r.code === v);
+        if (oh) {
+            selected = { list: olist, gufi: oh.gufi };
+            showRaise(olist); save(); renderToolbar();
+            (olist === 'acl' ? renderAcl : renderDep)();
+            const el = views[olist].querySelector(`.row[data-g="${CSS.escape(oh.gufi)}"]`);
+            if (el) el.scrollIntoView({ block: 'nearest' });
+            return;
+        }
         const cfg = list === 'acl' ? S.acl : S.dep;
         if (!cfg.adds.includes(v)) cfg.adds.push(v);
         if (cfg.adds.length > 30) cfg.adds.shift();
@@ -1316,7 +1379,7 @@
             `<span class="mb ${on}" data-a="plan">Plan Options...</span>` +
             `<span class="mb ${on}" data-a="show">Show</span>` +
             `<span class="mb ${on}" data-a="showall">Show All</span>` +
-            `<span class="mb ${trialSendable(plansSel, 'am') ? '' : 'off'}" data-a="sendam" title="${HOST() ? 'Send the selected altitude or speed trial as an amendment' : esc(NOHOST)}">Send AM</span>` +
+            `<span class="mb ${trialSendable(plansSel, 'am') ? '' : 'off'}" data-a="sendam" title="Send the selected trial as an amendment${HOST() ? '' : '. ' + esc(NOHOST)}">Send AM</span>` +
             `<span class="mb ${trialSendable(plansSel, 'int') ? '' : 'off'}" data-a="sendint" title="${HOST() ? 'Send the selected altitude trial as an interim altitude' : esc(NOHOST)}">Send INT</span>` +
             `<span class="mb off">Tools...</span>` +
             `<span class="mb" data-a="tmpl">Template...</span>` +
@@ -1389,7 +1452,7 @@
         plansMenu();
         const b = plans.querySelector('.vbody');
         const cur = readouts.map((ro, i) => ro.msg
-            ? `<div class="ro ${plansSel === ro ? 'sel' : ''}" data-ro="${i}"><div class="rh"><span>${esc(ro.acid || '')}  ${esc(ro.t)}</span></div><span class="${esc(ro.cls || '')}">${esc(ro.msg)}</span></div>`
+            ? `<div class="ro ${plansSel === ro ? 'sel' : ''}" data-ro="${i}"><div class="rh"><span>${esc(ro.hd || `${ro.acid || ''}  ${ro.t}`)}</span></div><span class="${esc(ro.cls || '')}">${esc(ro.msg)}</span></div>`
             : `<div class="ro ${plansSel === ro ? 'sel' : ''}" data-ro="${i}"><div class="rh"><span>FP READOUT ${esc(ro.t)}</span></div>${esc(readoutText(ro))}</div>`).join('');
         const tri = trials.map((tr, i) => {
             const res = tr.res;
@@ -1406,6 +1469,20 @@
         if (!it) return;
         plansSel = plansSel === it ? null : it;
         if (plansSel && !plansSel.r) plansSel.r = aclRows.get(it.gufi) || depRows.get(it.gufi) || null;
+        renderPlans();
+    });
+    // 6.1.3: a right-click on a plan's ID line removes that plan.
+    plans.querySelector('.vbody').addEventListener('contextmenu', (e) => {
+        const h = e.target.closest('.rh');
+        e.preventDefault();
+        if (!h) return;
+        const ro = h.closest('[data-ro]'), tr = h.closest('[data-tr]');
+        const it = ro ? readouts[+ro.dataset.ro] : tr ? trials[+tr.dataset.tr] : null;
+        if (!it) return;
+        const list = ro ? readouts : trials;
+        list.splice(list.indexOf(it), 1);
+        if (plansSel === it) plansSel = null;
+        if (tr && gpd.trial && gpd.trial.id === it.id && gpd.trial.gufi === it.gufi) { gpd.trial = null; sendTrial(); drawGpd(); }
         renderPlans();
     });
 
@@ -1438,7 +1515,7 @@
             { label: 'Altitude...', act: () => openPm('alt', r, 'acl') },
             { label: 'Speed...', act: () => openPm('spd', r, 'acl') },
             { label: 'Route...', act: () => openRouteMenu(r) },
-            { label: 'Previous Route...', off: !r.prevRoute, act: () => openPm('prev', r, 'acl') },
+            { label: 'Previous Route...', off: !prevRouteOf(r), act: () => openPm('prev', r, 'acl') },
             e.stop ? { label: 'Resume Probe...', act: () => { delete e.stop; note(r, 'Probe resumed'); rerender(); } }
                 : { label: 'Stop Probe...', off: !!p.x, act: () => openPm('stop', r, 'acl') },
             { label: 'Trial Restrictions...', off: true },
@@ -1450,7 +1527,7 @@
         ] : list === 'dep' ? [
             { label: 'Altitude...', act: () => openPm('alt', r, list) },
             { label: 'Route...', act: () => openRouteMenu(r) },
-            { label: 'Previous Route...', off: !r.prevRoute, act: () => openPm('prev', r, list) },
+            { label: 'Previous Route...', off: !prevRouteOf(r), act: () => openPm('prev', r, list) },
             { label: 'Trial Departure...', off: true },
             keep,
             { label: 'Delete', act: del },
@@ -1459,7 +1536,7 @@
             { label: 'Altitude...', act: () => openPm('alt', r, list) },
             { label: 'Speed...', act: () => openPm('spd', r, list) },
             { label: 'Route...', act: () => openRouteMenu(r) },
-            { label: 'Previous Route...', off: !r.prevRoute, act: () => openPm('prev', r, list) },
+            { label: 'Previous Route...', off: !prevRouteOf(r), act: () => openPm('prev', r, list) },
             e.stop ? { label: 'Resume Probe...', act: () => { delete e.stop; note(r, 'Probe resumed'); rerender(); } }
                 : { label: 'Stop Probe...', off: !!p.x, act: () => openPm('stop', r, list) },
             { label: 'Trial Restrictions...', off: true },
@@ -1482,8 +1559,8 @@
         const r = routeFor;
         routeV.querySelector('.vmenu').innerHTML =
             `<span class="pb" data-a="fd">Flight Data</span>` +
-            `<span class="pb ${r && r.prevRoute ? '' : 'off'}" data-a="prev">Previous Route</span>` +
-            `<span class="pb off" title="${esc(r && r.tfm ? 'Reroute ' + (r.tfm.name || '') + ' is an ATCSCC advisory; its pending amendment is not on SWIM' : 'No pending TFM reroute')}">TFM Reroute Menu</span>` +
+            `<span class="pb ${r && prevRouteOf(r) ? '' : 'off'}" data-a="prev">Previous Route</span>` +
+            `<span class="pb ${r && tfmState(r) === 'cyan' ? '' : 'off'}" data-a="tfm" title="${r && tfmState(r) === 'cyan' ? '' : 'No pending TFM reroute'}">TFM Reroute Menu</span>` +
             `<span class="pb" data-a="exit">Exit</span>`;
     }
     function closeRouteMenu() { routeV.hidden = true; S.views.route.hidden = true; save(); }
@@ -1494,6 +1571,7 @@
         if (!b || b.classList.contains('off')) return;
         if (b.dataset.a === 'exit') closeRouteMenu();
         else if (b.dataset.a === 'fd' && routeFor) readout(routeFor);
+        else if (b.dataset.a === 'tfm' && routeFor) { const r = routeFor; closeRouteMenu(); openRerouteMenu(r); }
         else if (b.dataset.a === 'prev' && routeFor) openPm('prev', routeFor, depRows.has(routeFor.gufi) && !aclRows.has(routeFor.gufi) ? 'dep' : 'acl');
     });
     function equipSuffix(type) {
@@ -1616,6 +1694,149 @@
         openGpd(); gpdShow(r.gufi, 'show');
     });
 
+    // ── TFM Quick View and TFM Reroute Menu (TI 6110.101 3.2.10-3.2.11) ─────
+    // The pending reroute line runs from the divergent fix to the convergent fix: fixes on the
+    // current route in white, fixes off it in cyan, the protected segment between yellow chevrons
+    // (Figs 3-55/3-56). Apply Reroute amends the route in this page (route amendments row), Reject
+    // takes the T away; neither reaches ERAM, which SWIM cannot write to.
+    function rrLine(r, list) {
+        const cur = new Set(RR.elems(fieldRoute(r)));
+        const span = RR.protectedSpan(list, r.tfm.req);
+        return RR.pieces(list).map((p, i) => {
+            const on = cur.has(p.e) && !RR.isAwy(p.e);
+            const prevOn = i > 0 && cur.has(list[i - 1]) && !RR.isAwy(list[i - 1]);
+            const sep = p.sep ? `<span class="${on && prevOn ? '' : 'cy'}">${p.sep}</span>` : '';
+            const open = span && span[0] === i ? '<span class="chev">&#x27A4;</span>' : '';
+            const close = span && span[1] === i ? '<span class="chev">&#x2B9C;</span>' : '';
+            return sep + open + `<span class="${on ? '' : 'cy'}">${esc(p.e)}</span>` + close;
+        }).join('');
+    }
+    function rrTitle(r) { return `${r.acid || ''} ${(r.type || '').replace(/^[A-Z]\//, '')}`.trim(); }
+    function rrMerge(r) { return RR.merge(fieldRoute(r), r.tfm.route); }
+    function rrUnable(r) {
+        if (!rrMerge(r).seg.length) return 'No Fixes Remaining';
+        return null;
+    }
+    function applyReroute(r) {
+        const m = rrMerge(r);
+        tfmDone.set(r.gufi, 'applied');
+        amendRoute(r, m.route);
+    }
+    const qvV = makeView('tfmqv', 'TFM Quick View', 'tfmqv menuv');
+    qvV.querySelectorAll('.vtitle .mm, .vtitle .min').forEach((n) => n.remove());
+    qvV.querySelector('.vaf').remove(); qvV.querySelector('.vhead').remove(); qvV.querySelector('.vmenu').remove();
+    qvV.hidden = true; S.views.tfmqv.hidden = true;
+    let qvFor = null;
+    function closeQv() { qvV.hidden = true; S.views.tfmqv.hidden = true; qvFor = null; save(); }
+    function openQuickView(r) {
+        const why = rrUnable(r);
+        if (why) { raShow([why]); return; }
+        qvFor = r;
+        qvV.querySelector('.tt').textContent = `TFM Quick View: ${rrTitle(r)}`;
+        qvV.querySelector('.vbody').innerHTML =
+            `<div class="qvl">${rrLine(r, rrMerge(r).seg)}</div>` +
+            `<div class="pmrow pmsplit"><span class="pb" data-q="rr">TFM Reroute Menu</span><span class="pb" data-q="apply">Apply Reroute</span><span class="pb qx" data-q="exit">Exit</span></div>`;
+        qvV.hidden = false; S.views.tfmqv.hidden = false; qvV.style.zIndex = ++zTop; save();
+    }
+    qvV.querySelector('.vbody').addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-q]');
+        if (!b || !qvFor) return;
+        const r = qvFor;
+        closeQv();
+        if (b.dataset.q === 'rr') openRerouteMenu(r);
+        else if (b.dataset.q === 'apply') applyReroute(r);
+    });
+
+    const rrV = makeView('tfmrr', 'TFM Reroute', 'tfmrr menuv');
+    rrV.querySelectorAll('.vtitle .mm, .vtitle .min').forEach((n) => n.remove());
+    rrV.querySelector('.vaf').remove(); rrV.querySelector('.vhead').remove(); rrV.querySelector('.vmenu').remove();
+    rrV.hidden = true; S.views.tfmrr.hidden = true;
+    let rrFor = null, rrMode = 'trial', rrFixes = null, rrAsk = null;
+    function closeRr() { rrV.hidden = true; S.views.tfmrr.hidden = true; rrFor = null; rrAsk = null; save(); }
+    function openRerouteMenu(r) {
+        const why = rrUnable(r);
+        if (why) { raShow([why]); return; }
+        rrFor = r; rrMode = 'trial'; rrFixes = null; rrAsk = null;
+        rrV.querySelector('.tt').textContent = `TFM Reroute: ${rrTitle(r)}`;
+        renderRr();
+        rrV.hidden = false; S.views.tfmrr.hidden = false; rrV.style.zIndex = ++zTop; save();
+        if (aclRows.has(r.gufi)) routeFixes(r).then((f) => { if (rrFor === r) { rrFixes = f; renderRr(); } });
+    }
+    function renderRr() {
+        const r = rrFor;
+        if (!r) return;
+        const m = rrMerge(r), t = r.tfm;
+        const cur = RR.elems(fieldRoute(r));
+        const conf = t.req && RR.conforms(fieldRoute(r), t.req);
+        const curLine = conf ? rrLineWhite(cur, t.req) : esc(RR.join(cur));
+        const reqSet = new Set(RR.elems(t.req));
+        const fixes = (rrFixes || []).map((f) => f.id);
+        const ahead = fixes.length ? fixes : RR.elems(m.route).filter((e) => !RR.isAwy(e) && !RR.isProc(e) && e !== '/').slice(1);
+        const inp = rrV.querySelector('.rrin');
+        const typed = inp ? inp.value : m.route;
+        rrV.querySelector('.vbody').innerHTML =
+            `<div class="pmrow pmsplit rmtop"><span class="pb ${rrMode === 'trial' ? 'on' : ''}" data-r="trial">Trial Plan</span>` +
+            `<span class="pb ${rrMode === 'amend' ? 'on' : ''}" data-r="amend">Amend</span></div>` +
+            `<div class="rmh">Current Route</div><div class="rrcur">${curLine}</div>` +
+            `<div class="hrule"></div>` +
+            `<div class="rmh">Pending TFM Reroute: ${esc(t.tmi || '')}</div>` +
+            `<div class="qvl">${rrLine(r, m.seg)}</div>` +
+            `<input class="rrin" maxlength="300" spellcheck="false" value="${esc(typed)}">` +
+            (rrFixes && rrFixes.length && m.div && !fixes.includes(m.div) ? '<div class="rrwarn">WARNING: Flight Beyond Divergent Fix</div>' : '') +
+            `<div class="pmrow"><span class="pb" data-r="apply">Apply Reroute</span></div>` +
+            `<div class="hrule"></div>` +
+            `<div class="rmh">Direct-to-Fix</div>` +
+            `<div class="rrdct">${ahead.map((f) => { const c = reqSet.has(f) ? '<span class="chev">&#x27A4;</span>' : '<span class="chev"> </span>'; return `<div class="dfx" data-d="${esc(f)}">${c}${esc(f)}${reqSet.has(f) ? '<span class="chev">&#x2B9C;</span>' : ''}</div>`; }).join('')}</div>` +
+            `<div class="pmrow pmsplit"><span class="rjw"><span class="pb" data-r="reject">Reject</span>${rrAsk ? rrAskHtml() : ''}</span>` +
+            `<span class="pb" data-r="route">Route Menu</span><span class="pb qx" data-r="exit">Exit</span></div>`;
+    }
+    function rrLineWhite(cur, req) {
+        const span = RR.protectedSpan(cur, req);
+        return RR.pieces(cur).map((p, i) => p.sep + (span && span[0] === i ? '&gt;' : '') + esc(p.e) + (span && span[1] === i ? '&lt;' : '')).join('');
+    }
+    function rrAskHtml() {
+        const own = rrFor && ((rrFor.ctl || '') === `${FAC}/${SEC}` || (rrFor.ctl || '').endsWith('/' + SEC.replace(/^0/, '')));
+        return own
+            ? `<div class="rrask"><div class="mt">Reject Confirmation</div><div>Reject Pending Reroute?</div><div class="pmrow pmsplit"><span class="pb" data-r="yes">Yes</span><span class="pb" data-r="no">No</span></div></div>`
+            : `<div class="rrask"><div class="mt">Reject Eligibility</div><div>INELIGIBLE: NOT YOUR CONTROL</div><div>Continue reject?</div><div class="pmrow pmsplit"><span class="pb" data-r="yes">Yes</span><span class="pb" data-r="no">No</span></div></div>`;
+    }
+    async function rrSend(r, route) {
+        closeRr();
+        if (rrMode === 'amend') { tfmDone.set(r.gufi, 'applied'); amendRoute(r, route); return; }
+        // Trial Plan: the merged route is probed like an APR trial and posted to the Plans Display.
+        const q = new URLSearchParams({ route, orig: r.orig || '', dest: r.dest || '' });
+        let pts = [];
+        try {
+            const res = await fetch('/api/tfm/route-resolve?' + q);
+            const j = await res.json();
+            pts = (j.pts || []).map((x) => [x[0], x[1], x[2]]);
+        } catch (err) { pts = []; }
+        await runTrial(r, pts.length ? { path: pathParam(pts) } : null, `Reroute ${r.tfm.tmi || ''}`.trim(),
+            Object.assign({ amend: { route }, reroute: true }, pts.length ? {} : { note: 'Route could not be resolved, so it was not probed' }));
+        renderPlans();
+    }
+    rrV.querySelector('.vbody').addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter' || !ev.target.classList.contains('rrin') || !rrFor) return;
+        const v = ev.target.value.trim().toUpperCase();
+        if (v) rrSend(rrFor, v);
+    });
+    rrV.querySelector('.vbody').addEventListener('click', (ev) => {
+        const r = rrFor;
+        if (!r) return;
+        const d = ev.target.closest('[data-d]');
+        if (d) { rrSend(r, directRoute(r, d.dataset.d)); return; }
+        const b = ev.target.closest('[data-r]');
+        if (!b) { if (rrAsk && !ev.target.closest('.rrask')) { rrAsk = null; renderRr(); } return; }
+        const a = b.dataset.r;
+        if (a === 'trial' || a === 'amend') { rrMode = a; renderRr(); }
+        else if (a === 'apply') rrSend(r, (rrV.querySelector('.rrin').value || '').trim().toUpperCase() || rrMerge(r).route);
+        else if (a === 'reject') { rrAsk = true; renderRr(); }
+        else if (a === 'yes') { tfmDone.set(r.gufi, 'rejected'); note(r, `Pending reroute ${r.tfm.tmi || ''} rejected`.trim()); closeRr(); renderAcl(); renderDep(); }
+        else if (a === 'no') { rrAsk = null; renderRr(); }
+        else if (a === 'route') { closeRr(); openRouteMenu(r); }
+        else if (a === 'exit') closeRr();
+    });
+
     // ── Plan Options menus (TI 6110.101 3.2.1-3.2.2) ───────────────────────
     // Altitude, Speed, Previous Route, Stop Probe and Hold Data Menus share one movable view.
     // Trial Plan is the only working mode: a trial changes one thing and is probed by
@@ -1645,7 +1866,8 @@
     function closePm() { pmV.hidden = true; S.views.pm.hidden = true; pm = null; save(); }
     async function openPm(kind, r, list) {
         if (!r) return;
-        pm = { kind, r, list: list || 'acl', fixes: null, mode: 'trial' };
+        // The Departure List's Altitude Menu opens in Amend: its Trial Plan and INT are grayed (4.2.1.1).
+        pm = { kind, r, list: list || 'acl', fixes: null, mode: kind === 'alt' && list === 'dep' ? 'amend' : 'trial' };
         if (kind === 'hold') {
             const h = entOf(pm.list, r.gufi).hold;
             pm.hd = h ? Object.assign({}, h) : { fix: r.holding ? 'PP' : null, eta: null, dir: null, turns: 'RT', leg: null, efc: null };
@@ -1688,22 +1910,22 @@
         const exit = `<div class="pmrow pmend">${pmBtn('Exit', 'exit')}</div>`;
         let html = '';
         if (pm.kind === 'alt') {
-            const cur = curFl(r);
+            const cur = dep && r.reqAlt != null && !r.alt ? +String(shownAlt(r)).replace(/\D.*$/, '') || r.reqAlt : curFl(r);
             // Radio buttons (3.2.1.1): Trial Plan probes; Amend, INT and Procedure go to the host
             // (the linked ERAM scope) as QZ, QQ and QQ P.
-            const md = pm.mode, rb = (lbl, m, tip) => pmBtn(lbl, 'mode:' + m, (md === m ? 'on' : '') + (dep || !HOST() ? ' off' : ''), dep ? 'Not on the Departure List' : !HOST() ? NOHOST : tip);
-            const hasInt = !dep && (r.interim || /T/.test(entOf(pm.list, r.gufi).amAlt || ''));
+            const md = pm.mode, rb = (lbl, m, tip) => pmBtn(lbl, 'mode:' + m, (md === m ? 'on' : '') + (dep && m !== 'amend' ? ' off' : ''), dep ? (m === 'amend' ? 'Amend the requested altitude, in this page only' : 'Not on the Departure List (4.2.1.1)') : !HOST() ? tip + ', in this page only (no ERAM scope open on this sector)' : tip);
+            const hasInt = !dep && (r.interim || /T/.test(shownAlt(r, entOf(pm.list, r.gufi))));
             html = `<div class="pmid">${esc(r.acid || pad3(r.cid))}</div><div class="pmrow">` +
                 pmBtn('Trial Plan', 'mode:trial', dep ? 'off' : (md === 'trial' ? 'on' : ''), dep ? 'Departure List plans are not probed (3.4)' : '') +
                 rb('Amend', 'amend', 'Amend the assigned altitude (QZ)') + rb('INT', 'int', 'Interim altitude (QQ)') + `</div>` +
-                `<div class="pmrow">${rb('Procedure', 'proc', 'Procedure altitude (QQ P)')}</div>` +
-                `<input class="pmin" data-pin="alt" maxlength="7" value="${esc(String(cur).padStart(3, '0'))}" spellcheck="false"${dep ? ' disabled' : ''}>` +
+                (dep ? '' : `<div class="pmrow">${rb('Procedure', 'proc', 'Procedure altitude (QQ P)')}</div>`) +
+                `<input class="pmin" data-pin="alt" maxlength="7" value="${esc(String(cur).padStart(3, '0'))}" spellcheck="false">` +
                 `<div class="pmlist">` + altChoices(cur, 5).map((fl) => {
                     const bad = r.nonRvsm && fl >= 290 && fl <= 410;
-                    return `<div class="pmi ${fl === cur ? 'cur' : ''} ${bad || dep ? 'off' : ''}" data-alt="${fl}"` +
+                    return `<div class="pmi ${fl === cur ? 'cur' : ''} ${bad ? 'off' : ''}" data-alt="${fl}"` +
                         `${bad ? ' title="Not RVSM approved"' : ''}>${String(fl).padStart(3, '0')}</div>`;
                 }).join('') + `</div>` +
-                `<div class="pmi pmdel ${(md === 'int' || md === 'proc') && hasInt && HOST() ? '' : 'off'}" data-pa="delint">${md === 'proc' ? 'Delete Procedure Alt.' : 'Delete Interim Alt.'}</div>` + exit;
+                `<div class="pmi pmdel ${(md === 'int' || md === 'proc') && hasInt ? '' : 'off'}" data-pa="delint">${md === 'proc' ? 'Delete Procedure Alt.' : 'Delete Interim Alt.'}</div>` + exit;
         } else if (pm.kind === 'spd') {
             const m = pm.mach;
             const s = String(r.spd || '').toUpperCase();
@@ -1729,12 +1951,13 @@
                     return `<div class="pmi" data-spd="${fmt(v)}" title="${fmt(v)}">${lbl}</div>`;
                 }).join('') + `</div></div>` + exit;
         } else if (pm.kind === 'prev') {
-            const rte = String(r.prevRoute || '');
+            const rte = String(prevRouteOf(r) || '');
             const lines = []; for (let i = 0; i < rte.length || i === 0; i += 50) lines.push(rte.slice(i, i + 50));
             html = `<div class="pmid">${esc(pad3(r.cid))} ${esc(r.acid || '')}</div>` +
                 `<div class="pmtxt">FIX ${esc((r.coordFix || '').padEnd(10))}TIME ${esc(r.coordTime || '')}</div>` +
-                `<div class="pmtxt" title="The route SFDPS first published for this flight, before ATC changed it">RTE ${lines.map(esc).join('\n    ')}</div>` +
-                `<div class="pmrow pmsplit">${pmBtn('Apply Previous Route', null, 'off', RO)}${pmBtn('Exit', 'exit')}</div>`;
+                `<div class="pmtxt" title="${amended.has(r.gufi) ? 'The route before the amendment made in this page' : 'The route SFDPS first published for this flight, before ATC changed it'}">RTE ${lines.map(esc).join('\n    ')}</div>` +
+                (amended.has(r.gufi) && tfmDone.get(r.gufi) === 'applied' ? '<div class="pmtxt">Reapply pending reroute</div>' : '') +
+                `<div class="pmrow pmsplit">${pmBtn('Apply Previous Route', rte ? 'applyprev' : null, rte ? '' : 'off')}${pmBtn('Exit', 'exit')}</div>`;
         } else if (pm.kind === 'stop') {
             const fx = pm.fixes;
             html = `<div class="pmid b">${esc(pad3(r.cid))} ${esc(r.acid || '')}</div>` +
@@ -1807,7 +2030,25 @@
         const [a, v] = el.dataset.pa.split(':');
         if (a === 'exit') { closePm(); return; }
         if (a === 'mode') { pm.mode = v; renderPm(); return; }
-        if (a === 'delint') { hostAmend(`QQ ${flidOf(r)}`).then((okd) => { if (okd) closePm(); }); return; }
+        if (a === 'applyprev') {
+            // 3.3.15: the route goes back to the previous one, noted on the Plans Display. Undoing
+            // this page's own amendment restores SWIM's route; otherwise it is a page-only amendment.
+            if (amended.has(r.gufi)) { amended.delete(r.gufi); fixCache.delete(r.gufi); if (tfmDone.get(r.gufi) === 'applied') tfmDone.delete(r.gufi); note(r, `AM ${pad3(r.cid)} RTE ${fieldRoute(r)}`, 'amok'); if (window.EramLink) EramLink.send('route', { gufi: r.gufi, callsign: r.acid, route: null }); renderAcl(); renderDep(); }
+            else amendRoute(r, String(r.prevRoute || '').replace(/\/\d{4}$/, ''));
+            // Fig 6-1: the entry is CID ACID.PR with "Previous Route" beside it.
+            if (readouts[0] && readouts[0].gufi === r.gufi && readouts[0].msg) { readouts[0].hd = `${pad3(r.cid)} ${r.acid}.PR  Previous Route`; renderPlans(); }
+            closePm(); return;
+        }
+        if (a === 'delint') {
+            if (!HOST()) {
+                const l = localAlt.get(r.gufi);
+                if (l) localAlt.set(r.gufi, { v: l.v.replace(/^\d+[TP]/, ''), base: l.base });
+                note(r, `QQ ${flidOf(r)}`, 'amok'); closePm(); renderAcl(); renderDep();
+                return;
+            }
+            hostAmend(`QQ ${flidOf(r)}`).then((okd) => { if (okd) closePm(); });
+            return;
+        }
         if (a === 'ias' || a === 'mach') { pm.mach = a === 'mach'; renderPm(); return; }
         if (a === 'dir') pm.hd.dir = pm.hd.dir === v ? null : v;
         else if (a === 'turns') pm.hd.turns = v;
@@ -1848,8 +2089,8 @@
 
     // The host for amendments is the linked ERAM scope (hostCommand). Its feedback shows in this
     // position's MCA, as an entry typed there would.
-    const HOST = () => !!(window.EramLink && EramLink.available);
-    const NOHOST = 'Needs the ERAM scope open on this sector: it holds the flight data';
+    const HOST = () => !!(window.EramLink && EramLink.available && EramLink.peerSeen());
+    const NOHOST = 'No ERAM scope open on this sector: the amendment stays in this page only';
     const flidOf = (r) => r.acid || pad3(r.cid);
     async function hostAmend(cmd) {
         const res = await hostCommand(cmd, cmd.split(' ')[0]);
@@ -1862,8 +2103,31 @@
         const md = pm ? pm.mode : 'trial';
         if (md === 'trial') { runTrial(r, { alt: String(+v) }, `Altitude ${String(+v).padStart(3, '0')}`); return; }
         const val = /^\d+$/.test(v) ? v.padStart(3, '0') : v;
+        amendAlt(r, md, val).then((okd) => { if (okd) closePm(); });
+    }
+    // An altitude amendment (QZ), interim (QQ) or procedure altitude (QQ P): to the linked scope
+    // when one is open on this sector; otherwise it stays in this page, like a route amendment,
+    // until a reload or a new altitude from SWIM.
+    async function amendAlt(r, md, val) {
         const cmd = md === 'amend' ? `QZ ${val} ${flidOf(r)}` : md === 'proc' ? `QQ P${val} ${flidOf(r)}` : `QQ ${val} ${flidOf(r)}`;
-        hostAmend(cmd).then((okd) => { if (okd) closePm(); });
+        const onDep = depRows.has(r.gufi) && !aclRows.has(r.gufi);
+        if (HOST() && !onDep) {
+            const res = await hostCommand(cmd, cmd.split(' ')[0]);
+            const gone = res.feedback && res.feedback[1] && res.feedback[1].text === 'NO R-POSITION OPEN';
+            if (!gone) {
+                mca.feedback = (res.feedback || []).concat(res.feedback && res.feedback[0] && res.feedback[0].type === 'err' ? [{ type: 'info', text: cmd }] : []);
+                mcaRender();
+                if (S.views.mca.hidden) showRaise('mca');
+                return !!(res.feedback && res.feedback[0] && res.feedback[0].type === 'ok');
+            }
+        }
+        const base = rawAlt(r);
+        const fl = ((localAlt.get(r.gufi) || {}).v || base).replace(/^\d+[TP]/, '');
+        localAlt.set(r.gufi, { v: md === 'amend' ? val : `${val}${md === 'proc' ? 'P' : 'T'}${fl}`, base });
+        note(r, cmd, 'amok');
+        renderAcl(); renderDep();
+        if (!views.gpd.hidden) drawGpd();
+        return true;
     }
     // Speed is part of the heading/speed data both positions share (3.1.3.7), so an amended
     // speed goes into this flight's H/S entry and on to the scope.
@@ -1878,17 +2142,20 @@
     const gpdTrial = () => (selected ? trials.find((t) => t.gufi === selected.gufi && t.amend) : null) || null;
     // A route trial's Send AM amends the route in this window (amendRoute); altitude and speed go
     // to the linked scope as before.
-    const trialSendable = (tr, kind) => !!(tr && tr.amend && (tr.amend.route ? kind === 'am' : (kind === 'am' ? true : tr.amend.alt != null) && HOST()));
+    const trialSendable = (tr, kind) => !!(tr && tr.amend && (tr.amend.route ? kind === 'am' : kind === 'am' ? true : tr.amend.alt != null));
     async function sendTrialAm(tr, kind) {
         if (!trialSendable(tr, kind)) return;
         const r = aclRows.get(tr.gufi) || depRows.get(tr.gufi);
         if (!r) return;
         let okd = true;
-        if (tr.amend.route) amendRoute(r, tr.amend.route);
-        else if (tr.amend.alt != null) okd = await hostAmend(`${kind === 'int' ? 'QQ' : 'QZ'} ${String(tr.amend.alt).padStart(3, '0')} ${flidOf(r)}`);
+        if (tr.amend.route) { if (tr.reroute) tfmDone.set(r.gufi, 'applied'); amendRoute(r, tr.amend.route); }
+        else if (tr.amend.alt != null) okd = await amendAlt(r, kind === 'int' ? 'int' : 'amend', String(tr.amend.alt).padStart(3, '0'));
         else if (tr.amend.spd) spdAmend(r, aclRows.has(r.gufi) ? 'acl' : 'dep', tr.amend.spd);
         if (!okd) return;
         tr.id = `${r.acid}.AM`; tr.amend = null; tr.sent = kind === 'int' ? 'INT sent' : 'AM sent';
+        // 6.1.3: the flight's other trial plans go once an amendment is sent.
+        for (let i = trials.length - 1; i >= 0; i--) if (trials[i] !== tr && trials[i].gufi === r.gufi && !trials[i].sent) trials.splice(i, 1);
+        if (plansSel && plansSel !== tr && !trials.includes(plansSel) && !readouts.includes(plansSel)) plansSel = null;
         renderPlans(); if (!gpdV.hidden) gpdMenu();
     }
     function showPlans() {
@@ -1906,7 +2173,8 @@
     }
     async function runTrial(r, params, desc, extra) {
         const n = (trialN[r.acid] = (trialN[r.acid] || 0) + 1);
-        const tr = Object.assign({ id: `${r.acid}.T${n}`, cid: r.cid, gufi: r.gufi, desc, t: zNow(), res: null }, extra || {});
+        // A pending reroute's trial is ACID.R<n>, any other ACID.T<n> (6.1).
+        const tr = Object.assign({ id: `${r.acid}.${extra && extra.reroute ? 'R' : 'T'}${n}`, cid: r.cid, gufi: r.gufi, desc, t: zNow(), res: null }, extra || {});
         if (params && params.alt) tr.amend = { alt: +params.alt };
         else if (params && params.spd) tr.amend = { spd: params.spd };
         trials.unshift(tr);
@@ -1927,7 +2195,8 @@
     }
 
     // ── Flight Plan, Amendment and Equipment Templates (3.2.6-3.2.8) ───────
-    // Read only: the fields can be typed in, but Send is grayed because nothing goes to ERAM.
+    // The Amendment Template's Send amends in this page (trainer); the Flight Plan Template's Send is
+    // grayed, as no new flight can be made from SWIM data.
     // The Amendment Template opens filled from the selected entry (Table 3-4); with nothing
     // selected, the blank Flight Plan Template (Table 3-3). Not resizable (3.2.6).
     const T = window.EdstTemplates;
@@ -1941,8 +2210,9 @@
     tmplV.hidden = true; S.views.tmpl.hidden = true;
     let tmpl = null;    // { r, eqpDone }
     function openTemplate(r) {
-        tmpl = { r: r || null, eqpDone: false };
-        const f = r ? T.amendFields(r) : {};
+        // The flight as this page shows it, with its own route and altitude amendments.
+        const f = r ? T.amendFields(Object.assign({}, r, { route: fieldRoute(r), alt: shownAlt(r) })) : {};
+        tmpl = { r: r || null, eqpDone: false, init: f };
         tmplV.querySelector('.tt').textContent = r ? 'Amendment Template' : 'Flight Plan Template';
         const fld = (k, label, max) => k === 'eqp'
             ? `<div class="tf"><span class="tb2" data-t="eqp">EQP...</span><input data-f="eqp" maxlength="${max}" value="${esc(f.eqp || '')}"></div>`
@@ -1955,7 +2225,7 @@
             (r ? `<div class="trow right"><span class="tb2" data-t="createfp">Create FP...</span></div>` : '') +
             `<div class="tl">RMK</div>` +
             `<textarea data-f="rmk" rows="2" maxlength="${T.RMK_MAX}" spellcheck="false">${esc(f.rmk || '')}</textarea>` +
-            `<div class="trow ends"><span class="tb2 off" title="Read only: nothing is sent to ERAM">Send</span><span class="tb2" data-t="exit">Exit</span></div>`;
+            `<div class="trow ends"><span class="tb2 ${r ? '' : 'off'}" ${r ? 'data-t="send" title="Amend the route and altitude in this page only (other fields are noted, not applied)"' : 'title="A new flight plan cannot be created from SWIM data"'}>Send</span><span class="tb2" data-t="exit">Exit</span></div>`;
         for (const el of tmplV.querySelectorAll('input, textarea')) el.addEventListener('input', () => { el.value = el.value.toUpperCase(); });
         tmplV.hidden = false; S.views.tmpl.hidden = false; tmplV.style.zIndex = ++zTop; save();
         const first = tmplV.querySelector('input[data-f="aid"]');
@@ -1966,6 +2236,7 @@
         if (!b || b.classList.contains('off')) return;
         const t = b.dataset.t;
         if (t === 'exit') closeTemplate();
+        else if (t === 'send') sendTemplate();
         else if (t === 'eqp') openEquipment();
         else if (t === 'createfp') {
             // Create FP: the Flight Plan Template filled from this one; equipment data dropped.
@@ -1975,6 +2246,26 @@
             for (const el of tmplV.querySelectorAll('[data-f]')) if (el.dataset.f !== 'eqp') el.value = vals[el.dataset.f] || '';
         }
     });
+    // Send (3.3.10.1, trainer): each changed field is an amendment noted on the Plans Display; the
+    // route and the altitude also change what the lists, readouts and the linked scope show.
+    tmplV.querySelector('.vbody').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.tagName === 'INPUT' && tmpl && tmpl.r) { e.preventDefault(); sendTemplate(); }
+    });
+    function sendTemplate() {
+        if (!tmpl || !tmpl.r) return;
+        const r = tmpl.r, init = tmpl.init || {};
+        const vals = {};
+        for (const el of tmplV.querySelectorAll('[data-f]')) vals[el.dataset.f] = el.value.trim().toUpperCase().replace(/\s+/g, el.dataset.f === 'rmk' ? ' ' : '.');
+        const norm = (x) => String(x || '').trim().toUpperCase().replace(/\s+/g, '.');
+        const changed = Object.keys(vals).filter((k) => norm(vals[k]) !== norm(init[k]));
+        if (!changed.length) { closeTemplate(); return; }
+        for (const k of changed) {
+            if (k === 'rte') amendRoute(r, vals.rte);
+            else if (k === 'alt' && /^\d{1,3}(B\d{1,3})?$/.test(vals.alt)) amendAlt(r, 'amend', /^\d+$/.test(vals.alt) ? vals.alt.padStart(3, '0') : vals.alt);
+            else note(r, `AM ${pad3(r.cid)} ${k.toUpperCase()} ${vals[k] || '(blank)'}`, 'amok');
+        }
+        closeTemplate();
+    }
     function closeTemplate() { tmplV.hidden = true; S.views.tmpl.hidden = true; eqpV.hidden = true; S.views.eqp.hidden = true; tmpl = null; save(); }
 
     const eqpV = fixedView('eqp', 'Equipment Template', 'eqpt');
@@ -2578,7 +2869,11 @@
             g.fillText(r.acid || '', lx, yy);
             if (r.nonAdsb && S.nonAdsb) { g.fillStyle = PAL.coral; g.fillText('A', lx + idw + 8, yy); }
             g.fillStyle = '#fff';
-            yy += lh; g.fillText(gpdAlt(r, p), lx, yy);
+            yy += lh;
+            // An altitude amended in this page shows as amended (5.3.5.2: "reflected in the data block").
+            const altTxt = localAlt.has(r.gufi) ? shownAlt(r) : gpdAlt(r, p);
+            g.fillText(altTxt, lx, yy);
+            gpd.hits.push({ x: lx, y: yy - 11, w: Math.max(24, g.measureText(altTxt).width), h: 14, gufi: r.gufi, k: 'alt' });
             const dest = String(r.dest || '').slice(0, 4);
             const gs = Math.round(Math.hypot(r.vx || 0, r.vy || 0));
             yy += lh; g.fillText(`${dest.padEnd(4)} ${gs ? String(gs).padStart(3, '0') : ''}`, lx, yy);
@@ -2652,8 +2947,11 @@
             renderGfx(); drawGpd();
             return;
         }
+        // The data block's altitude: a left click opens the Altitude Menu (5.3.5.2).
+        const af = d.btn === 0 && (gpd.hits || []).find((h) => h.k === 'alt' && mx >= h.x - 2 && mx <= h.x + h.w + 2 && my >= h.y && my <= h.y + h.h);
+        if (af && aclRows.get(af.gufi)) { selected = { list: 'acl', gufi: af.gufi }; renderAcl(); gpdMenu(); drawGpd(); openPm('alt', aclRows.get(af.gufi), 'acl'); return; }
         let hit = null, best = 12 * 12;
-        for (const h of gpd.hits || []) { const dd = (h.x - mx) ** 2 + (h.y - my) ** 2; if (dd < best) { best = dd; hit = h; } }
+        for (const h of gpd.hits || []) { if (h.k) continue; const dd = (h.x - mx) ** 2 + (h.y - my) ** 2; if (dd < best) { best = dd; hit = h; } }
         if (!hit) return;
         if (d.btn === 0) { selected = selected && selected.gufi === hit.gufi ? null : { list: 'acl', gufi: hit.gufi }; renderAcl(); gpdMenu(); drawGpd(); }
         else if (d.btn === 1) gpdShow(hit.gufi, 'all');
@@ -3113,7 +3411,7 @@
                 if (ev.button > 1) return;
                 toggleStation(kind, id); pop.remove();
             });
-            v.appendChild(pop);
+            v.appendChild(pop); placePop(pop, v, r);
         });
     }
     document.addEventListener('mousedown', (e) => {
@@ -3305,7 +3603,7 @@
             else sigAck([id]);
             pop.remove();
         });
-        sigV.appendChild(pop);
+        sigV.appendChild(pop); placePop(pop, sigV, r);
     });
     sigV.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousedown', (e) => {
@@ -3342,6 +3640,15 @@
         const key = { cancel: (n) => n.end || '', eff: (n) => n.start || n.issued || '', exp: (n) => (n.perm ? '9' : n.end || '9'),
             loc: (n) => n.loc || n.icao || '', id: (n) => n.id || '', type: (n) => n.cls || '' }[S.not.sort] || ((n) => n.id || '');
         return items.sort((a, b) => String(key(a)).localeCompare(String(key(b))) || String(a.id).localeCompare(String(b.id)));
+    }
+    // 8.1.2 NOTE: pop-up picks sit right of the entry, else left of it, and move up to stay on
+    // the screen. pop is already in view v; r is the entry's rectangle.
+    function placePop(pop, v, r) {
+        const vr = v.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+        const right = Math.min(r.right, vr.right) + 2;
+        const x = right + pw <= window.innerWidth ? right : Math.max(0, r.left - pw - 2);
+        const y = Math.max(0, Math.min(r.top, window.innerHeight - ph));
+        pop.style.left = (x - vr.left) + 'px'; pop.style.top = (y - vr.top) + 'px';
     }
     function notButton() {
         const items = WXS.not || [];
@@ -3482,7 +3789,7 @@
             else notAck([id]);
             pop.remove();
         });
-        notV.appendChild(pop);
+        notV.appendChild(pop); placePop(pop, notV, r);
     });
     notV.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousedown', (e) => {
@@ -3639,7 +3946,7 @@
             if (a.dataset.a === 'del') giDelete([id]);
             pop.remove();
         });
-        giV.appendChild(pop);
+        giV.appendChild(pop); placePop(pop, giV, r);
     });
     giV.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousedown', (e) => {
@@ -3745,6 +4052,8 @@
     const wcv = document.createElement('canvas');
     windBody.appendChild(wcv);
     const wind = { recenter: false, P: null, inv: null };
+    // 7.3.3: the cursor is an X while a new center is picked.
+    const XCUR = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15"><path d="M2 2L13 13M13 2L2 13" stroke="white" stroke-width="1.5"/></svg>') + '") 7 7, crosshair';
     function windOld() {
         const w = WXS.wind;
         if (WXS.windOk === false) return true;
@@ -3832,9 +4141,11 @@
             if (v === '') return;
             if (!/^\d{1,3}$/.test(v)) { inp.value = ''; return; }
             const n = Math.min(590, +v);
-            setAlt(ALT_BTNS.reduce((best, a) => Math.abs(a - n) < Math.abs(best - n) ? a : best, 0));
+            setAlt(windRound(n));
         });
     }
+    // 16.7 b: to the nearest button, a value at the halfway point up; 591-999 is 590.
+    const windRound = (n) => ALT_BTNS.reduce((best, v) => Math.abs(v - n) <= Math.abs(best - n) ? v : best, ALT_BTNS[0]);
     function setAlt(a) { S.wind.alt = a; save(); altMenu(); windInd(); drawWind(); }
     altEl.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return;
@@ -3869,7 +4180,7 @@
             wcv.width = Math.round(w * dpr); wcv.height = Math.round(h * dpr);
             wcv.style.width = w + 'px'; wcv.style.height = h + 'px';
         }
-        wcv.style.cursor = wind.recenter ? 'crosshair' : 'default';
+        wcv.style.cursor = wind.recenter ? XCUR : 'default';
         const g = wcv.getContext('2d');
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
@@ -3919,6 +4230,11 @@
                 g.fillText(String(v.spd), x, y + 14);
             }
             g.textAlign = 'left';
+        }
+        // 7.3.3: while Recenter is armed a crosshair marks the current center.
+        if (wind.recenter) {
+            g.strokeStyle = '#e6e6e6'; g.lineWidth = 1;
+            g.beginPath(); g.moveTo(w / 2 - 12, h / 2); g.lineTo(w / 2 + 12, h / 2); g.moveTo(w / 2, h / 2 - 12); g.lineTo(w / 2, h / 2 + 12); g.stroke();
         }
         if (!drawn) {
             g.fillStyle = PAL.yellow; g.font = 'bold 28px ' + fam; g.textAlign = 'center';
@@ -4251,14 +4567,14 @@
     // Keyboard shortcuts, TI 6110.101 ch. 16. Each is typed as UU, a space, then the rest.
     function uuCommand(a) {
         const [x, y] = a;
-        if (!x) return err('FORMAT');
+        if (!x) { showRaise('acl'); return ok(); }                                              // 16.1: UU alone
         if (a.length === 1 && x === 'A') { showRaise('acl'); return ok(); }                     // 16.1
         if (a.length === 1 && x === 'D') { showRaise('dep'); return ok(); }                     // 16.4
         if (a.length === 1 && x === 'G') { showRaise('gpd'); drawGpd(); return ok(); }          // 16.5
         if (x === 'W' && a.length <= 2) {                                                        // 16.7
             if (y && !/^\d{3}$/.test(y)) return err('FORMAT');
             showRaise('wind'); openWind();
-            if (y) setAlt(ALT_BTNS.reduce((best, v) => Math.abs(v - +y) < Math.abs(best - +y) ? v : best, ALT_BTNS[0]));
+            if (y) setAlt(windRound(+y));
             return ok();
         }
         if (a.length === 1 && x === 'P') {                                                       // 16.8

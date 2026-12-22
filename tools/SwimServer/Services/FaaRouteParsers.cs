@@ -432,6 +432,40 @@ static class FaaRouteParsers
         return Hit(rr.Origins, orig, centerOf) && Hit(rr.Dests, dest, centerOf);
     }
 
+    /// <summary>The reroute TMI ids a flight is assigned, from SFDPS's <c>TMI_IDS</c>
+    /// ("RRDCC02401-": RR, then the advisory's TMI ID RRDCC024, then two more digits). Measured
+    /// live 2026-12-22: the ids name today's ATCSCC reroute advisories by their TMI ID.</summary>
+    public static IEnumerable<string> AssignedReroutes(string? tmiIds)
+    {
+        if (string.IsNullOrWhiteSpace(tmiIds)) yield break;
+        foreach (var t in tmiIds.Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var m = AssignedRe.Match(t.ToUpperInvariant());
+            if (m.Success) yield return m.Groups[1].Value;
+        }
+    }
+    static readonly Regex AssignedRe = new(@"^(RR[A-Z]{3}\d{3})", RegexOptions.Compiled);
+
+    /// <summary>The advisory's route for one city pair, with its required (protected) part: the
+    /// row whose ORIG and DEST cells name the flight's airports or centers, or an origin segment
+    /// joined to a destination segment (the shared fix written once). Null when no row fits.</summary>
+    public static (string route, string? required)? RouteFor(FaaReroute rr, string? orig, string? dest, Func<string, string?> centerOf)
+    {
+        static List<string> Cell(string? c) => (c ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        bool Fits(string? cell, string? apt) => cell is null || Hit(Cell(cell), apt, centerOf);
+        foreach (var l in rr.Routes)
+            if (l.Kind == "full" && Fits(l.Orig, orig) && Fits(l.Dest, dest)) return (l.Text, l.Required);
+        var o = rr.Routes.FirstOrDefault(l => l.Kind == "orig" && Fits(l.Orig, orig));
+        var d = rr.Routes.FirstOrDefault(l => l.Kind == "dest" && Fits(l.Dest, dest));
+        if (o is null && d is null) return null;
+        if (o is null) return (d!.Text, d.Required);
+        if (d is null) return (o.Text, o.Required);
+        var a = o.Text.Split(' ');
+        var b = d.Text.Split(' ');
+        var joined = a[^1] == b[0] ? string.Join(' ', a.Concat(b.Skip(1))) : o.Text + " " + d.Text;
+        return (joined, o.Required ?? d.Required);
+    }
+
     static bool Hit(List<string> list, string? apt, Func<string, string?> centerOf)
     {
         if (list.Count == 0) return true;

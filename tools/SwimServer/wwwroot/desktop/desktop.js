@@ -26,6 +26,7 @@
     const P = (o) => ({ kind: 'product', ...o });
     const W = (o) => ({ kind: 'web', ...o });
     const TMU = (k, name, o) => ({ kind: 'tmu', k: 'ws-' + k, name, ws: k, icon: 'wsicon', ...o });
+    const DOC = { icon: 'doc' };   // the workstation's web pages (reports, advisories), not X programs
     const GROUPS = [
         { name: 'Scopes', apps: [
             P({ k: 'eram', name: 'ERAM', icon: 'scope eram', picker: '/eram', desc: 'En route center radar for any ARTCC sector' }),
@@ -34,7 +35,7 @@
             P({ k: 'asdex', name: 'ASDE-X', icon: 'scope asdex', picker: '/asdex', desc: 'Airport surface radar' }),
         ] },
         { name: 'Traffic Management', apps: [
-            TMU('webtop', 'TMU Workstation', { k: 'tmu', desc: 'The thin client webtop: start the TSD and FSM. TBFM, TFDM and the reports are in this menu' }),
+            TMU('webtop', 'Thin Client Webtop', { k: 'tmu', icon: 'web', desc: 'The Secure Global Desktop webtop: start, suspend and end the TSD and FSM' }),
             P({ k: 'tmutab', name: 'TMU Workstation in Its Own Tab', icon: 'wsicon', url: '/tfm/ws', desc: 'The workstation as a full desktop of its own' }),
             '-',
             TMU('tsd', 'Traffic Situation Display'), TMU('fsm', 'Flight Schedule Monitor'), TMU('monitor', 'NAS Monitor'),
@@ -43,8 +44,9 @@
             TMU('tgui', 'TBFM Timeline GUI (TGUI)...'), TMU('pgui', 'TBFM Planview GUI (PGUI)...'), TMU('tbfmboard', 'TBFM Arrival Board...'),
             TMU('tfdm', 'TFDM Surface Manager...'),
             '-',
-            TMU('advzy', 'ATCSCC Advisories'), TMU('rtfsa', 'RT-FSA'), TMU('report', 'Metering Report'), TMU('accuracy', 'Prediction Accuracy'),
-            TMU('prd', 'Preferred Route Check'), TMU('poet', 'Post-Ops (POET)'), TMU('dvrec', 'Diversion Recovery'),
+            TMU('advzy', 'ATCSCC Advisories', DOC), TMU('rtfsa', 'RT-FSA', DOC), TMU('report', 'Metering Report', DOC),
+            TMU('accuracy', 'Prediction Accuracy', DOC), TMU('review', 'Demand vs. Capacity Review', DOC),
+            TMU('prd', 'Preferred Route Check', DOC), TMU('poet', 'Post-Ops (POET)'), TMU('dvrec', 'Diversion Recovery', DOC),
         ] },
         { name: 'Tower', apps: [
             P({ k: 'fdio', name: 'FDIO', icon: 'tool', url: '/fdio', desc: 'Flight strip printer and FDIO terminal' }),
@@ -76,11 +78,18 @@
     ];
     const APPS = {};
     GROUPS.forEach(g => g.apps.forEach(a => { if (a !== '-') APPS[a.k] = a; }));
-    const ON_DESKTOP = ['eram', 'edst', 'stars', 'asdex', 'tmu', 'fdio', 'track', 'table', 'nas', 'airport'];
+    const ON_DESKTOP = ['eram', 'edst', 'stars', 'asdex', 'folder:tmu', 'fdio', 'track', 'table', 'nas', 'airport'];
     // Down the right edge (user 12-21): the research pages, then a folder for the odds and ends
     // (user: "for the more random ones we can have them in a folder"). '|' starts a new column.
+    // The TMU Workstation icon is a folder of every workstation tool (user 12-22: "more than that
+    // default page, maybe like a folder with all the tools inside"); the webtop is one item in it.
     const FOLDERS = {
         tools: { name: 'Other Tools', apps: ['scratch', 'incidents', 'sectors', 'heatmap', 'tdls', 'itws', 'api'] },
+        tmu: {
+            name: 'TMU Workstation', icon: 'folder tmu', w: 640, h: 470,
+            desc: 'Every TMU workstation tool: TSD, FSM, TBFM, TFDM and the TFM reports',
+            apps: GROUPS.find(g => g.name === 'Traffic Management').apps.filter(a => a !== '-').map(a => a.k),
+        },
     };
     const ON_DESKTOP_RIGHT = ['airlines', 'airports', 'aircraft', 'dispatch', 'folder:tools'];
 
@@ -471,7 +480,8 @@
     // ── Desktop launchers ──────────────────────────────────────────────────
     // A desktop folder: a file-manager window of launchers, one per folder.
     function folderApp(f) {
-        return { k: 'folder:' + f, name: FOLDERS[f].name, icon: 'folder', desc: 'A folder of the smaller tools', folder: f };
+        const d = FOLDERS[f];
+        return { k: 'folder:' + f, name: d.name, icon: d.icon || 'folder', desc: d.desc || 'A folder of the smaller tools', folder: f };
     }
     function openFolder(f) {
         const def = FOLDERS[f];
@@ -487,7 +497,7 @@
         const view = body.querySelector('.fmview');
         for (const k of def.apps) view.appendChild(launcher(APPS[k], view));
         view.addEventListener('pointerdown', e => { if (e.target === view) view.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); });
-        place(w, 470, 300);
+        place(w, def.w || 470, def.h || 300);
         paint(w); focus(w);
     }
     function launcher(a, scope) {

@@ -4005,21 +4005,50 @@
         g.hidden = !g.hidden; v.hidden = g.hidden;
         if (!g.hidden) { v.style.zIndex = ++zTop; mcaRaPlace(); }
     }
-    // View menus: MCA has PA LINES, WIDTH (30 or 50), FONT, BRIGHT (Fig 1-16); RA has WIDTH
-    // (25 or 50), FONT, BRIGHT and CLEAR (Fig 1-18).
+    // View menus (Figs 1-16, 1-18): a gray header with the view name and X, then one green row per
+    // setting; RA ends with CLEAR on black. WIDTH switches 30/50 (MCA) or 25/50 (RA); PA LINES,
+    // FONT 1-3 and BRIGHT 0-100 (steps of 2) go down on a left click and up on a middle click
+    // (1.2.6.2-1.2.6.3).
+    let mrMenu = null;
+    function mcaRaMenuClose() { if (mrMenu) mrMenu.remove(); mrMenu = null; }
     function mcaRaMenu(id, e) {
+        mcaRaMenuClose();
         const c = id === 'mca' ? S.mcaV : S.raV;
-        const set = (k, val) => () => { c[k] = val; save(); mcaRaStyle(); };
-        const step = (k, lo, hi, d) => () => { c[k] = Math.max(lo, Math.min(hi, c[k] + d)); save(); mcaRaStyle(); };
-        const widths = id === 'mca' ? [30, 50] : [25, 50];
-        const items = [];
-        if (id === 'mca') items.push({ label: `PA LINES ${c.paLines}  +`, act: step('paLines', 2, 30, 1) }, { label: `PA LINES ${c.paLines}  -`, act: step('paLines', 2, 30, -1) });
-        items.push(...widths.map((w) => ({ label: `WIDTH ${w}`, on: c.width === w, act: set('width', w) })),
-            { label: `FONT ${c.font}  +`, act: step('font', 1, 3, 1) }, { label: `FONT ${c.font}  -`, act: step('font', 1, 3, -1) },
-            { label: `BRIGHT ${c.bright}  +`, act: step('bright', 0, 100, 2) }, { label: `BRIGHT ${c.bright}  -`, act: step('bright', 0, 100, -2) });
-        if (id === 'ra') items.push('-', { label: 'CLEAR', act: () => raShow([]) });
-        openMenu({ getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY }) }, id === 'mca' ? 'MCA' : 'RA', items);
+        const ws = id === 'mca' ? [30, 50] : [25, 50];
+        const rows = () => {
+            const out = [];
+            if (id === 'mca') out.push({ label: `PA LINES ${c.paLines}`, step: (d) => { c.paLines = Math.max(2, Math.min(30, c.paLines + d)); } });
+            out.push({ label: `WIDTH ${c.width}`, step: () => { c.width = c.width === ws[0] ? ws[1] : ws[0]; } },
+                { label: `FONT ${c.font}`, step: (d) => { c.font = Math.max(1, Math.min(3, c.font + d)); } },
+                { label: `BRIGHT ${c.bright}`, step: (d) => { c.bright = Math.max(0, Math.min(100, c.bright + 2 * d)); } });
+            if (id === 'ra') out.push({ label: 'CLEAR', clear: true, step: () => raShow([]) });
+            return out;
+        };
+        const m = document.createElement('div');
+        m.className = 'mrmenu';
+        const draw = () => {
+            m.innerHTML = `<div class="mrt"><span>${id === 'mca' ? 'MCA' : 'RA'}</span><span class="mrx">X</span></div>` +
+                rows().map((r, i) => `<div class="mrr${r.clear ? ' clr' : ''}" data-i="${i}">${r.label}</div>`).join('');
+        };
+        draw();
+        const act = (ev, d) => {
+            ev.preventDefault(); ev.stopPropagation();
+            if (ev.target.closest('.mrx')) { mcaRaMenuClose(); return; }
+            const row = ev.target.closest('.mrr');
+            if (!row) return;
+            rows()[+row.dataset.i].step(d);
+            save(); mcaRaStyle(); draw();
+        };
+        m.addEventListener('mousedown', (ev) => { ev.stopPropagation(); if (ev.button === 1) ev.preventDefault(); });
+        m.addEventListener('click', (ev) => act(ev, -1));
+        m.addEventListener('auxclick', (ev) => { if (ev.button === 1) act(ev, 1); });
+        document.body.appendChild(m);
+        mrMenu = m;
+        const r = m.getBoundingClientRect();
+        m.style.left = Math.max(0, Math.min(innerWidth - r.width, e.clientX)) + 'px';
+        m.style.top = Math.max(0, Math.min(innerHeight - r.height, e.clientY)) + 'px';
     }
+    document.addEventListener('mousedown', (ev) => { if (mrMenu && !mrMenu.contains(ev.target)) mcaRaMenuClose(); });
 
     // One message at a time; a new one replaces it and raises the view. It shows 4 to 10 lines,
     // then scrolls, up to 300 lines (1.2.6.3).

@@ -404,9 +404,11 @@ body.tb-bottom #desk { top: 0; bottom: var(--tbh, 50px); }
 .view.mcav, .view.rav { z-index: 99000 !important; }
 .mcav .mca-cursor { color: #fff; }
 .gpd .vmenu { font-size: 12px; }
-.gpd .gmrow { gap: 2px; }
-.gpd .gmrow .mb { padding: 0 3px; }
-.gpd .ftt { width: 160px; }
+.gpd .gmrow { gap: 1px; flex-wrap: nowrap; white-space: nowrap; }
+/* Fig 5-2: each menu row stays one row, so the view is never narrower than its first row. */
+.view.gpd:not(.windv) { min-width: 600px; }
+.gpd .gmrow .mb { padding: 0 2px; }
+.gpd .ftt { width: 100px; }
 
 /* Flight Plan / Amendment / Equipment Templates (Figs 3-44, 3-45, 3-50..3-53). */
 .view.fixed .vbody { white-space: normal; overflow: visible; padding: 6px 10px 8px; }
@@ -504,3 +506,11 @@ body.tb-bottom #desk { top: 0; bottom: var(--tbh, 50px); }
 .pmin:focus, .rmin:focus { outline: none; }
 .pmin::selection { background: #d0d4d7; color: #000; }
 .rmin::selection { background: #fff; color: #000; }
+
+/* MCA and RA view menus (TI 6110.101 Figs 1-16, 1-18): gray header with X, green rows, CLEAR black. */
+.mrmenu { position: fixed; z-index: 100000; background: #000; font-family: var(--tbfont); font-size: 15px; color: #fff; user-select: none; min-width: 13ch; }
+.mrmenu .mrt { display: flex; background: #808080; color: #fff; }
+.mrmenu .mrt span:first-child { flex: 1; padding: 2px 8px; }
+.mrmenu .mrx { padding: 2px 8px; border-left: 2px solid #000; cursor: pointer; }
+.mrmenu .mrr { background: #008000; padding: 3px 8px; margin-top: 3px; cursor: pointer; }
+.mrmenu .mrr.clr { background: #000; }

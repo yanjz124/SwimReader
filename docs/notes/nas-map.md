@@ -28,6 +28,13 @@ gets only what is inside it, and of that only what moved.
 `NasView` holds all of this, separate from the socket, because every rule in it fails silently.
 Eight mutations, all caught.
 
+**One tick at a time.** `System.Threading.Timer` callbacks overlap when one outlasts the 2 s period,
+which every Pi stall causes. Two broadcasts then write one client's `NasView` from two threads, and
+the most likely reading of the 240 `[NAS-WS] ... Index was outside the bounds of the array` lines
+seen in 12 minutes on 2026-12-22 is a dictionary corrupted that way, failing on every later tick.
+The timer now skips a tick while one is running, and a client whose diff throws is reset to a fresh
+snapshot.
+
 ## The canvas rides the map pane
 `NasCanvas` does what `L.Renderer` does for Leaflet's own vector layers: targets are drawn in
 **layer** coordinates, so the pane's CSS transform carries them during a drag at zero cost, and a

@@ -1574,14 +1574,23 @@ var tfdmQueueSampleTimer = new Timer(_ => { try { tfdm.SampleQueues(); } catch (
 // looking at should not be built. NAS_FUSION_MS tunes it; 0 disables the timer entirely (a
 // request then still gets a synchronous pass).
 var nasFusionMs = int.TryParse(Environment.GetEnvironmentVariable("NAS_FUSION_MS"), out var nfm) ? nfm : 2000;
+// Timer callbacks overlap when one runs longer than the period, which is what a stalled Pi does.
+// Overlapping passes queue up behind each other, and overlapping broadcasts write one client's
+// NasView from two threads, which corrupts it for good. So a tick that finds one running is skipped.
+int nasTickBusy = 0;
 var nasFusionTimer = nasFusionMs > 0
     ? new Timer(_ =>
         {
-            // The pass first, then the broadcast, on one timer and in this order: the stream
-            // diffs against the snapshot the pass just built, so splitting them across two
-            // timers would hand every client a picture one tick stale half the time.
-            try { serverCtx.Nas.Tick(); } catch (Exception ex) { Console.WriteLine($"[NAS] pass failed: {ex.Message}"); }
-            try { serverCtx.NasStream.Tick(); } catch (Exception ex) { Console.WriteLine($"[NAS] broadcast failed: {ex.Message}"); }
+            if (Interlocked.CompareExchange(ref nasTickBusy, 1, 0) != 0) return;
+            try
+            {
+                // The pass first, then the broadcast, on one timer and in this order: the stream
+                // diffs against the snapshot the pass just built, so splitting them across two
+                // timers would hand every client a picture one tick stale half the time.
+                try { serverCtx.Nas.Tick(); } catch (Exception ex) { Console.WriteLine($"[NAS] pass failed: {ex.Message}"); }
+                try { serverCtx.NasStream.Tick(); } catch (Exception ex) { Console.WriteLine($"[NAS] broadcast failed: {ex.Message}"); }
+            }
+            finally { Volatile.Write(ref nasTickBusy, 0); }
         },
         null, TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(nasFusionMs))
     : null;

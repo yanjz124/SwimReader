@@ -1,0 +1,36 @@
+/* Prediction accuracy (/tbfm/accuracy, /tbfm/{apt}/accuracy). Loaded after report.css.
+   The three series colors were checked for color-blind separation on each surface. */
+:root { --ac-sta: #3987e5; --ac-eta: #d95926; --ac-tfms: #199e70; --ac-ink: #aaa; --ac-surface: #0a0a0a; --ac-tip: #1a1a1a; --ac-edge: #444; }
+html.gtk { --ac-sta: #2a78d6; --ac-eta: #eb6834; --ac-tfms: #1baf7a; --ac-ink: var(--g-fg2); --ac-surface: var(--g-base); --ac-tip: var(--g-base); --ac-edge: var(--g-dark); }
+html.gtk.gtk-dark { --ac-sta: #3987e5; --ac-eta: #d95926; --ac-tfms: #199e70; }
+
+.panel.wide { grid-column: 1 / -1; }
+.panel .cap { font-size: 11px; color: #888; padding: 0 0 8px; line-height: 1.5; }
+.linewrap { position: relative; max-width: 900px; }
+.linewrap svg.chart { touch-action: pan-y; }
+svg.chart .ln { fill: none; stroke-width: 2; stroke-linejoin: round; }
+svg.chart .dot { stroke: var(--ac-surface); stroke-width: 2; }
+svg.chart .cross { stroke: var(--ac-ink); stroke-width: 1; }
+svg.chart .unit { fill: #666; font-size: 10px; font-family: inherit; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 11px; color: var(--ac-ink); padding-bottom: 6px; }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.tip { position: absolute; top: 0; pointer-events: none; background: var(--ac-tip); border: 1px solid var(--ac-edge);
+       font-size: 11px; line-height: 1.6; padding: 5px 8px; white-space: nowrap; color: var(--ac-ink); z-index: 2; }
+.tip b { color: inherit; }
+svg.chart rect.bar.mid { fill: #44aa44; }
+svg.chart rect.bar.mid:hover { fill: #66cc66; }
+html:not(.gtk) .toggle button { background: none; border: 0; color: #888; font: inherit; padding: 0; margin-right: 12px; cursor: pointer; }
+html:not(.gtk) .toggle button.on { color: #cccc44; }
+.scrollx { overflow-x: auto; }
+
+html.gtk .panel .cap, html.gtk .panel .hint { color: var(--g-fg2); font: 11px 'DejaVu Sans', Verdana, sans-serif; }
+html.gtk svg.chart .grid line { stroke: var(--g-line); }
+html.gtk svg.chart .axis text, html.gtk svg.chart .unit { fill: var(--g-fg2); }
+html.gtk svg.chart rect.bar, html.gtk .hbar { fill: var(--g-sel); background: var(--g-sel); }
+html.gtk svg.chart rect.bar.mid { fill: var(--g-ok); }
+html.gtk table.kv th.num, table.kv th.num { text-align: right !important; }
+html.gtk table.kv th { color: var(--g-fg2); border-bottom-color: var(--g-edge); }
+html.gtk table.kv td { border-bottom-color: var(--g-line); }
+html.gtk .toggle button { padding: 3px 10px; margin-right: 4px; }
+html.gtk .toggle button.on { background: var(--g-btn-on) !important; border-color: var(--g-sel-edge) !important; font-weight: bold; }
+html.gtk .panel { border-color: var(--g-edge); }

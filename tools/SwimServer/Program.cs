@@ -1594,7 +1594,9 @@ var flowTimer = new Timer(_ =>
     try
     {
         var now = DateTime.UtcNow;
-        flowRecorder.Tick(tbfm.OutcomeSamples(now), now);
+        var etas = PredictionReport.TfmsEtas(tfms.AllFlightRecords(), now);
+        flowRecorder.Tick(tbfm.OutcomeSamples(now), now, (aid, apt) =>
+            etas.TryGetValue(PredictionReport.EtaKey(aid, apt), out var e) ? e : null);
         if (++flowTicks % 10 == 0) SaveFlowPending();
         if (flowTicks % 1440 == 1) flowRecorder.Prune(now);
     }

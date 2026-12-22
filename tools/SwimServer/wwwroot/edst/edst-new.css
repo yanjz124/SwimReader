@@ -1,0 +1,110 @@
+/* "New" look: vEDST's styling (github.com/vFlightDataSystems/VATSIM_EDST_frontend, src/css,
+   GPL-3.0; owner 2026-12-22: vEDST is the current EDST, so where it differs from TI 6110.101 it
+   wins in this look). "Old" is the TI 6110.101 figures (edst.css alone). Applied by the vedst
+   class on <html>; the choice is on the sign-on screen and in Tools > Options. */
+html.vedst {
+  /* colors.css: the 0xAD brightness palette. */
+  --fg: #adadad;
+  --dim: #707070;
+  --gray: #707070;
+  --box: #adadad;
+  --rule: #252525;
+  --cyan: #008585;          /* focused title bar */
+  --menuTitle: #888888;
+  --cyanText: #00adad;
+  --cyanBox: #00adad;
+  --title-off: #888888;
+  --tan: #e3cfb4;           /* posting-area separator */
+  --yellow: #adad00;
+  --red: #ad0000;
+  --orange: #ad5700;
+  --overdue: #ad5700;
+  --brown: #695547;
+  --green: #00ad00;
+  --btn: #888888;
+  --kept: #888888;
+  --fs: 17px;
+}
+html.vedst body { background: #000; }
+
+/* Toolbar (edst.module.scss .headerCol button): 7ch by 2em, one grey rule, grey text, a shown
+   view filled #595959, a disabled one #707070. */
+html.vedst .toolbar { font-size: 17px; --tbw: 7ch; gap: 1px; padding: 1px; }
+html.vedst .tbrow { gap: 2px; }
+html.vedst .tbrow.r2 { padding-left: calc(7.4ch + 4px); }
+html.vedst .tb { border: 1px solid #adadad; color: #adadad; height: 2em; line-height: 0.95em; padding: 0; text-align: center; }
+html.vedst .tb.shown, html.vedst .tb.on { background: #595959; }
+html.vedst .tb.alert { color: var(--yellow); border-color: var(--yellow); }
+html.vedst .tb.na { color: #707070; border-color: #707070; }
+html.vedst .tb:hover { outline: none; border-color: #f0f0f0; }
+html.vedst .tb.clock { border: 0; font-size: 20px; line-height: 2em; }
+html.vedst .tb.arrow { width: 2ch; font-size: 17px; line-height: 2em; }
+html.vedst .tb.more { width: 7ch; }
+
+/* Views (floatingWindow .resizable): a 3 px #888 frame inside a 1 px #adadad outline. */
+html.vedst .view { border: 3px solid #888; outline: 1px solid #adadad; color: #adadad; }
+/* Title bar (windowTitleBar.module.scss): 24 px, bevelled #888 blocks (#008585 with focus),
+   black 18 px text spaced 12 px apart; a bar glyph left, a small and a large square right. */
+html.vedst .vtitle { height: 24px; font-size: 18px; background: #000; gap: 0; }
+html.vedst .vtitle > :is(.min, .tt, .icn, .max) { height: 24px; background: #888; color: #000;
+  border-style: solid; border-width: 1px; border-color: #adadad #575757 #575757 #adadad !important; }
+html.vedst .view.focus .vtitle > :is(.min, .tt, .icn, .max) { background: #008585; border-color: #adadad #005757 #005757 #adadad !important; }
+html.vedst .vtitle .tt { display: flex; justify-content: center; align-items: center; word-spacing: 12px; }
+html.vedst .vtitle .min { font-size: 0; position: relative; }
+html.vedst .vtitle .min::before { content: ""; position: absolute; left: 7px; top: 9px; width: 8px; height: 3px;
+  background: inherit; border: 1px solid; border-color: #adadad #575757 #575757 #adadad; }
+html.vedst .vtitle .icn::before { width: 3px; height: 3px; border-radius: 0; background: inherit;
+  border: 1px solid; border-color: #adadad #575757 #575757 #adadad; }
+html.vedst .vtitle .max::before { width: 8px; height: 8px; background: inherit; border: 1px solid;
+  border-color: #575757 #adadad #adadad #575757; }
+html.vedst .vtitle .min:hover, html.vedst .vtitle .max:hover, html.vedst .vtitle .icn:hover { background: #888; filter: brightness(1.2); }
+
+/* Menu bar and buttons (button.module.scss .innerButton): a 2 px bevel #888 over #575757, grey
+   text, the selected one filled grey with black text. */
+html.vedst .vmenu, html.vedst .vaf, html.vedst .vhead { border-bottom-color: #adadad; }
+html.vedst .mb, html.vedst .pb, html.vedst .menu .mok, html.vedst .menu .mexit {
+  color: #adadad; border: 2px solid; border-color: #888 #575757 #575757 #888; padding: 0 4px; }
+html.vedst .mb.off, html.vedst .pb.off { color: #707070; }
+html.vedst .pb.on { background: #adadad; color: #000; border-color: #575757 #888 #888 #575757; }
+html.vedst .mb:not(.off):hover, html.vedst .pb:not(.off):hover, html.vedst .menu .mok:hover, html.vedst .menu .mexit:hover {
+  outline: 1px solid #f0f0f0; }
+html.vedst .vaf input, html.vedst .line2 input { color: #adadad; border: 1px solid #adadad; }
+
+/* Rows (table.module.scss): grey text, the posting separator 2 px tan, rules #252525, hover
+   borders #f0f0f0, a selected field filled grey with black text. */
+html.vedst .sep-special { border-top-width: 2px; }
+html.vedst .sep-manual { border-top-width: 2px; border-bottom-width: 2px; }
+html.vedst .row .sel, html.vedst .row .id.sel { background: #adadad; color: #000; }
+html.vedst .rt .ho { color: var(--cyanText); }
+html.vedst .ab { border-color: #6d6d6d #575757 #575757 #6d6d6d; }
+
+/* Menus (optionMenu.module.scss): a bevelled #888 header with black text (#008585 with focus),
+   grey items, the selected one filled grey. */
+html.vedst .menu { border: 1px solid #414141; color: #adadad; }
+html.vedst .menu .mt { background: #888; color: #000; font-weight: normal;
+  border: 1px solid; border-color: #adadad #575757 #575757 #adadad; }
+html.vedst .menu .mi:hover { outline-color: #f0f0f0; }
+html.vedst .menu .mi.on { background: #adadad; color: #000; }
+html.vedst .menu .mi.off { color: #707070; }
+html.vedst .menu .msep { border-top-color: #adadad; }
+/* Plan Options menus as views (movableMenu.module.scss): #707070 body text #d6d6d6, a grey
+   header with an #adad00 corner triangle. */
+html.vedst .view.menuv { border: 1px solid #adadad; outline: 0; }
+html.vedst .view.menuv .vtitle > :is(.min, .tt, .icn, .max) { background: #707070 !important; }
+html.vedst .view.menuv .vtitle .tt { color: #d6d6d6; font-size: 16px; }
+html.vedst .view.menuv .vtitle { position: relative; }
+html.vedst .view.menuv .vtitle::before { content: ""; position: absolute; left: 0; top: 0; z-index: 1;
+  border-style: solid; border-width: 16px 16px 0 0; border-color: #adad00 transparent transparent transparent; }
+html.vedst .view.pmenu[data-kind] .vtitle > :is(.min, .tt, .icn, .max) { background: #707070 !important; }
+html.vedst .view.pmenu[data-kind] .vtitle .tt { color: #d6d6d6; font-weight: normal; }
+
+/* Text views (NOTAMS, SIGMETS, GI, WX, ALTIM): vEDST draws them with the same grey header. */
+html.vedst .view.small .vtitle { background: #575757; color: #adadad; }
+html.vedst .view.small .vtitle > :is(.min, .tt, .mm) { background: #575757 !important; border-color: #adadad !important; border-width: 1px; }
+html.vedst .view.small .vtitle .tt, html.vedst .view.small .vtitle .nfs,
+html.vedst .view.small .vtitle .mm, html.vedst .view.small .vtitle .min { color: #adadad; }
+html.vedst .view.small .vtitle .min { font-size: 17px; }
+html.vedst .view.small .vtitle .min::before { display: none; }
+
+/* Sign on. */
+html.vedst .signon .st { background: #008585; }

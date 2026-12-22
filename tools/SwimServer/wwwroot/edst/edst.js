@@ -32,6 +32,12 @@
         'ZLA', 'ZLC', 'ZMA', 'ZME', 'ZMP', 'ZNY', 'ZOA', 'ZOB', 'ZSE', 'ZTL'];
 
     const $ = (id) => document.getElementById(id);
+    // Old (TI 6110.101 figures) or New (vEDST, edst-new.css) look, one choice for the station.
+    // New by default: the owner calls vEDST the current EDST (2026-12-22).
+    const LOOK_KEY = 'edst.look';
+    const getLook = () => { try { return localStorage.getItem(LOOK_KEY) === 'old' ? 'old' : 'new'; } catch (e) { return 'new'; } };
+    const setLook = (v) => { try { localStorage.setItem(LOOK_KEY, v); } catch (e) { /* private window */ } };
+    document.documentElement.classList.toggle('vedst', getLook() === 'new');
     // Canvas text (GPD, Wind Grid) in the ERAM face, as vEDST draws its GPD.
     const cvFont = () => getComputedStyle(document.documentElement).getPropertyValue('--tbfont').trim() || 'monospace';
     const esc = SwimUtil.esc;
@@ -49,6 +55,8 @@
         }
         $('soSec').value = SEC || last.sec || '';
         $('soApts').value = APTS.join(' ') || last.apts || '';
+        $('soLook').value = getLook();
+        $('soLook').addEventListener('change', () => { setLook($('soLook').value); document.documentElement.classList.toggle('vedst', $('soLook').value === 'new'); });
         $('signon').hidden = false;
         $('soSec').focus();
         $('signonForm').addEventListener('submit', (e) => {
@@ -597,6 +605,9 @@
     }
     function optionsMenu(anchor) {
         openMenu(anchor, 'Options Menu', [
+            // Ours: the Old (manual) or New (vEDST) look; the page reloads to redraw in it.
+            { label: 'Display: New (vEDST)', check: true, on: getLook() === 'new', set: (v) => { setLook(v ? 'new' : 'old'); location.reload(); } },
+            '-',
             { label: 'Display Coordination Menu', check: true, off: true },
             { label: 'Track Delete', check: true, off: true },
             { label: 'IAFDOF Manual', check: true, on: S.acl.iafdof, set: (v) => { S.acl.iafdof = v; save(); renderAcl(); } },

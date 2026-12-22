@@ -1,5 +1,5 @@
 // Airport tab strip shared by the per-airport traffic-management pages: TBFM metering board,
-// TBFM timeline, TBFM metering report, demand chart, demand vs capacity review, ATCSCC advisories, EDCT compliance, preferred route check, TFDM departure queue and TFDM surface board, plus the TBFM TSD
+// TBFM timeline, TBFM metering report, prediction accuracy, demand chart, demand vs capacity review, ATCSCC advisories, EDCT compliance, preferred route check, TFDM departure queue and TFDM surface board, plus the TBFM TSD
 // (/tfm/tsd/{apt}). Styles are in shared/aptnav.css. Each page holds an
 // empty <nav class="aptnav" id="aptnav"> right under its header and calls
 // AptNav.render(airport, current) once it knows the airport (again if the airport changes).
@@ -11,6 +11,7 @@
         { key: 'tbfm',   label: 'METERING',  href: a => '/tbfm/' + a.toLowerCase() },
         { key: 'tgui',   label: 'TIMELINE',  href: a => '/tbfm/' + a.toLowerCase() + '/tgui' },
         { key: 'report', label: 'REPORT',    href: a => '/tbfm/' + a.toLowerCase() + '/report' },
+        { key: 'accuracy', label: 'ACCURACY', href: a => '/tbfm/' + a.toLowerCase() + '/accuracy' },
         { key: 'idst',   label: 'RELEASE',   href: a => '/tbfm/' + a.toLowerCase() + '/idst' },
         { key: 'demand', label: 'DEMAND',    href: a => '/tfm/demand?apt=' + encodeURIComponent(a) },
         { key: 'review', label: 'REVIEW',    href: a => '/tfm/review/' + a.toLowerCase() },

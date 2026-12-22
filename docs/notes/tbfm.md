@@ -426,6 +426,30 @@ date have no meter fix times, so the page falls back to the runway STA for them.
 count rules live in the page (`TguiModel.delayPeriods`, `countBins`, node-tested), because the
 threshold and closeout are each TGUI user's settings.
 
+## Prediction accuracy (`/tbfm/accuracy`, `/tbfm/{apt}/accuracy`)
+
+How close TBFM's runway STA and ETA and TFMS's ETA came to the actual landing. `PredictionReport`
+(`Services/PredictionReport.cs`, pure, pinned by `PredictionReportTests`) builds
+`/api/tbfm/accuracy[/{apt}]?days=` (1-30) from the same `flow-outcomes/` files as the metering
+report. No second recorder. Our own page, not a replica. `tbfm/report-ui.js` holds the table, panel
+and bar chart code both pages use.
+
+- **The landing time is TFMS's `runwayArrival`, and it is an actual.** Checked live 2026-12-22 over
+  12,340 TFMS flights: set on 939 of 940 COMPLETED flights and 1 of 4,620 ACTIVE ones, never in the
+  future. It is whole minutes. The airline's own on time (`airlineOnTime`) disagrees with it by up to
+  7 minutes at the 90th percentile and was not used.
+- **TBFM's last runway time is not scored.** TBFM keeps updating a flight through touchdown (at DFW,
+  372 of 664 landed flights still had a TBFM schedule after they were down), so the last value is close to an
+  observation. The metering report's "runway STA, last" row has that flaw; read it with care.
+- **`leads` on the outcome line** (from 2026-12-22): at 120, 90, 60, 45, 30, 20 and 10 minutes to go
+  by TBFM's own clock, `[taken, STA, ETA, TFMS ETA]` in seconds after `first`. It is taken within 5
+  minutes below the mark or not at all, so a flight first seen 40 minutes out has no 60-minute
+  prediction. Older lines have none, and TFMS's ETA was never recorded before it.
+- **TBFM and TFMS are scored on the same flights**: a mark counts only when all three times exist.
+- Some fields hardly ever freeze a schedule (ORD and JFK 0.2% of flights), so the page falls back to the
+  first STA there.
+- Errors over 2 hours are dropped as a wrong leg, and the number dropped is shown.
+
 ## Holding and landings seen on radar (`ArrivalWatch`, ported from vatflow)
 
 TBFM says how much hold it *assigned*; nothing said what the aircraft *flew*. `ArrivalWatch`

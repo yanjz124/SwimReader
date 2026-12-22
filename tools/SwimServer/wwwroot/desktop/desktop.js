@@ -43,7 +43,7 @@
             TMU('tgui', 'TBFM Timeline GUI (TGUI)...'), TMU('pgui', 'TBFM Planview GUI (PGUI)...'), TMU('tbfmboard', 'TBFM Arrival Board...'),
             TMU('tfdm', 'TFDM Surface Manager...'),
             '-',
-            TMU('advzy', 'ATCSCC Advisories'), TMU('rtfsa', 'RT-FSA'), TMU('report', 'Metering Report'),
+            TMU('advzy', 'ATCSCC Advisories'), TMU('rtfsa', 'RT-FSA'), TMU('report', 'Metering Report'), TMU('accuracy', 'Prediction Accuracy'),
             TMU('prd', 'Preferred Route Check'), TMU('poet', 'Post-Ops (POET)'), TMU('dvrec', 'Diversion Recovery'),
         ] },
         { name: 'Tower', apps: [

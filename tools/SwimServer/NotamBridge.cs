@@ -100,7 +100,8 @@ class NotamBridge
                 try { Prune(); if (_dirty) Save(); }
                 catch (Exception ex) { Console.Error.WriteLine("[NOTAM] cache save: " + ex.Message); }
             }
-        }) { IsBackground = true, Name = "NotamCache" }.Start();
+        })
+        { IsBackground = true, Name = "NotamCache" }.Start();
     }
 
     private void Save()

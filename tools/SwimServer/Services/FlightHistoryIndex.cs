@@ -94,7 +94,11 @@ static class FlightHistoryIndex
             }
             _lastUsed[date] = DateTime.UtcNow;
             EvictStale(keep: date);
-            return entries;
+            // AppendEntry adds to this list as flights purge, and callers enumerate it outside the
+            // lock: a purge landing mid-search threw "Collection was modified" and failed the whole
+            // search. A day that can still grow is handed out as a copy; finished days are not.
+            return string.CompareOrdinal(date, DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd")) >= 0
+                ? new List<IndexEntry>(entries) : entries;
         }
     }
 

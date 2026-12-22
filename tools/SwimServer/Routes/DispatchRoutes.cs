@@ -26,6 +26,23 @@ static class DispatchRoutes
             string? type, int? days, int? limit, HttpContext http) =>
         {
             var reveal = LaddService.Reveal(http);
+            // The page aborts a search it has given up on or replaced. Stop reading for it, or every
+            // abandoned search keeps the SD card busy and makes the next one slower still.
+            var gone = http.RequestAborted;
+            // Where a slow search spent its time: waiting for the day indexes (and their lock), reading
+            // records, looking up TDLS gates, or guessing arrival gates.
+            var total = System.Diagnostics.Stopwatch.StartNew();
+            var indexTime = new System.Diagnostics.Stopwatch();
+            var gateTime = new System.Diagnostics.Stopwatch();
+            var turnTime = new System.Diagnostics.Stopwatch();
+            using var timing = new OnDispose(() =>
+            {
+                if (total.Elapsed < SlowSearch) return;
+                var rest = total.Elapsed - indexTime.Elapsed - gateTime.Elapsed - turnTime.Elapsed;
+                Console.WriteLine($"[Dispatch] slow search {total.Elapsed.TotalSeconds:F1}s{(gone.IsCancellationRequested ? " (abandoned)" : "")}: " +
+                    $"index {indexTime.Elapsed.TotalSeconds:F1}, records {rest.TotalSeconds:F1}, " +
+                    $"TDLS gates {gateTime.Elapsed.TotalSeconds:F1}, arrival gates {turnTime.Elapsed.TotalSeconds:F1}");
+            });
             var dir = ctx.HistoryDir;
             if (!Directory.Exists(dir)) return Results.Json(Array.Empty<object>(), ctx.JsonOpts);
 
@@ -52,12 +69,16 @@ static class DispatchRoutes
             foreach (var date in dates)
             {
                 if (results.Count >= cap) break;
+                if (gone.IsCancellationRequested) return Results.Empty;
+                indexTime.Start();
                 var index = FlightHistoryIndex.GetOrBuild(dir, date!);
+                indexTime.Stop();
 
                 var candidates = index.Where(e =>
                     (orig.Length == 0 || AirportMatch(e.Origin, orig)) &&
                     (dest.Length == 0 || AirportMatch(e.Destination, dest)) &&
                     (air.Length == 0 || e.Callsign.StartsWith(air, StringComparison.OrdinalIgnoreCase)) &&
+                    (acType.Length == 0 || e.AircraftType.Contains(acType, StringComparison.OrdinalIgnoreCase)) &&
                     e.Callsign.Length > 0 && !seen.Contains(e.Callsign))
                     .Take(1000)
                     .ToList();
@@ -67,6 +88,7 @@ static class DispatchRoutes
                 foreach (var el in records)
                 {
                     if (results.Count >= cap) break;
+                    if (gone.IsCancellationRequested) return Results.Empty;
                     var callsign = Str(el, "callsign");
                     if (callsign.Length == 0 || seen.Contains(callsign)) continue;
                     // LADD: a blocked flight is masked (not dropped) — show it as "LADD"
@@ -89,6 +111,7 @@ static class DispatchRoutes
                     // Gate/runway: the TDLS departure event nearest this flight's departure, from the
                     // persisted TDLS history (live TDLS forgets everything on restart); else what was
                     // captured into history at save time; else live TDLS.
+                    gateTime.Start();
                     string? gate = null, runway = null;
                     var near = depT ?? Time(Str(el, "lastSeen"));
                     if (near is { } n0 && TdlsGateIndex.Find(ctx.TdlsHistoryDir, origin, callsign, n0,
@@ -99,6 +122,7 @@ static class DispatchRoutes
                     if (gate is null && near is { } n1 &&
                         ctx.Tdls.FindDepartureNear(origin, callsign, n1, TimeSpan.FromHours(3)) is { } lt)
                     { gate = lt.gate; runway ??= lt.runway; }
+                    gateTime.Stop();
 
                     // Airline CDM gate times (TFMS): captured into history at save time, or live.
                     string gOut = Str(el, "gateOut"), gIn = Str(el, "gateIn"),
@@ -162,7 +186,9 @@ static class DispatchRoutes
             var rows = results.Cast<object>().ToList();
             if (pending.Count > 0)
             {
-                var inferred = InferArrivalGates(ctx, dir, pending);
+                turnTime.Start();
+                var inferred = InferArrivalGates(ctx, dir, pending, gone);
+                turnTime.Stop();
                 foreach (var (idx, g, via) in inferred)
                     rows[idx] = WithArrGate(results[idx], g, via, ctx.JsonOpts);
             }
@@ -170,6 +196,10 @@ static class DispatchRoutes
             return Results.Json(rows, ctx.JsonOpts);
         });
     }
+
+    private static readonly TimeSpan SlowSearch = TimeSpan.FromSeconds(2);
+
+    private sealed class OnDispose(Action run) : IDisposable { public void Dispose() => run(); }
 
     private static object WithArrGate(object row, string gate, string via, JsonSerializerOptions opts)
     {
@@ -180,7 +210,7 @@ static class DispatchRoutes
     }
 
     private static List<(int idx, string gate, string via)> InferArrivalGates(ServerContext ctx, string dir,
-        List<(int idx, string reg, string callsign, string dest, string date, DateTime? arr)> pending)
+        List<(int idx, string reg, string callsign, string dest, string date, DateTime? arr)> pending, CancellationToken gone)
     {
         var outp = new List<(int, string, string)>();
         var regs = pending.Select(p => p.reg).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -193,18 +223,23 @@ static class DispatchRoutes
                           t: Time(f.ActualDepartureTime) ?? (DateTime?)null))
             .ToList();
 
-        // Next legs already in history: that day's file and the next one.
-        var dates = pending.SelectMany(p => new[] { p.date, NextDate(p.date) }).Distinct().ToList();
+        // Next legs already in history: that day's file and the next one. This is a garnish on a search
+        // that has already found its rows, so it reads only legs that can be the turn (see NextLegs)
+        // and stops at the budget: a row without an arrival gate beats a search that never answers.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var hist = new List<(string reg, string cs, string orig, DateTime? t, string gate)>();
-        foreach (var date in dates)
+        foreach (var (date, wanted) in LegsWanted(pending.Select(p => (p.reg, p.dest, p.date))))
         {
+            if (gone.IsCancellationRequested || clock.Elapsed > ArrGateBudget) break;
             if (!File.Exists(Path.Combine(dir, date + ".jsonl"))) continue;
-            var idx = FlightHistoryIndex.GetOrBuild(dir, date);
-            var cand = idx.Where(e => e.Registration.Length > 0 && regs.Contains(e.Registration)).Take(2000).ToList();
+            var cand = NextLegs(FlightHistoryIndex.GetOrBuild(dir, date), wanted).Take(2000).ToList();
             if (cand.Count == 0) continue;
             foreach (var el in FlightHistoryIndex.ReadMatching(dir, date, cand, 2000))
+            {
                 hist.Add((Str(el, "registration"), Str(el, "callsign"), Str(el, "origin"),
                           Time(Str(el, "actualDepartureTime")) ?? Time(Str(el, "lastSeen")), Str(el, "gate")));
+                if (gone.IsCancellationRequested || clock.Elapsed > ArrGateBudget) break;
+            }
         }
 
         foreach (var p in pending)
@@ -236,6 +271,33 @@ static class DispatchRoutes
         }
         return outp;
     }
+
+    private static readonly TimeSpan ArrGateBudget = TimeSpan.FromSeconds(3);
+
+    /// <summary>Per day file, newest first: which airports each tail could next depart from. A flight's
+    /// turn is in its own day's file or the following one, never further.</summary>
+    internal static List<(string date, Dictionary<string, HashSet<string>> wanted)> LegsWanted(
+        IEnumerable<(string reg, string dest, string date)> arrivals)
+    {
+        var byDate = new Dictionary<string, Dictionary<string, HashSet<string>>>();
+        foreach (var (reg, dest, date) in arrivals)
+            foreach (var d in new[] { date, NextDate(date) })
+            {
+                if (!byDate.TryGetValue(d, out var regs))
+                    byDate[d] = regs = new(StringComparer.OrdinalIgnoreCase);
+                if (!regs.TryGetValue(reg, out var apts))
+                    regs[reg] = apts = new(StringComparer.OrdinalIgnoreCase);
+                apts.Add(dest);
+            }
+        return byDate.OrderByDescending(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value)).ToList();
+    }
+
+    /// <summary>The index entries that can be a turn: a wanted tail leaving an airport it arrived at.
+    /// Every other leg of the tail is a seek and a read for a record that would be thrown away.</summary>
+    internal static IEnumerable<FlightHistoryIndex.IndexEntry> NextLegs(
+        IEnumerable<FlightHistoryIndex.IndexEntry> index, Dictionary<string, HashSet<string>> wanted) =>
+        index.Where(e => e.Registration.Length > 0 && wanted.TryGetValue(e.Registration, out var apts)
+                         && apts.Any(a => AirportMatch(e.Origin, a)));
 
     private static string NextDate(string date) =>
         DateTime.TryParse(date, out var d) ? d.AddDays(1).ToString("yyyy-MM-dd") : date;

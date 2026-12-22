@@ -1,6 +1,5 @@
 const $ = id => document.getElementById(id);
 const esc = s => (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const LS_KEY = 'dispatch.last';
 
 // ── airport / route helpers ──────────────────────────────────────────────────
 function sameApt(a, b){
@@ -588,7 +587,6 @@ async function search(ev){
   $('filters').hidden = true;
   $('out').innerHTML = '';
   history.replaceState(null, '', '/dispatch?' + p.toString());
-  try { localStorage.setItem(LS_KEY, p.toString()); } catch {}
   try {
     const q = new URLSearchParams(p); q.set('limit', '200');
     const r = await fetch('/api/dispatch/search?' + q.toString(), { signal: ac.signal });
@@ -647,7 +645,6 @@ $('clr').addEventListener('click', () => {
   $('bar').hidden = true; $('filters').hidden = true; RESULTS = [];
   $('out').innerHTML = examplesHtml();
   history.replaceState(null, '', '/dispatch');
-  try { localStorage.removeItem(LS_KEY); } catch {}
   $('orig').focus();
 });
 // Type in upper case as you go (the API is case-insensitive, this is just for readability).
@@ -659,14 +656,20 @@ for(const k of ['orig','dest','airline','type']){
   });
 }
 
-// ── start: URL params win (shareable), else the last search, else examples ──
+// ── start ────────────────────────────────────────────────────────────────────
+// Opening the page never repeats an old search. Only a link someone followed (/dispatch?orig=...) in
+// a tab of its own runs by itself. A home desktop window is different: the desktop reopens its saved
+// windows at the address they last had, so there the parameters are a leftover search, not a request.
 (function(){
+  try { localStorage.removeItem('dispatch.last'); } catch {}     // written by earlier versions
   const url = new URLSearchParams(location.search);
-  let q = url;
-  if(!hasCriteria(url)){
-    try { const last = localStorage.getItem(LS_KEY); if(last) q = new URLSearchParams(last); } catch {}
+  if(window.parent !== window){
+    if(location.search) history.replaceState(null, '', '/dispatch');
+  } else if(hasCriteria(url)){
+    for(const k of ['orig','dest','airline','type']) if(url.get(k)) $(k).value = url.get(k);
+    if(url.get('days')) $('days').value = url.get('days');
+    search();
+    return;
   }
-  for(const k of ['orig','dest','airline','type']) if(q.get(k)) $(k).value = q.get(k);
-  if(q.get('days')) $('days').value = q.get('days');
-  if(hasCriteria(q)) search(); else $('out').innerHTML = examplesHtml();
+  $('out').innerHTML = examplesHtml();
 })();

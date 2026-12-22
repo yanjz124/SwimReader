@@ -28,3 +28,19 @@ asymmetry was the original report: typing `b752` found the two live B752s and no
 `.idx` is versioned with a leading `#fhidx\tv2` line; an older file is deleted and rebuilt from the
 `.jsonl` rather than read with the new column missing, which would make those searches quietly
 empty. Bump `IdxVersion` whenever the column layout changes.
+
+## The Route Finder search (`/api/dispatch/search`)
+
+- **The arrival gate guess was the expensive part, not the search.** It read every leg flown by every
+  tail in the results, on every day in the window, then threw away all but the turn. Each one is a
+  seek and a read on the SD card. The index already has origin, so `NextLegs` now reads only legs
+  leaving the airport the tail arrived at, on the arrival day or the next. It also stops after
+  `ArrGateBudget` (3 s): a row without an arrival gate beats a search that never answers.
+- **A search the page gave up on kept running.** The page aborts after 30 s and on every new search,
+  but the server never looked, so retries stacked up on a busy card. It checks `RequestAborted` now.
+- **Aircraft type is filtered from the index** before any record is read.
+- **`GetOrBuild` hands out a copy for a day that can still grow.** It used to return the live list,
+  and a flight purged mid-search threw "Collection was modified".
+- **Opening the page never repeats a search** (owner, 2026-12-22). Two things did it: `dispatch.last`
+  in localStorage, and the home desktop reopening its saved window at the address it last had. A
+  `/dispatch?orig=...` link in a tab of its own still runs, because following it is asking for it.

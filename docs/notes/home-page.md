@@ -20,7 +20,9 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   own icon after FDIO (user 12-22); icon labels drop a menu item's trailing `...`. Every app on the desktop and in
   Other Tools has its own drawing (`svg:` in `desktop.js`, `desktop/icons/*.svg`, user 12-22), made to
   look like the app; the TMU workstation's tools still share the generic `wsicon` and `doc` ones.
-- "NOT FOR OPERATIONAL USE" in red caps sits centered on the top panel of the desktop and of the login screen (user, 12-21).
+- The desktop's top panel carries the title in the middle, "SwimReader" with the subtitle "System Wide Information
+  Management", and "NOT FOR OPERATIONAL USE" in red caps beside the clock (user, 12-22; it was centered before).
+  Narrow windows drop the subtitle, then the title, never the warning. The login screen keeps the warning centered.
 - Each virtual Firefox window has an **Open in New Tab** button after the location bar (user, 12-21): the page moves to a real tab and the window closes.
 - **Products open in a new browser tab** (`window.open(path, name)`, no features string), one tab
   per product: ERAM `eram-rside`, EDST `eram-dside` (the eram-link pair), `stars-{fac}`,

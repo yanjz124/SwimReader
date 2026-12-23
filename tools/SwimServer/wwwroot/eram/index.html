@@ -85,15 +85,16 @@
   }
   .sec-actions button:hover { background: #2a2a08; }
 
+  /* A row of its own under the two columns, not floating over them: it used to cover the end of
+     the ARTCC list. Wraps when the window is too narrow for one line. */
   .launch-bar {
-    position: fixed; bottom: 0; right: 0;
-    padding: 12px 20px;
-    background: rgba(0,0,0,0.95);
+    flex: none;
+    padding: 10px 16px;
+    background: #000;
     border-top: 1px solid #3a3a14;
-    border-left: 1px solid #3a3a14;
-    display: flex; gap: 10px; align-items: center;
+    display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; justify-content: flex-end;
   }
-  .launch-bar .summary { color: #cccc44; font-size: 12px; margin-right: 12px; }
+  .launch-bar .summary { color: #cccc44; font-size: 12px; margin-right: auto; }
   .btn {
     background: #1a1a05; color: #cccc44; border: 1px solid #3a3a14;
     padding: 8px 16px; font-family: inherit; font-size: 13px; cursor: pointer;
@@ -196,7 +197,7 @@
     <div id="facilities"><div class="placeholder">Loading…</div></div>
   </div>
   <div class="col sectors-pane">
-    <h2 style="margin:-12px -16px 12px; padding:8px 16px;">SECTORS</h2>
+    <h2 style="margin:-12px -16px 12px; padding:8px 16px; top:-12px;">SECTORS</h2>
     <div id="sectors-empty" class="empty">Select an ARTCC to see its active sectors.</div>
     <div id="sectors-content" style="display:none;">
       <div class="hint" id="sec-hint"></div>

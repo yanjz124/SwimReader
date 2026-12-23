@@ -75,17 +75,19 @@ html.gtk .modes button.on, html.gtk .mode-toggle button.on, html.gtk .mode-toggl
 html.gtk .launch-bar { background: var(--g-bg) !important; border-top: 1px solid var(--g-edge) !important; }
 html.gtk .launch-bar .summary { color: var(--g-fg) !important; font: var(--g-ui) !important; }
 
-/* ERAM's modal dialogs (handoff codes, command reference) */
-html.gtk .modal-back { background: var(--g-bg) !important; }
-html.gtk .modal-head { background: var(--g-hdr) !important; border-bottom: 1px solid var(--g-edge) !important; }
+/* ERAM's modal dialogs (scope options, handoff codes, command reference): the heading is a toolbar
+   across the window, the content a framed pane under it with room around its text */
+html.gtk .modal-back { background: var(--g-bg) !important; padding: 0 !important; }
+html.gtk .modal-head { background: var(--g-hdr) !important; border-bottom: 1px solid var(--g-edge) !important; padding: 8px 12px !important; margin: 0 !important; }
 html.gtk .modal-head h2 { color: var(--g-fg) !important; font: bold 14px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; }
 html.gtk .modal-head .source, html.gtk .modal-head .legend { color: var(--g-fg2) !important; }
-html.gtk .modal-body { background: var(--g-base) !important; color: var(--g-fg) !important; }
+html.gtk .modal-body { background: var(--g-base) !important; color: var(--g-fg) !important; margin: 8px; padding: 14px 16px; border: 1px solid var(--g-dark); }
+html.gtk #cmd-body { padding-top: 0; }   /* its table headings stick to the top edge */
 html.gtk .modal-body th { background: var(--g-hdr) !important; color: var(--g-fg) !important; }
 html.gtk .modal-body td, html.gtk .modal-body td.desc, html.gtk .modal-body td.cmd, html.gtk .modal-body td.note, html.gtk .modal-body h3 { color: var(--g-fg) !important; border-color: var(--g-line) !important; }
-html.gtk .opt-grid label, html.gtk .opt-grid h3, html.gtk .opt-cmds, html.gtk .opt-cmds code { color: var(--g-fg) !important; border-color: var(--g-line) !important; }
-html.gtk .opt-grid .why { color: var(--g-fg2) !important; }
-html.gtk .opt-grid select { background: var(--g-base) !important; color: var(--g-fg) !important; border-color: var(--g-edge) !important; }
+html.gtk .opt-row label, html.gtk .opt-cmds, html.gtk .opt-cmds code { color: var(--g-fg) !important; }
+html.gtk .opt-grid h3, html.gtk .opt-cmds h3 { color: var(--g-fg) !important; border-color: var(--g-line) !important; font: bold 12px 'DejaVu Sans', Verdana, sans-serif !important; letter-spacing: 0 !important; text-transform: none; }
+html.gtk .opt-row .why { color: var(--g-fg2) !important; }
 html.gtk input[type=text], html.gtk input:not([type]), html.gtk input[type=search], html.gtk select {
     background: var(--g-base) !important; color: var(--g-fg) !important; border: 1px solid var(--g-entry-edge) !important; font: var(--g-ui) !important; border-radius: 0 !important; }
 

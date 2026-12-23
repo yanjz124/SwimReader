@@ -119,12 +119,22 @@
     overflow: hidden;
   }
   .modal-back.open { display: flex; }
-  .opt-grid { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 8px 18px; align-items: center; max-width: 900px; }
-  .opt-grid h3 { grid-column: 1 / -1; margin: 14px 0 2px; font-size: 11px; letter-spacing: 1px; color: #b8b884; border-bottom: 1px solid #3a3a14; padding-bottom: 3px; }
-  .opt-grid label { color: #cccc44; cursor: pointer; }
-  .opt-grid .why { color: #888835; font-size: 11px; }
-  .opt-grid select, .opt-grid input[type="range"] { background: #111; color: #cccc44; border: 1px solid #3a3a14; font-family: inherit; }
-  .opt-cmds { margin-top: 18px; color: #b8b884; font-size: 12px; line-height: 1.7; max-width: 900px; }
+  /* One option per row: the control, then what it does. Names of selects and sliders share a
+     width so their controls line up. */
+  .opt-grid h3, .opt-cmds h3 { margin: 20px 0 6px; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #b8b884; border-bottom: 1px solid #3a3a14; padding-bottom: 4px; }
+  .opt-grid h3:first-child { margin-top: 0; }
+  .opt-row { display: grid; grid-template-columns: 370px minmax(0, 1fr); gap: 2px 20px; align-items: center; min-height: 26px; padding: 1px 0; }
+  .opt-row label { color: #cccc44; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  .opt-row input[type="checkbox"] { margin: 0; flex: none; }
+  .opt-row .nm { flex: 0 0 180px; }
+  .opt-row .val { min-width: 3ch; text-align: right; }
+  .opt-row .why { color: #888835; font-size: 11px; }
+  .opt-row select { background: #111; color: #cccc44; border: 1px solid #3a3a14; font-family: inherit; width: 140px; }
+  .opt-row input[type="range"] { width: 140px; margin: 0; }
+  .opt-cmds { color: #b8b884; font-size: 12px; line-height: 1.6; }
+  .opt-cmds p { margin: 0; max-width: 110ch; }
+  .opt-cmds dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 20px; margin: 0; }
+  .opt-cmds dd { margin: 0; }
   .opt-cmds code { color: #cccc44; }
   .modal-head {
     display: flex; align-items: center; gap: 16px;
@@ -201,7 +211,11 @@
     .modal-head .filter { flex-wrap: wrap; margin-left: 0; }
     .modal-body { overflow-x: auto; }
     .modal-body td.cmd { white-space: normal; }
-    .opt-grid { grid-template-columns: minmax(0, 1fr); }
+    .opt-row { grid-template-columns: minmax(0, 1fr); padding: 6px 0; }
+    .opt-row .nm { flex: 1 1 auto; }
+    .opt-row .why:empty { display: none; }
+    .opt-cmds dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .opt-cmds dd { margin-bottom: 6px; }
   }
 </style>
 <link rel="stylesheet" href="/shared/common.css">
@@ -262,16 +276,20 @@
   <div class="modal-body" id="opt-body">
     <div class="opt-grid" id="opt-grid"></div>
     <div class="opt-cmds">
-      On the toolbar instead: VECTOR, RANGE, ALT LIM, BRIGHT (LDB, NEXRAD, map items), MAP (boundaries,
-      airways, VORs, airports), FONT, DB FIELDS (line 4), RADAR FILTER (history), WX (NX LVL), and the
-      toolbar's Up/Down arrow. Station actions are MCA commands (ours, not ERAM):
-      <code>XX EDST</code> opens the D-side for this sector,
-      <code>XX REPLAY</code> opens the replay bar,
-      <code>XX RESTORE</code> reverts every data block to its live state,
-      <code>XX TMU ON|OFF</code> hides LDBs for a flow view,
-      <code>XX SHARE</code> copies a link to the current view,
-      <code>XX FULL</code> toggles full screen (F11 works too),
-      <code>XX FAC</code> / <code>XX SEC</code> change facility and sectors.
+      <h3>On the toolbar instead</h3>
+      <p>VECTOR, RANGE, ALT LIM, BRIGHT (LDB, NEXRAD, map items), MAP (boundaries, airways, VORs,
+        airports), FONT, DB FIELDS (line 4), RADAR FILTER (history), WX (NX LVL), and the toolbar's
+        Up/Down arrow.</p>
+      <h3>Station commands, typed in the MCA (ours, not real ERAM)</h3>
+      <dl>
+        <dt><code>XX EDST</code></dt><dd>Opens the D-side for this sector</dd>
+        <dt><code>XX REPLAY</code></dt><dd>Opens the replay bar</dd>
+        <dt><code>XX RESTORE</code></dt><dd>Reverts every data block to its live state</dd>
+        <dt><code>XX TMU ON|OFF</code></dt><dd>Hides LDBs for a flow view</dd>
+        <dt><code>XX SHARE</code></dt><dd>Copies a link to the current view</dd>
+        <dt><code>XX FULL</code></dt><dd>Toggles full screen (F11 works too)</dd>
+        <dt><code>XX FAC</code> / <code>XX SEC</code></dt><dd>Change facility and sectors</dd>
+      </dl>
     </div>
   </div>
 </div>
@@ -512,26 +530,26 @@ if (saved && saved.facility) {
 // Written into the same 'eram-settings' the scope saves; the scope listens for the storage
 // event and applies them live (eram.js applyScopeOptions). Defaults match eram.js.
 const OPT_DEFS = [
-  ['h', 'TRAFFIC'],
+  ['h', 'Traffic'],
   ['facilityOnly', 'check', false, 'Facility only', 'Hide aircraft outside the selected ARTCC'],
-  ['h', 'AUTOMATION (ours, not real ERAM)'],
+  ['h', 'Automation (ours, not real ERAM)'],
   ['autoVci', 'check', false, 'Auto VCI', 'Checks a track on frequency about 2.5 min after your sector takes it, and clears it about 1 min after it leaves'],
   ['autoOffset', 'check', false, 'Auto offset', 'Moves full data blocks so they stop overlapping; blocks placed by hand stay put'],
-  ['h', 'INPUT'],
+  ['h', 'Input'],
   ['scrollZoom', 'check', true, 'Mouse wheel zooms', 'Off avoids accidental zoom; RANGE on the toolbar still works'],
   ['mcaKb', 'check', false, 'On-screen keyboard button on the MCA', 'For touch screens'],
   ['numinv', 'check', false, 'Phone-style keypad (123 on top)', 'Leader-direction keys; off is the standard numpad with 789 on top'],
-  ['h', 'VIEWS'],
+  ['h', 'Views'],
   ['mcaVisible', 'check', true, 'MCA shown', ''],
   ['raVisible', 'check', true, 'RA shown', ''],
   ['timeVisible', 'check', true, 'Time view shown', ''],
-  ['h', 'LOOK'],
+  ['h', 'Look'],
   ['fontFace2', 'select', 'eram', 'Font face', 'ERAM and EDST are the vEDST faces; Mono is DejaVu; ERAM pixel is the old ERAMv110', [['eram','ERAM'],['edst','EDST'],['mono','Mono'],['pixel','ERAM pixel']]],
   ['boundaryStyle', 'select', 'dashed', 'Sector boundary line', '', [['dashed','Dashed'],['solid','Solid']]],
   ['showMapBg', 'check', false, 'Street map background', 'Not real ERAM; off by default'],
   ['nasr.centerlines', 'range', 0, 'ILS centerlines', 'Brightness; 0 = off'],
   ['nasr.proc', 'range', 0, 'Procedures (.SID / .STAR)', 'Brightness of procedures drawn by those MCA commands'],
-  ['h', 'SECTOR BOUNDARIES'],
+  ['h', 'Sector boundaries'],
   ['ls:eram.bndSource', 'select', 'fav', 'Boundary source', 'FAV = vNAS airspace volumes; KML = the old flat rings', [['fav','FAV (vNAS)'],['kml','KML (legacy)']]],
   ['ls:eram.bndAltFollow', 'check', false, 'Follow the altitude filter (FAV only)', 'Draw only the volumes inside ALT LIM'],
 ];
@@ -567,9 +585,9 @@ function renderOptions() {
     let v = optGet(s, key, def);
     let ctl;
     if (kind === 'check') ctl = `<label><input type="checkbox" data-i="${i}" ${v ? 'checked' : ''}> ${esc(label)}</label>`;
-    else if (kind === 'select') ctl = `<label>${esc(label)} <select data-i="${i}">${extra.map(([ov, ot]) => `<option value="${esc(ov)}" ${String(v) === ov ? 'selected' : ''}>${esc(ot)}</option>`).join('')}</select></label>`;
-    else ctl = `<label>${esc(label)} <input type="range" min="0" max="100" step="5" value="${Number(v) || 0}" data-i="${i}"> <span data-v="${i}">${Number(v) || 0}</span></label>`;
-    return `${ctl}<span class="why">${esc(why || '')}</span>`;
+    else if (kind === 'select') ctl = `<label><span class="nm">${esc(label)}</span><select data-i="${i}">${extra.map(([ov, ot]) => `<option value="${esc(ov)}" ${String(v) === ov ? 'selected' : ''}>${esc(ot)}</option>`).join('')}</select></label>`;
+    else ctl = `<label><span class="nm">${esc(label)}</span><input type="range" min="0" max="100" step="5" value="${Number(v) || 0}" data-i="${i}"> <span class="val" data-v="${i}">${Number(v) || 0}</span></label>`;
+    return `<div class="opt-row">${ctl}<span class="why">${esc(why || '')}</span></div>`;
   }).join('');
   for (const el of g.querySelectorAll('[data-i]')) {
     const d = OPT_DEFS[+el.dataset.i];

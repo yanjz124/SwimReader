@@ -1,7 +1,10 @@
 /* @font-face ERAM is in /shared/eram-style.css */
-/* Font face (Settings > Face; owner's choices 2026-12-21). Default ERAMv300 from vEDST, an outline
-   font that stays crisp. "EDST" is vEDST's EDSTv300, "Mono" the hinted DejaVu the scope used before,
+/* Font face (Settings > Face; owner's choices 2026-12-21). Default ERAMv300 from vEDST, fitted to
+   whole pixels at each size (shared/eram-style.css); it takes no letter-spacing, which would put
+   letters back between pixels. "EDST" is vEDST's EDSTv300, "Mono" the hinted DejaVu the scope used before,
    "ERAM pixel" the old ERAMv110.ttf (a pixel font on a ~15.7 px grid that smears at 8-14 px). */
+html { --eram-ls: 0px; }
+html.eram-pixel-font, html.eram-face-edst, html.eram-face-mono { --eram-ls: 0.5px; }
 html:not(.eram-pixel-font) { --eram-font: "ERAMv300", "DejaVu Sans Mono", Consolas, Menlo, monospace; }
 html.eram-face-edst { --eram-font: "EDSTv300", "DejaVu Sans Mono", Consolas, Menlo, monospace; }
 html.eram-face-mono { --eram-font: "DejaVu Sans Mono", "Cascadia Mono", Consolas, Menlo, monospace; }
@@ -319,7 +322,7 @@ input[type="checkbox"]:checked::after {
 .ac-db {
     position: absolute; white-space: pre; pointer-events: auto; cursor: inherit;
     font-family: var(--eram-font);
-    font-size: 10px; line-height: 12.5px; letter-spacing: 0.5px;
+    font-size: 10px; line-height: 12.5px; letter-spacing: var(--eram-ls);
     padding: 1px 2px; color: #cccc44;
     text-shadow: 0 0 3px rgba(0,0,0,0.9), 1px 1px 2px rgba(0,0,0,0.8);
 }
@@ -342,7 +345,7 @@ body.tmu-mode .ac-leader { display: none !important; }
 .ac-rdb {
     position: absolute; white-space: nowrap; pointer-events: none;
     font-family: var(--eram-font);
-    font-size: 10px; line-height: 12.5px; letter-spacing: 0.5px;
+    font-size: 10px; line-height: 12.5px; letter-spacing: var(--eram-ls);
     text-shadow: 0 0 3px rgba(0,0,0,0.9), 1px 1px 2px rgba(0,0,0,0.8);
     color: #FF00FF;
 }
@@ -360,7 +363,7 @@ body.tmu-mode .ac-leader { display: none !important; }
 #po-menu {
     position: absolute; z-index: 1100;
     font-family: var(--eram-font);
-    font-size: 12px; line-height: 16px; letter-spacing: 0.5px;
+    font-size: 12px; line-height: 16px; letter-spacing: var(--eram-ls);
     user-select: none; background: #000; border: 1px solid #888;
 }
 
@@ -368,7 +371,7 @@ body.tmu-mode .ac-leader { display: none !important; }
 #checklist-menu {
     position: absolute; z-index: 1100;
     font-family: var(--eram-font);
-    font-size: 12px; line-height: 16px; letter-spacing: 0.5px;
+    font-size: 12px; line-height: 16px; letter-spacing: var(--eram-ls);
     user-select: none; background: #000; border: 1px solid #4A4A4A;
     cursor: var(--eram-cursor) !important;
 }
@@ -416,7 +419,7 @@ body.tmu-mode .ac-leader { display: none !important; }
 #altim-menu {
     position: absolute; z-index: 1100;
     font-family: var(--eram-font);
-    font-size: 13px; line-height: 18px; letter-spacing: 0.5px;
+    font-size: 13px; line-height: 18px; letter-spacing: var(--eram-ls);
     user-select: none; background: #000; border: 1px solid #666;
     min-width: 180px;
 }
@@ -505,7 +508,7 @@ body.tmu-mode .ac-leader { display: none !important; }
 #wx-menu {
     position: absolute; z-index: 1100;
     font-family: var(--eram-font);
-    font-size: 12px; line-height: 16px; letter-spacing: 0.5px;
+    font-size: 12px; line-height: 16px; letter-spacing: var(--eram-ls);
     user-select: none; background: #000; border: 1px solid #666;
     width: 312px;
 }
@@ -565,7 +568,7 @@ body.tmu-mode .ac-leader { display: none !important; }
 #beacon-menu {
     position: absolute; z-index: 1100;
     font-family: var(--eram-font);
-    font-size: 12px; line-height: 16px; letter-spacing: 0.5px;
+    font-size: 12px; line-height: 16px; letter-spacing: var(--eram-ls);
     user-select: none; background: #000; border: 1px solid #666;
     width: 100px;
 }
@@ -692,7 +695,7 @@ body.tmu-mode .ac-leader { display: none !important; }
 #crr-menu {
     position: absolute; z-index: 1100;
     font-family: var(--eram-font);
-    font-size: 13px; line-height: 18px; letter-spacing: 0.5px;
+    font-size: 13px; line-height: 18px; letter-spacing: var(--eram-ls);
     user-select: none; background: #000; border: 1px solid #666;
     min-width: 180px;
 }
@@ -797,7 +800,7 @@ body.tmu-mode .ac-leader { display: none !important; }
 .field-menu {
     position: absolute; z-index: 1100;
     font-family: var(--eram-font);
-    font-size: 12px; line-height: 16px; letter-spacing: 0.5px;
+    font-size: 12px; line-height: 16px; letter-spacing: var(--eram-ls);
     user-select: none; background: #000; border: 1px solid #999;
     min-width: 120px;
     cursor: var(--eram-cursor) !important;
@@ -1191,7 +1194,7 @@ body.tb-bottom .tb-side-bar .tb-arrow-btn svg { transform: rotate(180deg); }
 .ev-view {
     position: absolute; z-index: 1100; min-width: 170px;
     font-family: var(--eram-font);
-    font-size: 13px; line-height: 17px; letter-spacing: 0.5px;
+    font-size: 13px; line-height: 17px; letter-spacing: var(--eram-ls);
     user-select: none; background: #000; border: 1px solid #666; color: #cccc44;
 }
 .ev-view, .ev-view * { cursor: var(--eram-cursor) !important; }

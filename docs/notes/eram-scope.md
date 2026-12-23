@@ -149,7 +149,13 @@ When a facility is selected, the same physical aircraft may exist as multiple GU
 - Leaflet markers use `L.divIcon` with custom HTML for position symbol + data block
 - Canvas overlay (separate pane, z-index 440) draws history symbols + velocity vectors (vectors FDB only)
 - History symbols rendered via `drawSymbolGeometry()` on canvas (CSS geometry, not font)
-- Font size adjustable at runtime; CHAR_W and LINE_H scale proportionally (0.625 and 1.25 of font size)
+- Font size adjustable at runtime; `updateFontSize()` sets CHAR_W and LINE_H (`charW()`, `rowH()`: rows 1.46 capital heights apart in the ERAM face, 1.25 of the size in the others)
+- **Text must sit on whole pixels.** vEDST's ERAMv300 is unhinted and its grid only lands evenly near 18 px, so at 10 px
+  its strokes smeared, and the 0.5 px letter-spacing, 12.5 px rows, 1.5ch column 0 and 28.28 px leader each added a
+  fraction. Now `tools/fonts/fit_eram_font.py` builds `ERAMv300-fit.ttf`: one cut per size on the `opsz` axis, which the
+  browser sets to the CSS px size. Its advances are the `CUTS` table; `charW()` must agree with it. Use
+  `letter-spacing: var(--eram-ls)` (0 for this face) and round any offset a data block hangs from, but only when `fontFace === 'eram'`:
+  the owner wants ERAM pixel left exactly as it was.
 - Leader lines are inline SVGs within the marker div
 
 ## NEXRAD Weather Radar

@@ -4360,7 +4360,8 @@
             wcv.width = Math.round(w * dpr); wcv.height = Math.round(h * dpr);
             wcv.style.width = w + 'px'; wcv.style.height = h + 'px';
         }
-        wcv.style.cursor = wind.recenter ? XCUR : 'default';
+        // The recenter X (101 7.3.3) is the one cursor that replaces the crosshair (edst.css).
+        if (wind.recenter) wcv.style.setProperty('cursor', XCUR, 'important'); else wcv.style.removeProperty('cursor');
         const g = wcv.getContext('2d');
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         g.fillStyle = '#000'; g.fillRect(0, 0, w, h);

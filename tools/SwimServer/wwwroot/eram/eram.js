@@ -160,7 +160,15 @@ let rdbFontSize = 0;               // FONT > RDB: 0 = follow the FDB font size
 let ldbFontSize = 0;               // FONT > LDB (TI 6110.100 4.17): 0 = follow the FDB font size
 let line4FontOff = 0;              // FONT > LINE 4: px relative to the FDB font (CRC shows "=")
 let toolbarFontPx = 10;            // FONT > TOOLBAR: toolbar button label size (App. A-2)
-function ldbLineH() { return Math.round((ldbFontSize || fontSize) * 1.25); }
+// Row pitch in px. The fitted ERAM face packs rows as the real console does, 1.46 times the capital
+// height (Data Comm training slide photo, owner 2026-12-23). The whole-pixel layout is for that face
+// alone (`fontFace === 'eram'`); the others, ERAM pixel above all, stay as they were (owner, same day).
+// Capital heights are the CUTS table in tools/fonts/fit_eram_font.py.
+const ERAM_CAP_H = { 7: 5, 8: 6, 9: 7, 10: 7, 11: 8, 12: 9, 13: 9, 14: 10, 15: 11, 16: 11, 17: 12, 18: 13, 20: 14, 24: 17 };
+function rowH(size) {
+    return fontFace === 'eram' ? Math.round((ERAM_CAP_H[size] || size * 0.71) * 1.46) : size * 1.25;
+}
+function ldbLineH() { return rowH(ldbFontSize || fontSize); }
 function dbLineH(dbEl) { return dbEl && dbEl.classList.contains('ldb') ? ldbLineH() : LINE_H; }
 function ldbInLimits(f) { return EramTb.inLimit(f.reportedAltitude, ldbLimLow, ldbLimHigh); }
 const eldbSet = new Set();         // GUFIs whose LDB is in Enhanced format (click the altitude field, 4.4)
@@ -2708,8 +2716,14 @@ const LDR_LEN = 40; // leader line length
 function charW(size) { return fontFace === 'eram' ? Math.round(size * 0.7) : size * 0.625; }
 // Column 0 (R / VCI) is 1.5 characters, on a whole pixel so the text after it stays on one too.
 function col0Css(size) { return fontFace === 'eram' ? `${Math.ceil(charW(size) * 1.5)}px` : '1.5ch'; }
+// Portal fence and dwell border: top edge (under line 0 when there is one) and the fence's 3 rows.
+function fenceTop(line0) {
+    if (fontFace === 'eram') return line0 ? 'calc(1lh + 1px)' : '0px';
+    return line0 ? 'calc(1.25em + 3px)' : '2px';
+}
+function fenceHeight() { return fontFace === 'eram' ? '3lh' : '3.75em'; }
 let CHAR_W = Math.round(fontSize * 0.7);    // updateFontSize() keeps both current
-let LINE_H = Math.round(fontSize * 1.25);   // line-height
+let LINE_H = 10;                            // line-height
 
 // Data block position offsets (numpad layout):
 //   Standard (789 top):  7=NW 8=N  9=NE / 4=W 5=def 6=E / 1=SW 2=S 3=SE
@@ -2734,7 +2748,8 @@ function getLeaderOffset(gufi, posOverride) {
     const level = ldrLenOverrides.get(gufi) ?? fdbLdrDefault;
     const len = level * LDR_LEN;
     if (len === 0) return { dx: 0, dy: 0 };
-    const D = Math.round(len * 0.707); // diagonal distance; whole px, as the block's text hangs from it
+    let D = len * 0.707; // diagonal distance
+    if (fontFace === 'eram') D = Math.round(D);   // whole px: the block's text hangs from it
     if (!pos || pos === 9) return { dx: D, dy: -D };             // NE (default)
     switch (pos) {
         case 1: return { dx: -D, dy: D };      // SW
@@ -2779,7 +2794,7 @@ function getDbAnchor(gufi, numLines, posOverride) {
             // TI 6110.100 4.14 note + Fig 4-28: a short call sign in the W or SW position
             // takes the leader to line one, ending at the end of the call sign.
             const sw = shortCallsignLine1(gufi);
-            if (sw != null) return { xShift: -1, yShift: -Math.round(0.5 * LINE_H), line1W: sw };
+            if (sw != null) return { xShift: -1, yShift: fontFace === 'eram' ? -Math.round(0.5 * LINE_H) : -0.5 * LINE_H, line1W: sw };
             return pos === 1
                 ? { xShift: -1, yShift: -LINE_H }                 // SW: right edge, between 1-2
                 : { xShift: -1, yShift: -2 * LINE_H };            // W:  right edge, between 2-3
@@ -3020,13 +3035,15 @@ function applyDwell(el, gufi) {
         b.className = 'dwell-border';
         const w = dbEl.offsetWidth;
         const h = dbEl.offsetHeight;
-        const chOff = Math.round(CHAR_W * 2.2); // past column 0 + VCI, scales with font size
+        // Past column 0 + VCI, scales with font size. The fitted face needs column 0 exactly, or the
+        // right edge cuts the last character.
+        const chOff = fontFace === 'eram' ? parseInt(col0Css(fontSize), 10) : Math.round(CHAR_W * 2.2);
         // If Line 0 (point-out indicator) is present, exclude it from the dwell border
         const f0 = flights.get(gufi);
         const hasLine0 = f0 && getPointoutIndicator(f0);
         const heightAdj = hasLine0 ? Math.round(LINE_H) : 0;
         // Use fence positioning for top/left, but data block dimensions for width/height
-        const topStyle = hasLine0 ? 'calc(1lh + 1px)' : '0px';
+        const topStyle = fenceTop(hasLine0);
         b.style.cssText = `position:absolute;top:${topStyle};left:calc(var(--ac-col0,1.5ch) + 1px);width:${w - chOff}px;height:${h - heightAdj}px;border:1px solid #FFFF44;pointer-events:none;box-sizing:border-box;z-index:10;opacity:1;`;
         dbEl.appendChild(b);
     }
@@ -3335,9 +3352,8 @@ function formatFdbHtml(f, cls) {
             fenceColor = `#${hexVal}${hexVal}${hexVal}`;
         }
         // Use CSS ch/em units for sizing (matches actual font metrics) and SVG rendering for flicker-free strokes.
-        // top: 0 when no line 0; top: calc(1lh + 1px) skips line 0 (1 line-height + ac-db top padding).
-        const topStyle = poInfo ? 'calc(1lh + 1px)' : '0px';
-        html += `<svg class="ac-portal-fence" style="position:absolute;top:${topStyle};left:calc(var(--ac-col0,1.5ch) + 1px);width:3ch;height:3lh;overflow:visible;pointer-events:none;z-index:1;" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="100,0.5 0.5,0.5 0.5,100" fill="none" stroke="${fenceColor}" stroke-width="1" vector-effect="non-scaling-stroke" stroke-linejoin="miter"/></svg>`;
+        const topStyle = fenceTop(poInfo);
+        html += `<svg class="ac-portal-fence" style="position:absolute;top:${topStyle};left:calc(var(--ac-col0,1.5ch) + 1px);width:3ch;height:${fenceHeight()};overflow:visible;pointer-events:none;z-index:1;" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="100,0.5 0.5,0.5 0.5,100" fill="none" stroke="${fenceColor}" stroke-width="1" vector-effect="non-scaling-stroke" stroke-linejoin="miter"/></svg>`;
     }
     return html;
 }
@@ -5880,7 +5896,7 @@ function updateUnpHistBrightness() {
 
 function updateFontSize() {
     CHAR_W = charW(fontSize);
-    LINE_H = Math.round(fontSize * 1.25);
+    LINE_H = rowH(fontSize);
     // Update data block and symbol CSS dynamically
     let styleEl = document.getElementById('dynamic-fontsize');
     if (!styleEl) {
@@ -5894,7 +5910,8 @@ function updateFontSize() {
             line-height: ${LINE_H}px !important;
             --ac-col0: ${col0Css(fontSize)};
         }
-        ${rdbFontSize ? `.ac-rdb { font-size: ${rdbFontSize}px !important; line-height: ${Math.round(rdbFontSize * 1.25)}px !important; }` : ''}
+        ${fontFace === 'eram' ? `.ac-rdb { line-height: ${rowH(rdbFontSize || 10)}px; }` : ''}
+        ${rdbFontSize ? `.ac-rdb { font-size: ${rdbFontSize}px !important; }` : ''}
         ${ldbFontSize ? `.ac-db.ldb { font-size: ${ldbFontSize}px !important; line-height: ${ldbLineH()}px !important; --ac-col0: ${col0Css(ldbFontSize)}; }` : ''}
         ${line4FontOff ? `.ac-db .ac-line4 { font-size: ${Math.max(6, fontSize + line4FontOff)}px; }` : ''}
         .tb-btn .tb-label { font-size: ${toolbarFontPx}px; line-height: ${toolbarFontPx + 1}px; }

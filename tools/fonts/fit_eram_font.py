@@ -24,6 +24,7 @@ CUTS = {
 }
 DEFAULT = 10
 CAP_W, CAP_H, ADV, STROKE = 551, 605, 637, (70, 135)   # ERAMv300's own measures, font units
+DIGIT_W = 441          # its digits are narrower; ours are drawn as wide as the letters, as on the real console
 MIN_EDGE = 80                                          # shorter straight runs are corner steps
 
 
@@ -82,10 +83,10 @@ def fit(values, strokes, lo_px, size_px, stroke_px):
     return out
 
 
-def cut(pts, ends, px):
+def cut(pts, ends, px, own_w=CAP_W):
     adv, cap_w, cap_h, st = CUTS[px]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    w = max(st, rnd((max(xs) - min(xs)) * cap_w / CAP_W))
+    w = max(st, rnd((max(xs) - min(xs)) * cap_w / own_w))
     h = max(st, rnd((max(ys) - min(ys)) * cap_h / CAP_H))
     left = rnd((max(xs) + min(xs)) / 2 * adv / ADV - w / 2 + 0.01)
     base = rnd(min(ys) * cap_h / CAP_H)
@@ -106,6 +107,8 @@ def main():
     for name in font.getGlyphOrder():
         coords, ends, _ = glyf[name].getCoordinates(glyf)
         raw[name] = ([tuple(p) for p in coords], list(ends))
+    cmap = font.getBestCmap()
+    digits = {cmap[ord(c)] for c in '0123456789'}
     variations = {}
     for name, (pts, ends) in raw.items():
         g = glyf[name]
@@ -115,7 +118,7 @@ def main():
 
         def full(px):
             if pts:
-                p, a = cut(pts, ends, px)
+                p, a = cut(pts, ends, px, DIGIT_W if name in digits else CAP_W)
             else:
                 p, a = [], rnd(CUTS[px][0] * 1000 / px)
             return p + [(0, 0), (a if old_adv else 0, 0), (0, 0), (0, 0)]

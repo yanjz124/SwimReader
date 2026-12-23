@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<!-- Browser tab icon: a radar scope, drawn heavy enough to read at 16 px -->
+<circle cx="16" cy="16" r="14.500" fill="#07130a" stroke="#e6e640" stroke-width="2.500"/>
+<path d="M16 16 L16 3 A13 13 0 0 1 27.260 9.500 Z" fill="#e6e640" opacity=".38"/>
+<circle cx="16" cy="16" r="7.500" fill="none" stroke="#8f8f2e" stroke-width="1.500"/>
+<path d="M16 16 L27.260 9.500" stroke="#e6e640" stroke-width="2.500" stroke-linecap="round"/>
+<circle cx="16" cy="16" r="1.800" fill="#e6e640"/>
+<circle cx="10" cy="20.500" r="2.300" fill="#40ff40"/>
+</svg>

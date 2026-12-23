@@ -104,6 +104,12 @@ ground are dropped, since the model fills in values under the terrain. The view 
 class for its canvas, so a `.gpd` rule also hits it: the GPD's stacked menu rows did, until 2026-12-22.
 The Altitude Menu's buttons share `.ab` with the ACL's 15 px alert boxes and must set their own width.
 
+**One crosshair for both positions (`shared/eram-cursor.js`, `window.EramCursor`).** The last rule in
+edst.css puts the scope's cursor on everything with `!important`, so a `cursor:` on a D-side element
+has no effect; a mode that needs another pointer (Wind Grid Recenter's X) sets it inline with
+`setProperty('cursor', ..., 'important')`. Size and brightness come from the scope's saved
+`eram-settings` and follow it live through the `storage` event.
+
 **One station in two windows (`shared/eram-link.js`, `window.EramLink`).** The scope (R-side) and
 the EDST (D-side) open in two windows of one browser talk over a BroadcastChannel
 (`eram-station`): each announces its position (`position {fac, sec}`; the scope sends its lowest

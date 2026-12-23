@@ -549,3 +549,7 @@ body.tb-bottom #desk { top: 0; bottom: var(--tbh, 50px); }
 .view.small .vtitle .mm, .view.small .vtitle .min { color: #d2d2d4; border-color: #aaabaf !important; }
 .view.small .vtitle .mm { border-right: 3px solid #aaabaf; }
 .view.small .vtitle .min { border-left: 3px solid #aaabaf; font-weight: normal; }
+
+/* The scope's crosshair over everything (owner 2026-12-23), whatever pointer a rule above names.
+   Wind Grid Recenter's X is set inline by edst.js. */
+html, html * { cursor: var(--eram-cursor) !important; }

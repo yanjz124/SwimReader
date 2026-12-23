@@ -31,3 +31,9 @@ Two more reasons a site can look blank, both legitimate:
 A real bug did hide behind this: the **home page's ITWS card** had a `.count` slot that nothing in
 `home.js` ever wrote to, so it was blank regardless of feed health (as were TFDM and SECTORS). Any
 new card needs its count wired there explicitly.
+
+## The map tiles scattered: a stale checksum (2026-12-23)
+
+The page kept unpkg's `integrity` hash when Leaflet moved to `/shared/vendor` (#200). Our `leaflet.css`
+is not byte for byte unpkg's, so the browser blocked it, and without it tiles have no absolute position.
+Only the console said so. Files we serve carry no `integrity` (`LocalAssetIntegrityTests`).

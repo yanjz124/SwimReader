@@ -70,3 +70,4 @@ Sources: **ALG** = FSM v8.4 Algorithms (App. C RBS++, C.5.7 ground stop, C.6 air
 | Time Line header second line read as rate / flights in the hour | AFB p. 3 | APPROX | The screenshot shows "114/33"; what the two numbers are is not labeled. Ours is the AAR (or ADR) in use and the flight count |
 | Time Line selection: click the start minute, Shift+click the end, the rows are boxed and a Flight List opens with those flights | AFB p. 3, FSM 9.00/R5 Miscellaneous Enhancements slides 13-14 | REAL | |
 | Time Line icon shape, window title "Time Line: DCA 2026/Dec/21 0105 ETA", opening it from View > Time Line, "+N" past seven flights in a minute | | OURS | No source shows how it is opened or its title; the icon is our own outline |
+| Light scrollbars | none | OURS | The page used the site's dark ones on gray windows; no source shows FSM's |

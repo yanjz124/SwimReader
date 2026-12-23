@@ -127,9 +127,6 @@ html.gtk:where([data-gtk-page]) body table thead th, html.gtk:where([data-gtk-pa
 html.gtk:where([data-gtk-page]) body table tbody td { background: var(--g-base); color: var(--g-fg); border-bottom: 1px solid var(--g-line); }
 html.gtk:where([data-gtk-page]) body table tbody tr:nth-child(even) td { background: var(--g-alt); }
 html.gtk:where([data-gtk-page]) body table tbody tr:hover td { background: var(--g-hover); }
-html.gtk:where([data-gtk-page]) * { scrollbar-color: var(--g-scroll) var(--g-bg); }
-html.gtk:where([data-gtk-page]) ::-webkit-scrollbar-track { background: var(--g-bg); }
-html.gtk:where([data-gtk-page]) ::-webkit-scrollbar-thumb { background: var(--g-scroll); }
 html.gtk:where([data-gtk-page]) .nav-fontsize .fs-btn { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-dark) !important; }
 html.gtk:where([data-gtk-page]) .nav-fontsize .fs-lbl { color: var(--g-fg2) !important; }
 html.gtk:where([data-gtk-page]) .nav-up { background: var(--g-btn) !important; color: var(--g-fg) !important; border: 1px solid var(--g-dark) !important; }

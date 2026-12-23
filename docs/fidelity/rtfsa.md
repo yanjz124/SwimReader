@@ -15,3 +15,4 @@ Compliance, App. A and B); 8.4 also held.
 | Non-compliance reasons | UG | REAL | Stored on our server |
 | Report layout, TEXT VERSION, workbook CSV | UG | REAL | |
 | FCA Arrival Compliance, Cancels That Flew | UG | GRAYED | No CTA / cancellation data |
+| Light scrollbars | none | OURS | The page used the site's dark ones on white (rule in `demand.css`) |

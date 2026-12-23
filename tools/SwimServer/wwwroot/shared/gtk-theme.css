@@ -41,3 +41,10 @@ html.gtk.gtk-dark {
     --g-note-bg: #3a3418; --g-note-edge: #7a6a20;
     --g-teal: #6fd3dc; --g-violet: #c8a0f0;
 }
+
+/* Scrollbars follow the theme on every page that loads this file, over the dark ones of
+   shared/common.css. html itself is listed because it carries the page's own scrollbar. */
+html.gtk, html.gtk * { scrollbar-color: var(--g-scroll) var(--g-bg); }
+html.gtk::-webkit-scrollbar-track, html.gtk ::-webkit-scrollbar-track { background: var(--g-bg); }
+html.gtk::-webkit-scrollbar-thumb, html.gtk ::-webkit-scrollbar-thumb { background: var(--g-scroll); }
+html.gtk::-webkit-scrollbar-thumb:hover, html.gtk ::-webkit-scrollbar-thumb:hover { background: var(--g-fg3); }

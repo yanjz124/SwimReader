@@ -291,3 +291,8 @@ body.dm-page { background: #6f7f8f; }
 .fsm-tl .tl-row.anchor { outline: 2px solid #000; outline-offset: -2px; }
 .fsm-tl .tl-m { width: 16px; flex: none; color: #222; }
 .fsm-tl .tl-more { font-size: 9px; margin-left: 2px; }
+
+/* A light page in either desktop theme: light scrollbars, not the dark ones of shared/common.css */
+html, html * { scrollbar-color: #b8b4ae #edeceb; }
+html::-webkit-scrollbar-track, html ::-webkit-scrollbar-track { background: #edeceb; }
+html::-webkit-scrollbar-thumb, html ::-webkit-scrollbar-thumb { background: #b8b4ae; }

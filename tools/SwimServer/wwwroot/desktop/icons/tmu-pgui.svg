@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- TBFM PGUI: metering arcs around the airport -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="34" fill="#000"/>
+<g fill="none"><path d="M8 29a17 17 0 0 1 32 0" stroke="#40c8ff" stroke-width="1.500"/>
+<path d="M15 31a10 10 0 0 1 18 0" stroke="#ffa500" stroke-width="1.500"/>
+<path d="M6 8l18 26M42 8L24 34M24 5v29" stroke="#777"/></g>
+<path d="M24 31l3 4h-6z" fill="#fff"/>
+<g fill="#ffff00"><circle cx="11" cy="15.200" r="1.900"/><circle cx="37" cy="15.200" r="1.900"/><circle cx="24" cy="11" r="1.900"/></g>
+</svg>

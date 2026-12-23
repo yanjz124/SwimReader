@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Route Management Tool: a route from origin to destination over the route list -->
+<rect x=".5" y="1.500" width="47" height="37" fill="#ccc" stroke="#666699"/>
+<path d="M1 2h46v5H1z" fill="#ccccff"/>
+<rect x="4" y="10" width="40" height="15" fill="#000"/>
+<path d="M9 21l8-6 9 4 13-6" fill="none" stroke="#e0563a" stroke-width="2"/>
+<g fill="#fff"><circle cx="9" cy="21" r="2"/><circle cx="17" cy="15" r="1.400"/><circle cx="26" cy="19" r="1.400"/><circle cx="39" cy="13" r="2"/></g>
+<rect x="4" y="27" width="40" height="9" fill="#fff"/>
+<path d="M6 30h7M16 30h7M26 30h15M6 33.500h7M16 33.500h7M26 33.500h11" stroke="#333366" stroke-width="1.400"/>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Diversion Recovery: a flight that diverted, then went on to its destination -->
+<path d="M8 1.500h25l7 7v30H8z" fill="#fff" stroke="#777"/>
+<path d="M13 32L22 21" stroke="#444" stroke-width="2"/>
+<path d="M22 21L34 12" stroke="#999" stroke-width="1.600" stroke-dasharray="2.500 2"/>
+<path d="M22 21c6 0 9 3 9 9" fill="none" stroke="#d02020" stroke-width="2.200"/>
+<path d="M31 34l-3.500-5h7z" fill="#d02020"/>
+<circle cx="13" cy="32" r="2.200" fill="#444"/>
+<path d="M34 24V15" stroke="#159a35" stroke-width="2.200"/>
+<path d="M34 10.500l-3.500 5h7z" fill="#159a35"/>
+<path d="M33 1.500v7h7z" fill="#c9d8ea" stroke="#777"/>
+</svg>

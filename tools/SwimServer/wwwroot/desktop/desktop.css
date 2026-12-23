@@ -14,18 +14,8 @@
 .img.svg { background: center / 100% 100% no-repeat; box-shadow: none; filter: drop-shadow(1px 2px 1.5px rgba(0,0,0,.5)); }
 .img.tool { background: linear-gradient(#ccc 0 6px, #fff 6px); border: 1px solid #777; }
 .img.tool::after { content: ''; position: absolute; left: 5px; right: 5px; top: 10px; bottom: 5px; background: repeating-linear-gradient(#36c 0 2px, transparent 2px 6px); }
-.img.wsicon { background: #2b4e78; border: 1px solid #ddd; }
-.img.wsicon::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: #edeceb; }
-.img.wsicon::after { content: ''; position: absolute; left: 8px; top: 11px; width: 26px; height: 18px; background: #000; border: 2px solid #4c8ccc; border-top-width: 4px; }
 .img.web { width: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #cfe6ff, #3a78c8 55%, #1d4f8f); }
 .img.web::after { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: rgba(255,255,255,.6); box-shadow: 0 -9px 0 rgba(255,255,255,.4), 0 9px 0 rgba(255,255,255,.4); }
-
-/* Research pages: a report sheet with a bar chart */
-.img.doc { width: 36px; background: #fff; border: 1px solid #888; border-radius: 1px; }
-.img.doc::before { content: ''; position: absolute; right: -1px; top: -1px; border: 6px solid; border-color: #6a8fbf #6a8fbf #dbe6f3 #dbe6f3; }
-.img.doc::after { content: ''; position: absolute; left: 6px; right: 7px; bottom: 6px; height: 22px;
-    background: linear-gradient(90deg, #3a78c8 0 5px, transparent 5px 8px, #d9822b 8px 13px, transparent 13px 16px, #4f9a3a 16px 21px, transparent 21px) bottom / 100% 100% no-repeat;
-    clip-path: polygon(0 40%, 5px 40%, 5px 100%, 8px 100%, 8px 10%, 13px 10%, 13px 100%, 16px 100%, 16px 60%, 21px 60%, 21px 100%, 0 100%); }
 
 /* A folder (GNOME 2 manila folder) and its file-manager window */
 .img.folder { width: 46px; height: 34px; margin-top: 6px; border-radius: 2px 3px 3px 3px; background: linear-gradient(#f3d58f, #d9a940); border: 1px solid #9a7426; }

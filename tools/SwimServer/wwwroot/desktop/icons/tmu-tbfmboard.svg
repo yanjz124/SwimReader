@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- TBFM Arrival Board: arrivals with STA and delay -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="34" fill="#0a0a0a"/>
+<path d="M3 3h42v6H3z" fill="#33332a"/>
+<path d="M6 6h7M18 6h7M31 6h9" stroke="#cccc44" stroke-width="1.800"/>
+<path d="M6 14h8M6 20h8M6 26h8M6 32h8" stroke="#ddd" stroke-width="2.200"/>
+<path d="M18 14h9M18 20h9M18 26h9M18 32h9" stroke="#6ab4ff" stroke-width="2.200"/>
+<path d="M31 14h4M31 26h5" stroke="#00d000" stroke-width="2.200"/>
+<path d="M31 20h7" stroke="#ffff00" stroke-width="2.200"/>
+<path d="M31 32h10" stroke="#ff4040" stroke-width="2.200"/>
+</svg>

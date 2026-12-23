@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Demand vs. Capacity Review: forecast against actual -->
+<path d="M8 1.500h25l7 7v30H8z" fill="#fff" stroke="#777"/>
+<path d="M14 33v-12 M22 33v-18 M30 33v-14" stroke="#e76624" stroke-width="3.4"/>
+<path d="M17.6 33v-9 M25.6 33v-20 M33.6 33v-10" stroke="#338ced" stroke-width="3.4"/>
+<path d="M11 18.500h26" stroke="#222" stroke-width="1.600" stroke-dasharray="3 2"/>
+<path d="M11 33.500h26" stroke="#444" stroke-width="1.400"/>
+<path d="M33 1.500v7h7z" fill="#c9d8ea" stroke="#777"/>
+</svg>

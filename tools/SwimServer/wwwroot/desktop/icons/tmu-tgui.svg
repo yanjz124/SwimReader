@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- TBFM TGUI: a timeline with ETA tags left and STA tags right -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="34" fill="#000"/>
+<path d="M20.500 3v34M27.500 3v34" stroke="#fff"/>
+<path d="M20.500 8h3M27.500 8h-3M20.500 14h3M27.500 14h-3M20.500 20h7M20.500 26h3M27.500 26h-3M20.500 32h3M27.500 32h-3" stroke="#fff"/>
+<path d="M7 10h11M7 17h11M7 23h11M7 29.500h11" stroke="#00d000" stroke-width="2.600"/>
+<path d="M30 8h11M30 14h11" stroke="#ffff00" stroke-width="2.600"/>
+<path d="M30 21h11M30 28h11" stroke="#6ab4ff" stroke-width="2.600"/>
+</svg>

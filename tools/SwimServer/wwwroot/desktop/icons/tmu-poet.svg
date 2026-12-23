@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Post-Ops (POET): a Windows program with a results grid and chart -->
+<rect x=".5" y="1.500" width="47" height="37" fill="#d4d0c8" stroke="#666"/>
+<path d="M2 3h44v5H2z" fill="#0a246a"/>
+<path d="M4 5.500h13" stroke="#fff" stroke-width="1.600"/>
+<rect x="41" y="4" width="4" height="3" fill="#d4d0c8"/>
+<rect x="3.500" y="11" width="20" height="24" fill="#fff" stroke="#868486"/>
+<path d="M4 11.500h19v4H4z" fill="#ccccff"/>
+<path d="M4 20h19M4 25h19M4 30h19M10.500 11v24M17 11v24" stroke="#aaa"/>
+<path d="M4 20.500h19v4H4z" fill="#ffd700" opacity=".6"/>
+<rect x="26.500" y="11" width="18" height="24" fill="#fff" stroke="#868486"/>
+<circle cx="35.500" cy="23" r="7.500" fill="#6666ff"/>
+<path d="M35.500 23v-7.500a7.500 7.500 0 0 1 6.500 11.200z" fill="#c00000"/>
+<path d="M35.500 23l6.500 3.700a7.500 7.500 0 0 1-8 3.600z" fill="#ffd700"/>
+</svg>

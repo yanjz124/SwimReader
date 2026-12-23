@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- TMU Workstation in its own tab: a desktop of windows -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="34" fill="#2b4e78"/>
+<path d="M3 3h42v4H3zM3 34h42v3H3z" fill="#edeceb"/>
+<rect x="7" y="10" width="21" height="15" fill="#000" stroke="#d8d8d0"/>
+<path d="M7 11.500h21" stroke="#4c8ccc" stroke-width="3"/>
+<rect x="20" y="17" width="21" height="14" fill="#c4c4c4" stroke="#d8d8d0"/>
+<path d="M20 18.500h21" stroke="#4c8ccc" stroke-width="3"/>
+<path d="M11 21l4-4 4 2" fill="none" stroke="#7fff00" stroke-width="1.300"/>
+<path d="M25 29v-4 M29 29v-7 M33 29v-5 M37 29v-3" stroke="#00a000" stroke-width="2.4"/>
+</svg>

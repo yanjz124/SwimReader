@@ -19,7 +19,8 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   Reference. `'|'` in an icon list starts a new column. The TDLS clearance delivery simulator has its
   own icon after FDIO (user 12-22); icon labels drop a menu item's trailing `...`. Every app on the desktop and in
   Other Tools has its own drawing (`svg:` in `desktop.js`, `desktop/icons/*.svg`, user 12-22), made to
-  look like the app; the TMU workstation's tools still share the generic `wsicon` and `doc` ones.
+  look like the app. The TMU Workstation folder's tools do too (user 12-23): `tmu-{key}.svg`, picked up from
+  the tool's key by `TMU()`, so a new tool there needs a file. Programs are a screen, reports a sheet of paper.
 - The desktop's top panel carries the title in the middle, "SwimReader" with the subtitle "System Wide Information
   Management", and "NOT FOR OPERATIONAL USE" in red caps beside the clock (user, 12-22; it was centered before).
   Narrow windows drop the subtitle, then the title, never the warning. The login screen keeps the warning centered.

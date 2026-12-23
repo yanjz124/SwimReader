@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- NAS Monitor: sector alert boxes, green, yellow and red -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="34" fill="#c8c8a0"/>
+<path d="M3 3h42v4.500H3z" fill="#fafad2"/>
+<path d="M5 12.600h5M5 19h5M5 25.400h5M5 31.800h5" stroke="#222" stroke-width="1.800"/>
+<rect x="12.0" y="10.0" width="5.200" height="5.200" fill="#00aa00"/><rect x="18.4" y="10.0" width="5.200" height="5.200" fill="#00aa00"/><rect x="24.8" y="10.0" width="5.200" height="5.200" fill="#ffff00"/><rect x="31.2" y="10.0" width="5.200" height="5.200" fill="#ff0000"/><rect x="37.6" y="10.0" width="5.200" height="5.200" fill="#00aa00"/>
+<rect x="12.0" y="16.4" width="5.200" height="5.200" fill="#00aa00"/><rect x="18.4" y="16.4" width="5.200" height="5.200" fill="#ffff00"/><rect x="24.8" y="16.4" width="5.200" height="5.200" fill="#ff0000"/><rect x="31.2" y="16.4" width="5.200" height="5.200" fill="#ff0000"/><rect x="37.6" y="16.4" width="5.200" height="5.200" fill="#00aa00"/>
+<rect x="12.0" y="22.8" width="5.200" height="5.200" fill="#00aa00"/><rect x="18.4" y="22.8" width="5.200" height="5.200" fill="#00aa00"/><rect x="24.8" y="22.8" width="5.200" height="5.200" fill="#00aa00"/><rect x="31.2" y="22.8" width="5.200" height="5.200" fill="#ffff00"/><rect x="37.6" y="22.8" width="5.200" height="5.200" fill="#00aa00"/>
+<rect x="12.0" y="29.2" width="5.200" height="5.200" fill="#ffff00"/><rect x="18.4" y="29.2" width="5.200" height="5.200" fill="#00aa00"/><rect x="24.8" y="29.2" width="5.200" height="5.200" fill="#00aa00"/><rect x="31.2" y="29.2" width="5.200" height="5.200" fill="#00aa00"/><rect x="37.6" y="29.2" width="5.200" height="5.200" fill="#00aa00"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Prediction Accuracy: predictions closing on the actual time -->
+<path d="M8 1.500h25l7 7v30H8z" fill="#fff" stroke="#777"/>
+<path d="M12 9v26M12 22h25" stroke="#888" stroke-width="1.200" fill="none"/>
+<g fill="none" stroke-width="2"><path d="M13 12c7 0 9 9 23 9.500" stroke="#eb6834"/><path d="M13 33c7 0 9-9 23-10" stroke="#2a78d6"/><path d="M13 27c7 0 9-4 23-5" stroke="#1baf7a"/></g>
+<path d="M33 1.500v7h7z" fill="#c9d8ea" stroke="#777"/>
+</svg>

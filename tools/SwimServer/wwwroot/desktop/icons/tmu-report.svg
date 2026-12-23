@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Metering Report: delay by hour -->
+<path d="M8 1.500h25l7 7v30H8z" fill="#fff" stroke="#777"/>
+<path d="M12 6.500h13" stroke="#444" stroke-width="2"/>
+<path d="M14 33v-7 M20 33v-14 M26 33v-18 M32 33v-10" stroke="#d9873a" stroke-width="4"/>
+<path d="M12 33.500h24" stroke="#444" stroke-width="1.400"/>
+<path d="M33 1.500v7h7z" fill="#c9d8ea" stroke="#777"/>
+</svg>

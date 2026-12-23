@@ -26,8 +26,7 @@
     // svg: the app's own drawing, desktop/icons/{svg}.svg. icon: a shared one drawn in desktop.css.
     const P = (o) => ({ kind: 'product', ...o });
     const W = (o) => ({ kind: 'web', ...o });
-    const TMU = (k, name, o) => ({ kind: 'tmu', k: 'ws-' + k, name, ws: k, icon: 'wsicon', ...o });
-    const DOC = { icon: 'doc' };   // the workstation's web pages (reports, advisories), not X programs
+    const TMU = (k, name, o) => ({ kind: 'tmu', k: 'ws-' + k, name, ws: k, svg: 'tmu-' + k, ...o });
     const GROUPS = [
         { name: 'Scopes', apps: [
             P({ k: 'eram', name: 'ERAM', svg: 'eram', picker: '/eram', desc: 'En route center radar for any ARTCC sector' }),
@@ -36,8 +35,8 @@
             P({ k: 'asdex', name: 'ASDE-X', svg: 'asdex', picker: '/asdex', desc: 'Airport surface radar' }),
         ] },
         { name: 'Traffic Management', apps: [
-            TMU('webtop', 'Thin Client Webtop', { k: 'tmu', icon: 'web', desc: 'The Secure Global Desktop webtop: start, suspend and end the TSD and FSM' }),
-            P({ k: 'tmutab', name: 'TMU Workstation in Its Own Tab', icon: 'wsicon', url: '/tfm/ws', desc: 'The workstation as a full desktop of its own' }),
+            TMU('webtop', 'Thin Client Webtop', { k: 'tmu', desc: 'The Secure Global Desktop webtop: start, suspend and end the TSD and FSM' }),
+            P({ k: 'tmutab', name: 'TMU Workstation in Its Own Tab', svg: 'tmu-tab', url: '/tfm/ws', desc: 'The workstation as a full desktop of its own' }),
             '-',
             TMU('tsd', 'Traffic Situation Display'), TMU('fsm', 'Flight Schedule Monitor'), TMU('monitor', 'NAS Monitor'),
             TMU('rmt', 'Route Management Tool'),
@@ -45,9 +44,9 @@
             TMU('tgui', 'TBFM Timeline GUI (TGUI)...'), TMU('pgui', 'TBFM Planview GUI (PGUI)...'), TMU('tbfmboard', 'TBFM Arrival Board...'),
             TMU('tfdm', 'TFDM Surface Manager...'),
             '-',
-            TMU('advzy', 'ATCSCC Advisories', DOC), TMU('rtfsa', 'RT-FSA', DOC), TMU('report', 'Metering Report', DOC),
-            TMU('accuracy', 'Prediction Accuracy', DOC), TMU('review', 'Demand vs. Capacity Review', DOC),
-            TMU('prd', 'Preferred Route Check', DOC), TMU('poet', 'Post-Ops (POET)'), TMU('dvrec', 'Diversion Recovery', DOC),
+            TMU('advzy', 'ATCSCC Advisories'), TMU('rtfsa', 'RT-FSA'), TMU('report', 'Metering Report'),
+            TMU('accuracy', 'Prediction Accuracy'), TMU('review', 'Demand vs. Capacity Review'),
+            TMU('prd', 'Preferred Route Check'), TMU('poet', 'Post-Ops (POET)'), TMU('dvrec', 'Diversion Recovery'),
         ] },
         { name: 'Tower', apps: [
             P({ k: 'fdio', name: 'FDIO', svg: 'fdio', url: '/fdio', desc: 'Flight strip printer and FDIO terminal' }),

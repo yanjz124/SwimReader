@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- RT-FSA: departures inside or outside their EDCT window -->
+<path d="M8 1.500h25l7 7v30H8z" fill="#fff" stroke="#777"/>
+<path d="M17 12h12v22H17z" fill="#d8f0d8"/>
+<path d="M23 10v26" stroke="#159a35" stroke-width="1.600"/>
+<g fill="#159a35"><circle cx="21" cy="15" r="2"/><circle cx="25.500" cy="20" r="2"/><circle cx="20.500" cy="30" r="2"/></g>
+<g fill="#d02020"><circle cx="34" cy="25" r="2"/><circle cx="13" cy="22" r="2"/></g>
+<path d="M33 1.500v7h7z" fill="#c9d8ea" stroke="#777"/>
+</svg>

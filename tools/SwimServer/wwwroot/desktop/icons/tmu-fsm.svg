@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Flight Schedule Monitor: demand bars against the airport rate -->
+<rect width="48" height="40" rx="2" fill="#b9b9b4"/>
+<rect x="3" y="3" width="42" height="34" fill="#000"/>
+<path d="M3 3h42v5H3z" fill="#ccc"/>
+<path d="M9 34v-8 M15 34v-12 M21 34v-14 M27 34v-11 M33 34v-9 M39 34v-6" stroke="#e00000" stroke-width="4.4"/>
+<path d="M9 26v-4M15 22v-5M21 20v-7M27 23v-6M33 25v-3" stroke="#00c000" stroke-width="4.400"/>
+<path d="M4 18.500h20v3h20" fill="none" stroke="#fff" stroke-width="1.500"/>
+</svg>

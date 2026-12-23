@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="48" height="40">
+<!-- Preferred Route Check: the filed route checked against the preferred one -->
+<path d="M8 1.500h25l7 7v30H8z" fill="#fff" stroke="#777"/>
+<path d="M12 31l6-12 8 3 5-10" fill="none" stroke="#2a5aa7" stroke-width="2"/>
+<g fill="#2a5aa7"><circle cx="12" cy="31" r="2.200"/><circle cx="18" cy="19" r="1.600"/><circle cx="26" cy="22" r="1.600"/><circle cx="31" cy="12" r="2.200"/></g>
+<path d="M22 31l4 4 9-10" fill="none" stroke="#159a35" stroke-width="3.200"/>
+<path d="M33 1.500v7h7z" fill="#c9d8ea" stroke="#777"/>
+</svg>

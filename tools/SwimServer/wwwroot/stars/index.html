@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>STARS - Facility Selector</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>📡</text></svg>">
 <style>
@@ -108,6 +109,24 @@
   .modes button.on.replay { background: #3a2a00; color: #ffb300; }
   .row.norec { opacity: .45; cursor: not-allowed; }
   .row .rec { color: #ffb300; font-size: 10px; }
+
+  /* ── Phone (and a narrow window): the center list becomes a slim column beside the other one,
+     and everything tappable is finger-sized. Needs the viewport tag above. ── */
+  @media (max-width: 760px) {
+    body { height: 100dvh; }
+    header .sub { display: none; }
+    .subhead { padding: 6px 12px 8px; }
+    .layout { grid-template-columns: 116px minmax(0, 1fr); }
+    .col h2 { padding: 8px 10px; }
+    .row { padding: 9px 10px; }
+    #artccs .row .subtext { font-size: 11px; }
+    .modes { display: flex; width: max-content; margin: 6px 0 0; }
+    .modes button { padding: 9px 16px; }
+    .row.area { padding-left: 28px; }
+    .fac-tcps { padding: 0 10px 9px 22px; gap: 6px; }
+    .fac-tcps .tcp-chip { font-size: 12px; padding: 5px 8px; }
+    .notice { margin: 0 10px 10px; }
+  }
 </style>
 <link rel="stylesheet" href="/shared/common.css">
 <link rel="stylesheet" href="/shared/frame.css?v=4">
@@ -124,7 +143,7 @@
   <span class="sub" style="margin-left:16px; color:#666; font-size:11px; transform:translateY(1px);">Standard Terminal Automation Replacement System</span>
 </header>
 <div class="subhead">
-  <div class="sub">Pick an ARTCC, then pick a facility with a STARS configuration. Profile data sourced from vNAS.
+  <div class="sub"><span id="wipnote">Pick an ARTCC, then pick a facility with a STARS configuration. Profile data sourced from vNAS.</span>
     <span class="modes" id="modes">
       <button id="mode-live" class="on" title="Open the facility on the live terminal feed">LIVE</button>
       <button id="mode-replay" class="replay" title="Open the facility on its recorded terminal data, with a scrub bar">REPLAY</button>

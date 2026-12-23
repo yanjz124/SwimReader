@@ -333,8 +333,10 @@
   <div class="modal-body" id="cmd-body"></div>
 </div>
 
+<script src="/shared/util.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
+const esc = SwimUtil.esc;
 // Must match SETTINGS_VERSION in eram.js or the scope discards what we
 // write as outdated.
 const SETTINGS_VERSION = 3;
@@ -577,7 +579,6 @@ function optSet(key, val) {
 function renderOptions() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch {}
-  const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const g = $("opt-grid");
   g.innerHTML = OPT_DEFS.map((d, i) => {
     if (d[0] === 'h') return `<h3>${esc(d[1])}</h3>`;
@@ -697,14 +698,14 @@ function renderCmdRef() {
   const html = CMD_GROUPS.map(g => {
     const rows = g.cmds.map(c => {
       const label = c.s === 'ok' ? 'IMPL' : c.s === 'partial' ? 'PART' : 'MISS';
-      const note = c.n ? `<div class="note">${c.n}</div>` : '';
-      return `<tr data-search="${(c.c + ' ' + c.d + ' ' + (c.n || '')).toLowerCase()}">
-        <td class="cmd">${c.c}</td>
-        <td class="desc">${c.d}${note}</td>
+      const note = c.n ? `<div class="note">${esc(c.n)}</div>` : '';
+      return `<tr data-search="${esc((c.c + ' ' + c.d + ' ' + (c.n || '')).toLowerCase())}">
+        <td class="cmd">${esc(c.c)}</td>
+        <td class="desc">${esc(c.d)}${note}</td>
         <td class="status ${c.s}">● ${label}</td>
       </tr>`;
     }).join('');
-    return `<h3>${g.name}</h3>
+    return `<h3>${esc(g.name)}</h3>
       <table><thead><tr><th style="width:30%">Command</th><th>Description</th><th style="width:90px">Status</th></tr></thead>
       <tbody>${rows}</tbody></table>`;
   }).join('');

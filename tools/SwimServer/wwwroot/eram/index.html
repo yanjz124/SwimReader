@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ERAM - Facility Selector</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='75' font-size='75'>📡</text></svg>">
 <style>
@@ -58,6 +59,7 @@
   .empty { color: #666; font-style: italic; padding: 16px; }
 
   .sectors-pane { padding: 12px 16px; }
+  .sectors-pane h2 { margin: -12px -16px 12px; top: -12px; }   /* out to the pane's edges */
   .sectors-pane .hint { color: #888835; font-size: 11px; margin-bottom: 10px; padding-top: 6px; }
   .sec-row {
     display: flex; justify-content: space-between; align-items: center;
@@ -110,7 +112,7 @@
   .modal-back {
     position: fixed; inset: 0;
     background: rgba(0,0,0,0.92);
-    z-index: 100;
+    z-index: 1001;   /* over the HOME button (common.css, 1000) */
     display: none;
     flex-direction: column;
     padding: 24px 32px;
@@ -173,6 +175,34 @@
     letter-spacing: 1px;
   }
   .modal-close:hover { background: #3a3a0a; color: #fff; }
+
+  /* ── Phone (and a narrow window): the center list becomes a slim column beside the other one,
+     and everything tappable is finger-sized. Needs the viewport tag above. ── */
+  @media (max-width: 760px) {
+    body { height: 100dvh; }
+    header .sub { display: none; }
+    .subhead { padding: 6px 12px 8px; }
+    .layout { grid-template-columns: 116px minmax(0, 1fr); }
+    .col h2 { padding: 8px 10px; }
+    .row { padding: 9px 10px; }
+    #facilities .row { flex-direction: column; align-items: flex-start; gap: 2px; }
+    #facilities .row .meta { margin-left: 0; font-size: 10px; }
+    .sectors-pane { padding: 12px 10px; }
+    .sectors-pane h2 { margin: -12px -10px 12px; }
+    .sec-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+    .sec-row { padding: 10px 8px; }
+    .sec-actions { flex-wrap: wrap; }
+    .sec-actions button { padding: 9px 12px; }
+    .launch-bar { padding: 8px 10px; gap: 6px; justify-content: stretch; }
+    .launch-bar .summary { flex: 1 0 100%; }
+    .btn { flex: 1 1 30%; padding: 11px 6px; font-size: 12px; letter-spacing: 0; text-align: center; white-space: nowrap; }
+    .modal-back { padding: 12px 10px; }
+    .modal-head { flex-wrap: wrap; gap: 8px; }
+    .modal-head .filter { flex-wrap: wrap; margin-left: 0; }
+    .modal-body { overflow-x: auto; }
+    .modal-body td.cmd { white-space: normal; }
+    .opt-grid { grid-template-columns: minmax(0, 1fr); }
+  }
 </style>
 <link rel="stylesheet" href="/shared/common.css">
 <link rel="stylesheet" href="/shared/frame.css?v=4">
@@ -197,7 +227,7 @@
     <div id="facilities"><div class="placeholder">Loading…</div></div>
   </div>
   <div class="col sectors-pane">
-    <h2 style="margin:-12px -16px 12px; padding:8px 16px; top:-12px;">SECTORS</h2>
+    <h2>SECTORS</h2>
     <div id="sectors-empty" class="empty">Select an ARTCC to see its active sectors.</div>
     <div id="sectors-content" style="display:none;">
       <div class="hint" id="sec-hint"></div>

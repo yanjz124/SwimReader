@@ -60,6 +60,8 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
 - **The ERAM and STARS selectors fit a phone** (user, 12-23): both had no viewport tag, so a phone drew them
   at desktop width with tiny text. At 760 px and under the center list is a slim column and the buttons
   are finger-sized; a narrow desktop window gets the same. The ERAM button bar is a row, not an overlay.
+- The tab icon of `/` and `/cards` is a radar scope, `icons/favicon.svg` (user, 12-23), in the colors of the
+  installed app's icon but with heavier lines, to read at 16 px.
 - **Dark theme** (user, 12-21): System > Dark Theme, kept per browser in localStorage
   `swim.gtkDark`. `shared/gtk.js` sets `html.gtk-dark`; the palette lives in
   `shared/gtk-theme.css` (light and dark variables). Every GTK rule (`shared/gtk.css`, each

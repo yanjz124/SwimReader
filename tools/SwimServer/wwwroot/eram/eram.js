@@ -160,7 +160,7 @@ let rdbFontSize = 0;               // FONT > RDB: 0 = follow the FDB font size
 let ldbFontSize = 0;               // FONT > LDB (TI 6110.100 4.17): 0 = follow the FDB font size
 let line4FontOff = 0;              // FONT > LINE 4: px relative to the FDB font (CRC shows "=")
 let toolbarFontPx = 10;            // FONT > TOOLBAR: toolbar button label size (App. A-2)
-function ldbLineH() { return (ldbFontSize || fontSize) * 1.25; }
+function ldbLineH() { return Math.round((ldbFontSize || fontSize) * 1.25); }
 function dbLineH(dbEl) { return dbEl && dbEl.classList.contains('ldb') ? ldbLineH() : LINE_H; }
 function ldbInLimits(f) { return EramTb.inLimit(f.reportedAltitude, ldbLimLow, ldbLimHigh); }
 const eldbSet = new Set();         // GUFIs whose LDB is in Enhanced format (click the altitude field, 4.4)
@@ -2703,8 +2703,13 @@ function hoEventType(evt) {
 //   X=no Mode C, N=no target, B=block alt, /=VFR
 
 const LDR_LEN = 40; // leader line length
-let CHAR_W = fontSize * 0.625;  // approx char width in ERAM font
-let LINE_H = fontSize * 1.25;   // line-height
+// Character pitch in px. The fitted ERAMv300 advances whole pixels, 0.7 of the size rounded (the
+// CUTS table in tools/fonts/fit_eram_font.py); the other faces keep the approximate 0.625.
+function charW(size) { return fontFace === 'eram' ? Math.round(size * 0.7) : size * 0.625; }
+// Column 0 (R / VCI) is 1.5 characters, on a whole pixel so the text after it stays on one too.
+function col0Css(size) { return fontFace === 'eram' ? `${Math.ceil(charW(size) * 1.5)}px` : '1.5ch'; }
+let CHAR_W = Math.round(fontSize * 0.7);    // updateFontSize() keeps both current
+let LINE_H = Math.round(fontSize * 1.25);   // line-height
 
 // Data block position offsets (numpad layout):
 //   Standard (789 top):  7=NW 8=N  9=NE / 4=W 5=def 6=E / 1=SW 2=S 3=SE
@@ -2729,7 +2734,7 @@ function getLeaderOffset(gufi, posOverride) {
     const level = ldrLenOverrides.get(gufi) ?? fdbLdrDefault;
     const len = level * LDR_LEN;
     if (len === 0) return { dx: 0, dy: 0 };
-    const D = len * 0.707; // diagonal distance
+    const D = Math.round(len * 0.707); // diagonal distance; whole px, as the block's text hangs from it
     if (!pos || pos === 9) return { dx: D, dy: -D };             // NE (default)
     switch (pos) {
         case 1: return { dx: -D, dy: D };      // SW
@@ -2774,7 +2779,7 @@ function getDbAnchor(gufi, numLines, posOverride) {
             // TI 6110.100 4.14 note + Fig 4-28: a short call sign in the W or SW position
             // takes the leader to line one, ending at the end of the call sign.
             const sw = shortCallsignLine1(gufi);
-            if (sw != null) return { xShift: -1, yShift: -0.5 * LINE_H, line1W: sw };
+            if (sw != null) return { xShift: -1, yShift: -Math.round(0.5 * LINE_H), line1W: sw };
             return pos === 1
                 ? { xShift: -1, yShift: -LINE_H }                 // SW: right edge, between 1-2
                 : { xShift: -1, yShift: -2 * LINE_H };            // W:  right edge, between 2-3
@@ -3021,8 +3026,8 @@ function applyDwell(el, gufi) {
         const hasLine0 = f0 && getPointoutIndicator(f0);
         const heightAdj = hasLine0 ? Math.round(LINE_H) : 0;
         // Use fence positioning for top/left, but data block dimensions for width/height
-        const topStyle = hasLine0 ? 'calc(1.25em + 3px)' : '2px';
-        b.style.cssText = `position:absolute;top:${topStyle};left:calc(1.5ch + 1px);width:${w - chOff}px;height:${h - heightAdj}px;border:1px solid #FFFF44;pointer-events:none;box-sizing:border-box;z-index:10;opacity:1;`;
+        const topStyle = hasLine0 ? 'calc(1lh + 1px)' : '0px';
+        b.style.cssText = `position:absolute;top:${topStyle};left:calc(var(--ac-col0,1.5ch) + 1px);width:${w - chOff}px;height:${h - heightAdj}px;border:1px solid #FFFF44;pointer-events:none;box-sizing:border-box;z-index:10;opacity:1;`;
         dbEl.appendChild(b);
     }
     // Brighten both FDB and LDB on hover
@@ -3305,10 +3310,10 @@ function formatFdbHtml(f, cls) {
     }
 
     // Column 0: inline spans — VCI hit area on lines 1-2, R on line 3
-    const col0Hit = '<span class="ac-vci-hit" style="display:inline-block;width:1.5ch;pointer-events:auto;cursor:inherit;">\u00a0</span>';
-    const col0Vci = `<span class="ac-vci-hit ac-vci on-freq" style="display:inline-block;width:1.5ch;text-align:center;pointer-events:auto;cursor:inherit;">${VCI_SVG}</span>`;
-    const col0R   = '<span class="ac-col0 ac-r" style="display:inline-block;width:1.5ch;text-align:center;">R</span>';
-    const col0Sp  = '<span style="display:inline-block;width:1.5ch;">\u00a0</span>';
+    const col0Hit = '<span class="ac-vci-hit" style="display:inline-block;width:var(--ac-col0,1.5ch);pointer-events:auto;cursor:inherit;">\u00a0</span>';
+    const col0Vci = `<span class="ac-vci-hit ac-vci on-freq" style="display:inline-block;width:var(--ac-col0,1.5ch);text-align:center;pointer-events:auto;cursor:inherit;">${VCI_SVG}</span>`;
+    const col0R   = '<span class="ac-col0 ac-r" style="display:inline-block;width:var(--ac-col0,1.5ch);text-align:center;">R</span>';
+    const col0Sp  = '<span style="display:inline-block;width:var(--ac-col0,1.5ch);">\u00a0</span>';
 
     // Line 0: Point-out P/A indicator (between 2nd and 3rd char position)
     const poInfo = getPointoutIndicator(f);
@@ -3330,9 +3335,9 @@ function formatFdbHtml(f, cls) {
             fenceColor = `#${hexVal}${hexVal}${hexVal}`;
         }
         // Use CSS ch/em units for sizing (matches actual font metrics) and SVG rendering for flicker-free strokes.
-        // top: 0 when no line 0; top: calc(1.25em + 1px) skips line 0 (1 line-height + ac-db top padding).
-        const topStyle = poInfo ? 'calc(1.25em + 3px)' : '2px';
-        html += `<svg class="ac-portal-fence" style="position:absolute;top:${topStyle};left:calc(1.5ch + 1px);width:3ch;height:3.75em;overflow:visible;pointer-events:none;z-index:1;" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="100,0.5 0.5,0.5 0.5,100" fill="none" stroke="${fenceColor}" stroke-width="1" vector-effect="non-scaling-stroke" stroke-linejoin="miter"/></svg>`;
+        // top: 0 when no line 0; top: calc(1lh + 1px) skips line 0 (1 line-height + ac-db top padding).
+        const topStyle = poInfo ? 'calc(1lh + 1px)' : '0px';
+        html += `<svg class="ac-portal-fence" style="position:absolute;top:${topStyle};left:calc(var(--ac-col0,1.5ch) + 1px);width:3ch;height:3lh;overflow:visible;pointer-events:none;z-index:1;" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="100,0.5 0.5,0.5 0.5,100" fill="none" stroke="${fenceColor}" stroke-width="1" vector-effect="non-scaling-stroke" stroke-linejoin="miter"/></svg>`;
     }
     return html;
 }
@@ -5146,7 +5151,7 @@ function applyFontFace() {
     root.classList.toggle('eram-face-mono', fontFace === 'mono');
     const sel = document.getElementById('sel-fontface');
     if (sel) sel.value = fontFace;
-    try { invalidateAllMarkers(); drawOverlay(); } catch { /* scope not built yet: first render picks the face up */ }
+    try { updateFontSize(); invalidateAllMarkers(); drawOverlay(); } catch { /* scope not built yet: first render picks the face up */ }
 }
 document.getElementById('sel-fontface').addEventListener('change', function () {
     fontFace = FONT_FACES.includes(this.value) ? this.value : 'eram';
@@ -5874,8 +5879,8 @@ function updateUnpHistBrightness() {
 }
 
 function updateFontSize() {
-    CHAR_W = fontSize * 0.625;
-    LINE_H = fontSize * 1.25;
+    CHAR_W = charW(fontSize);
+    LINE_H = Math.round(fontSize * 1.25);
     // Update data block and symbol CSS dynamically
     let styleEl = document.getElementById('dynamic-fontsize');
     if (!styleEl) {
@@ -5887,9 +5892,10 @@ function updateFontSize() {
         .ac-db {
             font-size: ${fontSize}px !important;
             line-height: ${LINE_H}px !important;
+            --ac-col0: ${col0Css(fontSize)};
         }
-        ${rdbFontSize ? `.ac-rdb { font-size: ${rdbFontSize}px !important; }` : ''}
-        ${ldbFontSize ? `.ac-db.ldb { font-size: ${ldbFontSize}px !important; line-height: ${ldbLineH()}px !important; }` : ''}
+        ${rdbFontSize ? `.ac-rdb { font-size: ${rdbFontSize}px !important; line-height: ${Math.round(rdbFontSize * 1.25)}px !important; }` : ''}
+        ${ldbFontSize ? `.ac-db.ldb { font-size: ${ldbFontSize}px !important; line-height: ${ldbLineH()}px !important; --ac-col0: ${col0Css(ldbFontSize)}; }` : ''}
         ${line4FontOff ? `.ac-db .ac-line4 { font-size: ${Math.max(6, fontSize + line4FontOff)}px; }` : ''}
         .tb-btn .tb-label { font-size: ${toolbarFontPx}px; line-height: ${toolbarFontPx + 1}px; }
         .tb-btn .tb-value { font-size: ${toolbarFontPx - 1}px; line-height: ${toolbarFontPx}px; }

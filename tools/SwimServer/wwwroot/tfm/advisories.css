@@ -48,3 +48,8 @@ body.av-page { background: #fff; color: #000; font-family: Arial, Helvetica, san
     .av-bar #apt { font-size: 16px; }
     .adv pre { font-size: 12px; }
 }
+
+/* A light page in either desktop theme: light scrollbars, not the dark ones of shared/common.css */
+html, html * { scrollbar-color: #b8b4ae #edeceb; }
+html::-webkit-scrollbar-track, html ::-webkit-scrollbar-track { background: #edeceb; }
+html::-webkit-scrollbar-thumb, html ::-webkit-scrollbar-thumb { background: #b8b4ae; }

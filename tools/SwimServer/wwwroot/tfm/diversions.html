@@ -7,6 +7,10 @@
 <link rel="stylesheet" href="/shared/common.css">
 <link rel="stylesheet" href="/shared/frame.css">
 <style>
+/* A light page in either desktop theme: light scrollbars, not the dark ones of shared/common.css */
+html, html * { scrollbar-color: #b8b4ae #edeceb; }
+html::-webkit-scrollbar-track, html ::-webkit-scrollbar-track { background: #edeceb; }
+html::-webkit-scrollbar-thumb, html ::-webkit-scrollbar-thumb { background: #b8b4ae; }
 body { background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 13px; }
 .drt { padding: 12px 16px 40px; max-width: 1200px; }
 .drt h1 { font-size: 18px; margin: 0 0 4px; color: #000; }

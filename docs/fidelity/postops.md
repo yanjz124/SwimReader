@@ -97,3 +97,4 @@ C.3.2 (diversion recovery); a copy of the ATCSCC Diversion Recovery page (column
 | Diversion Recovery columns | real page copy | REAL | |
 | Diversion list rule | FSM C.3.2 | APPROX | DVRSN in SFDPS remarks. TFMS's diversion indicator reads like DVREC (A/G) but no document confirms it, so those flights are a separate table |
 | Priority, Comments | real page | APPROX | Browser-local |
+| Light scrollbars | none | OURS | The window used the site's dark ones on Windows gray |

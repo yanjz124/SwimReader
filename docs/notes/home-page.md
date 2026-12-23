@@ -53,6 +53,10 @@ desktop (`/tfm/ws`). What `/` is now, and the rules the user set:
   browsers don't reliably send. One tap opens an icon; a mouse still double-clicks. Window drags also
   end on `pointercancel`, or the drag shield stays up and blocks every tap. New controls here must not
   depend on hover or double-click alone.
+- **Scrollbars follow the theme** (user, 12-23): `shared/common.css` paints them dark for the old style, and
+  `shared/gtk-theme.css` recolors them on every themed page, on `html` too, which carries the page's own
+  scrollbar. The always-light pages (FSM, RT-FSA, Preferred Route Check, advisories, POET, Diversion
+  Recovery) set light ones in their own CSS.
 - **Dark theme** (user, 12-21): System > Dark Theme, kept per browser in localStorage
   `swim.gtkDark`. `shared/gtk.js` sets `html.gtk-dark`; the palette lives in
   `shared/gtk-theme.css` (light and dark variables). Every GTK rule (`shared/gtk.css`, each

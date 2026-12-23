@@ -1,0 +1,45 @@
+# What SWIM sends that we don't use (review of 2026-12-23)
+
+Read-only inventory of the Pi's queues (about 66-75 minutes after a restart), compared with the
+parsers. Counts are for that window. "Not used" means the element name appears in no parser.
+
+## One-minute weather is not in ITWS
+
+None of the 25 ITWS products received has a temperature, altimeter or visibility field. The nearest is
+**Configured Alerts (9840)**: center field wind and gust, about once a minute, each valid 60 s, **PHL
+only** on this queue. The FAA's product list (SWIFT 15 briefing, August 2021, slides 49-51) shows no
+surface observation product either. The same briefing (slide 35) says the CSS-Wx program planned to
+publish "OMO" to SWIM; whether it is live or offered on SCDS is unknown (check the SCDS portal).
+Outside SWIM, one user reports that NOAA's MADIS limits 1-minute ASOS to government users and gives
+the public 5-minute data (hightemptoday.com, November 2026); not confirmed with NOAA.
+
+## Arrives and is dropped
+
+| Feed | Data | Volume | Could feed |
+|---|---|---|---|
+| SFDPS | Special activity airspace status (AIXM). `AirspaceBridge` takes every AIXM message and keeps only sector assignments | 80 of 165 AIXM messages were not sector assignments; the one read was "COUGAR L", ACTIVE, 500 to 10900 | EDST Airspace Status View, TSD Show Scheduled SUA, ERAM |
+| TFMS | `raptTimelineMessage`: blockage per departure route and time, echo top, trend | 53 | TSD RAPT menu |
+| TFMS | `eramAmendmentStatusUpdate`: a TMU route amendment sent to ERAM, and its status | 104 | EDST and ERAM TFM REROUTE indications |
+| TFMS | `deicingMessage`: airport, status, remarks ("30S WITH -SN") | 14 | Airport board, TFDM board |
+| TFMS | `cdmUpdateData`: slot, CTD, CTA and exempt flag per flight | 94 | EDCT and GDP pages (they rely on SFDPS for EDCTs) |
+| TFDM | `runwayDemands`: arrival and departure demand per runway and bin | 37,196 bins | `/tfdm/{apt}`, demand page |
+| TFDM | Taxi time split (ramp, spot to queue, queue wait), gate conflict, ramp area, runway queue entry, metering holds | queue wait on about 1 in 4 sampled flights, the rest rarer | Surface Manager |
+| TBFM | `oth/tmg`: metering on or off per airport and center (`mas`); `oth/int`: interface up or down | 1,156 | TBFM boards, which infer it today |
+| STDDS | ISMC `AssetMonitorMessage` ("BIL_STARS_B FAILED") | 4 | Link status banners |
+| SFDPS | ADS-B position, velocity, altitude and time (`ADSB_*_17xA` name values) | on about half of flight records | Finer ERAM positions; not evaluated |
+| SFDPS | `altFixAlt`, `adaptedDepartureRoute`, `delayTimeToAbsorb`, `SPEED_ADVISORY_INFO` | rare | Flight detail |
+
+`SPEED_ADVISORY_INFO` (40 seen) may be the speed advisories the ERAM ledger calls unavailable. Its
+values were not read.
+
+## Documented but not seen
+
+SFDPS altimeter settings (HA), route status (HR), general information (GH), sign in/out (SY) and
+traffic counts. TAIS sign in/out, alerts, IMC and traffic counts: only `TATrackAndFlightPlan` and
+`TAStatus` arrive. ITWS Runway Configuration, Tornado Detections and Hazard Text Long Range; Airport
+Lightning Warning is encrypted for most users. Not seen does not mean not offered: the SCDS portal
+decides what a queue carries, and SFDPS messages with no `<flight>` are not counted by us. SMES roots
+we do not parse (and `mlatReport`) are not counted either.
+
+Separate FAA services on the registry (nsrr.faa.gov) that we have no queue for: CSS-Wx, Data Link
+Dispatch, DCNS status. Whether SCDS offers them is unverified.

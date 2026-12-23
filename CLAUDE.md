@@ -38,6 +38,7 @@ date hold the same material.)
 | Subject | Note |
 |---|---|
 | One session can't drain SFDPS — run several (`SFDPS_FLOWS`) | [`feed-flows-and-lag.md`](docs/notes/feed-flows-and-lag.md) |
+| What SWIM sends that we do not use, and one-minute weather | [`swim-coverage.md`](docs/notes/swim-coverage.md) |
 | Feed Health (`GET /api/feed`) | [`feed-health.md`](docs/notes/feed-health.md) |
 | SFDPS Data Pipeline (SwimServer) | [`sfdps-pipeline.md`](docs/notes/sfdps-pipeline.md) |
 | ERAM Scope Display (`eram.html`) | [`eram-scope.md`](docs/notes/eram-scope.md) |

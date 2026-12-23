@@ -102,7 +102,7 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 | Airport alerts (arrivals and departures separately) | RM "Show Alerts" | APPROX | MAP from the user, else AAR/ADR per 15 min |
 | Airport Status window and map overlay | fly.faa.gov (via vatflow) | OURS | Not a TSD function. Kept because it summarizes TBFM holding and ground stops; OPEN decision |
 | Alarms | RM (crossed out in the RM's own diagram) | GRAYED | |
-| Show / Select Scheduled SUA | RM | GRAYED | No SUA schedule feed on our queues |
+| Show / Select Scheduled SUA | RM | GRAYED | Not built. SFDPS does send special activity airspace status, which we drop (`docs/notes/swim-coverage.md`); whether it carries schedules is unchecked |
 | Show NAS Monitor > Custom / ARTCC / System Summary | RM | REAL | See NAS Monitor below |
 | Show NAS Monitor > Canadian | RM | GRAYED | TFMS sector names do not mark Canadian sectors |
 | Preferences | RM | GRAYED | Not built |
@@ -150,7 +150,7 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 
 | Item | Source | Status | Ours / reason |
 |---|---|---|---|
-| RAPT menu | SCR | GRAYED | No RAPT data |
+| RAPT menu | SCR | GRAYED | Not built. TFMS does send RAPT timelines, which we drop (`docs/notes/swim-coverage.md`) |
 | Show Reroutes | RM | REAL | No quick key in the RM; the old R key was removed (R is Alerts Report) |
 | Select Reroutes | RM | APPROX | Reroutes come from ATCSCC advisories on fly.faa.gov, not TFMS |
 | Monitor All Reroutes | RM | APPROX | Renamed from "Examine Reroutes" 2026-12-20. Flight list form not yet compared (OPEN) |

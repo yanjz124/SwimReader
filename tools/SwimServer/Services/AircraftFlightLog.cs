@@ -450,6 +450,7 @@ sealed class AircraftFlightLog
         _ = Task.Run(WriterLoop);
         var t = new Thread(() =>
         {
+            BackgroundPriority.Demote();
             Backfill(onBackfillRow, onBackfillComplete);
             RepairRegistrationsOnce(sharedCodes, onRepaired);
         })

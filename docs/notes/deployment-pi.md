@@ -80,6 +80,38 @@ journalctl -u swimreader-deploy.service --no-pager -n 30
 /home/JY/SwimReader/deploy/deploy.sh
 ```
 
+## The SD card is the bottleneck now, not the CPU (2026-12-21)
+
+Symptom: the public site answered even a 40-byte `robots.txt` in 4 to 9 s now and then, then went
+back under 100 ms. Kestrel logged its heartbeat running late ("thread pool starvation") 30 times in
+three days, from 3 s up to **1 min 53 s** (2026-12-20 11:25 EST, when journald itself hung for 3 min
+on the disk and systemd killed it).
+
+Measured on the box: `mmcblk0` **100% busy** (diskstats io_ticks over 30 s) while writing only
+**~1.3 MB/s**, with ~100-150 MB dirty waiting. The card is saturated by many small scattered writes,
+not by volume:
+- the replay recorder appends to **~190 files at once** (one per TAIS facility plus ERAM, a new
+  segment file per facility after every restart);
+- the replay compactor runs nearly around the clock: 5,740 `.gz` hours waiting, growing by day
+  (865 / 2,073 / 2,802 for Dec 19/20/21), ~340 files an hour, each read, re-encoded and re-read to
+  verify;
+- after every restart the airline-research index reads the 90-day flight log (509 MB), 36 to 129 s
+  on a quiet card and over 15 min behind the compactor;
+- `flight-history` (~200 MB/day), `postops` (~115 MB/day), and `flights.json` (72 MB, rewritten every
+  few minutes).
+
+When the card falls behind, any thread that touches it waits, including journald, every
+`Console.WriteLine` behind it, and the many synchronous `File.WriteAllText` saves on the thread
+pool, so requests queue. A deploy's bare `sync` waited on all of it: blocked over 120 s on
+2026-12-21 12:17 EST (kernel hung-task report), which is why that deploy took 8 min and the site
+stopped answering during it.
+
+What changed: the compactor, the airline index and the flight-log backfill demote their own thread
+to I/O class `idle` and nice 19 (`Services/BackgroundPriority.cs`; BFQ honors the idle class).
+`ThreadPriority.BelowNormal`, which they used before, is ignored by .NET on Linux. The deploy now
+fsyncs only its own files. And `Console.Out`/`Console.Error` now go through a bounded queue drained by one thread (`Services/NonBlockingConsole.cs`): a log line is dropped and counted rather than blocking, because one writer stuck on a full journald pipe held the console lock for every thread that logs, the Solace receivers included (a follow-up measurement on 2026-12-22 saw six whole-process freezes of 2-66 s in 12 minutes, data unread in the sockets, almost no CPU, journald and jbd2 in D state). `SWIM_BLOCKING_CONSOLE=1` restores the old behavior. None of this fixes the card itself: moving `replay/`, `flight-history/` and
+`heatmap-cache/` (~70 GB) to an SSD is the real fix.
+
 ## Logging volume (don't let it eat the journal)
 
 The Pi's journal is capped at 500 MB. Left unchecked the two services were writing **~340 lines/s**

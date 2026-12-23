@@ -188,6 +188,8 @@ sealed partial class AirlineResearch
         {
             try
             {
+                // A full read of the 90-day log shards: it must not take the disk from the request path.
+                Console.WriteLine($"[AIRLINES] index thread priority: {BackgroundPriority.Demote()}");
                 var sw = Stopwatch.StartNew();
                 _state = "loading flight log";
                 long n = _log.ScanAll(_now() - WindowDays * 86400L, Add);

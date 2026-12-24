@@ -257,19 +257,19 @@ sealed class AirspaceBridge
     {
         lock (_saveLock)
         {
-        try
-        {
-            Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, "airspace-assignments.json");
-            var tmp = path + ".tmp";
-            var payload = new Persisted { Assignments = _assignments.Values.ToList() };
-            File.WriteAllText(tmp, JsonSerializer.Serialize(payload));
-            File.Move(tmp, path, overwrite: true);
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"[AIRSPACE] save failed: {ex.GetType().Name}: {ex.Message}");
-        }
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var path = Path.Combine(dir, "airspace-assignments.json");
+                var tmp = path + ".tmp";
+                var payload = new Persisted { Assignments = _assignments.Values.ToList() };
+                File.WriteAllText(tmp, JsonSerializer.Serialize(payload));
+                File.Move(tmp, path, overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[AIRSPACE] save failed: {ex.GetType().Name}: {ex.Message}");
+            }
         }
     }
 

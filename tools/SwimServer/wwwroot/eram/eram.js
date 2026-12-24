@@ -275,6 +275,22 @@ async function pollHolding() {
 setTimeout(pollHolding, 3000);
 SwimLive.every(pollHolding, HOLD_POLL_MS);
 
+// TFM REROUTE (TI 6110.100 4.3, 9.6.1): a cyan T in the RDB of a flight with a pending TFM reroute.
+// The amendment comes from TFMS (/api/tfms/eram-reroutes); the server matches it to our flights.
+let tfmRerouteShow = false;
+let tfmReroutes = new Set();   // gufi
+async function pollTfmReroutes() {
+    if (REPLAY_PAGE || !tfmRerouteShow) return;   // live only: amendments are not recorded
+    try {
+        const r = await fetch('/api/tfms/eram-reroutes', { cache: 'no-store' });
+        if (!r.ok) return;
+        tfmReroutes = new Set((await r.json()).gufis || []);
+        invalidateAllMarkers();
+    } catch { /* keep the last answer */ }
+}
+SwimLive.every(pollTfmReroutes, 30000);
+const hasTfmReroute = (f) => tfmRerouteShow && !replayActive && tfmReroutes.has(f.gufi);
+
 const TBFM_POLL_MS = 15000;
 
 async function pollTbfm() {
@@ -3209,6 +3225,7 @@ function buildMarkerHtml(f, cls) {
         if (tbfmText) rdbParts.push(`<span class="ac-rdb-tbfm">${tbfmText}</span>`);
         // Non-ADS-B indicator (TI 6110.100 4.2.5): coral A, only when the plan positively lacks ADS-B out.
         if (nonAdsbShow && f.adsb === false) rdbParts.push('<span class="ac-rdb-nonadsb">A</span>');
+        if (hasTfmReroute(f)) rdbParts.push('<span class="ac-rdb-tfm">T</span>');
         if (rdbParts.length) {
             const rdbText = rdbParts.join(' ');
 
@@ -4347,7 +4364,7 @@ function flightHash(f, cls) {
     const coast = isCoasting(f) ? 1 : 0;
     const ais = f._altInitialSide || 0;
     const tbfmH = tbfmRdbText(f);
-    return `${tbfmH}|${f.latitude}|${f.longitude}|${f.callsign}|${f.reportedAltitude}|${f.assignedAltitude}|${f.interimAltitude}|${f.assignedVfr||0}|${f.blockFloor||''}|${f.blockCeiling||''}|${f.squawk}|${f.assignedSquawk||''}|${f.handoffEvent}|${f.handoffReceiving}|${f.controllingFacility}|${f.controllingSector}|${f.groundSpeed}|${f.destination}|${getCid(f)}|${cls}|${useFdb}|${useFdb ? 0 : ldbBrightness}|${hoc}|${rInd}|${dbPos}|${ldrLen}|${vci}|${laH}|${liH}|${lrH}|${line4Mode}|${f.aircraftType||''}|${hsfH}|${hsfS}|${f.clearanceHeading||''}|${f.clearanceSpeed||''}|${f.clearanceText||''}|${poAck}|${f.pointoutOriginatingUnit||''}|${f.pointoutReceivingUnit||''}|${coast}|${f.flightStatus||''}|${ais}|${showPortalFence?1:0}|${fdbLdrDefault}|${nonRvsmEligible(f)?1:0}|${eldbSet.has(f.gufi)?1:0}|${holdInfo(f)?1:0}|${nonAdsbShow && f.adsb === false ? 1 : 0}|${radarFilterShowsLdb(f)?1:0}`;
+    return `${tbfmH}|${f.latitude}|${f.longitude}|${f.callsign}|${f.reportedAltitude}|${f.assignedAltitude}|${f.interimAltitude}|${f.assignedVfr||0}|${f.blockFloor||''}|${f.blockCeiling||''}|${f.squawk}|${f.assignedSquawk||''}|${f.handoffEvent}|${f.handoffReceiving}|${f.controllingFacility}|${f.controllingSector}|${f.groundSpeed}|${f.destination}|${getCid(f)}|${cls}|${useFdb}|${useFdb ? 0 : ldbBrightness}|${hoc}|${rInd}|${dbPos}|${ldrLen}|${vci}|${laH}|${liH}|${lrH}|${line4Mode}|${f.aircraftType||''}|${hsfH}|${hsfS}|${f.clearanceHeading||''}|${f.clearanceSpeed||''}|${f.clearanceText||''}|${poAck}|${f.pointoutOriginatingUnit||''}|${f.pointoutReceivingUnit||''}|${coast}|${f.flightStatus||''}|${ais}|${showPortalFence?1:0}|${fdbLdrDefault}|${nonRvsmEligible(f)?1:0}|${eldbSet.has(f.gufi)?1:0}|${holdInfo(f)?1:0}|${nonAdsbShow && f.adsb === false ? 1 : 0}|${hasTfmReroute(f) ? 1 : 0}|${radarFilterShowsLdb(f)?1:0}`;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -6483,6 +6500,7 @@ function loadSettingsFromLocalStorage() {
         if (Number.isInteger(settings.fdbLdrDefault) && settings.fdbLdrDefault >= 0 && settings.fdbLdrDefault <= 3) fdbLdrDefault = settings.fdbLdrDefault;
         if (settings.nonRvsmShow !== undefined) nonRvsmShow = !!settings.nonRvsmShow;
         if (settings.nonAdsbShow !== undefined) nonAdsbShow = !!settings.nonAdsbShow;
+        if (settings.tfmRerouteShow) { tfmRerouteShow = true; pollTfmReroutes(); }
         if (settings.rfAllLdbs !== undefined) rfAllLdbs = !!settings.rfAllLdbs;
         if (settings.rfPrLdb !== undefined) rfPrLdb = !!settings.rfPrLdb;
         if (settings.rfUnpLdb !== undefined) rfUnpLdb = !!settings.rfUnpLdb;
@@ -6615,7 +6633,7 @@ function saveSettingsToLocalStorage() {
         // DB-fields toggles — user explicitly asked these be persisted so
         // PORTAL FENCE doesn't have to be turned off on every page refresh.
         showPortalFence,
-        fdbLdrDefault, nonRvsmShow, nonAdsbShow, rfAllLdbs, rfPrLdb, rfUnpLdb, rfNonModeC, rdbFontSize,
+        fdbLdrDefault, nonRvsmShow, nonAdsbShow, tfmRerouteShow, rfAllLdbs, rfPrLdb, rfUnpLdb, rfNonModeC, rdbFontSize,
         ldbFontSize, line4FontOff, toolbarFontPx, ldbLimLow, ldbLimHigh,
         crrRdbEnabled,
         crrRdbOffset,
@@ -8560,7 +8578,7 @@ document.addEventListener('keydown', e => {
 
     // Ctrl+Shift+O → cycle CRR RDB offset
     if (e.ctrlKey && e.shiftKey && (e.key === 'o' || e.key === 'O')) {
-        if (crrRdbEnabled || staRdbEnabled || delayRdbEnabled) {
+        if (crrRdbEnabled || staRdbEnabled || delayRdbEnabled || tfmRerouteShow) {
             crrRdbOffset = (crrRdbOffset + 1) % 4;
             invalidateAllMarkers();
         }
@@ -11368,8 +11386,12 @@ const TB_DB_FIELDS = {
             }),
             // SatComm indicator (CRC): SFDPS gives no SatComm capability we can trust.
             nosim('SAT\nCOMM'),
-            // Not described in TI 6110.100; CRC: not simulated.
-            nosim('TFM\nREROUTE'),
+            // TI 6110.100 9.6.1 and 4.3. CRC does not simulate it.
+            toggle('TFM\nREROUTE', {
+                cls: 'tb-toggle-gray',
+                isOn: () => tfmRerouteShow,
+                onToggle: (on) => { tfmRerouteShow = on; pollTfmReroutes(); invalidateAllMarkers(); saveSettingsToLocalStorage(); },
+            }),
             toggle('CRR\nRDB', {
                 cls: 'tb-toggle-gray',
                 isOn: () => crrRdbEnabled,

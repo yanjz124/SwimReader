@@ -17,9 +17,9 @@ the public 5-minute data (hightemptoday.com, November 2026); not confirmed with 
 
 | Feed | Data | Volume | Could feed |
 |---|---|---|---|
-| SFDPS | Special activity airspace status (AIXM). `AirspaceBridge` takes every AIXM message and keeps only sector assignments | 80 of 165 AIXM messages were not sector assignments; the one read was "COUGAR L", ACTIVE, 500 to 10900 | EDST Airspace Status View, TSD Show Scheduled SUA, ERAM |
+| SFDPS | Special activity airspace status (AIXM). `AirspaceBridge` takes every AIXM message and keeps only sector assignments | 80 of 165 AIXM messages were not sector assignments; the one read was "COUGAR L", ACTIVE, 500 to 10900 | Built 2026-12-24: EDST Airspace Status View, TSD Show Scheduled SUA, `/api/airspace/sua-status` |
 | TFMS | `raptTimelineMessage`: blockage per departure route and time, echo top, trend | 53 | Built 2026-12-24: TSD RAPT menu, `/api/tfms/rapt` |
-| TFMS | `eramAmendmentStatusUpdate`: a TMU route amendment sent to ERAM, and its status | 104 | EDST and ERAM TFM REROUTE indications |
+| TFMS | `eramAmendmentStatusUpdate`: a TMU route amendment sent to ERAM, and its status | 104 | Built 2026-12-24: EDST TFM indicator, ERAM TFM REROUTE, `/api/tfms/reroute-amendments` |
 | TFMS | `deicingMessage`: airport, status, remarks ("30S WITH -SN") | 14 | Built 2026-12-24: airport board, `/api/tfms/deicing`. The status number has no code list, so it is shown as sent |
 | TFMS | `cdmUpdateData`: slot, CTD, CTA and exempt flag per flight | 94 | EDCT and GDP pages (they rely on SFDPS for EDCTs) |
 | TFDM | `runwayDemands`: arrival and departure demand per runway and bin | 37,196 bins | Built 2026-12-24: `/tfdm/{apt}` and the departure queue |
@@ -43,3 +43,20 @@ we do not parse (and `mlatReport`) are not counted either.
 
 Separate FAA services on the registry (nsrr.faa.gov) that we have no queue for: CSS-Wx, Data Link
 Dispatch, DCNS status. Whether SCDS offers them is unverified.
+
+## What the samples showed (Pi, 2026-12-24)
+
+- **SAA status** has a name, `activation/.../status` (only ACTIVE seen so far), and low and high
+  altitudes in feet. `validTime` is empty, so there is no schedule, and there is no shape. ERAM
+  abbreviates ("COUGAR L"); `SaaStatus.Key` brings that and the FAA layer's "COUGAR LOW MOA, KS" to
+  one spelling. That rule comes from one sample: check `areas` in `/api/airspace/sua-status` for
+  empty lists and extend it. `/api/debug/aixm/sample?kind=saa` returns the last message.
+- **The messages come in bursts**, with hours of nothing between, so a status is kept 24 hours and
+  the pages show when it was received. No message means unknown, never OFF.
+- **Solace header values** must be read through `ISDTField.Value`. The field's `ToString()` is its
+  type name, so every header used to read as `SDTFieldImpl` and no center was ever found that way.
+- **Reroute amendments**: `flightAmendmentStatus` is a container, not a status.
+  `amendmentStatusUpdTime` is epoch milliseconds while `amendmentTime` is ISO. `msgId` repeats
+  across flights, so it is not a key. Seen: `amendmentStatus` PEND, `eramStatus` SUCCESS.
+- **RAPT** `DepartureTime` is "23:55" with no date (order by `SequenceNumber`), and a `PIGTimer` of
+  -1 means no timer.

@@ -236,6 +236,21 @@ static class TfmsRoutes
             }, ctx.JsonOpts);
         });
 
+        // Flights with a reroute amendment TFMS has sent ERAM and ERAM has not settled, by our GUFI:
+        // the ERAM scope's TFM REROUTE indicator.
+        app.MapGet("/api/tfms/eram-reroutes", (HttpContext http) =>
+        {
+            var reveal = LaddService.Reveal(http);
+            var now = DateTime.UtcNow;
+            var acids = ctx.Tfms.Products.Amendments(now).Where(a => a.Pending && (reveal || !LaddService.IsBlocked(a.Acid, null)))
+                .Select(a => a.Acid).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var gufis = acids.Count == 0 ? new List<string>() : ctx.Flights.Values
+                .Where(f => f.Callsign is { } cs && acids.Contains(cs)
+                    && ctx.Tfms.Products.AmendmentFor(f.Gufi, cs, f.Origin, now) is { Pending: true })
+                .Select(f => f.Gufi).ToList();
+            return Results.Json(new { ts = now, gufis }, ctx.JsonOpts);
+        });
+
         // Demand vs capacity for one airport (the FSM-style bar chart at /tfm/demand).
         // Demand is TFMS ETA/ETD in quarter-hour bins split by firmness; capacity comes from
         // whichever source has a real rate, and all three are returned so the page can show

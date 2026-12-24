@@ -9,10 +9,11 @@ public class TfmsProductsTests
     static readonly DateTime Now = new(2026, 12, 24, 15, 0, 0, DateTimeKind.Utc);
 
     static XElement Rapt(string status) => XElement.Parse($"""
-        <fiMessage><raptTimelineMessage><Metroplex>PHL</Metroplex><CIWSProductTime>2026-12-24T14:55:00Z</CIWSProductTime>
-          <RouteName>DQO_MOL</RouteName><RouteTrend>STABLE</RouteTrend><PIGTimer>0</PIGTimer>
-          <RAPTBlockageData><SequenceNumber>2</SequenceNumber><DepartureTime>2026-12-24T15:05:00Z</DepartureTime><BlockageStatus>{status}</BlockageStatus><BlockagePhase>ENR</BlockagePhase><EchoTop>34</EchoTop></RAPTBlockageData>
-          <RAPTBlockageData><SequenceNumber>1</SequenceNumber><DepartureTime>2026-12-24T15:00:00Z</DepartureTime><BlockageStatus>LIGHT_GREEN</BlockageStatus></RAPTBlockageData>
+        <fiMessage><raptTimelineMessage><RAPTData><Metroplex>PHL</Metroplex><CIWSProductTime>2026-12-24T14:55:00Z</CIWSProductTime>
+          <RAPTTimelineData><RouteName>DQO_MOL</RouteName><RouteTrend>STABLE</RouteTrend><PIGTimer>-1</PIGTimer>
+          <RAPTBlockageData><SequenceNumber>2</SequenceNumber><DepartureTime>15:05</DepartureTime><BlockageStatus>{status}</BlockageStatus><BlockagePhase>TRANSITION</BlockagePhase><EchoTop>34</EchoTop></RAPTBlockageData>
+          <RAPTBlockageData><SequenceNumber>1</SequenceNumber><DepartureTime>15:00</DepartureTime><BlockageStatus>LIGHT_GREEN</BlockageStatus></RAPTBlockageData>
+          </RAPTTimelineData></RAPTData>
         </raptTimelineMessage></fiMessage>
         """);
 
@@ -47,5 +48,34 @@ public class TfmsProductsTests
             Assert.Null(q.DeicingAt("MSP", Now.AddHours(25)));
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    static XElement Amend(string status, long at) => XElement.Parse($"""
+        <fiMessage><eramAmendmentStatusUpdate><rrAmendment><acid>ABC12</acid><gufi>KT1</gufi><amendmentRequestType>UPDATE</amendmentRequestType>
+          <controllingSector>ZTL02</controllingSector><flightAmendmentStatus><tmiId>TRZTL</tmiId><tmiIdSuffix>1</tmiIdSuffix>
+          <routeAmendment>KORD./.GRGIA..MGMRY.SHFTY6.KRSW</routeAmendment><amendmentStatus>{status}</amendmentStatus><eramStatus>SUCCESS</eramStatus>
+          <amendmentTime>2026-12-24T14:50:00Z</amendmentTime><amendmentStatusUpdTime>{at}</amendmentStatusUpdTime></flightAmendmentStatus></rrAmendment></eramAmendmentStatusUpdate></fiMessage>
+        """);
+
+    [Fact]
+    public void Amendment_reads_the_epoch_time_and_a_later_status_settles_it()
+    {
+        var p = new TfmsProducts();
+        p.Ingest(Amend("PEND", 1798124708785), Now);
+        var a = p.AmendmentFor("KT1", null, null, Now)!;
+        Assert.True(a.Pending);
+        Assert.Equal(("TRZTL1", "ZTL02", "KORD./.GRGIA..MGMRY.SHFTY6.KRSW"), (a.TmiId, a.Sector, a.Route));
+        Assert.Equal(new DateTime(2026, 12, 24, 15, 5, 8, 785, DateTimeKind.Utc), a.StatusTime);
+        p.Ingest(Amend("SUCCESS", 1798124800000), Now.AddMinutes(2));
+        Assert.False(p.AmendmentFor("KT1", null, null, Now.AddMinutes(2))!.Pending);
+    }
+
+    [Fact]
+    public void Amendment_matches_by_callsign_but_not_another_leg()
+    {
+        var p = new TfmsProducts();
+        p.Ingest(Amend("PEND", 1798124708785), Now);
+        Assert.NotNull(p.AmendmentFor("other", "ABC12", "ORD", Now));
+        Assert.Null(p.AmendmentFor("other", "ABC12", "KRSW", Now));
     }
 }

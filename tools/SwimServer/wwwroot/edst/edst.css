@@ -463,11 +463,13 @@ body.tb-bottom #desk { top: 0; bottom: var(--tbh, 50px); }
 .saav .sprint.on { background: #888; color: #000; }
 .saav .sx { width: 22px; text-align: center; cursor: pointer; border-left: 1px solid #333; }
 .saav .vtitle .tt { min-width: 360px; }
+.view.small.saav { width: max-content; }
 .saav .vbody { white-space: nowrap; max-height: 60vh; overflow-y: auto; }
 .saah, .saar { display: grid; grid-template-columns: 4ch 4ch 4ch 4ch 30ch 7ch 7ch 5ch 32ch; align-items: center; }
 .saah { color: #ccc; border-bottom: 1px solid #555; margin-bottom: 4px; }
 .saar { min-height: 1.6em; }
 .saar.adj { color: var(--gray); }
+.saar.act { color: var(--orange); }
 .saar .rb { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #888; display: inline-block; }
 .saar .rb.on { background: #ccc; border-color: #ccc; }
 .saar .sch { white-space: normal; }

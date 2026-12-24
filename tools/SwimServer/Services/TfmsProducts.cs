@@ -26,8 +26,13 @@ sealed class TfmsProducts
 
     /// <summary>One reroute amendment for one flight, as last reported.</summary>
     public sealed record Amendment(string Acid, string? Gufi, string? TmiId, string? RequestType, string? Route,
-        string? FlightStatus, string? Status, string? EramStatus, string? Detail, string? Sector,
-        DateTime? Time, DateTime? StatusTime, DateTime Seen);
+        string? Status, string? EramStatus, string? Detail, string? Sector,
+        DateTime? Time, DateTime? StatusTime, DateTime Seen)
+    {
+        /// <summary>Sent to ERAM and not yet acted on: the state ERAM marks with a cyan T. PEND is the
+        /// only open state seen on the feed (2026-12-24); any other value is taken as settled.</summary>
+        public bool Pending => string.Equals(Status, "PEND", StringComparison.OrdinalIgnoreCase);
+    }
 
     private readonly ConcurrentDictionary<string, RaptRoute> _rapt = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Deicing> _deicing = new(StringComparer.OrdinalIgnoreCase);
@@ -93,21 +98,27 @@ sealed class TfmsProducts
 
     internal static List<Amendment> ParseAmendments(XElement msg, DateTime now)
     {
-        var items = msg.DescendantsAndSelf().Where(e => Is(e, "rrAmendment")).ToList();
-        if (items.Count == 0) items.Add(msg);
+        // rrAmendment names the flight; each flightAmendmentStatus in it is one TMI's amendment.
+        // msgId is not a key: two flights in one minute carried the same one.
         var list = new List<Amendment>();
-        foreach (var a in items)
+        foreach (var rr in msg.DescendantsAndSelf().Where(e => Is(e, "rrAmendment")))
         {
-            if (Text(a, "acid") is not { } acid) continue;
-            var tmi = Text(a, "tmiId") is { } id ? id + (Text(a, "tmiIdSuffix") is { } sfx ? sfx : "") : null;
-            var detail = string.Join(' ', new[] { Text(a, "detailOne"), Text(a, "detailTwo") }.Where(x => x is not null));
-            list.Add(new Amendment(acid.ToUpperInvariant(), Text(a, "gufi"), tmi, Text(a, "amendmentRequestType"),
-                Text(a, "routeAmendment"), Text(a, "flightAmendmentStatus"), Text(a, "amendmentStatus"), Text(a, "eramStatus"),
-                detail.Length > 0 ? detail : null,
-                Text(a, "controllingSector") ?? Text(a, "finalControllingSectorInCenter"),
-                Time(Text(a, "amendmentTime")), Time(Text(a, "amendmentStatusUpdTime")), now));
+            if (Own(rr, "acid") is not { } acid) continue;
+            foreach (var a in rr.Elements().Where(e => Is(e, "flightAmendmentStatus")))
+            {
+                var tmi = Own(a, "tmiId") is { } id ? id + Own(a, "tmiIdSuffix") : null;
+                var detail = string.Join(' ', new[] { Own(a, "detailOne"), Own(a, "detailTwo") }.Where(x => x is not null));
+                list.Add(new Amendment(acid.ToUpperInvariant(), Own(rr, "gufi"), tmi, Own(rr, "amendmentRequestType"),
+                    Own(a, "routeAmendment"), Own(a, "amendmentStatus"), Own(a, "eramStatus"),
+                    detail.Length > 0 ? detail : null,
+                    Own(rr, "controllingSector") ?? Own(a, "finalControllingSectorInCenter"),
+                    Time(Own(a, "amendmentTime")), Epoch(Own(a, "amendmentStatusUpdTime")), now));
+            }
         }
         return list;
+
+        static DateTime? Epoch(string? s) => long.TryParse(s, out var ms) && ms > 0
+            ? DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime : Time(s);
     }
 
     // ── queries ─────────────────────────────────────────────────────────────
@@ -122,21 +133,26 @@ sealed class TfmsProducts
     public Deicing? DeicingAt(string apt, DateTime now) =>
         AllDeicing(now).FirstOrDefault(d => NasRoutes.Lid(d.Airport) == NasRoutes.Lid(apt));
 
-    /// <summary>Newest amendment for a flight. The GUFI decides; the callsign stands in only when
-    /// one side has no GUFI, so yesterday's leg of the same callsign is not matched.</summary>
-    public Amendment? AmendmentFor(string? gufi, string? callsign, DateTime now)
+    /// <summary>Newest amendment for a flight, by GUFI or else by callsign. By callsign, a route that
+    /// starts at another airport is another leg and does not match.</summary>
+    public Amendment? AmendmentFor(string? gufi, string? callsign, string? origin, DateTime now)
     {
         if (_amend.IsEmpty) return null;
         Amendment? best = null;
         foreach (var a in _amend.Values)
         {
             if (now - a.Seen > AmendmentKeep) continue;
-            var same = !string.IsNullOrEmpty(gufi) && !string.IsNullOrEmpty(a.Gufi)
-                ? string.Equals(a.Gufi, gufi, StringComparison.OrdinalIgnoreCase)
-                : string.Equals(a.Acid, callsign, StringComparison.OrdinalIgnoreCase);
+            var same = !string.IsNullOrEmpty(gufi) && string.Equals(a.Gufi, gufi, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(a.Acid, callsign, StringComparison.OrdinalIgnoreCase) && !OtherOrigin(a.Route, origin);
             if (same && (best is null || (a.StatusTime ?? a.Seen) > (best.StatusTime ?? best.Seen))) best = a;
         }
         return best;
+    }
+
+    static bool OtherOrigin(string? route, string? origin)
+    {
+        var first = route?.Split('.', 2)[0];
+        return first is { Length: 4 } && first[0] == 'K' && !string.IsNullOrEmpty(origin) && NasRoutes.Lid(first) != NasRoutes.Lid(origin);
     }
 
     public List<Amendment> Amendments(DateTime now) => _amend.Values.Where(a => now - a.Seen < AmendmentKeep)

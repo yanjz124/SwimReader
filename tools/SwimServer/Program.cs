@@ -1783,11 +1783,17 @@ StarsProcess.Start(app.Lifetime);
 // far the most expensive (BackfillFromEvents re-parses stored XML for every flight) and the least
 // valuable, since the live feed refills it within seconds of restart. The per-step timings go to
 // the log so the next slow shutdown names its own culprit instead of needing a bisect.
+var stopping = System.Diagnostics.Stopwatch.StartNew();
+// Says how long the host itself took, so a stop that still ends in a SIGKILL can be placed: before
+// this line it was a save or an open page, after it the process was only trying to exit.
+app.Lifetime.ApplicationStopped.Register(() =>
+    Console.WriteLine($"[Shutdown] host stopped {stopping.ElapsedMilliseconds}ms after the stop began"));
 app.Lifetime.ApplicationStopping.Register(() => GracefulShutdown.Run(
-    // 7s total, comfortably inside systemd's TimeoutStopSec=10 so we are never SIGKILLed
-    // half-way through. Irreplaceable state first; replay tails and the flight cache last,
+    // 5s, plus up to 2s for open pages (HostOptions.ShutdownTimeout), against systemd's
+    // TimeoutStopSec=10. Irreplaceable state first; replay tails and the flight cache last,
     // since both survive being cut short.
     TimeSpan.FromSeconds(5),
+    TimeSpan.FromMilliseconds(400),
     ("stop timers", () => { foreach (var t in allTimers) t.Dispose(); nasFusionTimer?.Dispose(); }
 ),
     ("itws history", () => itws.SaveHistory()),                                   //   65ms
@@ -1813,6 +1819,8 @@ app.Lifetime.ApplicationStopping.Register(() => GracefulShutdown.Run(
     // timestamps for tails the live feed will show again; paying for it costs ~1000 queued
     // messages that expire at the broker and never come back.
     ("aircraft db", () => aircraftDb.Save())));
+// Registered after the saves so that it runs before them: these callbacks run last-in, first-out.
+app.Lifetime.ApplicationStopping.Register(stopping.Restart);
 
 // Replay endpoints (WebSocket + REST)
 replayServer.MapEndpoints(app);

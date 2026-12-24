@@ -14,8 +14,13 @@
     --frame-hi: #fcfcf4;
     --frame-lo: #a8a49c;
     --ui: 12px 'DejaVu Sans', 'Bitstream Vera Sans', 'Liberation Sans', Verdana, sans-serif;
-    --top-h: 25px;
-    --bot-h: 27px;
+    /* An iPad in full screen (or the installed app) draws the page under its clock and home
+       indicator once viewport-fit=cover is set: the panels grow by those insets so their color
+       reaches the screen edge with no gap and the menus sit clear of the clock. 0 elsewhere. */
+    --sa-top: env(safe-area-inset-top, 0px);
+    --sa-bot: env(safe-area-inset-bottom, 0px);
+    --top-h: calc(25px + var(--sa-top));
+    --bot-h: calc(27px + var(--sa-bot));
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -26,8 +31,8 @@ body { background: #2b4e78; font: var(--ui); color: #000; user-select: none; }
     position: fixed; left: 0; right: 0; display: flex; align-items: stretch; z-index: 100000;
     background: linear-gradient(#f7f6f5, var(--gnome) 60%, #e2e0dd);
 }
-.panel.top { top: 0; height: var(--top-h); border-bottom: 1px solid var(--gnome-edge); padding: 0 4px; }
-.panel.bottom { bottom: 0; height: var(--bot-h); border-top: 1px solid var(--gnome-edge); padding: 2px 4px; gap: 3px; }
+.panel.top { top: 0; height: var(--top-h); border-bottom: 1px solid var(--gnome-edge); padding: var(--sa-top) 4px 0; }
+.panel.bottom { bottom: 0; height: var(--bot-h); border-top: 1px solid var(--gnome-edge); padding: 2px 4px calc(2px + var(--sa-bot)); gap: 3px; }
 .pmenu {
     font: var(--ui); font-weight: bold; background: none; border: 1px solid transparent; border-radius: 3px;
     padding: 0 9px; margin: 2px 0; color: #000; cursor: default;

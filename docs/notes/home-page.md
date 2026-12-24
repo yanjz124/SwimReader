@@ -134,3 +134,10 @@ ARTCC list without waiting for `/api/replay/range`.
 desktop, with the webkit-prefixed API as a fallback for older iPadOS Safari. iPhone Safari has no
 element full screen, so the item is grayed there (phones get the card page anyway). Products that
 open in a new tab leave full screen, since a new tab is a new page.
+
+On an iPad in full screen, Safari draws its clock and close button over the top of the page, and
+without `viewport-fit=cover` it left bands of desktop color above and below the panels (user 12-24).
+The home page now sets `viewport-fit=cover`, and `tfmws/ws.css` grows both panels by
+`env(safe-area-inset-top/bottom)`. Their color now reaches the screen edges, and the menus sit
+below the clock. The insets are 0 everywhere else, so nothing changes on a computer. ASDE-X got the
+same treatment on its top DCB and status bar.

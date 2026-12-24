@@ -14,7 +14,7 @@ body { background: #393939; overflow: hidden; height: 100vh; }
 #statusbar {
     position: fixed; bottom: 0; left: 0; right: 0; z-index: 600;
     background: #111; border-top: 1px solid #333;
-    display: flex; align-items: center; gap: 16px; padding: 4px 12px;
+    display: flex; align-items: center; gap: 16px; padding: 4px 12px calc(4px + env(safe-area-inset-bottom, 0px));
     font-family: 'Consolas', monospace; font-size: 10px; color: #888;
 }
 #statusbar a { color: #444; text-decoration: none; }
@@ -254,12 +254,15 @@ html, html * { cursor: crosshair !important; }
     user-select: none; cursor: default; filter: brightness(var(--br-dcb, 1));
 }
 #dcb.dcb-top    { top: 0; left: 0; right: 0; }
-#dcb.dcb-bottom { bottom: 27px; left: 0; right: 0; }
+/* iPad full screen draws under the clock and home indicator (viewport-fit=cover): the top DCB and
+   the status bar grow by those insets, in their own color, so nothing sits under them. */
+#dcb.dcb-top { padding-top: calc(2px + env(safe-area-inset-top, 0px)); }
+#dcb.dcb-bottom { bottom: calc(27px + env(safe-area-inset-bottom, 0px)); left: 0; right: 0; }
 #dcb.dcb-vert   { grid-template-columns: repeat(2, 7em); grid-template-rows: repeat(14, minmax(0, 1fr)); top: 0; bottom: 27px; }
 #dcb.dcb-left   { left: 0; }
 #dcb.dcb-right  { right: 0; }
 #dcb.dcb-collapsed { grid-template-columns: 7em; grid-template-rows: 2.9em; right: auto; bottom: auto; }
-#dcb.dcb-collapsed.dcb-bottom { bottom: 27px; top: auto; }
+#dcb.dcb-collapsed.dcb-bottom { bottom: calc(27px + env(safe-area-inset-bottom, 0px)); top: auto; }
 #dcb .dcb-cell {
     background: #353535; border: 2px solid #606060; display: flex; align-items: center;
     justify-content: center; text-align: center; line-height: 1.1; font-size: 0.85em;

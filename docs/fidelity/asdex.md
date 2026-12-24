@@ -21,6 +21,7 @@ The EUIE is a 2001 prototype, so CRC is treated as the better reference for the 
 | DCB 14 columns, submenus, keys | CRC `main.png` | CRC | Fielded DCB, not the prototype's |
 | Crosshair pointer everywhere on the page | none | OURS | Owner-requested (2026-12-22): the drawn crosshair stays over the DCB, lists and command text; our own web panels use the system crosshair |
 | Text font: Consolas everywhere; DCB lettering at 0.85em, not letter-spaced | owner, 2026-12-21 | OURS | Owner preferred the earlier lettering over PR 122's larger spaced DCB text |
+| Top DCB and status bar grow by the iPad's safe-area insets in full screen | none | OURS | Owner reported gaps at the top and bottom on an iPad (2026-12-24); a browser fit, not part of the real display |
 | SAFETY LOGIC, TEMP DATA, LOCAL, DB AREA, TRK SUSP, INIT/TERM CNTL, OPER MODE, PREF | CRC | GRAYED | Local-only track control deliberately not built (owner, 2026-12-20) |
 | RANGE in hundreds of feet | CRC | APPROX | Computed from map scale |
 | VECTOR as seconds | CRC gives range only | APPROX | Unit not documented |

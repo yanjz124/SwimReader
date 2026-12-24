@@ -250,9 +250,12 @@ sealed class AirspaceBridge
 
     // ── Persistence ─────────────────────────────────────────────────────────
 
+    readonly object _saveLock = new();
+
+    // Called per message, from a timer and at shutdown; two at once raced for the one .tmp file.
     public void Save(string dir)
     {
-        try
+        lock (_saveLock) try
         {
             Directory.CreateDirectory(dir);
             var path = Path.Combine(dir, "airspace-assignments.json");

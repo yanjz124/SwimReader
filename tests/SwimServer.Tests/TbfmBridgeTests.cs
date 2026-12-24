@@ -339,4 +339,46 @@ public class TbfmBridgeTests
     [InlineData(null, null)]
     public void CenterOf_TakesTheArtcc(string? src, string? expected) =>
         Assert.Equal(expected, TbfmBridge.CenterOf(src));
+
+    // ── oth: metering status and interfaces ──────────────────────────────────
+
+    private string Oth(string ctr, string body, int sent = 0) =>
+        $"<env xmlns=\"{Ns}\" envSrce=\"TMA.{ctr}.FAA.GOV\" envTime=\"{T(sent)}\"><tma msgId=\"3\" msgTime=\"{T(sent)}\"><oth>{body}</oth></tma></env>";
+
+    private static string Tmg(string mas) =>
+        $"<tmg tmgType=\"NEW\"><tra>MCO</tra><tmss><tms><apt>MCO</apt><ctr>ZJX</ctr><mas>{mas}</mas></tms>" +
+        "<tms><apt>MCO</apt><ctr>ZMA</ctr><mas>NO</mas></tms></tmss></tmg>";
+
+    private static JsonElement[] Metering(TbfmBridge b) =>
+        Json(b.AirportBoard("KMCO")).GetProperty("metering").EnumerateArray().ToArray();
+
+    [Fact]
+    public void MeteringStatus_IsKeptPerAirportAndCenter()
+    {
+        var b = NewBridge();
+        b.Process(Oth("ZJX", Tmg("YES")));
+        var m = Metering(b);
+        Assert.Equal(new[] { "ZJX", "ZMA" }, m.Select(x => x.GetProperty("ctr").GetString()));
+        Assert.True(m[0].GetProperty("on").GetBoolean());
+        Assert.False(m[1].GetProperty("on").GetBoolean());
+    }
+
+    [Fact]
+    public void MeteringStatus_AnOlderDocumentDoesNotOverwriteANewerOne()
+    {
+        var b = NewBridge();
+        b.Process(Oth("ZJX", Tmg("NO"), sent: -1));
+        b.Process(Oth("ZJX", Tmg("YES"), sent: -5));
+        Assert.False(Metering(b)[0].GetProperty("on").GetBoolean());
+    }
+
+    [Fact]
+    public void InterfaceStatus_ShowsOnTheCenter()
+    {
+        var b = NewBridge();
+        b.Process(Oth("ZLC", "<int><ifn>ZLC</ifn><ift>ERAM</ift><ifs>UP</ifs><ifm>DN</ifm></int>"));
+        var i = Json(b.CenterBoard("ZLC")!).GetProperty("interfaces").EnumerateArray().Single();
+        Assert.Equal("ERAM", i.GetProperty("type").GetString());
+        Assert.Equal("UP", i.GetProperty("state").GetString());
+    }
 }

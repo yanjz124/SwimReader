@@ -385,6 +385,7 @@ partial class TbfmBridge
     /// <summary>One row per airport TBFM is metering arrivals into.</summary>
     public object[] AirportsSnapshot()
     {
+        var on = MeteringNow().GroupBy(m => m.Apt).ToDictionary(g => g.Key, g => g.Any(m => m.On));
         var now = DateTime.UtcNow;
         var aars = _centers.Values
             .SelectMany(c => c.Rates.Values.Where(r => r.Kind == "aar"))
@@ -419,6 +420,8 @@ partial class TbfmBridge
                     cfg = l.Select(m => m.Terminal is { } t ? Mr(t, "cfg") : null).Where(c => c != null)
                            .GroupBy(c => c!).OrderByDescending(x => x.Count()).Select(x => x.Key).FirstOrDefault(),
                     nextSta = l.Select(m => m.NextSta).Min(),
+                    // Null when no TBFM system has reported this airport's metering status.
+                    meteringOn = on.TryGetValue(g.Key, out var mo) ? mo : (bool?)null,
                 };
             })
             .OrderByDescending(r => r.metered)
@@ -426,6 +429,19 @@ partial class TbfmBridge
             .Cast<object>()
             .ToArray();
     }
+
+    /// <summary>Metering on or off for one airport, one entry per center that reports it. Two
+    /// systems can report the same pair (a center's own and an adjacent one's): the newest wins.</summary>
+    private object[] MeteringFor(string apt) => MeteringNow().Where(m => m.Apt == apt)
+        .OrderBy(m => m.Ctr, StringComparer.Ordinal)
+        .Select(m => (object)new { ctr = m.Ctr, tracon = m.Tracon, on = m.On, since = m.Since, seen = m.Seen }).ToArray();
+
+    internal IEnumerable<TbfmMetering> MeteringNow() => _centers.Values.SelectMany(c => c.Metering.Values)
+        .GroupBy(m => (m.Apt, m.Ctr)).Select(g => g.MaxBy(m => m.Seen)!);
+
+    private static object[] InterfacesJson(TbfmCenter c) => c.Interfaces.Values
+        .OrderBy(i => i.Type, StringComparer.Ordinal).ThenBy(i => i.Name, StringComparer.Ordinal)
+        .Select(i => (object)new { name = i.Name, type = i.Type, state = i.State, mode = i.Mode, seen = i.Seen }).ToArray();
 
     // ── /api/tbfm/airport/{apt} — one airport's arrival metering board ───────
 
@@ -460,6 +476,7 @@ partial class TbfmBridge
             maxDelayMin = delays.Count == 0 ? 0 : Math.Round(delays.Max(), 1),
             frozen = flights.Count(m => m.Frozen),
             suspended = flights.Count(m => m.Suspended),
+            metering = MeteringFor(apt),
             centers = flights.SelectMany(m => m.Chain).Select(f => CenterOf(f.Source))
                              .Where(c => c != null).Distinct().OrderBy(c => c).ToArray(),
             // Only the rates that name this airport, plus its TRACON's, so a board isn't padded
@@ -710,6 +727,9 @@ partial class TbfmBridge
                     altLow = p.AltLow, altHigh = p.AltHigh,
                 }).ToArray(),
             streamClasses = c.StreamClasses.Count,
+            interfaces = InterfacesJson(c),
+            metering = c.Metering.Values.OrderBy(m => m.Apt, StringComparer.Ordinal).ThenBy(m => m.Ctr, StringComparer.Ordinal)
+                .Select(m => (object)new { apt = m.Apt, ctr = m.Ctr, tracon = m.Tracon, on = m.On, since = m.Since, seen = m.Seen }).ToArray(),
             ts = now,
         };
     }

@@ -143,6 +143,10 @@ static class AirportOpsRoutes
                     link = ctx.StddsStatus.SiteState("APDS", icao, rvrNow),
                     runways = rvr.Select(x => ApdsRvr.ToJson(x, rvrNow)),
                 },
+                // TFMS deicing report, kept a day (null = none). `status` is TFMS's own number.
+                deicing = ctx.Tfms.Products.DeicingAt(icao, rvrNow) is { } ice
+                    ? new { status = ice.Status, remarks = ice.Remarks, facility = ice.Facility, eventTime = ice.EventTime, entryTime = ice.EntryTime }
+                    : null,
                 // D-ATIS (TDES), split into parts in the browser by shared/datis-parse.js.
                 datis = ctx.Datis.ForAirport(icao).Select(x => DatisStore.ToJson(x.Latest, x.History, rvrNow)),
                 runways = rwys.Select(rw => new

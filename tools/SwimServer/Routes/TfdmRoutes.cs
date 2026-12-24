@@ -153,7 +153,7 @@ static class TfdmRoutes
                 eobt = e.Eobt, tobt = e.Tobt, tmat = e.Tmat, tmatDelta = DepartureQueue.TmatDelta(e),
                 queueWait = e.QueueWaitMin, meteringHold = e.MeteringHoldMin,
                 state = e.State, atcState = e.AtcState, exempt = e.Exempt, exemptReason = e.ExemptReason,
-                queueEntry = e.QueueEntry, aobt = e.Aobt,
+                queueEntry = e.QueueEntry, aobt = e.Aobt, rampTransit = e.RampMin, spotToQueue = e.SpotToQueueMin,
                 mt = SmpCompliance.Mt(e, win.Lower, win.Upper, now), mrt = SmpCompliance.Mrt(e, win.Lower, win.Upper, now),
                 sid = tf?.DpName, seqFix, brg = BearingTo(seqFix),
             };

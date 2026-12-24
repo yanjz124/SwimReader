@@ -352,20 +352,40 @@ class TfdmBridge
                 .SelectMany(c => c.Regions).Distinct().ToList();
         }
 
-        var demand = new List<object>();
-        foreach (var d in root.Descendants().Where(e => e.Name.LocalName == "demandInformation").Take(8))
+        var demand = DemandList(root);
+        if (demand.Count > 0) info.Demand = demand;
+        if (root.Descendants().FirstOrDefault(e => e.Name.LocalName == "delays") is { } dl)
+        {
+            var rd = dl.Descendants().Where(e => e.Name.LocalName == "runwayDepartureDelay")
+                .Select(e => (Rwy: Child(e, "runwayDesignator") is { } r ? Attr(r, "runwayDesignator") ?? Val(r) : null,
+                              N: Val(Child(e, "runwayDepartureDelayCount"))))
+                .Where(x => !string.IsNullOrEmpty(x.Rwy) && x.N is not null)
+                .GroupBy(x => x.Rwy!).ToDictionary(g => g.Key, g => g.First().N!);
+            if (rd.Count > 0) info.RunwayDelays = rd;
+        }
+        _dirty[apt!] = 1;
+    }
+
+    /// <summary>TFDM's demand forecast: arrivals and departures per interval for the airport and for
+    /// each runway (<c>runwayDemands/runwayDemand</c>). At most 16 intervals.</summary>
+    internal static List<TfdmDemand> DemandList(XElement root)
+    {
+        var list = new List<TfdmDemand>();
+        foreach (var d in root.Descendants().Where(e => e.Name.LocalName == "demandInformation").Take(16))
         {
             var ad = El(d, "airportDemandInformation");
-            demand.Add(new
-            {
-                start = Val(El(d, "startTime")),
-                end = Val(El(d, "endTime")),
-                arr = Val(El(ad, "arrivalDemandCount")),
-                dep = Val(El(ad, "departureDemandCount"))
-            });
+            var rwys = d.Descendants().Where(e => e.Name.LocalName == "runwayDemand")
+                .Select(r => new TfdmRunwayDemand(
+                    (Child(r, "runwayIdentifier") is { } id ? Attr(id, "runwayDesignator") ?? Val(id) : null) ?? "",
+                    Int(Val(Child(r, "runwayArrivalDemandCount"))), Int(Val(Child(r, "runwayDepartureDemandCount")))))
+                .Where(r => r.Rwy.Length > 0).OrderBy(r => r.Rwy, StringComparer.Ordinal).ToList();
+            list.Add(new TfdmDemand(Val(Child(d, "startTime")), Val(Child(d, "endTime")),
+                Int(Val(El(ad, "arrivalDemandCount"))), Int(Val(El(ad, "departureDemandCount"))), rwys));
         }
-        if (demand.Count > 0) info.Demand = demand;
-        _dirty[apt!] = 1;
+        return list.OrderBy(d => d.Start, StringComparer.Ordinal).ToList();
+
+        // Counts can arrive as decimals.
+        static int? Int(string? s) => double.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var v) ? (int)Math.Round(v) : null;
     }
 
     /// <summary>An airport queue count and per-runway counts directly inside one queue-length
@@ -886,6 +906,10 @@ record TfdmConfig(string? Name, string? Id, string? Action, string? Start, strin
 /// <summary>A surface closure (closures/closureData): taxiway, runway or ramp regions.</summary>
 record TfdmClosure(string? Id, string? Name, string? State, string? Start, string? End, List<string> Regions, List<string> Kinds);
 
+/// <summary>One interval of TFDM's demand forecast, serialized as is (start, end, arr, dep, runways).</summary>
+record TfdmDemand(string? Start, string? End, int? Arr, int? Dep, List<TfdmRunwayDemand> Runways);
+record TfdmRunwayDemand(string Rwy, int? Arr, int? Dep);
+
 class TfdmAirportInfo
 {
     public string Airport = "";
@@ -898,7 +922,8 @@ class TfdmAirportInfo
     public List<TfdmConfig>? Scheduled;
     public List<TfdmClosure>? Closures;
     public List<string>? ClosedRunways;
-    public List<object>? Demand;
+    public List<TfdmDemand>? Demand;
+    public Dictionary<string, string>? RunwayDelays;
     public readonly ConcurrentDictionary<string, (DateTime At, string Text)> Notifications = new();
     public DateTime LastSeen;
     public object ToJson() => new
@@ -907,7 +932,7 @@ class TfdmAirportInfo
         predictedQueues = PredictedQueues?.Select(p => new { start = p.Start, end = p.End, airport = p.Airport, runways = p.Runways }),
         gridlock = Gridlock, gridlockThreshold = GridlockThreshold,
         amaGridlock = AmaGridlock, amaGridlockThreshold = AmaGridlockThreshold, departureDelay = DepartureDelay,
-        config = Config, aar = Aar, adr = Adr, closedRunways = ClosedRunways, demand = Demand,
+        config = Config, aar = Aar, adr = Adr, closedRunways = ClosedRunways, demand = Demand, runwayDelays = RunwayDelays,
         current = Current?.ToJson(), scheduled = Scheduled?.Select(c => c.ToJson()),
         closures = Closures?.Select(c => new { id = c.Id, name = c.Name, state = c.State, start = c.Start, end = c.End, regions = c.Regions, kinds = c.Kinds }),
         notifications = Notifications.Where(n => DateTime.UtcNow - n.Value.At < TimeSpan.FromMinutes(30))

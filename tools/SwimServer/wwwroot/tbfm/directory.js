@@ -79,24 +79,27 @@ function aptCard(r) {
         ? `<span class="chip dly">${r.delayMin} MIN · ${r.delayed}</span>` : '';
     const rate = r.aarRestricted ? `<span class="chip rate">AAR ${r.aar}</span>` : '';
     const frz = r.frozen ? `<span class="chip frz">FRZ ${r.frozen}</span>` : '';
+    const mtr = r.meteringOn == null ? '' : `<span class="chip${r.meteringOn ? ' rate' : ''}">METERING ${r.meteringOn ? 'ON' : 'OFF'}</span>`;
     return `<a class="card ${r.delayed ? 'hot' : ''}" data-icao="${esc(r.apt)}" href="/tbfm/${esc(r.apt.toLowerCase())}">
         <div class="icao">${esc(r.apt)}</div>
         <div class="card-name">${esc(name)}</div>
         <div class="big">${r.metered}<small> metered</small></div>
         <div class="line">${r.arriving} to a runway · ${r.centers} ctr${r.centers === 1 ? '' : 's'}${r.tracon ? ' · ' + esc(r.tracon) : ''}</div>
-        ${dly}${rate}${frz}</a>`;
+        ${mtr}${dly}${rate}${frz}</a>`;
 }
 
 function ctrCard(c) {
     const stale = c.lastMessageSec == null || c.lastMessageSec > 300;
     const dly = c.delayMin
         ? `<span class="chip dly">${c.delayMin} MIN · ${c.delayed}</span>` : '';
+    const down = (c.interfaces || []).filter(i => i.state === 'DN' || i.state === 'DOWN');
+    const dn = down.length ? `<span class="chip off">${esc(down.map(i => `${i.name} ${i.type || ''}`.trim()).join(', '))} DOWN</span>` : '';
     return `<a class="card ${c.delayMin ? 'hot' : ''}" href="/tbfm/center/${esc(c.ctr.toLowerCase())}">
         <div class="icao">${esc(c.ctr)}</div>
         <div class="card-name">${esc((c.tracons || []).filter(t => t !== 'EDC').join(' '))}</div>
         <div class="big">${c.schedules}<small> scheduled</small></div>
         <div class="line">${c.points} meter points · ${c.airports} airports</div>
-        ${dly}${c.dataDelaySec ? `<span class="chip off">DATA ${Math.round(c.dataDelaySec / 60)} MIN LATE</span>` : ''}${stale ? '<span class="chip off">NO MSGS</span>'
+        ${dly}${dn}${c.dataDelaySec ? `<span class="chip off">DATA ${Math.round(c.dataDelaySec / 60)} MIN LATE</span>` : ''}${stale ? '<span class="chip off">NO MSGS</span>'
             : `<span class="chip">HB ${c.heartbeatSec == null ? '—' : c.heartbeatSec + 's'}</span>`}</a>`;
 }
 

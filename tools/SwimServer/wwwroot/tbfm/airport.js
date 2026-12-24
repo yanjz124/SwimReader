@@ -57,7 +57,12 @@ function renderStrip() {
     const aarTxt = !aar ? '—'
         : aar.restricted ? String(aar.rate)
             : `<small style="font-size:11px;color:#777">none</small>`;
+    // TBFM's own on/off flag per center. An airport can have schedules with metering off.
+    const mtr = b.metering || [];
+    const on = mtr.filter(m => m.on).map(m => m.ctr);
     $('strip').innerHTML =
+        cell('METERING', !mtr.length ? '—' : on.length ? 'ON <small style="font-size:11px;color:#888">' + esc(on.join(' ')) + '</small>' : 'OFF',
+            on.length ? 'good' : 'sm') +
         cell('METERED', b.metered, b.metered ? '' : 'sm') +
         cell('TO A RUNWAY', b.arriving) +
         cell('HELD &ge;1 MIN', b.delayed, b.delayed ? 'warn' : '') +

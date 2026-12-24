@@ -49,6 +49,11 @@ page says why earlier bins in a longer window read empty.
 Aircraft type is joined from TFMS by callsign (TFDM carries none), kept only when the TFMS record
 departs this airport. Callsigns are LADD-masked like the other TFM endpoints.
 
+**Runway cards need about 920 px each.** With the sequencer columns a queue table is about 915 px
+wide. The grid used to split at 470 px, so an iPad on its side got two half-width cards that each
+scrolled sideways (and one lone card still took half the screen). Cards now share a row only when
+each has 920 px, and cell padding tightens between 601 and 950 px for an upright iPad.
+
 ## Taxi sequencer (`tfdm/taxi-seq.js`, ported from vatflow)
 
 The SEQUENCER switch on the queue page (on by default, `?seq=0` turns it off) suggests an order

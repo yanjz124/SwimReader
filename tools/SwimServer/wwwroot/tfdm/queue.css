@@ -137,7 +137,9 @@ main#ws { padding: 8px 10px; }
 .sm-sched .t { font-size: 10px; color: var(--muted); padding-top: 2px; }
 .sm-sched .cap { position: absolute; left: 0; right: 0; border-top: 1px dashed #fff; opacity: .7; pointer-events: none; }
 
-.sm-rwys { display: grid; grid-template-columns: repeat(auto-fill, minmax(470px, 1fr)); gap: 8px; }
+/* A runway's table is about 915px wide with the sequencer on, so cards go side by side only where
+   each gets that much. An iPad, either way up, gets one full-width card per row. */
+.sm-rwys { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 920px), 1fr)); gap: 8px; }
 .sm-rwy { min-width: 0; border: 1px solid var(--line); background: var(--deep); }
 .sm-rwy.closed { border-color: #a3473a; }
 .sm-rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 4px 7px; background: var(--hdr); color: #fff; }
@@ -186,6 +188,12 @@ main#ws { padding: 8px 10px; }
 @media (max-width: 600px) {
     header.sm-title { padding-left: 90px; }
     .sm-graphs, .sm-rwys { grid-template-columns: 1fr; }
+}
+/* iPad upright: tighter cells so the whole queue row fits without scrolling sideways. */
+@media (min-width: 601px) and (max-width: 950px) {
+    .sm-rwy .sm-t { font-size: 11px; }
+    .sm-rwy .sm-t th, .sm-rwy .sm-t td { padding-left: 3px; padding-right: 3px; }
+    .sm-rwy .sm-t .tag, .sm-rwy .st-pill { padding: 0 3px; font-size: 10px; }
 }
 
 /* Sequencer (taxi-seq.js) */

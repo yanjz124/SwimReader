@@ -10,7 +10,7 @@ five real Surface Manager screens, all CLT).
 |---|---|---|---|
 | Title bar, menu bar, Legend / Search toolbar, palette | TT screens | REAL | |
 | Bottom tabs TMI, SMP Manager, Airport Configuration, Watch List | TT | REAL | |
-| Departure Queues and Flight Lists workspaces | none | OURS | Marked in italics on the tab bar |
+| Departure Queues and Flight Lists workspaces | none | OURS | Marked in italics on the tab bar. Runway cards run full width until two fit at 920 px each (owner asked for full width on iPad, 2026-12-24) |
 | Airport Configuration grid (19 columns) and Edit dialog | TT | REAL | Op Cond, Blocking, RDR Acc, RwyUDB omitted (not in the feed) |
 | Edit SMP Parameters, Schedule New Configuration, Add/Edit TMI | TT | REAL | Read only |
 | Queue graph colors and legend | UG Fig 5 | REAL | |

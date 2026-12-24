@@ -1074,7 +1074,7 @@ function drawSua() {
 // Show Scheduled SUA (RM 5-57 to 5-72). The status is ERAM's own, from SFDPS: which areas are active
 // now and their altitudes. It has not carried a schedule so far, so what the manual fills during
 // the schedule is filled while active, and the 15-minute outline appears only if a start is sent.
-const SuaSched = window.SuaSched;
+const Sched = window.SuaSched;
 const SUA_ORANGE = '#FFA500';
 let suaStatus = null, suaStatusErr = false;
 async function loadSuaStatus() {
@@ -1085,7 +1085,7 @@ async function loadSuaStatus() {
     try {
         const r = await fetch('/api/airspace/sua-status', { cache: 'no-store' });
         if (!r.ok) throw new Error(r.status);
-        suaStatus = SuaSched.rows((await r.json()).saas, suaAreas); suaStatusErr = false;
+        suaStatus = Sched.rows((await r.json()).saas, suaAreas); suaStatusErr = false;
     } catch { suaStatusErr = true; }
     wins.get('schedsua')?.render?.();
     dirty = true;
@@ -1093,8 +1093,8 @@ async function loadSuaStatus() {
 SwimLive.every(loadSuaStatus, 60000);
 function drawSchedSua() {
     if (!S.schedSua.on || !suaStatus) return;
-    for (const r of SuaSched.shown(suaStatus, S.schedSua)) {
-        const ph = SuaSched.phase(r, Date.now());
+    for (const r of Sched.shown(suaStatus, S.schedSua)) {
+        const ph = Sched.phase(r, Date.now());
         if (!ph) continue;
         for (const a of r.shapes) {
             if (!a.path) { a.path = new Path2D(); geomToPath(a.path, { type: 'Polygon', coordinates: [a.ring] }, true); }
@@ -1110,7 +1110,7 @@ function drawSchedSua() {
         if (!a) continue;
         let x = 0, y = 0; a.ring.forEach(q => { x += q[0]; y += q[1]; });
         const p = toScreen(y / a.ring.length, x / a.ring.length);
-        if (onScreen(p, 0)) SuaSched.block(r).forEach((t, i) => label(t, p[0], p[1] + i * (S.fonts.label + 2), SUA_ORANGE, S.fonts.label, 'center'));
+        if (onScreen(p, 0)) Sched.block(r).forEach((t, i) => label(t, p[0], p[1] + i * (S.fonts.label + 2), SUA_ORANGE, S.fonts.label, 'center'));
     }
 }
 let overlayApts = null, overlayNav = null, overlayFix = null, suaAreas = null;
@@ -2301,18 +2301,18 @@ function openSchedSua() {
         const f = { type: F.type, artcc: F.artcc, lo: F.lo, hi: F.hi };
         const dis = 'disabled title="No schedule is sent on our feed, only what is active now"';
         const render = () => {
-            const list = suaStatus && SuaSched.filter(suaStatus, f);
+            const list = suaStatus && Sched.filter(suaStatus, f);
             const fac = [...new Set((suaStatus || []).map(r => r.artcc).filter(Boolean))].sort();
             const opt = (vals, cur) => vals.map(([v, n]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
             w.body.innerHTML = `<div class="row"><span class="lbl">Look Ahead:</span><select ${dis}><option>--</option></select>
-                <span class="lbl">Type:</span><select id="ssT">${opt([['', 'All'], ...Object.entries(SuaSched.TYPES)], f.type)}</select>
+                <span class="lbl">Type:</span><select id="ssT">${opt([['', 'All'], ...Object.entries(Sched.TYPES)], f.type)}</select>
                 <span class="lbl">ARTCC:</span><select id="ssA">${opt([['', 'All'], ...fac.map(x => [x, x])], f.artcc)}</select>
                 <span class="lbl">Altitude:</span><input class="id" type="text" id="ssL" size="3" value="${String(f.lo).padStart(3, '0')}"><input class="id" type="text" id="ssH" size="3" value="${String(f.hi).padStart(3, '0')}">
                 <span class="lbl">Schedule:</span><select ${dis}><option>--</option></select></div>` +
                 (!list ? `<div class="note">${suaStatusErr ? 'SUA status is not available.' : 'Loading...'}</div>`
                     : !list.length ? `<div class="note">${suaStatus.length ? 'No SUA matches the filters.' : 'ERAM has sent no SUA status in the last 24 hours.'}</div>`
                         : `<table class="grid"><tr><th>Show</th><th>Name</th><th>Type</th><th>Start Time</th><th>End Time</th><th>ARTCC</th><th>Floor</th><th>Ceiling</th><th>Schedule</th><th>Controlling Agency</th><th>Last Update</th></tr>
-                    ${list.map(r => `<tr><td><input type="checkbox" data-n="${esc(r.name)}"${hid.has(r.name) ? '' : ' checked'}></td><td class="l">${esc(r.name)}</td><td title="${esc(SuaSched.TYPES[r.type] || '')}">${esc(r.type)}</td><td>${r.from ? SuaSched.ddhhmm(r.from) : ''}</td><td>${r.to ? SuaSched.ddhhmm(r.to) : ''}</td><td>${esc(r.artcc)}</td><td>${esc(r.floor)}</td><td>${esc(r.ceiling)}</td><td title="Not a schedule: the status ERAM sent">${esc(r.status)}</td><td></td><td>${SuaSched.ddhhmm(r.seen)}</td></tr>`).join('')}</table>`) +
+                    ${list.map(r => `<tr><td><input type="checkbox" data-n="${esc(r.name)}"${hid.has(r.name) ? '' : ' checked'}></td><td class="l">${esc(r.name)}</td><td title="${esc(Sched.TYPES[r.type] || '')}">${esc(r.type)}</td><td>${r.from ? Sched.ddhhmm(r.from) : ''}</td><td>${r.to ? Sched.ddhhmm(r.to) : ''}</td><td>${esc(r.artcc)}</td><td>${esc(r.floor)}</td><td>${esc(r.ceiling)}</td><td title="Not a schedule: the status ERAM sent">${esc(r.status)}</td><td></td><td>${Sched.ddhhmm(r.seen)}</td></tr>`).join('')}</table>`) +
                 `<div class="note">Active areas reported by ERAM. Start, end and controlling agency are blank because the feed does not send them.${list && list.some(r => !r.shapes.length) ? ' An area with no type has no matching shape and is not drawn.' : ''}</div>`;
             const on = (id, fn) => { w.body.querySelector(id).onchange = e => { fn(e.target.value); render(); }; };
             const alt = (v, old) => /^\d{1,3}$/.test(v.trim()) && +v <= 600 ? +v : old;

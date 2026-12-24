@@ -8,7 +8,7 @@
 
   // ── State, kept per position in localStorage ──────────────────────────────────────────────
   let setup = null;     // { mode, apts[], pos, dep, arr, fac, sec, lead }
-  let st = null;        // { printed:{key:rev}, tray:[strip], bays:{name:[strip]}, notes:{id:{blk:text}}, amend:{key:{...}}, local:{key:plan}, seq, online, queue:[] }
+  let st = null;        // { printed:{key:rev}, tray:[strip], bays:{name:[strip]}, notes:{id:{blk:text}}, ink:{id:[stroke]}, amend:{key:{...}}, local:{key:plan}, seq, online, queue:[] }
   let last = [];        // the last strips the server returned
   let selected = null;  // bay strip id
   const cleared = {};   // DELETE ALL / CLEAR ALL undo, by scope ("all", "tray" or a bay name)
@@ -27,8 +27,15 @@
   let view = load("fdio.view", null);   // "printer", a bay name, or "crt"
   let oneMode = load("fdio.one", matchMedia("(pointer: coarse)").matches);
   const posKey = () => setup.mode === "enroute" ? `fdio.v1.${setup.fac}.${setup.sec}` : `fdio.v1.${setup.apts.join(",")}.${setup.pos}`;
-  function persist() { if (setup) save(posKey(), st); }
-  function fresh() { return { printed: {}, tray: [], bays: {}, notes: {}, amend: {}, local: {}, seq: 0, online: true, queue: [] }; }
+  function persist() { if (setup) { inkGc(); save(posKey(), st); } }
+  // Pencil ink belongs to one strip: drop it once that strip has left the tray and the bays.
+  function inkGc() {
+    if (!st.ink) return;
+    const ids = new Set(st.tray.map((d) => d.id));
+    for (const l of Object.values(st.bays)) for (const d of l) ids.add(d.id);
+    for (const id of Object.keys(st.ink)) if (!ids.has(id)) delete st.ink[id];
+  }
+  function fresh() { return { printed: {}, tray: [], bays: {}, notes: {}, ink: {}, amend: {}, local: {}, seq: 0, online: true, queue: [] }; }
 
   // ── Text helpers ───────────────────────────────────────────────────────────────────────────
   const utc = (d = new Date()) => String(d.getUTCHours()).padStart(2, "0") + String(d.getUTCMinutes()).padStart(2, "0");
@@ -308,6 +315,7 @@
     // an "X" deletes an item without erasing it. A done or superseded strip here gets that "X",
     // drawn corner to corner in pencil (see .xo), rather than an invented pen line.
     if (d.xo) s.appendChild(el("i", "xo"));
+    if (st.ink?.[d.id]?.length) drawInk(s, st.ink[d.id]);
     s.dataset.id = d.id;
     return s;
   }
@@ -687,6 +695,82 @@
   // HTML5 drag and drop does not work by touch.
   const bays = $("bays");
   const trayEl = $("tray");
+
+  // ── Apple Pencil ink (owner, 2026-12-24) ───────────────────────────────────────────────────
+  // The Pencil writes on a strip as a controller writes on paper; a finger still drags strips
+  // and holds for the menu, so the two never fight, and a resting palm (a touch) does nothing
+  // while the Pencil is down. Write only: a mistake is fixed by printing a new strip, as on paper
+  // (owner). Strokes are kept per strip in a 800 x 100 box, so they scale with the strip size.
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const inkPath = (k) => k.p.map((q, i) => (i ? "L" : "M") + q[0] + " " + q[1]).join("") + (k.p.length === 1 ? "l0.01 0" : "");
+  function inkLayer(s) {
+    let g = s.querySelector("svg.ink");
+    if (!g) {
+      g = document.createElementNS(SVGNS, "svg"); g.setAttribute("class", "ink");
+      g.setAttribute("viewBox", "0 0 800 100"); g.setAttribute("preserveAspectRatio", "none");
+      s.appendChild(g);
+    }
+    return g;
+  }
+  function inkStroke(g, k) {
+    const e = document.createElementNS(SVGNS, "path");
+    e.setAttribute("d", inkPath(k)); e.setAttribute("stroke-width", k.w);
+    g.appendChild(e); return e;
+  }
+  function drawInk(s, list) { const g = inkLayer(s); for (const k of list) inkStroke(g, k); }
+  let pen = null;          // the stroke being written: { id, k, e, s }
+  let penUntil = 0;        // touches are a resting palm until this time
+  const r1 = (v) => Math.round(v * 10) / 10;
+  function penPoint(e) {
+    let s = pen.s;
+    if (!s.isConnected) {   // the bay re-rendered under the Pencil: carry on on the new copy
+      s = document.querySelector(`.strip[data-id="${CSS.escape(pen.id)}"]`); if (!s) return;
+      pen.s = s; pen.e = inkStroke(inkLayer(s), pen.k);
+    }
+    const b = s.getBoundingClientRect();
+    const co = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const c of co.length ? co : [e]) {
+      pen.k.p.push([r1((c.clientX - b.left) / b.width * 800), r1((c.clientY - b.top) / b.height * 100)]);
+      if (c.pressure > 0) { pen.pr += c.pressure; pen.n++; }
+    }
+    pen.e.setAttribute("d", inkPath(pen.k));
+  }
+  function penDown(e) {
+    if (e.pointerType !== "pen") {
+      // Palm rejection: a touch that lands while the Pencil writes is ignored.
+      if (e.pointerType === "touch" && (pen || Date.now() < penUntil) && e.target.closest(".strip")) { e.stopImmediatePropagation(); e.preventDefault(); }
+      return;
+    }
+    const s = e.target.closest(".strip"); if (!s || !s.dataset.id) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    closeMenu();
+    const k = { w: 1.6, p: [] };
+    pen = { id: s.dataset.id, k, s, e: inkStroke(inkLayer(s), k), pr: 0, n: 0, pointerId: e.pointerId };
+    try { s.setPointerCapture(e.pointerId); } catch { /* gone */ }
+    penPoint(e);
+  }
+  function penMove(e) { if (pen && e.pointerId === pen.pointerId) { e.preventDefault(); e.stopImmediatePropagation(); penPoint(e); } }
+  function penUp(e) {
+    if (!pen || e.pointerId !== pen.pointerId) return;
+    e.stopImmediatePropagation();
+    const p = pen; pen = null; penUntil = Date.now() + 600;
+    // Pressure sets the line: a light touch writes thin, a firm one about twice as wide.
+    if (p.n) { p.k.w = r1(1 + 1.6 * Math.min(1, p.pr / p.n)); p.e.setAttribute("stroke-width", p.k.w); }
+    if (!where(p.id)) return;
+    ((st.ink ||= {})[p.id] ||= []).push(p.k);
+    persist();
+  }
+  for (const root of [trayEl, bays]) {
+    root.addEventListener("pointerdown", penDown, true);
+    // iPad Safari pans the page under a Pencil unless its touch is cancelled; a finger still scrolls.
+    root.addEventListener("touchstart", (e) => {
+      if ([...e.changedTouches].some((t) => t.touchType === "stylus") && e.target.closest(".strip")) e.preventDefault();
+    }, { passive: false });
+    root.addEventListener("click", (e) => { if (Date.now() < penUntil && e.target.closest(".strip")) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  }
+  addEventListener("pointermove", penMove, { capture: true, passive: false });
+  addEventListener("pointerup", penUp, true);
+  addEventListener("pointercancel", penUp, true);
   const where = (id) => {
     const t = st.tray.findIndex((d) => d.id === id);
     if (t >= 0) return { tray: true, list: st.tray, i: t, d: st.tray[t] };

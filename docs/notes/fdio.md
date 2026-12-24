@@ -69,3 +69,11 @@ and answered as not available, since there is no host to send them to.
   raises the keyboard), unless text is selected; the input is 16px on touch so iOS does not zoom.
 - The CRT look and the exact response wording (`ACCEPT`, `REJECT - FLID NOT STORED`,
   `REJECT - FORMAT`) are approximations. FP, AM and DM are local to the browser.
+- **Apple Pencil ink** (owner 12-24, ledger D30): `pointerType === "pen"` on a strip writes ink
+  (capture-phase listeners stop the drag code from seeing it); fingers keep hold-and-drag and the
+  menu. iPad Safari pans under a Pencil unless its `touchstart` (`touchType === "stylus"`) is
+  cancelled, and that is done only for the stylus touch, so a finger still scrolls the bays. Strokes
+  live in `st.ink[id]` in an 800x100 box, are redrawn as an SVG on each render, and `persist()`
+  drops ink whose strip is gone. If a bay re-renders mid-stroke, the stroke carries on on the new
+  copy of the strip. Write only (owner: reprint to fix a mistake). Double-tap and squeeze are not
+  available to web pages anyway.

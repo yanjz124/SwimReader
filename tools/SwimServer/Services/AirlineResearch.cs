@@ -58,10 +58,35 @@ sealed partial class AirlineResearch
 
     private readonly record struct Packed(int Dep, int First, int Last, int Cs, int O, int D, int Op, int Reg);
 
+    /// <summary>
+    /// One tail's logged rows, and the flights they merge into. There are millions of rows, so both are
+    /// kept packed, in arrays of exactly the right length, and a tail whose rows needed no merging (the
+    /// usual case) keeps one array for both. Arrays are replaced, never changed, so a reader can use one
+    /// after the lock is released. Change either only under a lock on the tail.
+    /// </summary>
     private sealed class Tail
     {
-        public readonly List<Packed> Raw = new();
-        public AircraftFlightLog.Entry[]? Merged;
+        private Packed[] _rows = [];
+        private List<Packed>? _new;      // added since the last merge
+        public Packed[]? Merged;
+
+        public void Add(Packed p) { (_new ??= new()).Add(p); Merged = null; }
+
+        public Packed[] Rows()
+        {
+            if (_new is { } added) { _rows = [.. _rows, .. added]; _new = null; }
+            return _rows;
+        }
+
+        public void SetRows(Packed[] rows) { _rows = rows; _new = null; Merged = null; }
+    }
+
+    /// <summary>A tail's merged flights, oldest first, each unpacked as it is read.</summary>
+    private readonly struct Flights(AirlineResearch owner, Packed[] rows)
+    {
+        public int Length => rows.Length;
+        public AircraftFlightLog.Entry this[int i] => owner.Unpacked(rows[i]);
+        public long TimeAt(int i) => Best(rows[i]);
     }
 
     private sealed class AptAcc
@@ -251,8 +276,7 @@ sealed partial class AirlineResearch
         var tail = _tails.GetOrAdd(id, _ => new Tail());
         lock (tail)
         {
-            tail.Raw.Add(p);
-            tail.Merged = null;
+            tail.Add(p);
         }
         Interlocked.Increment(ref _flights);
         long o;
@@ -304,17 +328,17 @@ sealed partial class AirlineResearch
         List<Packed> moved;
         lock (tail)
         {
-            moved = tail.Raw.Where(p => Str(p.Reg) != owner).ToList();
+            var rows = tail.Rows();
+            moved = rows.Where(p => Str(p.Reg) != owner).ToList();
             if (moved.Count == 0) return;
-            tail.Raw.RemoveAll(p => Str(p.Reg) != owner);
-            tail.Merged = null;
+            tail.SetRows(rows.Where(p => Str(p.Reg) == owner).ToArray());
         }
         foreach (var p in moved)
         {
             var reg = Str(p.Reg);
             if (reg.Length == 0) { Interlocked.Increment(ref _unattributable); Interlocked.Decrement(ref _flights); continue; }
             var t2 = _tails.GetOrAdd(SplitId(key, reg), _ => new Tail());
-            lock (t2) { t2.Raw.Add(p); t2.Merged = null; }
+            lock (t2) t2.Add(p);
         }
     }
 
@@ -358,19 +382,32 @@ sealed partial class AirlineResearch
 
     private string Str(int id) => _strs[id];
 
-    private AircraftFlightLog.Entry[] MergedOf(Tail tail)
+    private AircraftFlightLog.Entry Unpacked(Packed p) => new(Unpack(p.Dep), Unpack(p.First), Unpack(p.Last),
+        Str(p.Cs), Str(p.O), Str(p.D), Str(p.Op), Str(p.Reg));
+
+    private Packed Repacked(AircraftFlightLog.Entry e) => new(Pack(e.Dep), Pack(e.First), Pack(e.Last),
+        Intern(e.Cs), Intern(e.O), Intern(e.D), Intern(e.Op), Intern(e.Reg));
+
+    private Flights MergedOf(Tail tail)
     {
         lock (tail)
         {
             if (tail.Merged == null)
             {
-                var list = new List<AircraftFlightLog.Entry>(tail.Raw.Count);
-                foreach (var p in tail.Raw)
-                    list.Add(new AircraftFlightLog.Entry(Unpack(p.Dep), Unpack(p.First), Unpack(p.Last),
-                                                         Str(p.Cs), Str(p.O), Str(p.D), Str(p.Op), Str(p.Reg)));
-                tail.Merged = AircraftFlightLog.Merge(list).ToArray();
+                var rows = tail.Rows();
+                var list = new List<AircraftFlightLog.Entry>(rows.Length);
+                foreach (var p in rows) list.Add(Unpacked(p));
+                var merged = AircraftFlightLog.Merge(list);   // also puts list in time order
+                if (merged.Count == rows.Length && merged.SequenceEqual(list))
+                {
+                    // Nothing merged: the rows, in time order, are the flights.
+                    var sorted = rows.OrderBy(Best).ToArray();
+                    tail.SetRows(sorted);
+                    tail.Merged = sorted;
+                }
+                else tail.Merged = merged.Select(Repacked).ToArray();
             }
-            return tail.Merged;
+            return new Flights(this, tail.Merged);
         }
     }
 
@@ -385,10 +422,10 @@ sealed partial class AirlineResearch
         {
             lock (tail)
             {
-                int before = tail.Raw.Count;
-                tail.Raw.RemoveAll(p => Best(p) < cutoff);
-                if (tail.Raw.Count != before) { tail.Merged = null; removed += before - tail.Raw.Count; }
-                foreach (var p in tail.Raw) oldest = Math.Min(oldest, Best(p));
+                var rows = tail.Rows();
+                var kept = rows.Where(p => Best(p) >= cutoff).ToArray();
+                if (kept.Length != rows.Length) { tail.SetRows(kept); removed += rows.Length - kept.Length; }
+                foreach (var p in kept) oldest = Math.Min(oldest, Best(p));
             }
         }
         Interlocked.Add(ref _flights, -removed);
@@ -525,13 +562,13 @@ sealed partial class AirlineResearch
         return string.CompareOrdinal(a, b) <= 0 ? a + "-" + b : b + "-" + a;
     }
 
-    private static int LowerBound(AircraftFlightLog.Entry[] a, long t)
+    private static int LowerBound(Flights a, long t)
     {
         int lo = 0, hi = a.Length;
         while (lo < hi)
         {
             int mid = (lo + hi) >> 1;
-            if (a[mid].T < t) lo = mid + 1; else hi = mid;
+            if (a.TimeAt(mid) < t) lo = mid + 1; else hi = mid;
         }
         return lo;
     }

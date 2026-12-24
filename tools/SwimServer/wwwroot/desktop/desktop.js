@@ -452,6 +452,19 @@
         items.push('-', ['Close', () => close(w)]);
         renderMenu(pmenuEl, items, r.left, r.bottom);
     }
+    // Full screen (user 12-24, for an iPad). iPadOS Safari has element full screen only under the
+    // webkit prefix before 16.4; iPhone Safari has none at all, so the item is grayed there.
+    const fsRoot = document.documentElement;
+    const fsSupported = () => !!(fsRoot.requestFullscreen || fsRoot.webkitRequestFullscreen);
+    const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+    function toggleFullScreen() {
+        try {
+            if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+            else if (fsRoot.requestFullscreen) { const r = fsRoot.requestFullscreen(); if (r && r.catch) r.catch(() => {}); }
+            else fsRoot.webkitRequestFullscreen();
+        } catch (e) { /* refused, e.g. not from a tap */ }
+    }
+
     const PANEL_MENUS = {
         apps: () => GROUPS.map(g => [g.name, g.apps.map(a => (a === '-' ? '-' : [a.name, () => launch(a)]))]),
         places: () => [
@@ -463,6 +476,7 @@
             ...(window.TfmWs && window.TfmWs.menu ? [['TMU Workstation', window.TfmWs.menu()], '-'] : []),
             ['Card Home Page', () => { location.href = '/cards'; }],
             ['Dark Theme', () => window.SwimGtk.setDark(!window.SwimGtk.dark()), { check: window.SwimGtk.dark() }],
+            ['Full Screen', toggleFullScreen, { check: !!fsElement(), dis: !fsSupported() }],
             '-',
             ['About SwimReader', about],
             '-',

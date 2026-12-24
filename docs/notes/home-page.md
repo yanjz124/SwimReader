@@ -129,3 +129,8 @@ The home page is now served through `AssetVersion.Stamp`, like `/stars` and `/ai
 inherit `tfmws/ws.css`'s black scope background, so a slow picker or Server Monitor looked like a
 black screen. The STARS picker now starts its four per-ARTCC requests together and shows the
 ARTCC list without waiting for `/api/replay/range`.
+
+**System > Full Screen** (user 12-24, for an iPad) toggles the browser's full screen on the whole
+desktop, with the webkit-prefixed API as a fallback for older iPadOS Safari. iPhone Safari has no
+element full screen, so the item is grayed there (phones get the card page anyway). Products that
+open in a new tab leave full screen, since a new tab is a new page.

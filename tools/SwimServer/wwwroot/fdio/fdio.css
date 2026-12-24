@@ -196,3 +196,7 @@ body.one .bhint { padding-right: 0; }
 body.one .bay .bh { display: flex; justify-content: flex-end; padding: 3px 6px; }
 body.one .bay .bh .bn { display: none; }
 body.one .bay .bh .bdel { position: static; }
+
+/* Apple Pencil ink (ours, owner 2026-12-24): graphite, like the pencil X above. */
+.strip svg.ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.strip svg.ink path { fill: none; stroke: #2b2b2b; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }

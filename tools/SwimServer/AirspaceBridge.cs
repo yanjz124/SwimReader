@@ -255,7 +255,9 @@ sealed class AirspaceBridge
     // Called per message, from a timer and at shutdown; two at once raced for the one .tmp file.
     public void Save(string dir)
     {
-        lock (_saveLock) try
+        lock (_saveLock)
+        {
+        try
         {
             Directory.CreateDirectory(dir);
             var path = Path.Combine(dir, "airspace-assignments.json");
@@ -267,6 +269,7 @@ sealed class AirspaceBridge
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[AIRSPACE] save failed: {ex.GetType().Name}: {ex.Message}");
+        }
         }
     }
 

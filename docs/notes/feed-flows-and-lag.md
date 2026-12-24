@@ -468,7 +468,7 @@ sections above looked at SwimServer alone; stdds had no memory figures at all.
 
 Over 30 minutes SwimServer moved between 3.7 and 4.2 GB with no climb (heap about 3.1 GB, 9 MB
 fragmented, so held data), and stdds between 2.1 and 2.8 GB. Stored flight messages were roughly
-400 MB of it, from 20 sampled flights. **The rest was not identified.**
+400 MB of it, from 20 sampled flights. **The rest was not identified** at the time; see below.
 
 Changed: stored messages are compressed (`TextPacker`; about 15 us per message on a cloud machine,
 ten times smaller on made-up messages); stdds drops handoff and association state with
@@ -486,4 +486,24 @@ process: at these sizes the Pi has no room for it.
 about 3 minutes or less. `GracefulShutdown` finishes in its own 5 s, but the host then waits for
 every open WebSocket, by default for 30 s. Measured locally: 1.0 s to stop with no page open, 31.0 s
 with one, 3.0 s with one after `HostOptions.ShutdownTimeout` was cut to 2 s. The saves run before
-that wait, so the kills probably lost little.
+that wait, but they have their own 5 s budget, and on the Pi it is not always enough: at the
+17:04 ET stop the flight cache, replay recorders and aircraft database were all skipped because it
+ran out. A clean stop does not by itself mean everything was saved.
+
+## What holds the memory, 27 minutes after a restart (2026-12-24, 17:40 ET)
+
+SwimServer at 4,262 MB resident, but only about 2,150 MB of that was live heap: 1,624 MB was free
+space inside the heap, and the reading at 16:10 (9 MB free) shows how much that swings.
+`/api/debug/stores` named 1,635 MB. The largest was the airline research index at 655 MB (99,102
+tails), then flights at 164 MB and `FlightHistoryIndex` at 129 MB. Stored messages were 39 MB.
+`sqIndex` and `csIndex` read high (145 and 21 MB) because they point at the same flights and only a
+sample of those is recognized as already counted.
+
+The index kept every logged row twice: packed (32 bytes) and as merged entries (64 bytes), with the
+packed list grown by doubling. It now keeps both packed, in exact-length arrays, and one array when
+nothing merged.
+
+swimreader-stdds was 303 MB (2.8 GB before the restart), so whatever grows there takes days to show.
+
+**Do not merge two backend PRs a few minutes apart.** PRs 343 and 344 landed back to back, the second
+download ran while the first build was starting, and the site was down for about 9 minutes.

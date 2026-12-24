@@ -45,6 +45,43 @@ public class AirportResearchTests
     private static JsonElement Airport(AirlineResearch r, string code, bool reveal = false) =>
         JsonDocument.Parse(r.AirportJson(code, 7, reveal)!).RootElement;
 
+    /// <summary>The index keeps flights packed; reading a tail back must give what merging the plain
+    /// rows gives, also when rows arrive out of order, repeat, or are added after a read.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    public void PackedTailsReadBackLikeThePlainMerge(int seed, bool repeats)
+    {
+        var rnd = new Random(seed);
+        string[] apts = ["KDFW", "KAUS", "KORD", "MMMX"];
+        var rows = new List<AircraftFlightLog.Entry>();
+        for (var i = 0; i < 60; i++)
+        {
+            var first = Now - 80 * 86400L + i * 86400L + rnd.Next(40_000);
+            var dep = rnd.Next(4) == 0 ? 0 : first + 600;
+            var e = new AircraftFlightLog.Entry(dep, first, first + 7200, $"AAL{i}", apts[i % 4], apts[(i + 1) % 4], "AAL");
+            rows.Add(e);
+            if (repeats && i % 5 == 0) rows.Add(e with { Dep = first + 660, Last = first + 9000 });
+        }
+        rows = rows.OrderBy(_ => rnd.Next()).ToList();
+
+        var r = Make(new() { ["A1"] = ("B738", false) });
+        for (var i = 0; i < rows.Count; i++)
+        {
+            r.AddForTest("A1", rows[i]);
+            if (i % 17 == 0) r.TailJson("A1", 90, false);
+        }
+
+        var got = JsonDocument.Parse(r.TailJson("A1", 90, false)!).RootElement.GetProperty("flights").EnumerateArray()
+            .Select(f => (f.GetProperty("dep").GetInt64(), f.GetProperty("first").GetInt64(),
+                f.GetProperty("last").GetInt64(), f.GetProperty("cs").GetString(),
+                f.GetProperty("o").GetString(), f.GetProperty("d").GetString())).ToList();
+        var want = AircraftFlightLog.Merge(rows.ToList()).Select(e => (e.Dep, e.First, e.Last, (string?)e.Cs, (string?)e.O, (string?)e.D)).ToList();
+        Assert.Equal(60, want.Count);
+        Assert.Equal(want, got);
+    }
+
     [Fact]
     public void EveryCarrierAtTheAirportIsCountedAndOtherAirportsAreNot()
     {

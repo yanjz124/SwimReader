@@ -307,8 +307,13 @@ whichever arrived last looked like the whole story. There are at least two:
 
 A parser written from either one alone would have silently ignored the other. The ring is keyed by
 kind **and first-child shape** now, so each payload survives to be read *before* anything is
-written against it. Still unparsed — `mas` is the fact the boards most want and currently infer
-from whether schedules exist.
+written against it.
+
+**Parsed since 2026-12-24** (`TbfmBridge.ProcessOther`): `mas` is kept per (TRACON, airport, center)
+and shown as METERING on the airport board and the directory cards; `int` feeds the PGUI's F8 panel
+and a DOWN chip on the center cards. Schedules exist with metering off, so the two are shown
+separately rather than one inferred from the other. An older document never overwrites a newer
+one. `ifm` is passed on as `mode` and shown nowhere, because its meaning is not documented to us.
 
 ### The timeline ("the ladder", `/tbfm/{apt}/tgui`)
 

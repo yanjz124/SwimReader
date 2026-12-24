@@ -41,7 +41,9 @@ internal static class DepartureQueue
         DateTime? Eobt = null, DateTime? Tobt = null, DateTime? Tmat = null,
         double? QueueWaitMin = null, double? MeteringHoldMin = null,
         string? State = null, string? AtcState = null, bool Exempt = false, string? ExemptReason = null,
-        DateTime? QueueEntry = null, DateTime? Aobt = null);
+        DateTime? QueueEntry = null, DateTime? Aobt = null,
+        // The parts of EXOT (departureTaxiTime): stand to spot, and spot to the runway queue.
+        double? RampMin = null, double? SpotToQueueMin = null);
 
     /// <summary>TFDM departure states that mean the flight has left its stand and not yet taken
     /// off (Guide 5.1).</summary>
@@ -133,7 +135,8 @@ internal static class DepartureQueue
             Minutes(f.DelayActual ?? f.DelayCurrent ?? f.DelayPredicted),
             Minutes(f.TaxiOutEst), Minutes(f.ElapsedTaxi), f.ApreqReleaseTime, f.TmiType, f.LastSeen,
             Time(f.Eobt), Time(f.Tobt), Time(f.Tmat), Minutes(f.QueueWait), MeteringHold(f),
-            f.FlightState, f.AtcState, f.IsExempt, f.SmpExemptReason, Time(f.QueueEntry), Time(f.Aobt));
+            f.FlightState, f.AtcState, f.IsExempt, f.SmpExemptReason, Time(f.QueueEntry), Time(f.Aobt),
+            Minutes(f.RampTransit), Minutes(f.SpotToQueue));
     }
 
     /// <summary>Metering hold: what the flight says, else TOBT minus EOBT (the time a program keeps

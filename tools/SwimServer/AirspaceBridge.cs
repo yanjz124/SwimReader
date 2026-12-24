@@ -250,20 +250,26 @@ sealed class AirspaceBridge
 
     // ── Persistence ─────────────────────────────────────────────────────────
 
+    readonly object _saveLock = new();
+
+    // Called per message, from a timer and at shutdown; two at once raced for the one .tmp file.
     public void Save(string dir)
     {
-        try
+        lock (_saveLock)
         {
-            Directory.CreateDirectory(dir);
-            var path = Path.Combine(dir, "airspace-assignments.json");
-            var tmp = path + ".tmp";
-            var payload = new Persisted { Assignments = _assignments.Values.ToList() };
-            File.WriteAllText(tmp, JsonSerializer.Serialize(payload));
-            File.Move(tmp, path, overwrite: true);
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"[AIRSPACE] save failed: {ex.GetType().Name}: {ex.Message}");
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var path = Path.Combine(dir, "airspace-assignments.json");
+                var tmp = path + ".tmp";
+                var payload = new Persisted { Assignments = _assignments.Values.ToList() };
+                File.WriteAllText(tmp, JsonSerializer.Serialize(payload));
+                File.Move(tmp, path, overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[AIRSPACE] save failed: {ex.GetType().Name}: {ex.Message}");
+            }
         }
     }
 

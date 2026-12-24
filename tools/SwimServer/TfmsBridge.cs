@@ -56,6 +56,8 @@ partial class TfmsBridge
     public readonly TmiAdvisories Advisories = new();
     // Which Flow Information message kinds this queue actually delivers.
     public readonly FiInventory Inventory = new();
+    /// <summary>RAPT timelines, airport deicing and ERAM reroute amendments.</summary>
+    public readonly TfmsProducts Products = new();
 
     // Raw XML element discovery (for investigating available TFMS fields)
     private readonly ConcurrentDictionary<string, string> _elementPaths = new();
@@ -933,6 +935,7 @@ partial class TfmsBridge
         Inventory.Note(msg, fiNow);
         try { Advisories.Ingest(msg, fiNow); }
         catch (Exception ex) { Console.WriteLine($"[TFMS] advisory parse failed ({msgType}): {ex.Message}"); }
+        Products.Ingest(msg, fiNow);
 
         // Element discovery: capture unique XML paths from first 500 fiMessages.
         // Stored under "fiMessage:<msgType>" raw samples and into _elementPaths.

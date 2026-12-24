@@ -98,6 +98,12 @@ const OPT_DEP = {
   tmat: {h:'TMAT', title:'target movement area entry time (surface metering)', t:'n', k:f=>tms(f.tmat), td:f=>`<td class="t tm">${fmtT(f.tmat)}</td>`},
   meteringHold: {h:'HOLD', title:'metering hold', t:'n', k:f=>durNum(f.meteringHold), td:f=>`<td class="muted">${fmtDur(f.meteringHold)}</td>`},
 };
+// The parts of EXOT, shown when TFDM sends them for any flight.
+const SPLIT_DEP = {
+  rampTransit: {h:'RAMP', title:'estimated ramp transit, stand to spot', t:'n', k:f=>durNum(f.rampTransit), td:f=>`<td class="muted">${fmtDur(f.rampTransit)}</td>`},
+  spotToQueue: {h:'TO Q', title:'estimated taxi, spot to the runway queue', t:'n', k:f=>durNum(f.spotToQueue), td:f=>`<td class="muted">${fmtDur(f.spotToQueue)}</td>`},
+  queueWait: {h:'Q WAIT', title:'estimated wait in the departure queue', t:'n', k:f=>durNum(f.queueWait), td:f=>`<td class="muted">${fmtDur(f.queueWait)}</td>`},
+};
 const COLS_DEP_BASE = [
   {h:'SEQ',      t:'n', k:f=>numOr(f.depSeq,1e12),        td:f=>`<td class="seq">${esc(f.depSeq)}</td>`},
   {h:'CALLSIGN', t:'s', k:f=>f.callsign||'',              td:f=>`<td class="cs">${esc(f.callsign)}</td>`},
@@ -108,6 +114,7 @@ const COLS_DEP_BASE = [
   {opt:true},
   {h:'ETOT',     title:'estimated takeoff time (TFDM runway schedule)', t:'n', k:f=>tms(f.estDeparture), td:f=>`<td class="tsat">${fmtT(f.estDeparture)}</td>`},
   {h:'EXOT',     title:'total estimated taxi-out, stand to takeoff', t:'n', k:f=>durNum(f.taxiOutEst), td:f=>`<td class="muted">${fmtDur(f.taxiOutEst)}</td>`},
+  {split:true},
   {h:'DELAY',    t:'n', k:f=>{const d=delayMin(f.reportableDelay)??delayMin(f.delay);return d==null?-1:d;}, td:f=>{
       const rd=delayMin(f.reportableDelay), d=rd!=null?rd:delayMin(f.delay);
       const title=f.delayReason?` title="${esc2(f.delayReason)}${f.delayChargeTo?' · charge '+f.delayChargeTo:''}"`:'';
@@ -126,8 +133,9 @@ const COLS_ARR = [
 function colsDep(list){
   const out=[];
   for(const c of COLS_DEP_BASE){
-    if(!c.opt){ out.push(c); continue; }
-    for(const k of Object.keys(OPT_DEP)) if(list.some(f=>f[k])) out.push(OPT_DEP[k]);
+    const set = c.opt ? OPT_DEP : c.split ? SPLIT_DEP : null;
+    if(!set){ out.push(c); continue; }
+    for(const k of Object.keys(set)) if(list.some(f=>f[k])) out.push(set[k]);
   }
   return out;
 }
@@ -146,7 +154,10 @@ function render(){
     if(info.airportQueue!=null) parts.push(`<span class="k">Dep queue</span> <span class="qs">${info.airportQueue}</span>`);
     if(info.departureDelay) parts.push(`<span class="k">Dep delay</span> <span class="warn">${info.departureDelay}</span>`);
     if(info.runwayQueues) parts.push('<span class="k">Rwy Q</span> <span class="v">'+Object.entries(info.runwayQueues).filter(([k,v])=>v>0).map(([k,v])=>`${k}:${v}`).join(' ')||'—'+'</span>');
-    if(info.demand&&info.demand[0]) parts.push(`<span class="k">Demand ${(info.demand[0].start||'').slice(11,16)}</span> <span class="v">${info.demand[0].dep||0} dep / ${info.demand[0].arr||0} arr</span>`);
+    const dm=info.demand&&(info.demand.find(q=>!q.end||tms(q.end)>Date.now())||info.demand[0]);
+    if(dm&&dm.runways&&dm.runways.length) parts.push('<span class="k" title="TFDM demand forecast per runway, departures/arrivals">Rwy demand</span> <span class="v">'+
+      dm.runways.map(r=>`${esc2(r.rwy)} ${r.dep??'–'}/${r.arr??'–'}`).join(' &nbsp;')+'</span>');
+    if(dm) parts.push(`<span class="k">Demand ${(dm.start||'').slice(11,16)}</span> <span class="v">${dm.dep||0} dep / ${dm.arr||0} arr</span>`);
     ib.innerHTML = parts.join('');
   }
   const live=(DATA.smps||[]).filter(p=>!/TERMINAT|REJECT|CANCEL|EXPIRE|COMPLETE/i.test(p.status||''));

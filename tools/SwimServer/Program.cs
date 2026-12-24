@@ -1009,6 +1009,7 @@ flowRecorder.LoadPending(cacheDir);   // metered flights still in the air when w
 tfms.Advisories.Load(cacheDir, DateTime.UtcNow);   // TMI advisories: a program is advised once and lasts hours
 ctlRecorder.LoadPending(cacheDir);    // controlled flights not yet departed when we stopped
 postOps.LoadPending(cacheDir);        // legs still open when we stopped
+tfms.Products.Load(cacheDir, DateTime.UtcNow);   // deicing and reroute amendments are sent once each
 tfms.LoadParked(cacheDir);            // planned flights TFMS may not mention again before they go
 demandHistory.LoadPending(cacheDir);  // forecasts for hours that have not happened yet
 
@@ -1582,6 +1583,7 @@ var tfmsPurgeTimer = new Timer(_ =>
     catch (Exception ex) { Console.Error.WriteLine("[FCA] history: " + ex.Message); }
     tfms.PurgeStale(); tfms.PurgeFlow();
     tfms.Advisories.Purge(DateTime.UtcNow); tfms.Advisories.SaveIfDirty(cacheDir);
+    tfms.Products.Purge(DateTime.UtcNow); tfms.Products.SaveIfDirty(cacheDir);
 }, null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
 var tfdmFlushTimer = new Timer(_ => tfdm.FlushDirty(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
 var tfdmPurgeTimer = new Timer(_ => tfdm.PurgeStale(), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
@@ -1791,6 +1793,7 @@ app.Lifetime.ApplicationStopping.Register(() => GracefulShutdown.Run(
     ("tbfm adaptation", () => tbfm.SaveAdaptationIfDirty()),
     ("flow outcomes", () => SaveFlowPending()),   // a few hundred KB
     ("tmi advisories", () => tfms.Advisories.SaveIfDirty(cacheDir)),   // small; no-op when clean
+    ("tfms products", () => tfms.Products.SaveIfDirty(cacheDir)),   // small; no-op when clean
     ("ctl outcomes", () => ctlRecorder.SavePending(cacheDir)),   // tens of KB
     ("post-ops legs", () => postOps.SavePending(cacheDir)),   // a few MB at most
     ("demand history", () => demandHistory.SavePending(cacheDir)),   // about 1 MB

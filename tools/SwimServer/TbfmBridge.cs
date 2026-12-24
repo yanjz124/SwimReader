@@ -233,12 +233,11 @@ partial class TbfmBridge
                     case "air": ProcessAir(kind, envSrce, now, docTime); break;
                     case "adp": if (ctr != null) { ProcessAdaptation(kind, Center(ctr)); _adaptationDirty = true; } break;
                     case "con": if (ctr != null) ProcessConfig(kind, Center(ctr), now); break;
+                    case "oth" when ctr != null && ProcessOther(kind, Center(ctr), docTime): break;
                     default:
                         _unknownKinds.AddOrUpdate(kind.Name.LocalName, 1, (_, n) => n + 1);
-                        // `oth` is ~10.5k messages and the only <tma> kind still unmodeled, but
-                        // KeepSample's ring is dominated by <air> so one never survives to be read.
-                        // Hold a few separately; without a sample there is nothing to write a
-                        // parser against.
+                        // KeepSample's ring is dominated by <air>, so a payload we do not model
+                        // never survives there to be read. Hold a few separately.
                         KeepUnknownSample(kind);
                         break;
                 }
@@ -472,6 +471,40 @@ partial class TbfmBridge
     /// </summary>
     private readonly ConcurrentDictionary<string, string> _unknownSamples = new();
 
+    /// <summary>
+    /// <c>oth</c>: metering on or off per airport and center (<c>tmg/tmss/tms</c>, <c>mas</c>
+    /// YES/NO), and the state of the system's own interfaces (<c>int</c>: name, type, state).
+    /// False when it holds neither, so the caller keeps a sample of it.
+    /// </summary>
+    private static bool ProcessOther(XElement oth, TbfmCenter c, DateTime docTime)
+    {
+        var known = false;
+        foreach (var e in oth.Elements())
+            switch (e.Name.LocalName)
+            {
+                case "tmg":
+                    known = true;
+                    var tra = Leaf(e, "tra");
+                    foreach (var t in e.Descendants().Where(x => x.Name.LocalName == "tms"))
+                    {
+                        var apt = Leaf(t, "apt"); var ctr = Leaf(t, "ctr"); var mas = Leaf(t, "mas");
+                        if (string.IsNullOrEmpty(apt) || string.IsNullOrEmpty(ctr) || mas is not ("YES" or "NO")) continue;
+                        c.Metering.AddOrUpdate($"{tra}|{apt}|{ctr}",
+                            _ => new TbfmMetering(apt, ctr, tra, mas == "YES", docTime, docTime),
+                            (_, old) => docTime < old.Seen ? old
+                                : new TbfmMetering(apt, ctr, tra, mas == "YES", old.On == (mas == "YES") ? old.Since : docTime, docTime));
+                    }
+                    break;
+                case "int":
+                    known = true;
+                    if (Leaf(e, "ifn") is { Length: > 0 } name)
+                        c.Interfaces[$"{name}|{Leaf(e, "ift")}"] =
+                            new TbfmInterface(name, Leaf(e, "ift"), Leaf(e, "ifs"), Leaf(e, "ifm"), docTime);
+                    break;
+            }
+        return known;
+    }
+
     /// <summary>One retained sample per unmodeled &lt;tma&gt; child, LADD-safe (no &lt;air&gt; inside).</summary>
     // One slot per kind was not enough, and it hid something: `oth` carries at least TWO
     // different payloads — the metering-status block (tmg/tmss/tms, with `mas` YES/NO per airport
@@ -671,6 +704,7 @@ partial class TbfmBridge
             tracons = c.Tracons.Keys.OrderBy(k => k).ToArray(),
             points = c.Points.Count,
             airports = c.Airports.Count,
+            interfaces = InterfacesJson(c),
             rates = c.Rates.Values.OrderBy(r => r.Kind).ThenBy(r => r.Id).Select(r => new
             {
                 kind = r.Kind, id = r.Id, tracon = r.Tracon, rate = r.Rate, type = r.Type,
@@ -941,7 +975,17 @@ class TbfmCenter
     public readonly ConcurrentDictionary<string, string> StreamClasses = new();  // stream class → TRACON
     public readonly ConcurrentDictionary<string, byte> Tracons = new();
     public readonly ConcurrentDictionary<string, TbfmRate> Rates = new();        // "aar/SEA", "tar/S46"
+    public readonly ConcurrentDictionary<string, TbfmMetering> Metering = new();     // "tracon|airport|center"
+    public readonly ConcurrentDictionary<string, TbfmInterface> Interfaces = new();  // "name|type"
 }
+
+/// <summary>Whether time-based metering to <c>Apt</c> is on in center <c>Ctr</c>, as the sending
+/// TBFM system reports it. <c>Since</c> is when we first saw this value, not when it was set.</summary>
+record TbfmMetering(string Apt, string Ctr, string? Tracon, bool On, DateTime Since, DateTime Seen);
+
+/// <summary>One of a TBFM system's interfaces (ERAM, a TRACON's automation): state UP or DN.
+/// <c>Mode</c> is the feed's <c>ifm</c>, whose meaning is not documented to us.</summary>
+record TbfmInterface(string Name, string? Type, string? State, string? Mode, DateTime Seen);
 
 /// <summary>A meter reference point (mrn). Type: MFX meter fix, MFA meter-fix arc, OMA outer meter arc, OOA outer-outer arc.</summary>
 class TbfmPoint

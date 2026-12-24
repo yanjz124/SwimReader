@@ -255,6 +255,7 @@ function render(d) {
     drawRunways(d);
     $('rwyList').innerHTML = componentsHtml(d);
     renderRvr(d.rvr);
+    renderDeicing(d.deicing);
     renderDatis(d.datis);
     drawTrend(d.history || []);
 
@@ -508,6 +509,18 @@ function renderRvr(rvr) {
             ${rvrCell(r.midpointFt, r.midpointTrend, r.midpointCode)}
             ${rvrCell(r.rolloutFt, r.rolloutTrend, r.rolloutCode)}
           </div>`).join('');
+}
+
+// ── Deicing (TFMS) ──────────────────────────────────────────────────────────
+// The facility's own words. TFMS also sends a status number whose code list we do not have, so it
+// is shown as sent and not turned into a color or a word.
+function renderDeicing(d) {
+    $('icePanel').hidden = !d;
+    if (!d) return;
+    $('iceSrc').textContent = 'TFMS' + (d.facility ? ' · ' + d.facility : '');
+    const when = d.entryTime || d.eventTime;
+    $('iceText').innerHTML = `<div>${esc(d.remarks || 'Reported with no remarks')}</div>
+        <div class="dim">${when ? 'entered ' + new Date(when).toISOString().slice(11, 16).replace(':', '') + 'Z' : ''}${d.status ? (when ? ' · ' : '') + 'status code ' + esc(d.status) : ''}</div>`;
 }
 
 // ── D-ATIS (STDDS TDES) ─────────────────────────────────────────────────────

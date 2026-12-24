@@ -377,4 +377,27 @@ public class TfdmTtpTests
         Assert.Contains("\"requestingFacility\":\"ZTL\"", j);
         Assert.Contains("\"producer\":\"TFMS\"", j);
     }
+
+    [Fact]
+    public void Demand_is_read_per_interval_for_the_airport_and_each_runway()
+    {
+        var root = XElement.Parse("""
+            <airportInformationData><airportDemand>
+              <demandInformation>
+                <airportDemandInformation><arrivalDemandCount>9</arrivalDemandCount><departureDemandCount>14</departureDemandCount></airportDemandInformation>
+                <endTime>2026-12-20T14:15:00Z</endTime>
+                <runwayDemands>
+                  <runwayDemand><runwayArrivalDemandCount>0</runwayArrivalDemandCount><runwayDepartureDemandCount>8</runwayDepartureDemandCount><runwayIdentifier>27R</runwayIdentifier></runwayDemand>
+                  <runwayDemand><runwayArrivalDemandCount>9</runwayArrivalDemandCount><runwayDepartureDemandCount>6</runwayDepartureDemandCount><runwayIdentifier>26R</runwayIdentifier></runwayDemand>
+                </runwayDemands>
+                <startTime>2026-12-20T14:00:00Z</startTime>
+              </demandInformation>
+            </airportDemand></airportInformationData>
+            """);
+        var d = Assert.Single(TfdmBridge.DemandList(root));
+        Assert.Equal((9, 14), (d.Arr, d.Dep));
+        Assert.Equal("2026-12-20T14:00:00Z", d.Start);
+        Assert.Equal(new[] { "26R", "27R" }, d.Runways.Select(r => r.Rwy));
+        Assert.Equal(8, d.Runways[1].Dep);
+    }
 }

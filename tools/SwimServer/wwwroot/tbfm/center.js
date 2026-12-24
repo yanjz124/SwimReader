@@ -660,8 +660,19 @@
 
     function fillF8() {
         const tra = ((board && board.tracons) || []).filter(t => t && t !== 'EDC');
-        $('f8-msg').textContent = 'TRACON connection status: unknown';
-        $('f8-tbl').innerHTML = tra.map(t => `<tr><th>${esc(t)}</th><td class="off">unknown</td></tr>`).join('');
+        // 6480.10 3.8: "TRACON Data Available" if any ARTS or STARS interface is connected, else
+        // "TRACON Data Unavailable". TBFM reports only some interfaces, so one it has not named
+        // stays unknown.
+        const ifs = (board && board.interfaces) || [];
+        const terminal = ifs.filter(i => /ARTS|STARS/i.test(i.type || ''));
+        const word = i => i.state === 'UP' ? 'connected' : i.state === 'DN' || i.state === 'DOWN' ? 'not connected' : i.state || 'unknown';
+        $('f8-msg').textContent = !terminal.length ? 'TRACON connection status: unknown'
+            : terminal.some(i => i.state === 'UP') ? 'TRACON Data Available' : 'TRACON Data Unavailable';
+        $('f8-tbl').innerHTML = tra.map(t => {
+            const i = terminal.find(x => x.name === t);
+            return `<tr><th>${esc(t)}</th><td${i ? '' : ' class="off"'}>${i ? esc(word(i)) : 'unknown'}</td></tr>`;
+        }).join('') + ifs.filter(i => !tra.includes(i.name) || !terminal.includes(i))
+            .map(i => `<tr><th>${esc(i.name)} ${esc(i.type || '')}</th><td>${esc(word(i))}</td></tr>`).join('');
         const late = board && board.lastMessageSec;
         $('f8-feed').textContent = late == null ? 'no data' : `last message ${late} s ago`;
     }

@@ -1411,8 +1411,9 @@ const TSD_MENUS = () => [
         ['WX Report...', openWxReport],
         ['RVR Report...', openRvrReport],
     ]],
-    // RAPT (Route Availability Planning Tool) is on the real menubar, grayed: no RAPT data here.
-    ['RAPT', null, { dis: true }],
+    // The manual names this menu but not its items (they are grayed for the TSD-C role), so the one
+    // item is ours: the departure route table TFMS sends.
+    ['RAPT', [['Departure Routes...', openRapt]]],
     ['Reroute', [
         ['Show Reroutes', () => { S.rr.on = !S.rr.on; save(); rebuildRrFlights(); loadReroutes(true); dirty = true; }, { check: () => S.rr.on }],
         ['Select Reroutes...', openSelectReroutes],
@@ -2211,6 +2212,43 @@ function openAptStatus() {
         };
         w.render = render; render(); loadAptStatus();
         foot(w, [['Refresh', () => loadAptStatus()], ['Close', () => w.close()]]);
+    });
+}
+
+// The RAPT table (see tsd/rapt.js for its sources). TFMS sends it for the RAPT metroplexes only.
+function openRapt() {
+    win('rapt', 'RAPT Departure Routes', w => {
+        const R = window.TsdRapt;
+        let routes = null, err = '', apt = '';
+        const cell = (r, t) => {
+            const c = (r.cells || []).find(x => x.time === t), k = c && R.status(c.status);
+            if (!c) return '<td></td>';
+            if (!k) return `<td title="status ${esc(c.status || 'not sent')}">--</td>`;
+            const [name, bg, why] = R.STATUS[k];
+            return `<td style="background:${bg};color:${k === 'YELLOW' ? '#000' : '#fff'};min-width:44px;text-align:center" title="${esc(name + ': ' + why)}">${esc(R.cellText(c))}</td>`;
+        };
+        const hm = t => { const d = new Date(t); return isNaN(d) ? esc(t) : d.toISOString().slice(11, 16).replace(':', ''); };
+        const render = () => {
+            if (!routes) { w.body.innerHTML = `<div class="note">${esc(err || 'Loading...')}</div>`; return; }
+            const ms = R.metroplexes(routes);
+            if (!ms.includes(apt)) apt = ms[0] || '';
+            const rows = routes.filter(r => r.metroplex === apt), cols = R.columns(rows);
+            w.body.innerHTML = !rows.length ? '<div class="note">TFMS has sent no RAPT timelines in the last 30 minutes.</div>'
+                : `<div class="row"><span class="lbl">City:</span><select id="rpApt">${ms.map(m => `<option${m === apt ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>
+                    <span class="note">CIWS ${rows[0].productTime ? hm(rows[0].productTime) + 'Z' : 'time not sent'}</span></div>
+                  <table class="grid"><tr><th>Route</th><th>Trend</th><th title="Post-impact green timer">PIG</th>${cols.map(t => `<th>${hm(t)}</th>`).join('')}</tr>
+                  ${rows.map(r => `<tr><td class="l">${esc(r.route)}</td><td class="l">${esc(r.trend || '')}</td><td>${esc(r.pig || '')}</td>${cols.map(t => cell(r, t)).join('')}</tr>`).join('')}</table>
+                  <div class="note">${Object.values(R.STATUS).map(([n, c]) => `<span style="color:${c};background:#000;padding:0 3px">&#9632;</span> ${n}`).join(' &nbsp; ')}. Yellow and red cells give the echo top and where the blockage is met.</div>`;
+            const sel = w.body.querySelector('#rpApt');
+            if (sel) sel.onchange = () => { apt = sel.value; render(); };
+            fit(w);
+        };
+        const load = () => fetch('/api/tfms/rapt', { cache: 'no-store' }).then(r => r.json())
+            .then(d => { routes = d.routes || []; render(); }).catch(() => { err = 'RAPT data is not available.'; render(); });
+        w.render = render; render(); load();
+        const timer = SwimLive.every(load, 60000);
+        w.onClose = () => clearInterval(timer);
+        foot(w, [['Refresh', load], ['Close', () => w.close()]]);
     });
 }
 

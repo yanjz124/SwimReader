@@ -357,6 +357,24 @@
     return h.join('');
   }
 
+  // EXOT with its parts on hover: stand to spot, spot to the runway queue, wait in the queue.
+  function exotCell(f) {
+    const parts = [['ramp', f.rampTransit], ['spot to queue', f.spotToQueue], ['queue', f.queueWait]].filter((p) => p[1] != null);
+    return '<td class="n dim"' + (parts.length ? ' title="' + parts.map((p) => p[0] + ' ' + min(p[1]) + ' min').join(', ') + '"' : '') + '>' +
+      min(f.tfdmTaxiOut) + '</td>';
+  }
+
+  // TFDM's demand forecast for one runway: the interval under way (or the next one), all of them on hover.
+  function demandStat(rwy) {
+    const now = new Date(data.ts).getTime();
+    const list = ((data.info && data.info.demand) || []).map((q) => ({ q, r: (q.runways || []).find((x) => x.rwy === rwy) }))
+      .filter((x) => x.r && new Date(x.q.end || x.q.start).getTime() > now);
+    if (!list.length) return '';
+    const txt = (r) => (r.dep != null ? r.dep : '--') + ' dep / ' + (r.arr != null ? r.arr : '--') + ' arr';
+    return '<span class="st" title="' + esc('TFDM demand forecast\n' + list.map((x) => hhmm(x.q.start) + '-' + hhmm(x.q.end) + 'Z  ' + txt(x.r)).join('\n')) + '">' +
+      'Demand ' + hhmm(list[0].q.start) + 'Z <em>' + txt(list[0].r) + '</em></span>';
+  }
+
   function renderRunways() {
     const d = data;
     const showEmpty = $('empty').checked;
@@ -381,7 +399,7 @@
         '<span class="st" title="TFDM\'s own runway queue length">TFDM queue <em class="' + (mismatch ? 'mis' : '') + '">' + (r.tfdmQueue != null ? r.tfdmQueue : '--') + '</em></span>' +
         '<span class="st">At stand <em>' + r.gate + '</em></span>' +
         '<span class="st">Dep/hr <em>' + r.departedLastHour + '</em></span>' +
-        '<span class="st" title="median measured ramp-to-runway, last hour">Taxi <em>' + (r.taxiMedian != null ? min(r.taxiMedian, 1) : '--') + '</em></span></div>' +
+        '<span class="st" title="median measured ramp-to-runway, last hour">Taxi <em>' + (r.taxiMedian != null ? min(r.taxiMedian, 1) : '--') + '</em></span>' + demandStat(r.rwy) + '</div>' +
         (fixes.length ? '<div class="sm-fix" title="departure fixes queued on this runway, taxiing plus at stand">' +
           fixes.map(([k, v]) => '<span>' + esc(k) + '<i>' + v + '</i></span>').join('') + '</div>' : '') +
         (sp && sp.plans[r.rwy] ? seqSummary(sp.plans[r.rwy]) : '') +
@@ -418,7 +436,7 @@
         (cHold ? '<td class="n">' + min(f.meteringHold) + '</td>' : '') +
         '<td>' + esc(f.rwy) + '</td><td>' + esc(f.fix) + '</td><td>' + esc(f.spot) + '</td>' +
         '<td class="' + (f.clearance ? 'ok' : 'dim') + '">' + (f.clearance ? hhmm(f.clearance) : '--') + '</td>' +
-        '<td>' + hhmm(f.est) + '</td><td class="n dim">' + min(f.tfdmTaxiOut) + '</td>' + delayCell(f.delay) + tmiCell(f) + '</tr>');
+        '<td>' + hhmm(f.est) + '</td>' + exotCell(f) + delayCell(f.delay) + tmiCell(f) + '</tr>');
     }
     $('gate').innerHTML = h.join('');
   }
@@ -447,7 +465,7 @@
       h.push('<tr><td>' + hhmm(f.rwyEntry) + '</td><td class="cs">' + esc(f.cs) + exemptTag(f) + '</td><td>' + esc(f.type) + '</td>' +
         '<td>' + esc(lid(f.dest)) + '</td><td>' + esc(f.rwy) + '</td><td>' + esc(f.fix) + '</td>' +
         '<td>' + hhmm(f.moveArea) + '</td><td>' + hhmm(f.queueEntry) + '</td><td class="n ' + taxiCls(f.taxiMin) + '">' + min(f.taxiMin, 1) + '</td>' +
-        '<td class="n dim">' + min(f.tfdmTaxiOut) + '</td>' + tmatDeltaCell(f) + delayCell(f.delay) + '</tr>');
+        exotCell(f) + tmatDeltaCell(f) + delayCell(f.delay) + '</tr>');
     }
     $('dep').innerHTML = h.join('');
   }
@@ -803,7 +821,7 @@
   const FIELDS = [['cs', 'Callsign'], ['type', 'Type'], ['dest', 'Destination'], ['state', 'Flight State'], ['atcState', 'ATC Flight State'],
     ['offBlock', 'IOBT', 1], ['eobt', 'EOBT', 1], ['tobt', 'TOBT', 1], ['tmat', 'TMAT', 1], ['meteringHold', 'Metering Hold (min)'],
     ['clearance', 'Clearance Delivery', 1], ['moveArea', 'AMAT', 1], ['queueEntry', 'Actual Queue Entry', 1], ['rwyEntry', 'Actual Runway Entry', 1],
-    ['est', 'ETOT', 1], ['rwy', 'Runway'], ['fix', 'Departure Fix'], ['spot', 'Spot'], ['tfdmTaxiOut', 'EXOT (min)'], ['queueWait', 'Predicted Queue Waiting (min)'],
+    ['est', 'ETOT', 1], ['rwy', 'Runway'], ['fix', 'Departure Fix'], ['spot', 'Spot'], ['tfdmTaxiOut', 'EXOT (min)'], ['rampTransit', 'Ramp Transit (min)'], ['spotToQueue', 'Spot to Queue (min)'], ['queueWait', 'Predicted Queue Waiting (min)'],
     ['delay', 'Departure Delay (min)'], ['apreq', 'APREQ Release Time', 1], ['tmi', 'TMI'], ['exemptReason', 'SMP Exemption Reason']];
   function fieldVal(f, k, isTime) {
     const v = f[k];

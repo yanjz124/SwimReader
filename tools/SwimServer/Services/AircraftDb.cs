@@ -351,10 +351,21 @@ sealed class AircraftDb
         catch (Exception ex) { Console.WriteLine($"[AIRCRAFT] Load error: {ex.Message}"); }
     }
 
+    // The timer's save can still be running when the next one, or the shutdown save, comes; both
+    // would write the same .tmp file.
+    private readonly object _saveGate = new();
+
     /// <summary>Rewrite the on-disk snapshot if anything changed since the last save.</summary>
     public void Save()
     {
         _log.Flush();   // append any queued flight-log lines (independent of the records' dirty flag)
+        if (!Monitor.TryEnter(_saveGate)) return;   // still dirty, or being written now
+        try { SaveRecords(); }
+        finally { Monitor.Exit(_saveGate); }
+    }
+
+    private void SaveRecords()
+    {
         if (!_dirty) return;
         _dirty = false;
         try

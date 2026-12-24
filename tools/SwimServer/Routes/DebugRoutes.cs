@@ -96,10 +96,12 @@ static class DebugRoutes
         app.MapGet("/api/debug/memory", () =>
         {
             var flights = ctx.Flights;
-            long events = 0, withPos = 0;
+            long events = 0, withPos = 0, xmlCount = 0, xmlBytes = 0;
             foreach (var f in flights.Values)
             {
                 events += f.AllEventCount;
+                var xml = f.XmlHeld();
+                xmlCount += xml.Count; xmlBytes += xml.Bytes;
                 if (f.Latitude is not null) withPos++;
             }
             var gc = GC.GetGCMemoryInfo();
@@ -126,7 +128,36 @@ static class DebugRoutes
                 sfdpsWithPosition = withPos,
                 sfdpsEvents = events,
                 sfdpsAvgEventsPerFlight = flights.Count > 0 ? events / flights.Count : 0,
+                sfdpsStoredXml = xmlCount,
+                sfdpsStoredXmlMB = xmlBytes / 1048576,
             }, ctx.JsonOpts);
+        });
+
+        // Which store holds the heap, estimated by sampling (see StoreSizes). Kept for a minute: the
+        // walk costs CPU the Pi does not have to spare, and the answer does not change that fast.
+        var storesGate = new object();
+        object? storesAnswer = null;
+        var storesAt = DateTime.MinValue;
+        app.MapGet("/api/debug/stores", () =>
+        {
+            lock (storesGate)
+            {
+                if (storesAnswer is null || DateTime.UtcNow - storesAt > TimeSpan.FromMinutes(1))
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var stores = SwimReader.Core.Diagnostics.StoreSizes.Measure(ctx);
+                    storesAnswer = new
+                    {
+                        at = DateTime.UtcNow,
+                        tookMs = sw.ElapsedMilliseconds,
+                        gcHeapMB = GC.GetTotalMemory(false) / 1048576,
+                        accountedMB = stores.Sum(s => s.Bytes) / 1048576,
+                        stores = stores.Take(60).Select(s => new { s.Store, s.Count, mb = Math.Round(s.Bytes / 1048576.0, 1) }),
+                    };
+                    storesAt = DateTime.UtcNow;
+                }
+                return Results.Json(storesAnswer, ctx.JsonOpts);
+            }
         });
 
         app.MapGet("/api/debug/namevalue-keys", () =>

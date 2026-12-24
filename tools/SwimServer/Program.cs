@@ -507,6 +507,10 @@ builder.Services.AddResponseCompression(o =>
 builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 builder.Services.AddApiDocs();
+// Open pages hold a WebSocket each, and the host waits for every one of them: 30 s by default, past
+// systemd's TimeoutStopSec=10, so any restart with one page open ended in a SIGKILL. The saves run
+// before this wait (GracefulShutdown, 5 s), and pages reconnect by themselves, so cut it short.
+builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(2));
 var app = builder.Build();
 app.UseResponseCompression();
 

@@ -136,7 +136,6 @@ static class EramRoutes
             if (!ctx.Flights.TryGetValue(gufi, out var f)) return Results.NotFound();
             var evt = f.GetEvent(eventIndex);
             if (evt is null) return Results.NotFound();
-            if (evt.RawXml is null) return Results.Json(new { xml = (string?)null }, ctx.JsonOpts);
             return Results.Json(new { xml = evt.RawXml }, ctx.JsonOpts);
         });
 

@@ -278,6 +278,7 @@ public sealed class DgScopeAdapter : BackgroundService
         // Handoff state — see PersistedHandoffState comments.
         foreach (var kv in _handoffState)
         {
+            if (!keep.Contains(kv.Key)) continue;
             s.HandoffStates[kv.Key.ToString()] = new PersistedHandoffState
             {
                 ConfirmedOwner = kv.Value.ConfirmedOwner,
@@ -953,6 +954,10 @@ public sealed class DgScopeAdapter : BackgroundService
                     _taisHasCallsign.TryRemove(guid, out _);
                     _enrichedCallsigns.TryRemove(guid, out _);
                     _adsbTrackCallsigns.TryRemove(guid, out _);
+                    // Until 2026-12-24 these two were never dropped, so they grew by one entry per
+                    // track for as long as the service ran, and the saved state carried them too.
+                    _handoffState.TryRemove(guid, out _);
+                    _caAssoc.TryRemove(guid, out _);
                     _overrides.Remove(guid);
                     if (facility is not null)
                     {

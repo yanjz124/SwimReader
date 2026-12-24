@@ -33,6 +33,7 @@
        block-boundary codes that can drift. There is no ProjectReference because SwimReader.Server
        is a whole ASP.NET host; this is the one file. -->
   <ItemGroup>
+    <Compile Include="..\..\src\SwimReader.Core\Diagnostics\StoreSizes.cs" Link="StoreSizes.cs" />
     <Compile Include="..\..\src\SwimReader.Server\AdsbFi\BeaconCodes.cs" Link="BeaconCodes.cs" />
     <!-- JO 7360.1 CWT category per type, for the FDIO terminal strip's type block (same reason). -->
     <Compile Include="..\..\src\SwimReader.Server\AdsbFi\RecatLookup.cs" Link="RecatLookup.cs" />

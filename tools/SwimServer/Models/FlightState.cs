@@ -221,7 +221,7 @@ class FlightState
             int kept = 0;
             for (int i = _allEvents.Count - 1; i >= 0; i--)
             {
-                if (_allEvents[i].RawXml is not null)
+                if (_allEvents[i].HasXml)
                 {
                     if (++kept > MaxXmlEvents) _allEvents[i].RawXml = null;
                 }
@@ -247,6 +247,12 @@ class FlightState
         }
     }
 
+    /// <summary>Stored messages and the bytes they take (compressed).</summary>
+    internal (int Count, long Bytes) XmlHeld()
+    {
+        lock (_allEvents) return (_allEvents.Count(e => e.HasXml), _allEvents.Sum(e => (long)e.XmlBytes));
+    }
+
     public int AllEventCount { get { lock (_allEvents) { return _allEvents.Count; } } }
 
     public void RestorePosition(PositionRecord rec)
@@ -264,11 +270,11 @@ class FlightState
             {
                 if (e.Source != "FH") continue;
                 // Try RawXml first (available before cache save, gone after restore)
-                if (e.RawXml is not null)
+                if (e.HasXml)
                 {
                     try
                     {
-                        var doc = System.Xml.Linq.XDocument.Parse(e.RawXml);
+                        var doc = System.Xml.Linq.XDocument.Parse(e.RawXml!);
                         var flight = doc.Descendants().FirstOrDefault(x => x.Name.LocalName == "flight");
                         var ft = flight?.Attribute("flightType")?.Value;
                         if (!string.IsNullOrEmpty(ft)) { FlightType = ft; return; }
@@ -515,7 +521,7 @@ class FlightState
             allEvents = _allEvents.Select((e, i) => (object)new
             {
                 index = i, e.Time, e.Source, e.Center, e.Summary,
-                hasXml = e.RawXml is not null
+                hasXml = e.HasXml
             }).ToList();
         }
         return new
@@ -558,8 +564,23 @@ class FlightEvent
     public string Source { get; set; } = "";
     public string Center { get; set; } = "";
     public string Summary { get; set; } = "";
+
+    // Held compressed. This is the largest thing kept per flight (up to MaxXmlEvents messages each)
+    // and it is only read when someone opens one event, so it is unpacked on demand.
+    private byte[]? _xml;
+
     [System.Text.Json.Serialization.JsonIgnore]
-    public string? RawXml { get; set; }
+    public bool HasXml => _xml is not null;
+
+    /// <summary>Bytes actually held for the message, for <c>/api/debug/memory</c>.</summary>
+    internal int XmlBytes => _xml?.Length ?? 0;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RawXml
+    {
+        get => _xml is { } packed ? TextPacker.Unpack(packed) : null;
+        set => _xml = value is null ? null : TextPacker.Pack(value);
+    }
 }
 
 class FlightSnapshot

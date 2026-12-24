@@ -241,6 +241,18 @@ worth at most two minutes of last-seen timestamps against ~1000 expiring message
 skips `BackfillFromEvents` on this path (re-parsing stored XML per flight dominated it) and its
 periodic save moved 15 min -> **5 min**, since the periodic save is what the cache actually is.
 
+**One slow write used to cost every save after it.** A step's deadline was all that was left of the
+budget. At the 17:54 ET stop on 2026-12-24 ITWS history, normally ~100 ms, took the whole 5 s and 13
+saves never started. In the 10 stops logged since Dec 22 the flight cache was skipped every time and
+ITWS history overran in 6. A step is now waited for 400 ms, then left running while the next starts,
+and the slow ones share what is left at the end.
+
+**Cutting the host's wait to 2 s was not enough to stop the SIGKILLs.** At that same stop the saves
+ended 5 s in, the 10 s limit passed, and the process took 9 s more to go away *after* the SIGKILL.
+A killed process that lingers is stuck in the kernel, and the SD card is the likely reason (its writes
+were measured at ~1.9 s each, see `deployment-pi.md`), not confirmed. `[Shutdown] host stopped` in
+the log now separates the two: a kill after that line loses nothing the saves had finished.
+
 **Result: the queue is unbound ~18 s per restart, down from 29-42 s.** Still worth batching `.cs`
 deploys — the auto-deploy timer restarts on every backend push.
 
@@ -504,6 +516,10 @@ packed list grown by doubling. It now keeps both packed, in exact-length arrays,
 nothing merged.
 
 swimreader-stdds was 303 MB (2.8 GB before the restart), so whatever grows there takes days to show.
+
+After the index change (18:24 ET): 399 MB for 5,739,300 flights, from 655 MB. The saving did not show
+in resident memory, which was 4,713 MB with 1,302 MB free inside the heap and about 1.5 GB of the
+heap unnamed, 13 minutes after indexing ended. One reading cannot say how much of that was garbage.
 
 **Do not merge two backend PRs a few minutes apart.** PRs 343 and 344 landed back to back, the second
 download ran while the first build was starting, and the site was down for about 9 minutes.

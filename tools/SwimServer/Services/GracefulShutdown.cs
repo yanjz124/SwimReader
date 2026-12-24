@@ -19,14 +19,20 @@ namespace SwimServer;
 /// renames, and the replay streams are flushed as they are written so their files stay readable
 /// up to the last flush.</para>
 ///
+/// <para>The deadline used to be whatever was left of the whole budget, so one slow write spent it
+/// all: on 2026-12-24 ITWS history (normally ~100 ms) sat on the SD card for 5 s and the 13 saves
+/// after it never started. Now a step is waited for at most <c>stepLimit</c>, then left running
+/// while the next one starts, and whatever is still running at the end shares the time left.</para>
+///
 /// <para>Ordering principle: flush what cannot be rebuilt (the aircraft DB, ITWS history) before
 /// what can (replay tails, and the flight cache, which the live feed refills within seconds).</para>
 /// </summary>
 static class GracefulShutdown
 {
-    public static void Run(TimeSpan budget, params (string Name, Action Work)[] steps)
+    public static void Run(TimeSpan budget, TimeSpan stepLimit, params (string Name, Action Work)[] steps)
     {
         var sw = Stopwatch.StartNew();
+        var slow = new List<(string Name, Thread Thread, TimeSpan Started)>();
         foreach (var (name, work) in steps)
         {
             var left = budget - sw.Elapsed;
@@ -47,10 +53,19 @@ static class GracefulShutdown
             { IsBackground = true, Name = "Shutdown:" + name };
             t.Start();
 
-            if (t.Join(left))
+            if (t.Join(left < stepLimit ? left : stepLimit))
                 Console.WriteLine($"[Shutdown] {name} {(sw.Elapsed - t0).TotalMilliseconds:F0}ms");
             else
-                Console.WriteLine($"[Shutdown] {name} still running after {left.TotalMilliseconds:F0}ms — abandoned");
+                slow.Add((name, t, t0));
+        }
+
+        foreach (var (name, t, t0) in slow)
+        {
+            var left = budget - sw.Elapsed;
+            var ended = t.Join(left > TimeSpan.Zero ? left : TimeSpan.Zero);
+            Console.WriteLine($"[Shutdown] {name} " + (ended
+                ? $"finished late, within {(sw.Elapsed - t0).TotalMilliseconds:F0}ms"
+                : $"still running after {(sw.Elapsed - t0).TotalMilliseconds:F0}ms — abandoned"));
         }
         Console.WriteLine($"[Shutdown] done in {sw.ElapsedMilliseconds}ms (budget {budget.TotalSeconds:F0}s)");
     }

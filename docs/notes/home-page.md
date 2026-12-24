@@ -141,3 +141,8 @@ The home page now sets `viewport-fit=cover`, and `tfmws/ws.css` grows both panel
 `env(safe-area-inset-top/bottom)`. Their color now reaches the screen edges, and the menus sit
 below the clock. The insets are 0 everywhere else, so nothing changes on a computer. ASDE-X got the
 same treatment on its top DCB and status bar.
+
+The safe-area inset reads 0 in element full screen, so the iPad status bar then covered the panel
+(user 12-24). `shared/fs-inset.js` sets `--fs-top: 32px` on `<html>` while an iPad (touch plus a
+Safari "Macintosh" or iPad user agent) is in full screen. The top panel and ASDE-X's top DCB grow
+by the larger of that and the inset. A page can't hide the status bar itself.

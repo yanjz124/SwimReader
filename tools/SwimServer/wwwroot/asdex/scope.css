@@ -256,7 +256,7 @@ html, html * { cursor: crosshair !important; }
 #dcb.dcb-top    { top: 0; left: 0; right: 0; }
 /* iPad full screen draws under the clock and home indicator (viewport-fit=cover): the top DCB and
    the status bar grow by those insets, in their own color, so nothing sits under them. */
-#dcb.dcb-top { padding-top: calc(2px + env(safe-area-inset-top, 0px)); }
+#dcb.dcb-top { padding-top: calc(2px + max(env(safe-area-inset-top, 0px), var(--fs-top, 0px))); }
 #dcb.dcb-bottom { bottom: calc(27px + env(safe-area-inset-bottom, 0px)); left: 0; right: 0; }
 #dcb.dcb-vert   { grid-template-columns: repeat(2, 7em); grid-template-rows: repeat(14, minmax(0, 1fr)); top: 0; bottom: 27px; }
 #dcb.dcb-left   { left: 0; }

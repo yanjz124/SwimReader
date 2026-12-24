@@ -43,11 +43,18 @@ static class AirspaceRoutes
             return Results.Json(new
             {
                 ts = now, messages = ctx.Airspace.Saa.Messages,
-                saas = ctx.Airspace.Saa.All(now).Select(e => new
+                saas = ctx.Airspace.Saa.All(now).Select(e =>
                 {
-                    name = e.Name, facility = e.Facility, status = e.Status, state = e.State,
-                    lo = e.LowFt, hi = e.HighFt, from = e.From, to = e.To, since = e.Since, seen = e.Seen,
-                    areas = byKey[SaaStatus.Key(e.Name)],
+                    // The altitudes of the period under way or next, when the schedule has its own.
+                    var ahead = e.Ahead(now);
+                    var next = ahead.FirstOrDefault();
+                    return new
+                    {
+                        name = e.Name, facility = e.Facility, status = e.Status, state = e.State,
+                        lo = next?.LowFt ?? e.LowFt, hi = next?.HighFt ?? e.HighFt, since = e.Since, seen = e.Seen,
+                        schedule = ahead.Select(s => new { type = s.Type, from = s.From, to = s.To, lo = s.LowFt, hi = s.HighFt }),
+                        areas = byKey[SaaStatus.Key(e.Name)],
+                    };
                 }),
             }, ctx.JsonOpts);
         });

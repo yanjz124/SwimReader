@@ -60,3 +60,18 @@ Dispatch, DCNS status. Whether SCDS offers them is unverified.
   across flights, so it is not a key. Seen: `amendmentStatus` PEND, `eramStatus` SUCCESS.
 - **RAPT** `DepartureTime` is "23:55" with no date (order by `SequenceNumber`), and a `PIGTimer` of
   -1 means no timer.
+
+## Live check after the build (Pi, 2026-12-24, 15:45Z and 16:02Z)
+
+- RAPT: 129 routes in four metroplexes (NYC, CHI, PCT, PHL), seven bins each.
+- Reroute amendments also come as APLD (applied), DROP ("either rejected by the controller, or the
+  amendment is no longer valid because the route of flight has changed") and HELD, which has no
+  `eramStatus` at all. Only PEND counts as pending.
+- `FDPS_SourceFacility` is the center (ZDC). `FDPS_SourceSystem` is not: it read ATL on a ZDC message.
+- TBFM metering and interface status is repeated rarely: ten minutes after a restart 9 of 20
+  centers had sent no interface and ATL no metering, so both are now saved with the adaptation. An interface's `ifm` (mode)
+  reads DN on nearly every working link; only `ifs` (state) says whether it is up.
+- TFDM sent no airport information for KATL in that time, so it had no runway demand; KCLT's runway counts add up to
+  its airport totals.
+- No special activity airspace message has arrived since its parser went live. Still to check: the
+  parser on a live message, and the name matching.

@@ -476,7 +476,7 @@ partial class TbfmBridge
     /// YES/NO), and the state of the system's own interfaces (<c>int</c>: name, type, state).
     /// False when it holds neither, so the caller keeps a sample of it.
     /// </summary>
-    private static bool ProcessOther(XElement oth, TbfmCenter c, DateTime docTime)
+    private bool ProcessOther(XElement oth, TbfmCenter c, DateTime docTime)
     {
         var known = false;
         foreach (var e in oth.Elements())
@@ -489,6 +489,7 @@ partial class TbfmBridge
                     {
                         var apt = Leaf(t, "apt"); var ctr = Leaf(t, "ctr"); var mas = Leaf(t, "mas");
                         if (string.IsNullOrEmpty(apt) || string.IsNullOrEmpty(ctr) || mas is not ("YES" or "NO")) continue;
+                        if (!c.Metering.TryGetValue($"{tra}|{apt}|{ctr}", out var was) || was.On != (mas == "YES")) _adaptationDirty = true;
                         c.Metering.AddOrUpdate($"{tra}|{apt}|{ctr}",
                             _ => new TbfmMetering(apt, ctr, tra, mas == "YES", docTime, docTime),
                             (_, old) => docTime < old.Seen ? old
@@ -498,8 +499,12 @@ partial class TbfmBridge
                 case "int":
                     known = true;
                     if (Leaf(e, "ifn") is { Length: > 0 } name)
-                        c.Interfaces[$"{name}|{Leaf(e, "ift")}"] =
-                            new TbfmInterface(name, Leaf(e, "ift"), Leaf(e, "ifs"), Leaf(e, "ifm"), docTime);
+                    {
+                        var key = $"{name}|{Leaf(e, "ift")}";
+                        var link = new TbfmInterface(name, Leaf(e, "ift"), Leaf(e, "ifs"), Leaf(e, "ifm"), docTime);
+                        if (!c.Interfaces.TryGetValue(key, out var prev) || prev.State != link.State) _adaptationDirty = true;
+                        c.Interfaces[key] = link;
+                    }
                     break;
             }
         return known;
@@ -794,7 +799,7 @@ partial class TbfmBridge
             Directory.CreateDirectory(_cacheDir);
             var path = Path.Combine(_cacheDir, AdaptationFile);
             var payload = _centers.Values
-                .Where(c => !c.Points.IsEmpty || !c.Airports.IsEmpty)
+                .Where(c => !c.Points.IsEmpty || !c.Airports.IsEmpty || !c.Metering.IsEmpty || !c.Interfaces.IsEmpty)
                 .Select(c => new PersistedCenter
                 {
                     Id = c.Id,
@@ -807,6 +812,8 @@ partial class TbfmBridge
                     Gates = new Dictionary<string, string>(c.Gates),
                     StreamClasses = new Dictionary<string, string>(c.StreamClasses),
                     Tracons = c.Tracons.Keys.ToList(),
+                    Metering = c.Metering.Values.ToList(),
+                    Interfaces = c.Interfaces.Values.ToList(),
                 }).ToList();
             var tmp = path + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(payload, PersistOpts));
@@ -841,6 +848,10 @@ partial class TbfmBridge
                 foreach (var (k, v) in pc.Gates ?? new()) c.Gates[k] = v;
                 foreach (var (k, v) in pc.StreamClasses ?? new()) c.StreamClasses[k] = v;
                 foreach (var t in pc.Tracons ?? new()) c.Tracons[t] = 1;
+                foreach (var m in pc.Metering ?? new())
+                    if (DateTime.UtcNow - m.Seen < StatusKeep) c.Metering.TryAdd($"{m.Tracon}|{m.Apt}|{m.Ctr}", m);
+                foreach (var i in pc.Interfaces ?? new())
+                    if (DateTime.UtcNow - i.Seen < StatusKeep) c.Interfaces.TryAdd($"{i.Name}|{i.Type}", i);
             }
             Console.WriteLine($"[TBFM] loaded adaptation for {list.Count} center(s), {pts} meter points");
         }
@@ -856,7 +867,13 @@ partial class TbfmBridge
         public List<PersistedAirport> Airports = new();
         public Dictionary<string, string>? Gates, StreamClasses;
         public List<string>? Tracons;
+        public List<TbfmMetering>? Metering;
+        public List<TbfmInterface>? Interfaces;
     }
+
+    /// <summary>TBFM repeats metering and interface status rarely (some centers had sent none ten
+    /// minutes after a restart), so the last one is kept over a restart, up to this age.</summary>
+    private static readonly TimeSpan StatusKeep = TimeSpan.FromHours(12);
 
     private class PersistedAirport
     {

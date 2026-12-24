@@ -17,7 +17,7 @@
     /* An iPad in full screen (or the installed app) draws the page under its clock and home
        indicator once viewport-fit=cover is set: the panels grow by those insets so their color
        reaches the screen edge with no gap and the menus sit clear of the clock. 0 elsewhere. */
-    --sa-top: env(safe-area-inset-top, 0px);
+    --sa-top: max(env(safe-area-inset-top, 0px), var(--fs-top, 0px));
     --sa-bot: env(safe-area-inset-bottom, 0px);
     --top-h: calc(25px + var(--sa-top));
     --bot-h: calc(27px + var(--sa-bot));

@@ -46,8 +46,8 @@ Dispatch, DCNS status. Whether SCDS offers them is unverified.
 
 ## What the samples showed (Pi, 2026-12-24)
 
-- **SAA status** has a name, `activation/.../status` (only ACTIVE seen so far), and low and high
-  altitudes in feet. `validTime` is empty, so there is no schedule, and there is no shape. ERAM
+- **SAA status** has a name, `activation/.../status` (ACTIVE in the first sample), and low and high
+  altitudes in feet. `validTime` is empty and there is no shape (for schedules see the live check below). ERAM
   abbreviates ("COUGAR L"); `SaaStatus.Key` brings that and the FAA layer's "COUGAR LOW MOA, KS" to
   one spelling. That rule comes from one sample: check `areas` in `/api/airspace/sua-status` for
   empty lists and extend it. `/api/debug/aixm/sample?kind=saa` returns the last message.
@@ -73,5 +73,9 @@ Dispatch, DCNS status. Whether SCDS offers them is unverified.
   reads DN on nearly every working link; only `ifs` (state) says whether it is up.
 - TFDM sent no airport information for KATL in that time, so it had no runway demand; KCLT's runway counts add up to
   its airport totals.
-- No special activity airspace message has arrived since its parser went live. Still to check: the
-  parser on a live message, and the name matching.
+- Special activity airspace (21:02Z, four messages in five hours): R2503B and W174C matched the FAA
+  layer. GOJUMP (ZLA) has no area there and is listed without a shape. Beside ACTIVE there is
+  AVBL_FOR_ACTIVATION, taken as OFF. **Some do carry a schedule**: `SAAScheduleExtension` with `type`
+  S and day-hour-minute times ("241945"), one per `AirspaceVolume` and in the same order, each volume
+  with its own ceiling. Pairing by order rests on one message (seven of each). Type D is the TSD
+  manual's dynamic schedule and has not been seen.

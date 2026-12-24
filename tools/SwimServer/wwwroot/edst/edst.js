@@ -4192,6 +4192,9 @@
         } catch { /* keep the last answer */ }
     }
     SwimLive.every(pollSaa, 60000);
+    // SCH: a period under way or starting within 48 hours, for an SAA that is not active.
+    const saaSch = (st) => st.state !== 'ON' && (st.schedule || []).some((s) => Date.parse(s.from) - Date.now() < 48 * 3600000);
+    const saaSched = (st) => (st.schedule || []).slice(0, 2).map((s) => ddhhmm(s.from) + '-' + ddhhmm(s.to)).join(' ') + (st.schedule.length > 2 ? ' ...' : '');
     const saaFt = (v) => /^\d+$/.test(v || '') ? String(Math.round(+v / 100)).padStart(3, '0') : saaAlt(v);
     function renderSaa() {
         if (!saaAreas) return;
@@ -4220,9 +4223,9 @@
         b.innerHTML = '<div class="saah"><span>REQ</span><span>ON</span><span>OFF</span><span>SCH</span><span>NAME</span>' +
             '<span>STATUS</span><span>BOTTOM</span><span>TOP</span><span>SCHEDULE</span></div>' +
             (rows.map(({ a, inside, st }) => `<div class="saar${inside ? '' : ' adj'}${st?.state === 'ON' ? ' act' : ''}"${st ? ` title="${esc('ERAM status ' + (st.status || 'not sent') + ', received ' + ddhhmm(st.seen) + 'Z')}"` : ''}>` +
-                `${rb(false)}${rb(st?.state === 'ON')}${rb(st?.state === 'OFF')}${rb(!!a.times && !st)}` +
+                `${rb(false)}${rb(st?.state === 'ON')}${rb(st?.state === 'OFF' && !saaSch(st))}${rb(st ? saaSch(st) : !!a.times)}` +
                 `<span class="nm">${esc(String(a.name || '').toUpperCase() + (!inside && st?.facility ? ` (${st.facility})` : ''))}</span><span>${esc(st ? st.state || st.status || '' : '')}</span>` +
-                `<span>${esc(st?.lo ? saaFt(st.lo) : saaAlt(a.lo))}</span><span>${esc(st?.hi ? saaFt(st.hi) : saaAlt(a.hi))}</span><span class="sch">${esc(String(a.times || '').toUpperCase())}</span></div>`).join('')
+                `<span>${esc(st?.lo ? saaFt(st.lo) : saaAlt(a.lo))}</span><span>${esc(st?.hi ? saaFt(st.hi) : saaAlt(a.hi))}</span><span class="sch">${esc(st?.schedule?.length ? saaSched(st) : String(a.times || '').toUpperCase())}</span></div>`).join('')
                 || `<div class="sempty">${total ? 'NO ACTIVE SAA REPORTED' : saaAreas.length ? 'NO SAA IN THIS FACILITY' : 'NO SAA DATA'}</div>`);
     }
     saaV.querySelector('.vtitle').addEventListener('mousedown', (e) => {

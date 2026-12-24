@@ -68,7 +68,7 @@ const DEFAULTS = {
     rr: { on: false, labels: true, fixes: true, colorFlights: true, hidden: [], colors: {} },
     alerts: { on: false, map: 18, bin: -1, artccs: [], fill: true, apts: true },
     aptStatus: false,
-    schedSua: { on: false, hidden: [], type: '', artcc: '', lo: 0, hi: 600 },
+    schedSua: { on: false, hidden: [], type: '', artcc: '', lo: 0, hi: 600, ahead: 0, sched: '' },
     times: { on: false, x: null, y: null },   // Display > Show/Hide Times
 };
 function loadSettings() {
@@ -1072,8 +1072,8 @@ function drawSua() {
     }
 }
 // Show Scheduled SUA (RM 5-57 to 5-72). The status is ERAM's own, from SFDPS: which areas are active
-// now and their altitudes. It has not carried a schedule so far, so what the manual fills during
-// the schedule is filled while active, and the 15-minute outline appears only if a start is sent.
+// now, their altitudes, and for some of them the scheduled periods. An area is filled during a
+// scheduled period, as the manual says, and also while ERAM reports it active with no schedule.
 const Sched = window.SuaSched;
 const SUA_ORANGE = '#FFA500';
 let suaStatus = null, suaStatusErr = false;
@@ -1093,7 +1093,7 @@ async function loadSuaStatus() {
 SwimLive.every(loadSuaStatus, 60000);
 function drawSchedSua() {
     if (!S.schedSua.on || !suaStatus) return;
-    for (const r of Sched.shown(suaStatus, S.schedSua)) {
+    for (const r of Sched.shown(suaStatus, S.schedSua, Date.now())) {
         const ph = Sched.phase(r, Date.now());
         if (!ph) continue;
         for (const a of r.shapes) {
@@ -2298,27 +2298,27 @@ function openRapt() {
 function openSchedSua() {
     win('schedsua', 'Select Scheduled SUA', w => {
         const F = S.schedSua, hid = new Set(F.hidden);
-        const f = { type: F.type, artcc: F.artcc, lo: F.lo, hi: F.hi };
-        const dis = 'disabled title="No schedule is sent on our feed, only what is active now"';
+        const f = { type: F.type, artcc: F.artcc, lo: F.lo, hi: F.hi, ahead: F.ahead || 0, sched: F.sched || '' };
         const render = () => {
-            const list = suaStatus && Sched.filter(suaStatus, f);
+            const list = suaStatus && Sched.filter(suaStatus, f, Date.now());
             const fac = [...new Set((suaStatus || []).map(r => r.artcc).filter(Boolean))].sort();
             const opt = (vals, cur) => vals.map(([v, n]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
-            w.body.innerHTML = `<div class="row"><span class="lbl">Look Ahead:</span><select ${dis}><option>--</option></select>
+            w.body.innerHTML = `<div class="row"><span class="lbl">Look Ahead:</span><select id="ssK">${opt([['0', 'All'], ...[2, 4, 6, 12, 24, 36, 48].map(h => [String(h), h + ' hours'])], String(f.ahead))}</select>
                 <span class="lbl">Type:</span><select id="ssT">${opt([['', 'All'], ...Object.entries(Sched.TYPES)], f.type)}</select>
                 <span class="lbl">ARTCC:</span><select id="ssA">${opt([['', 'All'], ...fac.map(x => [x, x])], f.artcc)}</select>
                 <span class="lbl">Altitude:</span><input class="id" type="text" id="ssL" size="3" value="${String(f.lo).padStart(3, '0')}"><input class="id" type="text" id="ssH" size="3" value="${String(f.hi).padStart(3, '0')}">
-                <span class="lbl">Schedule:</span><select ${dis}><option>--</option></select></div>` +
+                <span class="lbl">Schedule:</span><select id="ssS">${opt([['', 'All'], ['S', 'Static'], ['D', 'Dynamic']], f.sched)}</select></div>` +
                 (!list ? `<div class="note">${suaStatusErr ? 'SUA status is not available.' : 'Loading...'}</div>`
                     : !list.length ? `<div class="note">${suaStatus.length ? 'No SUA matches the filters.' : 'ERAM has sent no SUA status in the last 24 hours.'}</div>`
                         : `<table class="grid"><tr><th>Show</th><th>Name</th><th>Type</th><th>Start Time</th><th>End Time</th><th>ARTCC</th><th>Floor</th><th>Ceiling</th><th>Schedule</th><th>Controlling Agency</th><th>Last Update</th></tr>
-                    ${list.map(r => `<tr><td><input type="checkbox" data-n="${esc(r.name)}"${hid.has(r.name) ? '' : ' checked'}></td><td class="l">${esc(r.name)}</td><td title="${esc(Sched.TYPES[r.type] || '')}">${esc(r.type)}</td><td>${r.from ? Sched.ddhhmm(r.from) : ''}</td><td>${r.to ? Sched.ddhhmm(r.to) : ''}</td><td>${esc(r.artcc)}</td><td>${esc(r.floor)}</td><td>${esc(r.ceiling)}</td><td title="Not a schedule: the status ERAM sent">${esc(r.status)}</td><td></td><td>${Sched.ddhhmm(r.seen)}</td></tr>`).join('')}</table>`) +
-                `<div class="note">Active areas reported by ERAM. Start, end and controlling agency are blank because the feed does not send them.${list && list.some(r => !r.shapes.length) ? ' An area with no type has no matching shape and is not drawn.' : ''}</div>`;
+                    ${Sched.lines(list).map(({ r, s }) => `<tr><td><input type="checkbox" data-n="${esc(Sched.group(r, s))}"${hid.has(Sched.group(r, s)) ? '' : ' checked'}></td><td class="l">${esc(r.name)}</td><td title="${esc(Sched.TYPES[r.type] || '')}">${esc(r.type)}</td><td>${s ? Sched.ddhhmm(s.from) : ''}</td><td>${s ? Sched.ddhhmm(s.to) : ''}</td><td>${esc(r.artcc)}</td><td>${esc(s && s.lo ? Sched.fl(s.lo) : r.floor)}</td><td>${esc(s && s.hi ? Sched.fl(s.hi) : r.ceiling)}</td><td title="${esc('ERAM status: ' + (r.status || 'not sent'))}">${s ? { S: 'STATIC', D: 'DYNAMIC' }[s.type] || esc(s.type || '') : r.state === 'ON' ? 'ACTIVE' : ''}</td><td></td><td>${Sched.ddhhmm(r.seen)}</td></tr>`).join('')}</table>`) +
+                `<div class="note">Areas ERAM has reported in the last 24 hours. Controlling agency is not on the feed, and some areas come with no schedule.${list && list.some(r => !r.shapes.length) ? ' An area with no type has no matching shape and is not drawn.' : ''}</div>`;
             const on = (id, fn) => { w.body.querySelector(id).onchange = e => { fn(e.target.value); render(); }; };
             const alt = (v, old) => /^\d{1,3}$/.test(v.trim()) && +v <= 600 ? +v : old;
+            on('#ssK', v => { f.ahead = +v; }); on('#ssS', v => { f.sched = v; });
             on('#ssT', v => { f.type = v; }); on('#ssA', v => { f.artcc = v; });
             on('#ssL', v => { f.lo = alt(v, f.lo); }); on('#ssH', v => { f.hi = alt(v, f.hi); });
-            w.body.querySelectorAll('[data-n]').forEach(c => { c.onchange = () => { if (c.checked) hid.delete(c.dataset.n); else hid.add(c.dataset.n); }; });
+            w.body.querySelectorAll('[data-n]').forEach(c => { c.onchange = () => { if (c.checked) hid.delete(c.dataset.n); else hid.add(c.dataset.n); render(); }; });
             fit(w);
         };
         const apply = () => { Object.assign(F, f, { hidden: [...hid] }); save(); dirty = true; };

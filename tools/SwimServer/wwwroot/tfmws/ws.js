@@ -567,12 +567,26 @@
                 ['Minimize All', () => wins.forEach(w => { if (!w.min) minimize(w); })],
                 ['Restore All', () => wins.forEach(w => { if (w.min) restore(w); })],
             ]],
+            [fsElement() ? 'Exit Full Screen' : 'Full Screen', toggleFullScreen, { dis: !fsSupported() }],
             '-',
             ['About This Workstation', about],
             '-',
             ['Log Out...', logout],
         ],
     };
+
+    // Full screen (user 12-24, for an iPad; same as the home desktop's System menu). iPadOS Safari
+    // before 16.4 has only the webkit-prefixed API; iPhone Safari has none, so the item is grayed.
+    function fsSupported() { const r = document.documentElement; return !!(r.requestFullscreen || r.webkitRequestFullscreen); }
+    function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement; }
+    function toggleFullScreen() {
+        const r = document.documentElement;
+        try {
+            if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+            else if (r.requestFullscreen) { const p = r.requestFullscreen(); if (p && p.catch) p.catch(() => {}); }
+            else r.webkitRequestFullscreen();
+        } catch { /* refused */ }
+    }
 
     // ── Launching ──────────────────────────────────────────────────────────
     function running(appKey) { return wins.filter(w => w.app === appKey); }

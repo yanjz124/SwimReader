@@ -364,6 +364,24 @@ public class TbfmBridgeTests
     }
 
     [Fact]
+    public void MeteringAndInterfaces_SurviveARestart()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var b = NewBridge();
+            b.SetCacheDir(dir);
+            b.Process(Oth("ZJX", Tmg("YES") + "<int><ifn>ZJX</ifn><ift>ERAM</ift><ifs>UP</ifs></int>"));
+            b.SaveAdaptationIfDirty();
+            var after = NewBridge();
+            after.LoadAdaptation(dir);
+            Assert.True(Metering(after)[0].GetProperty("on").GetBoolean());
+            Assert.Contains("\"ERAM\"", File.ReadAllText(Directory.GetFiles(dir).Single()));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void MeteringStatus_AnOlderDocumentDoesNotOverwriteANewerOne()
     {
         var b = NewBridge();

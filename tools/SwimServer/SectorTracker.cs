@@ -196,7 +196,18 @@ sealed class SectorTracker
         public Dictionary<string, int> Trans { get; set; } = new();
     }
 
+    // The timer and the shutdown save can overlap, and both write the same .tmp file.
+    private readonly object _saveLock = new();
+
     public void Save(string dir)
+    {
+        lock (_saveLock)
+        {
+            SaveLocked(dir);
+        }
+    }
+
+    private void SaveLocked(string dir)
     {
         try
         {

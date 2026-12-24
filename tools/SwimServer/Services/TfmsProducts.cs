@@ -29,8 +29,9 @@ sealed class TfmsProducts
         string? Status, string? EramStatus, string? Detail, string? Sector,
         DateTime? Time, DateTime? StatusTime, DateTime Seen)
     {
-        /// <summary>Sent to ERAM and not yet acted on: the state ERAM marks with a cyan T. PEND is the
-        /// only open state seen on the feed (2026-12-24); any other value is taken as settled.</summary>
+        /// <summary>Sent to ERAM and not yet acted on: the state ERAM marks with a cyan T. The
+        /// feed's states (2026-12-24): PEND, APLD (applied), DROP (rejected, or the route changed),
+        /// and HELD, which carries no ERAM status, so it is taken as not yet with ERAM.</summary>
         public bool Pending => string.Equals(Status, "PEND", StringComparison.OrdinalIgnoreCase);
     }
 

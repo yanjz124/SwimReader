@@ -18,8 +18,8 @@ test('echo top and phase show on yellow and red cells only', () => {
 });
 
 test('columns are the departure times in time order', () => {
-    const rs = [{ cells: [{ time: '2026-12-24T15:10:00Z' }, { time: '2026-12-24T15:05:00Z' }] }, { cells: [{ time: '2026-12-24T15:05:00Z' }] }];
-    assert.deepEqual(R.columns(rs), ['2026-12-24T15:05:00Z', '2026-12-24T15:10:00Z']);
+    const rs = [{ cells: [{ seq: 2, time: '00:00' }, { seq: 1, time: '23:55' }] }, { cells: [{ seq: 1, time: '23:55' }] }];
+    assert.deepEqual(R.columns(rs), ['23:55', '00:00']);
 });
 
 test('worst status over a route', () => {

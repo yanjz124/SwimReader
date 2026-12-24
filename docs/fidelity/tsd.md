@@ -102,7 +102,7 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 | Airport alerts (arrivals and departures separately) | RM "Show Alerts" | APPROX | MAP from the user, else AAR/ADR per 15 min |
 | Airport Status window and map overlay | fly.faa.gov (via vatflow) | OURS | Not a TSD function. Kept because it summarizes TBFM holding and ground stops; OPEN decision |
 | Alarms | RM (crossed out in the RM's own diagram) | GRAYED | |
-| Show / Select Scheduled SUA | RM | GRAYED | Not built. SFDPS does send special activity airspace status, which we drop (`docs/notes/swim-coverage.md`); whether it carries schedules is unchecked |
+| Show / Select Scheduled SUA: orange outline and fill, data block, table with filters and Show boxes | RM ch. 5, pp. 5-57 to 5-72 | APPROX | Areas ERAM reports active on SFDPS, matched by name to the FAA layer's shapes. The feed has sent status but no schedule, so an area is filled while active, the data block has no times and no (D)/(S), and Start, End and Controlling Agency are blank; the 15-minute outline appears only if a start is sent. The Schedule column holds the status as sent. Grayed: Look Ahead, Schedule filter. Not built: File (Save, Recall, Print) and Functions (Customize Columns) menus. An area whose name matches no shape is listed, not drawn |
 | Show NAS Monitor > Custom / ARTCC / System Summary | RM | REAL | See NAS Monitor below |
 | Show NAS Monitor > Canadian | RM | GRAYED | TFMS sector names do not mark Canadian sectors |
 | Preferences | RM | GRAYED | Not built |

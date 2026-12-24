@@ -1189,6 +1189,8 @@ body.tb-bottom .tb-side-bar .tb-arrow-btn svg { transform: rotate(180deg); }
 .ac-sym-hold.emrg { color: #ff4444; }
 /* 4.2.5: Non-ADS-B indicator */
 .ac-rdb-nonadsb { color: #f08070; }
+/* 4.3: TFM reroute pending */
+.ac-rdb .ac-rdb-tfm { color: #00ffff; }
 
 /* R-side list views (TI 6110.100 ch. 8, 11.2, 12, 13.3-13.5): views.js */
 .ev-view {

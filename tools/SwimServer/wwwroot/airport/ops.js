@@ -519,8 +519,8 @@ function renderDeicing(d) {
     if (!d) return;
     $('iceSrc').textContent = 'TFMS' + (d.facility ? ' · ' + d.facility : '');
     const when = d.entryTime || d.eventTime;
-    $('iceText').innerHTML = `<div>${esc(d.remarks || 'Reported with no remarks')}</div>
-        <div class="dim">${when ? 'entered ' + new Date(when).toISOString().slice(11, 16).replace(':', '') + 'Z' : ''}${d.status ? (when ? ' · ' : '') + 'status code ' + esc(d.status) : ''}</div>`;
+    $('iceText').innerHTML = `<div>${esc(d.remarks || 'No remarks')}</div>
+        <div class="dim">${when ? 'entered ' + new Date(when).toISOString().slice(11, 16).replace(':', '') + 'Z' : ''}${d.status ? (when ? ' · ' : '') + 'status code ' + esc(d.status) + ' (meaning not published to us)' : ''}</div>`;
 }
 
 // ── D-ATIS (STDDS TDES) ─────────────────────────────────────────────────────

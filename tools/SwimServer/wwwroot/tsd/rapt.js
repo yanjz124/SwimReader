@@ -26,11 +26,12 @@
         if (!isBlocked(status(c.status))) return '';
         return [c.echoTop, c.phase].filter(v => v != null && v !== '').join(' ');
     }
-    /** Departure times over the routes given, in order: the table's columns. */
+    /** Departure times over the routes given, in order: the table's columns. The feed writes them as
+     *  "23:55", so the bin's sequence number orders them, not the text, which wraps at midnight. */
     function columns(routes) {
-        const t = new Set();
-        for (const r of routes) for (const c of r.cells || []) if (c.time) t.add(c.time);
-        return [...t].sort((a, b) => (Date.parse(a) - Date.parse(b)) || String(a).localeCompare(String(b)));
+        const at = new Map();
+        for (const r of routes) for (const c of r.cells || []) if (c.time && !(at.get(c.time) <= c.seq)) at.set(c.time, c.seq);
+        return [...at].sort((a, b) => a[1] - b[1]).map(e => e[0]);
     }
     const metroplexes = routes => [...new Set(routes.map(r => r.metroplex).filter(Boolean))].sort();
     /** Worst status over a route's bins, null when it has none. */

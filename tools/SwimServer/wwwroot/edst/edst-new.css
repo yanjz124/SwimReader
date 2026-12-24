@@ -223,4 +223,5 @@ html.vedst .nhbot > span { display: flex; flex: 1; gap: 2px; }
 html.vedst .nhbot > span > .pb { flex: 1; text-align: center; }
 html.vedst .view.pmenu.nmenu[data-kind="hold"] .lunit { display: none; }
 /* vEDST small views carry no PRINT in the title; PRINT ALL is in each view's M menu. */
-html.vedst .vtitle .sprint { display: none; }
+/* The Airspace Status View has no PRINT: its two header picks are filters (Fig 3-36). */
+html.vedst .view:not(.saav) .vtitle .sprint { display: none; }

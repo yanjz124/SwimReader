@@ -362,15 +362,30 @@ static class EdstRoutes
         /// <summary>The ATCSCC reroute SFDPS says this flight is assigned (TMI_IDS), with the
         /// advisory's route for its city pair. A flight merely inside a reroute's traffic is not
         /// marked: ERAM shows a T only for a reroute sent to the flight (101 3.1.3.9).</summary>
+        public required Func<FlightState, TfmsProducts.Amendment?> Amendment { get; init; }
+
+        /// <summary>A reroute amendment TFMS sent to ERAM for this very flight comes first, since it
+        /// carries the route itself; the advisory is the fallback. Its protected part is known only
+        /// from the advisory, and only when the flight is assigned one.</summary>
         public object? RerouteFor(FlightState fl)
+        {
+            if (Amendment(fl) is { Pending: true, Route: { } sent } a)
+            {
+                var adv = Advisory(fl);
+                return new { name = adv?.name, tmi = a.TmiId, route = sent, req = adv?.req, pend = true, eram = a.EramStatus, at = a.Time };
+            }
+            return Advisory(fl) is { } x ? new { x.name, x.tmi, x.route, x.req } : null;
+        }
+
+        private (string? name, string? tmi, string? route, string? req)? Advisory(FlightState fl)
         {
             foreach (var id in FaaRouteParsers.AssignedReroutes(fl.TmiIds))
             {
                 var r = Reroutes.FirstOrDefault(x => string.Equals(x.TmiId, id, StringComparison.OrdinalIgnoreCase))
                     ?? All.Where(x => string.Equals(x.TmiId, id, StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Seq).FirstOrDefault();
-                if (r is null) return new { tmi = id };
+                if (r is null) return (null, id, null, null);
                 var rt = FaaRouteParsers.RouteFor(r, fl.Origin, fl.Destination, CenterOf);
-                return new { name = r.Name, tmi = r.TmiId, route = rt?.route, req = rt?.required };
+                return (r.Name, r.TmiId, rt?.route, rt?.required);
             }
             return null;
         }
@@ -383,6 +398,7 @@ static class EdstRoutes
         {
             Reroutes = prd.Reroutes.Where(r => (r.Start is null || r.Start <= now) && (r.End is null || r.End >= now)).ToList(),
             All = prd.Reroutes,
+            Amendment = fl => ctx.Tfms.Products.AmendmentFor(fl.Gufi, fl.Callsign, fl.Origin, now),
             Holding = ctx.Arrivals?.HoldingKeys(now) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             CenterOf = apt =>
             {

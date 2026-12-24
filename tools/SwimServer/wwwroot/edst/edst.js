@@ -128,7 +128,7 @@
         not: { lines: 21, font: 2, bright: 80, viewSupp: true, filter: 'all', sort: 'id', ack: {}, supp: {}, open: {} },
         // GI Messages View (ch. 9): LINES 3-21, FONT 1-3, BRIGHT 0-100 (Fig 9-3 nominal 10/2/80).
         gi: { lines: 10, font: 2, bright: 80, ack: {}, del: {} },
-        saa: { adj: false },
+        saa: { adj: false, comp: false },
         wind: { alt: 290, range: 400, lat: null, lon: null, temp: false, altMenu: false },
         // MCA and RA View Menus (TI 6110.101 Figs 1-16, 1-18).
         mcaV: { paLines: 2, width: 50, font: 2, bright: 80 },
@@ -520,7 +520,8 @@
         for (let x = W - w; x >= 0; x -= step) {
             for (let y = 0; y + h <= H; y += step) {
                 const b = { x, y, w, h };
-                if (!others.some((o) => hits(o, b))) return b;
+                // Position only: a text view keeps sizing itself to what it lists.
+                if (!others.some((o) => hits(o, b))) return { x, y };
             }
         }
         return null;
@@ -869,7 +870,8 @@
         if (m) return './.' + route.slice(m.index + m[1].length);
         return `./.${fix}..${r.dest || ''}`;
     }
-    // TFM indicator (101 3.1.3.9): SFDPS names the ATCSCC reroute a flight is assigned (TMI_IDS),
+    // TFM indicator (101 3.1.3.9). First choice is the amendment TFMS itself sent ERAM for the
+    // flight (t.pend), which carries the route. Otherwise SFDPS names the ATCSCC reroute a flight is assigned (TMI_IDS),
     // and the advisory gives the route for its city pair. A route that already flies the
     // protected (required) part shows a white T, not pickable; otherwise the reroute is pending and
     // the T is cyan and opens the TFM Quick View. Rejecting or applying a reroute is ours and lives
@@ -880,6 +882,7 @@
         const t = r && r.tfm;
         if (!t || tfmDone.get(r.gufi) === 'rejected') return null;
         if (t.req && RR.conforms(fieldRoute(r), t.req)) return 'white';
+        if (t.pend && RR.conforms(fieldRoute(r), t.route)) return 'white';
         if (tfmDone.get(r.gufi) === 'applied') return t.req ? 'white' : null;
         return t.route ? 'cyan' : 'white';
     }
@@ -888,7 +891,7 @@
     function tfmCell(r, dl) {
         const st = tfmState(r), t = r.tfm;
         if (!st) return '';
-        const what = (t.tmi || '') + (t.name ? ' ' + t.name : '');
+        const what = (t.tmi || '') + (t.name ? ' ' + t.name : '') + (t.pend ? ' (amendment sent to ERAM by TFMS)' : '');
         if (dl && st === 'cyan') return `<span class="tfm" title="${esc('Pending reroute ' + what + ': Plan Options, Route..., TFM Reroute Menu')}">T</span>`;
         return st === 'cyan'
             ? `<span class="tfm cyan" data-k="tfm" title="${esc('Pending reroute ' + what + ': left or middle click for the TFM Quick View')}">T</span>`
@@ -4140,11 +4143,12 @@
 
     // ── Airspace Status View (TI 6110.101 3.2.5.1, Figs 3-36/3-37) ─────────
     // The SAAs inside this center from the FAA's special use airspace layer (the TSD's source):
-    // name, bottom, top and the published times of use. Live status (ON / OFF / PEND) is not on
-    // any feed we have, so STATUS is blank and the REQ / ON / OFF / SCH buttons are grayed; SCH is
-    // filled where the SAA has published times. FACILITIES adds the SAAs just outside the center
-    // (gray, as the figure shows other facilities' SAAs). The view stays EXPANDED: COMPRESSED
-    // would list only active and pending SAAs, which we cannot know.
+    // name, bottom, top and the published times of use. STATUS is ERAM's own, from SFDPS
+    // (/api/airspace/sua-status, matched by name): an active SAA is ON and orange with its live
+    // altitudes. An SAA ERAM has said nothing about in the last day has a blank STATUS, not OFF.
+    // Pending requests are not on the feed. The buttons only show state: activating an SAA is
+    // ERAM's. FACILITIES adds the SAAs just outside the center (gray, as the figure shows other
+    // facilities' SAAs). COMPRESSED lists the active ones only.
     const saaV = makeView('saa', 'AIRSPACE STATUS - EXPANDED', 'small saav');
     saaV.hidden = true; S.views.saa.hidden = true;
     {
@@ -4176,9 +4180,23 @@
             } catch (e) { saaAreas = []; }
         }
         renderSaa();
+        placeOnOpen('saa');   // it opened at the size of LOADING
+        pollSaa();
     }
+    let saaLive = [];
+    async function pollSaa() {
+        if (saaV.hidden) return;
+        try {
+            const r = await fetch('/api/airspace/sua-status', { cache: 'no-store' });
+            if (r.ok) { saaLive = (await r.json()).saas || []; renderSaa(); }
+        } catch { /* keep the last answer */ }
+    }
+    SwimLive.every(pollSaa, 60000);
+    const saaFt = (v) => /^\d+$/.test(v || '') ? String(Math.round(+v / 100)).padStart(3, '0') : saaAlt(v);
     function renderSaa() {
         if (!saaAreas) return;
+        const liveOf = new Map();
+        for (const s of saaLive) for (const n of s.areas || []) liveOf.set(n, s);
         const rings = centerRings();
         const near = nearCenter();
         const rows = [];
@@ -4186,18 +4204,26 @@
             if (a.pts.length < 3) continue;
             const inside = rings ? touches(a.pts, rings) : false;
             if (!inside && !(S.saa.adj && a.pts.some((p) => near(p[0], p[1])))) continue;
-            rows.push({ a, inside });
+            rows.push({ a, inside, st: liveOf.get(a.name) });
         }
+        // An SAA of this center that ERAM reports under a name the FAA layer does not have.
+        for (const s of saaLive)
+            if (!(s.areas || []).length && (s.facility === FAC || (S.saa.adj && !s.facility)))
+                rows.push({ a: { name: s.name }, inside: s.facility === FAC, st: s });
+        const total = rows.length;
+        if (S.saa.comp) rows.splice(0, rows.length, ...rows.filter((r) => r.st && r.st.state === 'ON'));
         rows.sort((x, y) => (y.inside - x.inside) || String(x.a.name).localeCompare(String(y.a.name)));
         const rb = (on) => `<span class="rb${on ? ' on' : ''}"></span>`;
+        saaV.querySelector('.tt').textContent = 'AIRSPACE STATUS - ' + (S.saa.comp ? 'COMPRESSED' : 'EXPANDED');
         saaV.querySelector('[data-h="fac"]').classList.toggle('on', !!S.saa.adj);
         const b = saaV.querySelector('.vbody');
         b.innerHTML = '<div class="saah"><span>REQ</span><span>ON</span><span>OFF</span><span>SCH</span><span>NAME</span>' +
             '<span>STATUS</span><span>BOTTOM</span><span>TOP</span><span>SCHEDULE</span></div>' +
-            (rows.map(({ a, inside }) => `<div class="saar${inside ? '' : ' adj'}">${rb(false)}${rb(false)}${rb(false)}${rb(!!a.times)}` +
-                `<span class="nm">${esc(String(a.name || '').toUpperCase())}</span><span></span>` +
-                `<span>${esc(saaAlt(a.lo))}</span><span>${esc(saaAlt(a.hi))}</span><span class="sch">${esc(String(a.times || '').toUpperCase())}</span></div>`).join('')
-                || `<div class="sempty">${saaAreas.length ? 'NO SAA IN THIS FACILITY' : 'NO SAA DATA'}</div>`);
+            (rows.map(({ a, inside, st }) => `<div class="saar${inside ? '' : ' adj'}${st?.state === 'ON' ? ' act' : ''}"${st ? ` title="${esc('ERAM status ' + (st.status || 'not sent') + ', received ' + ddhhmm(st.seen) + 'Z')}"` : ''}>` +
+                `${rb(false)}${rb(st?.state === 'ON')}${rb(st?.state === 'OFF')}${rb(!!a.times && !st)}` +
+                `<span class="nm">${esc(String(a.name || '').toUpperCase() + (!inside && st?.facility ? ` (${st.facility})` : ''))}</span><span>${esc(st ? st.state || st.status || '' : '')}</span>` +
+                `<span>${esc(st?.lo ? saaFt(st.lo) : saaAlt(a.lo))}</span><span>${esc(st?.hi ? saaFt(st.hi) : saaAlt(a.hi))}</span><span class="sch">${esc(String(a.times || '').toUpperCase())}</span></div>`).join('')
+                || `<div class="sempty">${total ? 'NO ACTIVE SAA REPORTED' : saaAreas.length ? 'NO SAA IN THIS FACILITY' : 'NO SAA DATA'}</div>`);
     }
     saaV.querySelector('.vtitle').addEventListener('mousedown', (e) => {
         if (e.button !== 0) return;
@@ -4212,8 +4238,13 @@
         const m = document.createElement('div');
         m.className = 'smenu';
         m.innerHTML = '<div class="smt"><span>AIRSPACE STATUS</span><span class="x" title="Close">X</span></div>' +
-            '<div class="si on">EXPANDED</div><div class="si off" title="Active and pending SAAs only: their live status is not on our feeds">COMPRESSED</div>';
-        m.addEventListener('mousedown', (ev) => { ev.stopPropagation(); if (ev.target.closest('.x')) m.remove(); });
+            `<div class="si${S.saa.comp ? '' : ' on'}" data-c="0">EXPANDED</div><div class="si${S.saa.comp ? ' on' : ''}" data-c="1" title="Active SAAs only. Pending ones are not on our feeds">COMPRESSED</div>`;
+        m.addEventListener('mousedown', (ev) => {
+            ev.stopPropagation();
+            const c = ev.target.closest('[data-c]');
+            if (c) { S.saa.comp = c.dataset.c === '1'; save(); renderSaa(); }
+            if (c || ev.target.closest('.x')) m.remove();
+        });
         saaV.appendChild(m);
     });
 

@@ -25,7 +25,8 @@ Sources:
 | HOLD, DEPT, INBND, MRP, CA, CFR views | 100 ch. 8, 11.2, 12, 13.3-13.5 | APPROX | Stand-ins listed in CLAUDE.md (no EFC, no hold fix, no coordination fix) |
 | CFR RTE/RMK prints the NAS route text as stored (`KORD./.ORD091022..SLT..FQM.FQM3.KEWR/0600`) | center scope photo | REAL | Origin and destination were added a second time before; they are added only to a fix-list fallback route |
 | CFR SHOW FIELDS, boxed * and boxed R, DELETE pop-up on a middle-clicked CID/ACID | 100 ch. 8 pp. 8-3, Figs 8-3, 8-4 | REAL | SHOW FIELDS grayed when no field is suppressed or the view is empty |
-| AUTO HO INHIB, CPDLC views, FLIGHT EVENT, GROUP SUP, SAA FILTER, UA | 100 | GRAYED | No data |
+| AUTO HO INHIB, CPDLC views, FLIGHT EVENT, GROUP SUP, UA | 100 | GRAYED | No data |
+| SAA FILTER | 100 | GRAYED | Not built. Active areas are on SFDPS since 2026-12-24 (`/api/airspace/sua-status`), but the scope draws no SAAs for a filter to act on |
 | Conflict alert (STCA) | 100 4.3.10, 11.2; CRC | APPROX | Adaptation numbers ours (3,000 ft floor, VFR 2 NM, no LOA criteria) |
 | Mode C intruder CDBs, E-MSAW | 100 | GRAYED | No uncorrelated targets in SFDPS; no public MIA data |
 | NEXRAD colors (blue / cyan checker / cyan) | CRC | CRC | |
@@ -42,7 +43,8 @@ Sources:
 | KML boundary source (`?bnd=kml`, BND SRC) | none | OURS | Kept as an option only because it covers Approach Control, which the FAVs do not |
 | Master toolbar buttons and order | 100 2.2 Table 2-3; CRC master toolbar image | REAL | DRAW, ATC TOOLS, RANGE, CURSOR, BRIGHT, FONT, DB FIELDS, VECTOR / VIEWS, CHECK LISTS, COMMAND MENUS, map, ALT LIM, RADAR FILTER, PREFSET, DELETE TEAROFF. An "AB SETTING" button that is in neither source was removed |
 | Toolbar button marks | 100 p. 4-14 (CODE button cut corner); Table 2-3; CRC toolbar images | REAL | Only momentary buttons carry a triangle, the cut corner at the upper right. A ▼ we drew at the bottom right of every menu button is in neither source and was removed |
-| DB FIELDS: BCAST FLID, NON-ADS-B, SAT COMM, TFM REROUTE | 100 4.9; CRC | GRAYED | The buttons toggled but drew nothing: no broadcast flight id, per-flight equipment indicator, satellite comm or pending-reroute data reaches the scope. Grayed 2026-12-21 |
+| DB FIELDS: BCAST FLID, NON-ADS-B, SAT COMM | 100 4.9; CRC | GRAYED | The buttons toggled but drew nothing: no broadcast flight id, per-flight equipment indicator or satellite comm data reaches the scope. Grayed 2026-12-21 |
+| DB FIELDS: TFM REROUTE, a cyan T in the RDB | 100 4.3, 9.6.1 | APPROX | Shown for a flight with a reroute amendment TFMS has sent ERAM and that is still pending (PEND). The manual gives the T and its color for the Response Area notification and says only that the RDB is supported when a TFM reroute exists, so the T's place in the RDB is ours. A reroute known only from an ATCSCC advisory is not marked here (EDST does show it). Live only |
 | DELAY FORMAT shows minutes only while held down, like CODE, SPEED and VRI | 100 4.9 (held-down DB Fields buttons) | REAL | Was a latched toggle saved in settings until 2026-12-21 |
 | CURSOR SIZE 1-5 changes the cursor size and is saved; SPEED and VOLUME grayed | 100 5.4 | APPROX | Size 1 is 16 px, each step adds 4 px (pixel sizes ours). The browser owns pointer speed, and the scope makes no sounds |
 | The ERAM crosshair stays over every part of the Master Toolbar, the EDST button and Up/Down arrow included | none | OURS | Owner 2026-12-23: no browser hand pointer on the scope's toolbar |

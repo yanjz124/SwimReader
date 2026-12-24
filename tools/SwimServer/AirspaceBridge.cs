@@ -32,6 +32,9 @@ sealed class AirspaceBridge
 
     public SplitHistory History { get; } = new();
 
+    /// <summary>Special activity airspace status, from the AIXM messages that are not sector assignments.</summary>
+    public SaaStatus Saa { get; } = new();
+
     public void SetCacheDir(string dir) => _cacheDir = dir;
 
     public bool LooksLikeAixm(string body) =>
@@ -45,6 +48,7 @@ sealed class AirspaceBridge
         _lastSampleXml = body.Length > 200_000 ? body[..200_000] : body;
 
         var facility = ExtractFacility(message);
+        if (Saa.Ingest(body, facility, DateTime.UtcNow)) return true;
         if (facility is null)
         {
             if (MessageCount <= 5 || MessageCount % 100 == 0)
@@ -116,22 +120,23 @@ sealed class AirspaceBridge
         var headers = ExtractUserProperties(message);
         _lastHeaders = headers.Count > 0 ? headers : null;
 
-        // Explicit property names seen in SWIM / FAA feeds (best-effort).
-        foreach (var key in new[] { "centre", "center", "artcc", "facility", "unitIdentifier", "controllingUnit", "airspaceCentre", "airspaceCenter" })
+        // FDPS_SourceFacility is on the live messages; the rest are a best effort.
+        foreach (var key in new[] { "FDPS_SourceFacility", "centre", "center", "artcc", "facility", "unitIdentifier", "controllingUnit", "airspaceCentre", "airspaceCenter" })
         {
             if (headers.TryGetValue(key, out var val) && TryParseArtcc(val, out var fac))
                 return fac;
         }
 
+        var topic = message.Destination?.Name;
+        if (!string.IsNullOrEmpty(topic) && TryParseArtcc(topic, out var fromTopic))
+            return fromTopic;
+
+        // Last, since any header could mention another center in passing.
         foreach (var kv in headers)
         {
             if (TryParseArtcc(kv.Value, out var fac)) return fac;
             if (ArtccRegex.Match(kv.Key).Success && TryParseArtcc(kv.Key, out fac)) return fac;
         }
-
-        var topic = message.Destination?.Name;
-        if (!string.IsNullOrEmpty(topic) && TryParseArtcc(topic, out var fromTopic))
-            return fromTopic;
 
         return null;
     }
@@ -150,7 +155,8 @@ sealed class AirspaceBridge
                 if (kv.Key is null) break;
                 var field = kv.Value;
                 if (field is null) continue;
-                result[kv.Key] = field.ToString() ?? "";
+                // The field object's own ToString is its type name; the header is its Value.
+                result[kv.Key] = field.Value?.ToString() ?? "";
             }
         }
         catch { /* best-effort */ }

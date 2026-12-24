@@ -150,7 +150,7 @@ TCQS: TSD-C (thin client) users do not get a Flights menu; the full TSD does. We
 
 | Item | Source | Status | Ours / reason |
 |---|---|---|---|
-| RAPT menu | SCR | GRAYED | Not built. TFMS does send RAPT timelines, which we drop (`docs/notes/swim-coverage.md`) |
+| RAPT menu > Departure Routes | SCR; IDRP CDM training deck slides 6-9; MIT Lincoln Laboratory RAPT tech note | APPROX | Built 2026-12-24 from TFMS `raptTimelineMessage`. The menu name is on the real screen, but its items are in no manual we have (the RM grays the menu for TSD-C), so the one item and the window frame are ours. Route rows, five-minute departure columns, the four colors and their meanings, and echo top plus location on yellow and red only follow the deck. PIG and Trend are the feed's own fields. IDRP's demand count, fixes and flight list are not in the feed and are left out |
 | Show Reroutes | RM | REAL | No quick key in the RM; the old R key was removed (R is Alerts Report) |
 | Select Reroutes | RM | APPROX | Reroutes come from ATCSCC advisories on fly.faa.gov, not TFMS |
 | Monitor All Reroutes | RM | APPROX | Renamed from "Examine Reroutes" 2026-12-20. Flight list form not yet compared (OPEN) |

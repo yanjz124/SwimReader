@@ -18,13 +18,13 @@ the public 5-minute data (hightemptoday.com, November 2026); not confirmed with 
 | Feed | Data | Volume | Could feed |
 |---|---|---|---|
 | SFDPS | Special activity airspace status (AIXM). `AirspaceBridge` takes every AIXM message and keeps only sector assignments | 80 of 165 AIXM messages were not sector assignments; the one read was "COUGAR L", ACTIVE, 500 to 10900 | EDST Airspace Status View, TSD Show Scheduled SUA, ERAM |
-| TFMS | `raptTimelineMessage`: blockage per departure route and time, echo top, trend | 53 | TSD RAPT menu |
+| TFMS | `raptTimelineMessage`: blockage per departure route and time, echo top, trend | 53 | Built 2026-12-24: TSD RAPT menu, `/api/tfms/rapt` |
 | TFMS | `eramAmendmentStatusUpdate`: a TMU route amendment sent to ERAM, and its status | 104 | EDST and ERAM TFM REROUTE indications |
-| TFMS | `deicingMessage`: airport, status, remarks ("30S WITH -SN") | 14 | Airport board, TFDM board |
+| TFMS | `deicingMessage`: airport, status, remarks ("30S WITH -SN") | 14 | Built 2026-12-24: airport board, `/api/tfms/deicing`. The status number has no code list, so it is shown as sent |
 | TFMS | `cdmUpdateData`: slot, CTD, CTA and exempt flag per flight | 94 | EDCT and GDP pages (they rely on SFDPS for EDCTs) |
-| TFDM | `runwayDemands`: arrival and departure demand per runway and bin | 37,196 bins | `/tfdm/{apt}`, demand page |
-| TFDM | Taxi time split (ramp, spot to queue, queue wait), gate conflict, ramp area, runway queue entry, metering holds | queue wait on about 1 in 4 sampled flights, the rest rarer | Surface Manager |
-| TBFM | `oth/tmg`: metering on or off per airport and center (`mas`); `oth/int`: interface up or down | 1,156 | TBFM boards, which infer it today |
+| TFDM | `runwayDemands`: arrival and departure demand per runway and bin | 37,196 bins | Built 2026-12-24: `/tfdm/{apt}` and the departure queue |
+| TFDM | Taxi time split (ramp, spot to queue, queue wait), gate conflict, ramp area, runway queue entry, metering holds | queue wait on about 1 in 4 sampled flights, the rest rarer | Taxi split built 2026-12-24 (EXOT hover, columns, Watch List); gate conflict, ramp area and the rest are not used |
+| TBFM | `oth/tmg`: metering on or off per airport and center (`mas`); `oth/int`: interface up or down | 1,156 | Built 2026-12-24: TBFM boards and PGUI F8 |
 | STDDS | ISMC `AssetMonitorMessage` ("BIL_STARS_B FAILED") | 4 | Link status banners |
 | SFDPS | ADS-B position, velocity, altitude and time (`ADSB_*_17xA` name values) | on about half of flight records | Finer ERAM positions; not evaluated |
 | SFDPS | `altFixAlt`, `adaptedDepartureRoute`, `delayTimeToAbsorb`, `SPEED_ADVISORY_INFO` | rare | Flight detail |

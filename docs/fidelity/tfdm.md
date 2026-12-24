@@ -15,6 +15,8 @@ five real Surface Manager screens, all CLT).
 | Edit SMP Parameters, Schedule New Configuration, Add/Edit TMI | TT | REAL | Read only |
 | Queue graph colors and legend | UG Fig 5 | REAL | |
 | Terms IOBT/EOBT/TOBT/TMAT/ETOT/EXOT | UG 5.1 | REAL | |
+| Demand per runway in each runway's header | DOUG `runwayDemands` | OURS | Placement ours; TFDM's own forecast counts, every interval on hover |
+| Ramp transit, spot to queue and queue wait (hover on EXOT, Watch List fields, columns on `/tfdm/{apt}`) | DOUG `departureTaxiTime` | OURS | Placement ours; the terms and values are TFDM's |
 | SWIM element paths | DOUG | REAL | SMP paths unconfirmed live (no SMP seen yet) |
 | SMP Manager, TMI, Watch List table layouts | DOUG fields | OURS | No real screen draws them |
 | Reports (SMP, Runway Departures, Taxi/Hold) | SWG App. B | APPROX | Only the parts the feed gives |

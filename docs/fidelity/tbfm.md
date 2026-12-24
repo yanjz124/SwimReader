@@ -77,7 +77,7 @@ its "TMA PGUI Display" screenshot (layout, sequence list, data blocks; colors sa
 | F4 Load Display Files, F6 Winds/Temperatures, F10 Timeline Options | 6480.10 3.4.3, 3.5, 3.4.5 | GRAYED | No RUC weather on the feed; files and PGUI timelines not built |
 | F5 Select Weather: PRECIP | 6480.10 3.6 | APPROX | NEXRAD base reflectivity (IEM) stands in for the CIWS product; forecasts and echo tops grayed |
 | F7 Sequence List Options: meter point selection, planned flights (no track), data columns, time precision, format | 6480.10 3.4.4, fig. A-18 | REAL | Precision and format choices ours (manual names them without values); ETA Runway, Metering Data and Combine grayed |
-| F8 TRACON Connection Status | 6480.10 3.8 | GRAYED | ARTS / STARS interface states are not on TBFM MIS; the center's own feed age is shown |
+| F8 TRACON Connection Status | 6480.10 3.8 | REAL | TRACON Data Available / Unavailable from the ARTS and STARS interfaces TBFM reports (`oth/int`, 2026-12-24); a TRACON it has not named reads unknown. Other interfaces it names (ERAM) and the center's feed age are listed too, which is ours |
 | F11 Researcher Control Panel and Color Options (color list, brightness, RGB, Load Default Colors) | 6480.10 3.9, figs. A-20, A-21 | REAL | Datablock Control Panel and the Open / Save file buttons grayed; the color names past Aircraft_Meter_Point are ours |
 | F12 Help | 6480.10 fig. 8-7 | REAL | Unsupported keys grayed |
 | Flight Plan window (f while dwelling): CID, AID, type, beacon, runway, requested altitude; route; meter point | fig. A-22 | REAL | |

@@ -105,4 +105,40 @@ public sealed class DiagnosticsController : ControllerBase
             Ordering = _adapter?.OrderingStats(),
         });
     }
+
+    private static readonly object StoresGate = new();
+    private static object? _storesAnswer;
+    private static DateTime _storesAt;
+
+    /// <summary>Memory use, and which store holds it (estimated by sampling, kept for a minute).
+    /// This service had no memory figures at all while it grew to over 2 GB on the Pi.</summary>
+    [HttpGet("memory")]
+    public IActionResult Memory()
+    {
+        lock (StoresGate)
+        {
+            if (_storesAnswer is null || DateTime.UtcNow - _storesAt > TimeSpan.FromMinutes(1))
+            {
+                var stores = SwimReader.Core.Diagnostics.StoreSizes.Measure(
+                    _adapter, _trackState, _clients, _scds, _enrich, _profiles);
+                var gc = GC.GetGCMemoryInfo();
+                _storesAnswer = new
+                {
+                    At = DateTime.UtcNow,
+                    WorkingSetMB = Environment.WorkingSet / 1048576,
+                    GcHeapMB = GC.GetTotalMemory(false) / 1048576,
+                    HeapCommittedMB = gc.TotalCommittedBytes / 1048576,
+                    FragmentedMB = gc.FragmentedBytes / 1048576,
+                    PauseTimePct = gc.PauseTimePercentage,
+                    Gen0 = GC.CollectionCount(0),
+                    Gen2 = GC.CollectionCount(2),
+                    TotalAllocatedGB = GC.GetTotalAllocatedBytes(false) / 1073741824.0,
+                    AccountedMB = stores.Sum(s => s.Bytes) / 1048576,
+                    Stores = stores.Take(60).Select(s => new { s.Store, s.Count, MB = Math.Round(s.Bytes / 1048576.0, 1) }),
+                };
+                _storesAt = DateTime.UtcNow;
+            }
+            return Ok(_storesAnswer);
+        }
+    }
 }

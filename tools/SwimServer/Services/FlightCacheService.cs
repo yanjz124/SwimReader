@@ -10,12 +10,21 @@ namespace SwimServer;
 /// </summary>
 static class FlightCacheService
 {
+    // On a slow disk a save can outlast its 5-minute timer. A second one would then fight over the
+    // same .tmp file, and hold a second copy of every flight in memory, so it is skipped instead.
+    private static readonly object SaveGate = new();
+
     public static void Save(
         ConcurrentDictionary<string, FlightState> flights,
         string cacheDir,
         JsonSerializerOptions cacheJsonOpts,
         bool backfill = true)
     {
+        if (!Monitor.TryEnter(SaveGate))
+        {
+            Console.WriteLine("[Cache] save skipped: the last one is still running");
+            return;
+        }
         try
         {
             Directory.CreateDirectory(cacheDir);
@@ -44,6 +53,7 @@ static class FlightCacheService
         {
             Console.Error.WriteLine($"[Cache] Save error: {ex.Message}");
         }
+        finally { Monitor.Exit(SaveGate); }
     }
 
     public static void Load(

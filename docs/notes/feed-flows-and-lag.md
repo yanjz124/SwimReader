@@ -448,3 +448,42 @@ the ~300-700 MB that preceded each reboot.
 - **One evening window is not a verdict.** Every reboot was in daytime traffic and none overnight,
   when SFDPS volume halves — so 45 minutes at 02:00Z proves very little. A 13-hour watch at
   2-minute intervals runs to `swim-watch/long-*.log` to cover the next peak.
+
+## Six out-of-memory kills in three days: two services share the 8 GB (2026-12-24)
+
+From the kernel log, which reached back to Dec 22 12:38 ET. Resident memory at each kill:
+
+| ET | Run lasted | SwimServer | swimreader-stdds | Together |
+|---|---|---|---|---|
+| Dec 22 13:34 | unknown | 5,994 MB | 1,154 MB | 7,148 MB |
+| Dec 23 10:35 | 13 h 13 min | 5,416 MB | 1,842 MB | 7,258 MB |
+| Dec 23 12:57 | 2 h 22 min | 5,252 MB | 1,966 MB | 7,218 MB |
+| Dec 23 17:55 | 4 h 57 min | 5,054 MB | 2,124 MB | 7,178 MB |
+| Dec 24 10:34 | 15 h 31 min | 5,017 MB | 2,213 MB | 7,230 MB |
+| Dec 24 12:45 | 1 h 10 min | 4,934 MB | 2,165 MB | 7,099 MB |
+
+**The sum is what matters.** The kernel kills SwimServer because it is the larger, but it was killed
+at a smaller size each time as swimreader-stdds (never restarted in that span) took more. All the
+sections above looked at SwimServer alone; stdds had no memory figures at all.
+
+Over 30 minutes SwimServer moved between 3.7 and 4.2 GB with no climb (heap about 3.1 GB, 9 MB
+fragmented, so held data), and stdds between 2.1 and 2.8 GB. Stored flight messages were roughly
+400 MB of it, from 20 sampled flights. **The rest was not identified.**
+
+Changed: stored messages are compressed (`TextPacker`; about 15 us per message on a cloud machine,
+ten times smaller on made-up messages); stdds drops handoff and association state with
+its track (both grew for the life of the process, though their size was not measured); and an
+overlapping flight cache save is skipped rather than holding a second copy of every flight.
+
+**To see what holds memory, use `GET /api/debug/stores` (SwimServer) and `GET /memory` (stdds,
+:5000).** `StoreSizes` walks a sample of each store by reflection, so the numbers are estimates, and
+`accountedMB` against `gcHeapMB` says how much it could not see. Do not take a gcdump of the live
+process: at these sizes the Pi has no room for it.
+
+## Any restart with a page open ended in a SIGKILL (2026-12-24)
+
+8 of 11 deploy stops since Dec 22 passed `TimeoutStopSec=10`; the three clean ones followed runs of
+about 3 minutes or less. `GracefulShutdown` finishes in its own 5 s, but the host then waits for
+every open WebSocket, by default for 30 s. Measured locally: 1.0 s to stop with no page open, 31.0 s
+with one, 3.0 s with one after `HostOptions.ShutdownTimeout` was cut to 2 s. The saves run before
+that wait, so the kills probably lost little.

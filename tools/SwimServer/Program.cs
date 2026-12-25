@@ -642,6 +642,7 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 app.UseWebSockets();
+MemoryLog.Track(app);   // after UseWebSockets, which is what recognizes one
 // API reference at /api-docs (after the access gates above, so it is gated like everything else).
 app.UseApiDocs();
 
@@ -1423,6 +1424,8 @@ var purgeTimer = new Timer(_ =>
 // Broadcast stats every 5 seconds (clients need it); log to the journal only every ~30s to
 // cut continuous journald disk writes on the SD card.
 var statsLogTick = 0;
+var memoryTimer = new Timer(_ => MemoryLog.Tick(), null, MemoryLog.SampleEvery, MemoryLog.SampleEvery);
+
 var statsTimer = new Timer(_ =>
 {
     var fc = flights.Count;
@@ -1774,7 +1777,7 @@ var taisSnapshotTimer = new Timer(_ =>
 // so timers silently stop firing. Registering a shutdown callback keeps them reachable.
 // Every timer above must be listed: six were not, and arrival holding, the TFDM purge and the TBFM
 // purge never ran on the Pi. LiveFeedFindingsTests fails if one is left out.
-var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, healthTimer, nasrTimer, batchTimer, flightGroupTimer, asdexBatchTimer, asdexPurgeTimer, stddsAuxPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, flowTimer, ctlTimer, postOpsTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer, arrivalWatchTimer, tfdmFlushTimer, tfdmPurgeTimer, tfdmQueueSampleTimer, tbfmPurgeTimer, pinCleanupTimer, demandTimer /*, poFlushTimer, investigationFlushTimer */ };
+var allTimers = new[] { radarRefTimer, cacheTimer, purgeTimer, statsTimer, memoryTimer, healthTimer, nasrTimer, batchTimer, flightGroupTimer, asdexBatchTimer, asdexPurgeTimer, stddsAuxPurgeTimer, tdlsFlushTimer, tdlsPurgeTimer, taisFlushTimer, taisPurgeTimer, tfmsFlushTimer, tfmsPurgeTimer, itwsHistoryTimer, flowTimer, ctlTimer, postOpsTimer, budgetTimer, csIndexTimer, eramSnapshotTimer, asdexSnapshotTimer, taisSnapshotTimer, sectorTrackerTimer, nexradRefreshTimer, aircraftSaveTimer, arrivalWatchTimer, tfdmFlushTimer, tfdmPurgeTimer, tfdmQueueSampleTimer, tbfmPurgeTimer, pinCleanupTimer, demandTimer /*, poFlushTimer, investigationFlushTimer */ };
 // Re-encode finished replay hours gzip → zstd (~10x smaller) so the replay budget reaches much further back.
 ReplayCompactor.Start(replayDir, app.Lifetime.ApplicationStopping);
 // Bundled STARS feed (stars/SwimReader.Server.exe in the desktop package). No-op elsewhere.

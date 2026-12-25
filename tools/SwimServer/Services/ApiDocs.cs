@@ -177,6 +177,7 @@ static class ApiDocs
         ["/api/debug/altitude-log"] = "Returns the most recent altitude debug log entries as plain text. Query: last (default 200).",
         ["/api/debug/clearance-log"] = "Returns the most recent clearance-related raw SFDPS XML log entries as plain text. Query: last (default 100).",
         ["/api/debug/dupe-cids/{facility}"] = "Lists computer IDs (CIDs) held by more than one flight for a facility, with each flight's GUFI, callsign, origin, destination and status.",
+        ["/api/debug/memory-log"] = "Returns this run's memory samples: one a minute for up to a day, and each new high with the routes being served at the time.",
         ["/api/debug/stores"] = "Returns estimated memory use per in-memory store (entry count and MB, largest first), sampled and kept for one minute.",
         ["/api/debug/memory"] = "Returns process memory and GC metrics (working set, heap, fragmentation, collections, total allocated, uptime) plus SFDPS flight and event counts.",
         ["/api/debug/posage"] = "Returns a histogram of position age buckets across all SFDPS flights that have a position.",

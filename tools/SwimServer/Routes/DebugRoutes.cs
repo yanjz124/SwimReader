@@ -133,6 +133,12 @@ static class DebugRoutes
             }, ctx.JsonOpts);
         });
 
+        app.MapGet("/api/debug/memory-log", () =>
+        {
+            var (highs, minutes) = MemoryLog.Snapshot();
+            return Results.Json(new { highs, minutes }, ctx.JsonOpts);
+        });
+
         // Which store holds the heap, estimated by sampling (see StoreSizes). Kept for a minute: the
         // walk costs CPU the Pi does not have to spare, and the answer does not change that fast.
         var storesGate = new object();

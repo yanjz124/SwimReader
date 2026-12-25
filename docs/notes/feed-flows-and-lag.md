@@ -523,3 +523,14 @@ heap unnamed, 13 minutes after indexing ended. One reading cannot say how much o
 
 **Do not merge two backend PRs a few minutes apart.** PRs 343 and 344 landed back to back, the second
 download ran while the first build was starting, and the site was down for about 9 minutes.
+
+## A day later: no kills, but a 6.8 GB peak nobody saw (2026-12-25)
+
+At 16:01 ET, 21 h into the run, SwimServer was at 4,987 MB with a high-water mark of **6,823 MB**, no
+time attached. swimreader-stdds was flat at 292 MB after 23 h. There had been no out-of-memory kill
+since the updates.
+
+`MemoryLog` is there to catch the next peak: `journalctl -u sfdps-eram | grep '\[Mem\]'`, or
+`GET /api/debug/memory-log` for the current run. It samples every 15 s, writes one line every ten
+minutes, and writes a line at once for each new high (200 MB over the last) naming the routes being
+served. Expect a run of highs while a start loads its indexes.

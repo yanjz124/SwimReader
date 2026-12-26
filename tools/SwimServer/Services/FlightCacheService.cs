@@ -5,7 +5,7 @@ namespace SwimServer;
 
 /// <summary>
 /// Persists the in-memory FlightState dictionary to disk so flights survive
-/// process restarts. Saves to {cacheDir}/flights.json (atomic via temp + rename),
+/// process restarts. Saves to {cacheDir}/flights.json.gz (see SaveFile; atomic via temp + rename),
 /// and loads on startup if the cache is fresh (less than 60 minutes old).
 /// </summary>
 static class FlightCacheService
@@ -42,11 +42,8 @@ static class FlightCacheService
                     .Select(f => f.ToSnapshot())
                     .ToList()
             };
-            var tmpPath = Path.Combine(cacheDir, "flights.json.tmp");
-            var finalPath = Path.Combine(cacheDir, "flights.json");
-            using (var fs = File.Create(tmpPath))
-                JsonSerializer.Serialize(fs, cache, cacheJsonOpts);
-            File.Move(tmpPath, finalPath, overwrite: true);
+            var finalPath = SaveFile.Write(Path.Combine(cacheDir, "flights.json"),
+                s => JsonSerializer.Serialize(s, cache, cacheJsonOpts));
             Console.WriteLine($"[Cache] Saved {cache.Flights.Count} flights ({new FileInfo(finalPath).Length / 1024}KB)");
         }
         catch (Exception ex)
@@ -64,12 +61,13 @@ static class FlightCacheService
     {
         try
         {
-            var cachePath = Path.Combine(cacheDir, "flights.json");
-            if (!File.Exists(cachePath))
+            var copies = SaveFile.Copies(Path.Combine(cacheDir, "flights.json"));
+            if (copies.Count == 0)
             {
                 Console.WriteLine("[Cache] No cached flight data found");
                 return;
             }
+            var cachePath = copies[0];
             var ageMinutes = (DateTime.UtcNow - File.GetLastWriteTimeUtc(cachePath)).TotalMinutes;
             if (ageMinutes > 60)
             {
@@ -84,8 +82,23 @@ static class FlightCacheService
                     Task.Run(() => Console.WriteLine($"[Cache] {ArchiveStale(cachePath, cacheJsonOpts, archiveStale)} stale flights archived"));
                 return;
             }
-            using var fs = File.OpenRead(cachePath);
-            var cache = JsonSerializer.Deserialize<FlightCache>(fs, cacheJsonOpts);
+            FlightCache? cache = null;
+            foreach (var copy in copies)
+            {
+                // An older copy is only a stand-in for a damaged one, and only while it is fresh enough.
+                if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(copy)).TotalMinutes > 60) break;
+                try
+                {
+                    using var fs = SaveFile.OpenRead(copy);
+                    cache = JsonSerializer.Deserialize<FlightCache>(fs, cacheJsonOpts);
+                    ageMinutes = (DateTime.UtcNow - File.GetLastWriteTimeUtc(copy)).TotalMinutes;
+                    break;
+                }
+                catch (Exception ex) when (ex is JsonException or IOException or InvalidDataException)
+                {
+                    Console.Error.WriteLine($"[Cache] {Path.GetFileName(copy)} is damaged: {ex.Message}");
+                }
+            }
             if (cache?.Flights is null || cache.Flights.Count == 0)
             {
                 Console.WriteLine("[Cache] Cache file empty");
@@ -121,10 +134,15 @@ static class FlightCacheService
         int n = 0;
         try
         {
-            var taken = cachePath + ".archived";
+            var plain = cachePath.EndsWith(".gz", StringComparison.Ordinal) ? cachePath[..^3] : cachePath;
+            var taken = plain + ".archived";
             File.Move(cachePath, taken, overwrite: true);
+            // The other copy is an older save of the same flights. Left behind, it would be the one
+            // found at the next start and be archived a second time.
+            foreach (var older in SaveFile.Copies(plain))
+                if (File.GetLastWriteTimeUtc(older) <= File.GetLastWriteTimeUtc(taken)) File.Delete(older);
             FlightCache? cache;
-            using (var fs = File.OpenRead(taken))
+            using (var fs = SaveFile.OpenRead(taken))
                 cache = JsonSerializer.Deserialize<FlightCache>(fs, cacheJsonOpts);
             foreach (var snapshot in cache?.Flights ?? new())
             {

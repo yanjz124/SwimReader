@@ -29,6 +29,9 @@ main() {
     # Restart what changed and record the deploy as complete. Shared by both install paths.
     restart_and_finish() {
         if [ "$sfdps" = true ]; then
+            # A revert is deployed by this script as it was before the pull, so this still runs.
+            if [ -f "$SAVES_DIR/Services/SaveFile.cs" ]; then compressed_saves
+            else plain_saves || echo "[Deploy] Could not unpack the saves"; fi
             echo "[Deploy] Restarting sfdps-eram..."
             sudo systemctl restart sfdps-eram
         fi

@@ -131,7 +131,16 @@ If you need that detail back on the Pi, set `SWIM_TRACE` in the unit file briefl
 re-enabling it permanently.
 
 ## Flight State Cache
-On shutdown (SIGTERM) and every 5 minutes, all flight data is serialized to `flight-cache/flights.json`. On startup, the cache is loaded before Solace connects, so flights survive restarts with no data loss. Cache older than 60 minutes is discarded (matches purge timer).
+On shutdown (SIGTERM) and every 5 minutes, all flight data is serialized to `flight-cache/flights.json.gz`. On startup, the cache is loaded before Solace connects, so flights survive restarts with no data loss. Cache older than 60 minutes is discarded (matches purge timer).
+
+**Saves are compressed (`SaveFile`, 2026-12-26).** `flights.json` was 55 MB every 5 minutes and
+`aircraft.jsonl` 17 MB every 2, on a card that was over 90% busy; flight saves took 8 to 10 minutes at
+midday. Both are now `.gz`. A start reads the newer of the plain and compressed copies and falls back
+to the other if it is damaged. **Going back to a build from before this:** `deploy/rollback.sh
+swimserver`, or push a revert; both unpack the saves first and create `tools/SwimServer/plain-saves`,
+which makes the running server write plain files, its shutdown save included. The next normal deploy
+removes that file. Swapping builds by hand skips all of this: run `source deploy/deploy-paths.sh &&
+plain_saves` from the repo root first.
 
 ## Cloudflare Tunnel
 - **Tunnel ID**: `07b88be3-c0eb-423b-97d4-57bde0bb21da`

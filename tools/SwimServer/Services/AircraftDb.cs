@@ -310,12 +310,20 @@ sealed class AircraftDb
     // ── Persistence ─────────────────────────────────────────────────────────────
     public void Load()
     {
+        // Newest first; the other copy is read only when the newest turns out to be damaged, and then
+        // only adds aircraft the readable part of it did not have.
+        foreach (var copy in SaveFile.Copies(_file))
+            if (LoadCopy(copy)) return;
+    }
+
+    private bool LoadCopy(string copy)
+    {
         try
         {
-            if (!File.Exists(_file)) return;
             var opts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             int n = 0, dropped = 0, cleared = 0;
-            foreach (var line in File.ReadLines(_file))
+            using var reader = new StreamReader(SaveFile.OpenRead(copy));
+            while (reader.ReadLine() is { } line)
             {
                 if (line.Length == 0) continue;
                 try
@@ -336,19 +344,24 @@ sealed class AircraftDb
                             rec.Registration = null;
                             cleared++;
                         }
-                        _byKey[rec.Key] = rec; n++;
+                        if (_byKey.TryAdd(rec.Key, rec)) n++;
                     }
                 }
                 catch { }
             }
-            Console.WriteLine($"[AIRCRAFT] Loaded {n} aircraft from {Path.GetFileName(_file)}");
+            Console.WriteLine($"[AIRCRAFT] Loaded {n} aircraft from {Path.GetFileName(copy)}");
             if (dropped + cleared > 0)
             {
                 Console.WriteLine($"[AIRCRAFT] Type-as-registration cleanup: dropped {dropped} fake tail(s), cleared {cleared} registration(s)");
                 _dirty = true;   // rewrite the snapshot without them
             }
+            return true;
         }
-        catch (Exception ex) { Console.WriteLine($"[AIRCRAFT] Load error: {ex.Message}"); }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[AIRCRAFT] Load error in {Path.GetFileName(copy)}: {ex.Message}");
+            return false;
+        }
     }
 
     // The timer's save can still be running when the next one, or the shutdown save, comes; both
@@ -376,13 +389,14 @@ sealed class AircraftDb
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
                 DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
             };
-            var tmp = _file + ".tmp";
-            using (var sw = new StreamWriter(tmp, false))
+            SaveFile.Write(_file, stream =>
+            {
+                using var sw = new StreamWriter(stream, leaveOpen: true);
                 foreach (var rec in _byKey.Values)
                 {
                     lock (rec) sw.WriteLine(JsonSerializer.Serialize(rec, opts));
                 }
-            File.Move(tmp, _file, overwrite: true);
+            });
         }
         catch (Exception ex) { Console.WriteLine($"[AIRCRAFT] Save error: {ex.Message}"); _dirty = true; }
     }

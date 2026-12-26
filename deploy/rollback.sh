@@ -17,5 +17,6 @@ dir="$REPO_DIR/$(bin_dir "$csproj")"
 rm -rf "$dir.bad"
 mv "$dir" "$dir.bad"
 mv "$dir.prev" "$dir"
+if [ "$unit" = sfdps-eram ]; then plain_saves || echo "Could not unpack the saves" >&2; fi
 sudo systemctl restart "$unit"
 echo "Rolled $unit back; the replaced build is at $dir.bad"

@@ -55,6 +55,7 @@ bld/
 build/
 captures/
 flight-cache/
+tools/SwimServer/plain-saves
 holdbar-map/
 ilm.json
 nasr-data/

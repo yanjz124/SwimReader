@@ -561,5 +561,7 @@ The 18:25 ET stop, still the old build, ran out of its 5 s with eight saves aban
 among them, and ended in a SIGKILL. No stop of the compressed build has been measured. That kill left
 `flights.json.tmp` and `aircraft.jsonl.tmp` behind (about 8 MB), which the new build never touches.
 
-Not explained: 156 `[NEXRAD] station load failed` 10 s timeouts in the hour after that deploy, against 1
-in the two hours before.
+The hour after that deploy also had 156 `[NEXRAD] station load failed` 10 s timeouts, against 1 in the
+two hours before. From the code: `NexradStations` keeps NOAA's station table in memory only, so a restart
+loses it, and until one fetch succeeds every request for the station list or the nearest radar tries
+again and waits up to 10 s. Why NOAA's server did not answer is not known.

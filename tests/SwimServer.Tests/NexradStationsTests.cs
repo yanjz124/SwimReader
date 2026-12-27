@@ -20,8 +20,18 @@ public sealed class NexradStationsTests : IDisposable
         return new string(c);
     }
 
-    private NexradStations Make(Func<Task<string>> fetch) =>
-        new(Saved, () => { _fetches++; return fetch(); }, () => _now);
+    private NexradStations Make(Func<Task<string>> fetch, Func<Task<string>>? backup = null) =>
+        new(Saved, backup is null ? [Counted(fetch)] : [Counted(fetch), backup], () => _now);
+
+    private Func<Task<string>> Counted(Func<Task<string>> fetch) => () => { _fetches++; return fetch(); };
+
+    // Shape and Sterling values as api.weather.gov sent them on 2026-12-26, unused fields left out.
+    private const string WeatherGov = """
+        {"features":[
+        {"geometry":{"type":"Point","coordinates":[-77.4875,38.9761]},"properties":{"id":"KLWX","name":"Sterling","stationType":"WSR-88D","elevation":{"unitCode":"wmoUnit:m","value":88.54}}},
+        {"geometry":{"type":"Point","coordinates":[-77.0,38.9]},"properties":{"id":"TDCA","name":"Terminal","stationType":"TDWR"}},
+        {"geometry":{"type":"Point","coordinates":[-77.0,38.9]},"properties":{"id":"PROF","name":"Wind","stationType":"Profiler"}}]}
+        """;
 
     private static Task<string> Good() => Task.FromResult(Row("KLWX", 38.97628, -77.48751));
     private static Task<string> Down() => Task.FromException<string>(new TaskCanceledException("timeout"));
@@ -87,5 +97,24 @@ public sealed class NexradStationsTests : IDisposable
         await s.EnsureAsync();
         Assert.Equal("KLWX", s.All.Single().Icao);
         Assert.Contains("KLWX", File.ReadAllText(Saved));
+    }
+
+    [Fact]
+    public async Task TheWeatherGovListStandsInWhenNoaaIsDownAndSurvivesARestart()
+    {
+        await Make(Down, () => Task.FromResult(WeatherGov)).EnsureAsync();
+
+        var restarted = Make(Down);
+        Assert.Equal(["KLWX", "TDCA"], restarted.All.Select(x => x.Icao));
+        var nearest = restarted.Nearest(38.9, -77.0)!;   // the terminal radar is closer but not preferred
+        Assert.Equal(("KLWX", 38.9761, -77.4875, 290), (nearest.Icao, nearest.Lat, nearest.Lon, nearest.ElevFt));
+    }
+
+    [Fact]
+    public async Task TheBackupIsNotAskedWhenNoaaAnswers()
+    {
+        var asked = false;
+        await Make(Good, () => { asked = true; return Task.FromResult(WeatherGov); }).EnsureAsync();
+        Assert.False(asked);
     }
 }

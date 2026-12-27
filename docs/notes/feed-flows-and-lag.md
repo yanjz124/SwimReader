@@ -566,5 +566,6 @@ two hours before. `NexradStations` kept NOAA's station table in memory only, so 
 until one fetch succeeded every request for the station list or the nearest radar tried again and
 waited up to 10 s. Now the last good copy is saved in `nexrad-cache/` and used at the next start, NOAA
 is asked again once the copy is a day old, and a failed try repeats every ten minutes (every minute at
-most while a scope is asking). The first start with this has no saved copy, so it still needs one good
-answer. Why NOAA's server did not answer is not known.
+most while a scope is asking). NOAA's file (www.ncei.noaa.gov) was unreachable from both the Pi and the
+PC that evening, so the National Weather Service's list (api.weather.gov/radar/stations, no key) now
+stands in when it does not answer. It answered the Pi in 0.4 s with 159 WSR-88D and 45 TDWR sites.

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 namespace SwimServer;
 
@@ -7,7 +8,8 @@ namespace SwimServer;
 ///   https://www.ncei.noaa.gov/access/homr/file/nexrad-stations.txt
 /// The file is fetched on first use and again once the table is a day old. The last good copy is
 /// kept on disk, so a restart while NOAA is not answering still has a table. The columns are
-/// fixed-width. The single-image NWS product endpoint we proxy uses
+/// fixed-width. When that server does not answer, the National Weather Service's own list
+/// (api.weather.gov/radar/stations, GeoJSON, no state field) is used instead. The single-image NWS product endpoint we proxy uses
 /// the 4-letter ICAO ID lower-cased:
 ///   https://tgftp.nws.noaa.gov/SL.us008001/DF.of/DC.radar/DS.{prod}/SI.{kxxx}/sn.last
 ///
@@ -20,13 +22,14 @@ public sealed class NexradStations
     public sealed record Station(string Icao, string Name, string State, double Lat, double Lon, int ElevFt, string Type);
 
     const string SourceUrl = "https://www.ncei.noaa.gov/access/homr/file/nexrad-stations.txt";
+    const string BackupUrl = "https://api.weather.gov/radar/stations";
     static readonly TimeSpan MaxAge = TimeSpan.FromHours(24);
     /// <summary>Wait between tries, so an outage does not cost every request a full timeout.</summary>
     static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(1);
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    static readonly HttpClient Http = MakeClient();
 
     readonly string _path;
-    readonly Func<Task<string>> _fetch;
+    readonly Func<Task<string>>[] _sources;
     readonly Func<DateTime> _now;
     readonly object _gate = new();
     volatile Station[] _stations = Array.Empty<Station>();
@@ -34,12 +37,19 @@ public sealed class NexradStations
     DateTime _lastTry = DateTime.MinValue;
     Task _refresh = Task.CompletedTask;
 
-    public NexradStations(string path, Func<Task<string>>? fetch = null, Func<DateTime>? now = null)
+    public NexradStations(string path, Func<Task<string>>[]? sources = null, Func<DateTime>? now = null)
     {
         _path = path;
-        _fetch = fetch ?? (() => Http.GetStringAsync(SourceUrl));
+        _sources = sources ?? [() => Http.GetStringAsync(SourceUrl), () => Http.GetStringAsync(BackupUrl)];
         _now = now ?? (() => DateTime.UtcNow);
         LoadSaved();
+    }
+
+    static HttpClient MakeClient()
+    {
+        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("SwimServer");   // api.weather.gov refuses requests without one
+        return c;
     }
 
     public IReadOnlyList<Station> All => _stations;
@@ -66,24 +76,25 @@ public sealed class NexradStations
 
     async Task RefreshAsync()
     {
-        try
+        for (var i = 0; i < _sources.Length; i++)
         {
-            var text = await _fetch();
-            var parsed = Parse(text);
-            if (parsed.Length == 0)
+            var source = i == 0 ? "NOAA" : "the weather.gov backup";
+            try
             {
-                Console.Error.WriteLine("[NEXRAD] station load failed: no stations in NOAA's answer");
+                var text = await _sources[i]();
+                var parsed = Parse(text);
+                if (parsed.Length == 0) throw new InvalidDataException("no stations in the answer");
+                _stations = parsed;
+                _loadedAt = _now();
+                Console.WriteLine($"[NEXRAD] Loaded {parsed.Length} stations from {source}");
+                Save(text);
                 return;
             }
-            _stations = parsed;
-            _loadedAt = _now();
-            Console.WriteLine($"[NEXRAD] Loaded {parsed.Length} stations from NOAA");
-            Save(text);
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"[NEXRAD] station load failed: {ex.GetType().Name}: {ex.Message}"
-                + (_stations.Length > 0 ? $" (still using the table from {_loadedAt:yyyy-MM-dd HH:mm}Z)" : ""));
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[NEXRAD] station load from {source} failed: {ex.GetType().Name}: {ex.Message}"
+                    + (_stations.Length > 0 ? $" (still using the table from {_loadedAt:yyyy-MM-dd HH:mm}Z)" : ""));
+            }
         }
     }
 
@@ -114,7 +125,35 @@ public sealed class NexradStations
         catch (Exception ex) { Console.Error.WriteLine($"[NEXRAD] saved station copy not read: {ex.Message}"); }
     }
 
-    static Station[] Parse(string text)
+    static Station[] Parse(string text) =>
+        text.AsSpan().TrimStart().StartsWith("{") ? ParseGeoJson(text) : ParseFixedWidth(text);
+
+    static Station[] ParseGeoJson(string text)
+    {
+        using var doc = JsonDocument.Parse(text);
+        var rows = new List<Station>();
+        if (!doc.RootElement.TryGetProperty("features", out var features)) return [];
+        foreach (var f in features.EnumerateArray())
+        {
+            var p = f.GetProperty("properties");
+            var type = p.GetProperty("stationType").GetString() switch
+            {
+                "WSR-88D" => "NEXRAD",
+                "TDWR" => "TDWR",
+                _ => null,   // wind profilers
+            };
+            var icao = p.GetProperty("id").GetString();
+            if (type is null || icao?.Length != 4) continue;
+            var at = f.GetProperty("geometry").GetProperty("coordinates");   // longitude first
+            var meters = p.TryGetProperty("elevation", out var e) && e.TryGetProperty("value", out var v)
+                         && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+            rows.Add(new Station(icao.ToUpperInvariant(), p.GetProperty("name").GetString() ?? "", "",
+                at[1].GetDouble(), at[0].GetDouble(), (int)Math.Round(meters / 0.3048), type));
+        }
+        return rows.ToArray();
+    }
+
+    static Station[] ParseFixedWidth(string text)
     {
         var rows = new List<Station>();
         foreach (var rawLine in text.Split('\n'))

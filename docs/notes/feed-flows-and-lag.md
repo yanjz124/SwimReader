@@ -534,3 +534,32 @@ since the updates.
 `GET /api/debug/memory-log` for the current run. It samples every 15 s, writes one line every ten
 minutes, and writes a line at once for each new high (200 MB over the last) naming the routes being
 served. Expect a run of highs while a start loads its indexes.
+
+## The peaks read from the memory log, and compressed saves (2026-12-26)
+
+26 h run, 18:00 ET: resident 6,074 MB, high-water 6,679 MB at about 12:46, 1.1 GB available. Above
+6 GB resident the heap was about 2.2 GB live and 3.1 GB free, so most of a peak is memory .NET has
+not returned. The largest evening jumps came just after the top of the hour, when 187 replay files
+roll over. That is timing only; records queuing while the SD card stalls is a guess.
+
+Flight saves took 8 to 10 minutes at midday (longest 713 s) and 48 were skipped because the last one
+was still running. PR 348 writes `flights.json` and `aircraft.jsonl` as `.gz`. Save times below are
+estimated from the 5-minute timer; the log does not record them.
+
+| | before (17:46 to 18:10 ET) | first hour after |
+|---|---|---|
+| flight save | 72 MB, 3.5 to 5.5 min | 15 MB, 6 to 41 s, one of 91 s |
+| skipped saves | 9 in 2 h | 0 in 1 h |
+| card busy | 63% and 97% (20 s samples) | 84% and 69% (60 s samples) |
+
+The samples do not show a clear drop in how busy the card is. SwimServer writes nearly all of it, 64
+to 91 MB a minute. The largest steady part found was replay recording; `notams.json` (9.4 MB) and
+`sectors.json` (5.5 MB) were touched in both samples and are the next to look at. The list did not add
+up to the total.
+
+The 18:25 ET stop, still the old build, ran out of its 5 s with eight saves abandoned, the flight cache
+among them, and ended in a SIGKILL. No stop of the compressed build has been measured. That kill left
+`flights.json.tmp` and `aircraft.jsonl.tmp` behind (about 8 MB), which the new build never touches.
+
+Not explained: 156 `[NEXRAD] station load failed` 10 s timeouts in the hour after that deploy, against 1
+in the two hours before.

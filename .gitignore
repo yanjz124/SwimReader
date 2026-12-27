@@ -77,6 +77,8 @@ tools/SwimServer/flight-history/
 tools/SwimServer/investigation-*.jsonl
 tools/SwimServer/itws-history/
 tools/SwimServer/notam-cache/
+# NOAA's radar station table, kept for a restart while NOAA is not answering
+tools/SwimServer/nexrad-cache/
 tools/SwimServer/pointout-investigation-*.jsonl
 tools/SwimServer/tdls-history/
 # Permanent per-deployment data. Both hold REAL identities (incl. LADD-blocked registrations), so a

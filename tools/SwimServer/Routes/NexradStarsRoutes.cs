@@ -119,8 +119,7 @@ static class NexradStarsRoutes
     {
         app.MapGet("/api/stars/nexrad/stations", async () =>
         {
-            if (ctx.NexradStations.LoadedAt == DateTime.MinValue)
-                await ctx.NexradStations.RefreshAsync();
+            await ctx.NexradStations.EnsureAsync();
             return Results.Json(new
             {
                 loadedAt = ctx.NexradStations.LoadedAt.ToString("o"),
@@ -135,8 +134,7 @@ static class NexradStarsRoutes
 
         app.MapGet("/api/stars/nexrad/nearest", async (double lat, double lon) =>
         {
-            if (ctx.NexradStations.LoadedAt == DateTime.MinValue)
-                await ctx.NexradStations.RefreshAsync();
+            await ctx.NexradStations.EnsureAsync();
             var s = ctx.NexradStations.Nearest(lat, lon);
             if (s is null) return Results.NotFound();
             return Results.Json(new

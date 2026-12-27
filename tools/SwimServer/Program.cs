@@ -226,15 +226,12 @@ var eramRecorder = new SwimServer.ReplayRecorder(Path.Combine(replayDir, "eram")
 var replayServer = new SwimServer.ReplayServer(replayDir, jsonOpts);
 var sectorTracker = new SwimServer.SectorTracker();
 var airspaceBridge = new SwimServer.AirspaceBridge();
-var nexradStations = new SwimServer.NexradStations();
-// Lazy: first /api/stars/nexrad/* request triggers a fetch. Refresh once a
-// day in the background so the table stays current with NOAA without
-// stalling startup if the upstream is briefly unreachable.
-var nexradRefreshTimer = new Timer(async _ =>
-{
-    try { await nexradStations.RefreshAsync(); }
-    catch (Exception ex) { Console.Error.WriteLine($"[NEXRAD] periodic refresh failed: {ex.Message}"); }
-}, null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(24));
+var nexradStations = new SwimServer.NexradStations(
+    Path.Combine(Directory.GetCurrentDirectory(), "nexrad-cache", "nexrad-stations.txt"));
+// Asks NOAA only when the table is a day old or missing, so a failed fetch is tried again in ten
+// minutes rather than the next day.
+var nexradRefreshTimer = new Timer(_ => { _ = nexradStations.EnsureAsync(); },
+    null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(10));
 
 // Flight history directory (declared early so route lambdas can capture it)
 var historyDir = Path.Combine(Directory.GetCurrentDirectory(), "flight-history");

@@ -40,7 +40,7 @@ html, html * { cursor: crosshair !important; }
 
 /* Disable browser native context menu inside scope (G6 in KNOWN-DEVIATIONS). */
 canvas { -webkit-touch-callout: none; }
-/* A pinch here sets the range (scope.js), so the browser must not zoom the page with it. */
+/* Two fingers here zoom and move the scope (scope.js), so the browser must not do it to the page. */
 #scope, #ssa, #mca { touch-action: none; }
 
 /* Ctrl+F2 video map selector (DGScope VideoMapSelector) */

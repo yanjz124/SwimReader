@@ -3291,13 +3291,21 @@ cv.addEventListener("wheel", (e) => {
   _afterPrefChange();
 }, { passive: false });
 
-// Two-finger pinch: the wheel's touch equivalent (G7). Spreading the fingers lowers the range,
-// and the scope center stays put, as with the wheel. The range follows the finger distance from
-// where the pinch began, so rounding to whole NM never accumulates. The SSA and preview area are
-// see-through text over the scope, so a finger on them counts; the DCB and panels keep their own
-// touches.
-let pinch = null;   // { dist, range } when two fingers went down
+// Two fingers on the scope: the touch equivalent of the wheel and the right-button pan (G7).
+// Spreading them lowers the range and moving them moves the scope, as on the ERAM scope: the
+// place first between the fingers stays between them. Everything is measured from where the
+// gesture began, so rounding to whole NM never accumulates. One finger is left for slewing.
+// The SSA and preview area are see-through text over the scope, so a finger on them counts;
+// the DCB and panels keep their own touches.
+let pinch = null;   // { dist, range, geo } when two fingers went down
 const fingerDist = (t) => Math.max(1, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY));
+const fingerMid = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+// Move the scope so that geo is drawn at (px, py). Latitude first: the longitude scale depends on it.
+function putGeoAt(geo, px, py) {
+  const ctr = prefSet.ScreenCenterPoint;
+  ctr.Latitude  += geo.Latitude  - screenToGeo(px, py).Latitude;
+  ctr.Longitude += geo.Longitude - screenToGeo(px, py).Longitude;
+}
 function endPinch() {
   if (pinch) _afterPrefChange();   // persist once per pinch, not per move
   pinch = null;
@@ -3307,13 +3315,14 @@ document.addEventListener("touchstart", (e) => {
   if (e.touches.length !== 2) return;
   if (![...e.touches].every((t) => t.target === cv || t.target.closest?.("#ssa, #mca"))) return;
   e.preventDefault();
-  pinch = { dist: fingerDist(e.touches), range: prefSet.Range };
+  pinch = { dist: fingerDist(e.touches), range: prefSet.Range, geo: screenToGeo(...fingerMid(e.touches)) };
 }, { passive: false });
 document.addEventListener("touchmove", (e) => {
   if (!pinch) return;
   e.preventDefault();
   prefSet.Range = clamp(Math.round(pinch.range * pinch.dist / fingerDist(e.touches)), 1, 512);
   recomputeScale();
+  putGeoAt(pinch.geo, ...fingerMid(e.touches));
 }, { passive: false });
 document.addEventListener("touchend", endPinch);
 document.addEventListener("touchcancel", endPinch);

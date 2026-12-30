@@ -3291,6 +3291,33 @@ cv.addEventListener("wheel", (e) => {
   _afterPrefChange();
 }, { passive: false });
 
+// Two-finger pinch: the wheel's touch equivalent (G7). Spreading the fingers lowers the range,
+// and the scope center stays put, as with the wheel. The range follows the finger distance from
+// where the pinch began, so rounding to whole NM never accumulates. The SSA and preview area are
+// see-through text over the scope, so a finger on them counts; the DCB and panels keep their own
+// touches.
+let pinch = null;   // { dist, range } when two fingers went down
+const fingerDist = (t) => Math.max(1, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY));
+function endPinch() {
+  if (pinch) _afterPrefChange();   // persist once per pinch, not per move
+  pinch = null;
+}
+document.addEventListener("touchstart", (e) => {
+  endPinch();   // a third finger ends it
+  if (e.touches.length !== 2) return;
+  if (![...e.touches].every((t) => t.target === cv || t.target.closest?.("#ssa, #mca"))) return;
+  e.preventDefault();
+  pinch = { dist: fingerDist(e.touches), range: prefSet.Range };
+}, { passive: false });
+document.addEventListener("touchmove", (e) => {
+  if (!pinch) return;
+  e.preventDefault();
+  prefSet.Range = clamp(Math.round(pinch.range * pinch.dist / fingerDist(e.touches)), 1, 512);
+  recomputeScale();
+}, { passive: false });
+document.addEventListener("touchend", endPinch);
+document.addEventListener("touchcancel", endPinch);
+
 cv.addEventListener("contextmenu", (e) => {
   e.preventDefault();  // G6 suppress browser menu only - no STARS action
 });

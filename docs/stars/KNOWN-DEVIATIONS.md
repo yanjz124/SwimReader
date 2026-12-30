@@ -85,6 +85,9 @@ shape.
   work identically to WPF.
 - **Closeness:** Additive convenience only; no replacement of WPF behavior.
 - **Test:** Phase 4 verifies DCB Range cycle still works after wheel zoom.
+- **Touch (2026-12-30):** a phone or tablet has no wheel, so a two-finger pinch on the
+  scope does the same job: spread for a smaller range, pinch together for a larger one,
+  whole NM, 1 to 512, center unchanged. Pinches on the DCB or a panel are left alone.
 
 ### G8 — RangeRingsCentered initial value (Phase 1)
 - **What:** WPF PrefSet defaults `RangeRingsCentered = false`. We default it

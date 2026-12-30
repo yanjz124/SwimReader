@@ -167,7 +167,7 @@ static class TrackRoutes
             controllingTracon, handoffReceivingMapped,
             cids = f.ComputerIds.IsEmpty ? null : new Dictionary<string, string>(f.ComputerIds),
             // flight plan / identity
-            origin = f.Origin, dest = f.Destination, alternate = f.AlternateAerodrome,
+            origin = f.Origin, dest = f.Destination, divertTo = f.DivertTo, alternate = f.AlternateAerodrome,
             acType = f.AircraftType, wake = f.WakeCategory, equip = f.EquipmentQualifier,
             registration = f.Registration, rules = f.FlightRules, flightType = f.FlightType,
             route = f.Route, originalRoute = f.OriginalRoute, star = f.STAR, remarks = f.Remarks,
@@ -458,6 +458,8 @@ static class TrackRoutes
         var reg = best?.Registration;
         if (!string.IsNullOrEmpty(reg)) sb.Append(" · ").Append(reg);
         sb.Append('\n');
+        // ERAM's route ends at another airport than its destination; see RouteDiversion.
+        if (!string.IsNullOrEmpty(best?.DivertTo)) sb.Append("⚠ Route now ends at ").Append(best!.DivertTo).Append(" (possible diversion)\n");
 
         sb.Append("Phase: ").Append(PhaseOf(best, asd0, tais0).label).Append('\n');
 
@@ -1248,7 +1250,9 @@ static class TrackRoutes
         if (best != null)
         {
             sb.Append("<h2>FLIGHT PLAN</h2>");
-            Row(sb, "Origin", best.Origin); Row(sb, "Destination", best.Destination); Row(sb, "Alternate", best.AlternateAerodrome);
+            Row(sb, "Origin", best.Origin); Row(sb, "Destination", best.Destination);
+            if (!string.IsNullOrEmpty(best.DivertTo)) Row(sb, "Route ends at", best.DivertTo + " (possible diversion)");
+            Row(sb, "Alternate", best.AlternateAerodrome);
             Row(sb, "Rules", best.FlightRules); Row(sb, "Type", best.FlightType); Row(sb, "STAR", best.STAR);
             Row(sb, "Altitude", AltText(best));
             if (best.RequestedAltitude != null) Row(sb, "Req. Alt", Fl(best.RequestedAltitude));

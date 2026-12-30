@@ -2070,7 +2070,11 @@ void ProcessFlight(XElement flight, string rawXml)
     if (arr is not null)
     {
         var pt = arr.Attribute("arrivalPoint")?.Value;
-        if (!string.IsNullOrEmpty(pt)) state.Destination = pt;
+        if (!string.IsNullOrEmpty(pt) && pt != state.Destination)
+        {
+            state.Destination = pt;
+            state.DivertTo = RouteDiversion.DivertTo(state.Route, state.OriginalRoute, pt);
+        }
         var eta = arr.Descendants().FirstOrDefault(e => e.Name.LocalName == "estimated")?.Attribute("time")?.Value;
         if (!string.IsNullOrEmpty(eta)) state.ETA = eta;
         // Alternate airport(s)
@@ -2574,6 +2578,8 @@ void ProcessFlight(XElement flight, string rawXml)
                 {
                     if (string.IsNullOrEmpty(state.OriginalRoute)) state.OriginalRoute = routeText;
                     state.Route = routeText;
+                    // The destination was read above, so a message that changes both is seen whole.
+                    state.DivertTo = RouteDiversion.DivertTo(state.Route, state.OriginalRoute, state.Destination);
                 }
             }
             var rules = route.Attribute("initialFlightRules")?.Value;

@@ -614,7 +614,7 @@ function renderRow(f, selClass, index) {
         <span class="cs" title="${f.callsign || ''}">${f.callsign || '????'}</span>
         <span title="${f.aircraftType || ''}">${f.aircraftType || ''}</span>
         <span class="dep" title="${f.origin || ''}">${f.origin || ''}</span>
-        <span class="arr" title="${f.destination || ''}">${f.destination || ''}</span>
+        <span class="arr${f.divertTo ? ' dvt' : ''}" title="${f.divertTo ? `Filed to ${f.destination}; the route now ends at ${f.divertTo}` : (f.destination || '')}">${f.destination || ''}</span>
         <span class="alt${altCls}">${alt}</span>
         <span class="int">${intAlt}</span>
         <span class="rules">${rules}</span>
@@ -1226,6 +1226,8 @@ function renderFlightPlan(d) {
         ${section('Flight Plan', [
             ['Origin', d.origin],
             ['Destination', d.destination],
+            // The route was amended to end at another airport, the destination was not; see RouteDiversion.
+            ['Route ends at', d.divertTo ? d.divertTo + ' (possible diversion)' : null, 'warn'],
             ['Alternate', d.alternateAerodrome],
             ['Flight Rules', d.flightRules],
             ['Flight Type', d.flightType],

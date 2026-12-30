@@ -344,3 +344,24 @@ Server-side in `Program.cs` ProcessFlight():
 2. On every message, checks if `ControllingFacility/Sector` matches `HandoffReceiving`
 3. When matched → handoff complete → clears all handoff fields
 4. Client-side (eram.html) tracks completed handoffs for 60-second O-indicator rotation
+
+## A diversion ERAM holds only in the route (`RouteDiversion`, `divertTo`)
+Issue #351 (2026-12-30): a KDFW-EDDF flight declared an emergency and diverted to KORD, and the
+site went on showing EDDF with the route `KDFW./.<FRD>..WYNDE.WYNDE3.KORD.EDDF`. Nothing here
+wrote that: `Destination` is the `arrivalPoint` attribute and `Route` is `nasRouteText`, both as
+sent. The controller amended the route to end at KORD and the plan's destination stayed EDDF, so
+ERAM printed the filed destination after the new airport. **The destination is not rewritten**; a
+real ERAM data block reads EDDF too, and the scope keeps showing it.
+
+`RouteDiversion.DivertTo` names the airport the route ends at ahead of the destination, sent as
+`divertTo` (flight table: destination in orange with a tooltip, "Route ends at" in the detail;
+Track page and Telegram text the same). It is an inference, so it asks for evidence that the
+airport is not a waypoint (general aviation files airport to airport): an arrival procedure into
+it (`WYNDE3.KORD`), or this record's first route not going there. Known misses, by choice: a
+direct diversion first seen on a downstream center's copy, and three-character airport ids (not
+separable from navaids without NASR). It is recomputed only when a message changes the route or
+the destination, not per broadcast.
+
+Not verified against the live feed: the flight in the issue was not in the stored history for
+2026-12-27 to 30 (searched by origin, destination and route), so the single-dot `KORD.EDDF` form
+comes from the report alone. The rule accepts one or two dots.

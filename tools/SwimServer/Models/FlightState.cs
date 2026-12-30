@@ -39,6 +39,9 @@ class FlightState
     public string? FlightType { get; set; }     // SCHEDULED, NON_SCHEDULED, GENERAL, MILITARY, OTHER
     public string? Route { get; set; }
     public string? OriginalRoute { get; set; }  // First route received (before ATC amendments)
+    /// <summary>Airport the route now ends at ahead of the filed destination; see
+    /// <see cref="RouteDiversion"/>. Derived from Route/OriginalRoute/Destination, never stored.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? DivertTo { get; set; }
     public string? STAR { get; set; }
     public string? Remarks { get; set; }
 
@@ -343,6 +346,7 @@ class FlightState
             ModeSCode = s.ModeSCode, EquipmentQualifier = s.EquipmentQualifier, AircraftPerformance = s.AircraftPerformance,
             Squawk = s.Squawk, AssignedSquawk = s.AssignedSquawk, FlightRules = s.FlightRules, FlightType = s.FlightType,
             Route = s.Route, OriginalRoute = s.OriginalRoute, STAR = s.STAR, Remarks = s.Remarks,
+            DivertTo = RouteDiversion.DivertTo(s.Route, s.OriginalRoute, s.Destination),
             AssignedAltitude = s.AssignedAltitude, AssignedVfr = s.AssignedVfr,
             BlockFloor = s.BlockFloor, BlockCeiling = s.BlockCeiling,
             OriginalAssignedAltitude = s.OriginalAssignedAltitude, OriginalAssignedVfr = s.OriginalAssignedVfr,
@@ -398,7 +402,7 @@ class FlightState
             FlightKey, Lifecycle,
             FlightPrimary = FlightPrimary ? (bool?)null : false,      // only send when false
             FlightCopies,
-            Origin, Destination, AircraftType, WakeCategory,
+            Origin, Destination, DivertTo, AircraftType, WakeCategory,
             AssignedAltitude, AssignedVfr, BlockFloor, BlockCeiling,
             InterimAltitude, ReportedAltitude,
             Latitude, Longitude, GroundSpeed, Squawk, AssignedSquawk,
@@ -532,7 +536,7 @@ class FlightState
             ComputerIds = ComputerIds.IsEmpty ? null : new Dictionary<string, string>(ComputerIds),
             Operator = _ladd ? null : Operator,
             Originator, FlightStatus,
-            Origin, Destination, AlternateAerodrome, AircraftType,
+            Origin, Destination, DivertTo, AlternateAerodrome, AircraftType,
             Registration = _ladd ? null : Registration,
             WakeCategory,
             ModeSCode = _ladd ? null : ModeSCode,

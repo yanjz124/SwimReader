@@ -40,7 +40,7 @@ static class FlightHistoryService
             var record = new
             {
                 f.Gufi, f.FdpsGufi, f.Callsign, f.ComputerId, f.Operator, f.Originator, f.FlightStatus,
-                f.Origin, f.Destination, f.AircraftType, f.Registration, f.WakeCategory,
+                f.Origin, f.Destination, f.DivertedFrom, f.SfdpsDestination, f.AircraftType, f.Registration, f.WakeCategory,
                 f.ModeSCode, f.EquipmentQualifier, f.AircraftPerformance, f.Squawk, f.AssignedSquawk, f.FlightRules, f.FlightType,
                 f.Route, f.OriginalRoute, f.STAR, f.Remarks,
                 f.AssignedAltitude, f.OriginalAssignedAltitude, f.AssignedVfr, f.BlockFloor, f.BlockCeiling,

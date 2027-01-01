@@ -426,7 +426,7 @@
   function flightPlanCard(f) {
     const plan = grid([
       ['Origin', f.origin], ['Destination', f.dest],
-      ['Route ends at', f.divertTo ? f.divertTo + ' (possible diversion)' : null, 'warn'],
+      ['Diverted from', f.divertedFrom, 'warn'],
       ['Alternate', f.alternate],
       ['Rules', f.rules], ['Type', f.flightType], ['STAR', f.star],
       ['Req. Alt', altFt(f.reqAlt)],
@@ -441,9 +441,9 @@
       ['Surveillance', [f.surv, f.otherSurv].filter(Boolean).join('  ')],
       ['SELCAL', f.selcal], ['Performance', f.perf],
     ]);
-    // A flagged diversion shows the amended route (the evidence), not the filed one.
-    const rte = f.divertTo ? f.route : (f.originalRoute || f.route);
-    const route = rte ? `<div class="subhdr">${f.divertTo ? 'ROUTE (AMENDED)' : 'ROUTE'}</div><div class="route">${esc(rte)}</div>` : '';
+    // A diverted flight shows the amended route, not the filed one.
+    const rte = f.divertedFrom ? f.route : (f.originalRoute || f.route);
+    const route = rte ? `<div class="subhdr">${f.divertedFrom ? 'ROUTE (AMENDED)' : 'ROUTE'}</div><div class="route">${esc(rte)}</div>` : '';
     return `<div class="card"><h2>FLIGHT PLAN <span class="tag">ICAO</span></h2>${plan}${route}<div class="subhdr">EQUIPMENT / CAPABILITIES</div>${cap}</div>`;
   }
 

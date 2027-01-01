@@ -39,9 +39,27 @@ class FlightState
     public string? FlightType { get; set; }     // SCHEDULED, NON_SCHEDULED, GENERAL, MILITARY, OTHER
     public string? Route { get; set; }
     public string? OriginalRoute { get; set; }  // First route received (before ATC amendments)
-    /// <summary>Airport the route now ends at ahead of the filed destination; see
-    /// <see cref="RouteDiversion"/>. Derived from Route/OriginalRoute/Destination, never stored.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public string? DivertTo { get; set; }
+    /// <summary>The <c>arrivalPoint</c> SFDPS last sent. <see cref="Destination"/> is what every
+    /// service shows and differs from this only while the route ends at another airport; see
+    /// <see cref="RouteDiversion"/>.</summary>
+    public string? SfdpsDestination { get; set; }
+    /// <summary>The destination this flight had before it changed after departure.</summary>
+    public string? DivertedFrom { get; set; }
+
+    /// <summary>Sets <see cref="Destination"/> from the feed's arrival point and the route. Call
+    /// when a message carried either. Owner's rule (2027-01-01): a flight whose route ends at
+    /// another airport is going there, so that airport is the destination for every service.</summary>
+    public void UpdateDestination(string? arrivalPoint = null)
+    {
+        if (!string.IsNullOrEmpty(arrivalPoint)) SfdpsDestination = arrivalPoint;
+        var raw = SfdpsDestination ?? Destination;      // a record restored from before this field
+        if (string.IsNullOrEmpty(raw)) return;
+        var now = RouteDiversion.DivertTo(Route, OriginalRoute, raw) ?? raw;
+        if (now == Destination) return;
+        bool departed = !string.IsNullOrEmpty(ActualDepartureTime) || Latitude is not null;
+        DivertedFrom = RouteDiversion.DivertedFrom(DivertedFrom, Destination, now, departed);
+        Destination = now;
+    }
     public string? STAR { get; set; }
     public string? Remarks { get; set; }
 
@@ -297,7 +315,8 @@ class FlightState
         ComputerId = ComputerId,
         ComputerIds = ComputerIds.IsEmpty ? null : new Dictionary<string, string>(ComputerIds),
         Operator = Operator, Originator = Originator, FlightStatus = FlightStatus,
-        Origin = Origin, Destination = Destination, AlternateAerodrome = AlternateAerodrome, AircraftType = AircraftType,
+        Origin = Origin, Destination = Destination, SfdpsDestination = SfdpsDestination, DivertedFrom = DivertedFrom,
+        AlternateAerodrome = AlternateAerodrome, AircraftType = AircraftType,
         Registration = Registration, WakeCategory = WakeCategory,
         ModeSCode = ModeSCode, EquipmentQualifier = EquipmentQualifier, AircraftPerformance = AircraftPerformance,
         Squawk = Squawk, AssignedSquawk = AssignedSquawk, FlightRules = FlightRules, FlightType = FlightType,
@@ -341,12 +360,12 @@ class FlightState
             Gufi = s.Gufi, FdpsGufi = s.FdpsGufi, Callsign = s.Callsign,
             ComputerId = s.ComputerId,
             Operator = s.Operator, Originator = s.Originator, FlightStatus = s.FlightStatus,
-            Origin = s.Origin, Destination = s.Destination, AlternateAerodrome = s.AlternateAerodrome, AircraftType = s.AircraftType,
+            Origin = s.Origin, Destination = s.Destination, SfdpsDestination = s.SfdpsDestination, DivertedFrom = s.DivertedFrom,
+            AlternateAerodrome = s.AlternateAerodrome, AircraftType = s.AircraftType,
             Registration = s.Registration, WakeCategory = s.WakeCategory,
             ModeSCode = s.ModeSCode, EquipmentQualifier = s.EquipmentQualifier, AircraftPerformance = s.AircraftPerformance,
             Squawk = s.Squawk, AssignedSquawk = s.AssignedSquawk, FlightRules = s.FlightRules, FlightType = s.FlightType,
             Route = s.Route, OriginalRoute = s.OriginalRoute, STAR = s.STAR, Remarks = s.Remarks,
-            DivertTo = RouteDiversion.DivertTo(s.Route, s.OriginalRoute, s.Destination),
             AssignedAltitude = s.AssignedAltitude, AssignedVfr = s.AssignedVfr,
             BlockFloor = s.BlockFloor, BlockCeiling = s.BlockCeiling,
             OriginalAssignedAltitude = s.OriginalAssignedAltitude, OriginalAssignedVfr = s.OriginalAssignedVfr,
@@ -402,7 +421,7 @@ class FlightState
             FlightKey, Lifecycle,
             FlightPrimary = FlightPrimary ? (bool?)null : false,      // only send when false
             FlightCopies,
-            Origin, Destination, DivertTo, AircraftType, WakeCategory,
+            Origin, Destination, DivertedFrom, AircraftType, WakeCategory,
             AssignedAltitude, AssignedVfr, BlockFloor, BlockCeiling,
             InterimAltitude, ReportedAltitude,
             Latitude, Longitude, GroundSpeed, Squawk, AssignedSquawk,
@@ -536,7 +555,10 @@ class FlightState
             ComputerIds = ComputerIds.IsEmpty ? null : new Dictionary<string, string>(ComputerIds),
             Operator = _ladd ? null : Operator,
             Originator, FlightStatus,
-            Origin, Destination, DivertTo, AlternateAerodrome, AircraftType,
+            Origin, Destination, DivertedFrom,
+            // Set only while our destination is the route's and not the feed's.
+            SfdpsDestination = SfdpsDestination == Destination ? null : SfdpsDestination,
+            AlternateAerodrome, AircraftType,
             Registration = _ladd ? null : Registration,
             WakeCategory,
             ModeSCode = _ladd ? null : ModeSCode,
@@ -599,6 +621,8 @@ class FlightSnapshot
     public string? FlightStatus { get; set; }
     public string? Origin { get; set; }
     public string? Destination { get; set; }
+    public string? SfdpsDestination { get; set; }
+    public string? DivertedFrom { get; set; }
     public string? AlternateAerodrome { get; set; }
     public string? AircraftType { get; set; }
     public string? Registration { get; set; }

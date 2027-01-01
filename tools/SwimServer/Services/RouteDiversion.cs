@@ -5,8 +5,9 @@ using System.Text.RegularExpressions;
 /// another airport without changing the flight plan's destination, ERAM keeps the filed
 /// destination and prints it after the new airport, e.g.
 /// <c>KDFW./.FRD..WYNDE.WYNDE3.KORD.EDDF</c> with <c>arrivalPoint="EDDF"</c> (issue #351: an
-/// emergency diversion to KORD that the site kept showing as bound for EDDF). The destination we
-/// show is ERAM's own and stays as sent; this only names the airport the route now ends at.
+/// emergency diversion to KORD that the site kept showing as bound for EDDF). That airport becomes
+/// the destination every service shows (owner's rule, 2027-01-01); the feed's own value is kept in
+/// <c>SfdpsDestination</c> and the earlier destination in <c>DivertedFrom</c>.
 ///
 /// <para>This is an inference, so it needs evidence that the airport is where the flight is going
 /// and not a waypoint (general aviation plans are often filed airport to airport,
@@ -53,5 +54,17 @@ static partial class RouteDiversion
             at = o.IndexOf("." + apt, end, StringComparison.Ordinal);
         }
         return apt;
+    }
+
+    /// <summary>
+    /// What "diverted from" reads after the destination changes from <paramref name="was"/> to
+    /// <paramref name="now"/>. A change before departure is a refiled plan, not a diversion. The
+    /// first destination is kept through a second change, and going back to it clears the mark.
+    /// </summary>
+    public static string? DivertedFrom(string? current, string? was, string now, bool departed)
+    {
+        if (string.Equals(now, current, StringComparison.OrdinalIgnoreCase)) return null;
+        if (!string.IsNullOrEmpty(current)) return current;
+        return departed && !string.IsNullOrEmpty(was) ? was : null;
     }
 }

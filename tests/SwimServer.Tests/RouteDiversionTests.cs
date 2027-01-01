@@ -48,3 +48,68 @@ public class RouteDiversionTests
     public void The_destination_must_be_the_last_element()
         => Assert.Null(RouteDiversion.DivertTo("KDFW./.WYNDE.WYNDE3.KORD.EDDF", Filed, "KORD"));
 }
+
+public class DestinationFollowsRouteTests
+{
+    const string Filed = "KDFW.AKUNA9.MLC..SGF..SSM..TUTOV.TUTOV1B.EDDF/0856";
+
+    static FlightState Airborne()
+    {
+        var f = new FlightState { Route = Filed, OriginalRoute = Filed, ActualDepartureTime = "2026-12-25T21:07:00Z" };
+        f.UpdateDestination("EDDF");
+        return f;
+    }
+
+    [Fact]   // AAL70, 2026-12-25 (issue #351), both steps
+    public void The_route_moves_the_destination_and_the_feed_catching_up_keeps_the_mark()
+    {
+        var f = Airborne();
+        Assert.Equal("EDDF", f.Destination);
+        Assert.Null(f.DivertedFrom);
+
+        f.Route = "KDFW./.PMM087023..WYNDE.WYNDE3.KORD.EDDF";
+        f.UpdateDestination();
+        Assert.Equal("KORD", f.Destination);
+        Assert.Equal("EDDF", f.SfdpsDestination);
+        Assert.Equal("EDDF", f.DivertedFrom);
+
+        f.Route = "KDFW./.PMM087023..BLUTO..KORD";
+        f.UpdateDestination("KORD");
+        Assert.Equal("KORD", f.Destination);
+        Assert.Equal("KORD", f.SfdpsDestination);
+        Assert.Equal("EDDF", f.DivertedFrom);
+    }
+
+    [Fact]
+    public void Going_back_to_the_first_destination_clears_the_mark()
+    {
+        var f = Airborne();
+        f.UpdateDestination("KORD");
+        Assert.Equal("EDDF", f.DivertedFrom);
+        f.UpdateDestination("KJFK");
+        Assert.Equal("EDDF", f.DivertedFrom);
+        f.UpdateDestination("EDDF");
+        Assert.Equal("EDDF", f.Destination);
+        Assert.Null(f.DivertedFrom);
+    }
+
+    [Fact]
+    public void A_change_before_departure_is_a_refile()
+    {
+        var f = new FlightState { Route = Filed, OriginalRoute = Filed };
+        f.UpdateDestination("EDDF");
+        f.UpdateDestination("EDDM");
+        Assert.Equal("EDDM", f.Destination);
+        Assert.Null(f.DivertedFrom);
+    }
+
+    [Fact]
+    public void A_record_saved_before_the_feed_value_was_kept_still_works()
+    {
+        var f = new FlightState { Destination = "EDDF", Route = Filed, OriginalRoute = Filed, Latitude = 41.0 };
+        f.Route = "KDFW./.PMM087023..WYNDE.WYNDE3.KORD.EDDF";
+        f.UpdateDestination();
+        Assert.Equal("KORD", f.Destination);
+        Assert.Equal("EDDF", f.DivertedFrom);
+    }
+}

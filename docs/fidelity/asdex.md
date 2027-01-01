@@ -27,3 +27,4 @@ The EUIE is a 2001 prototype, so CRC is treated as the better reference for the 
 | VECTOR as seconds | CRC gives range only | APPROX | Unit not documented |
 | Auto offset (OFFSET) | none | OURS | Optional aid, off by default. Shared engine with ERAM and STARS (`shared/auto-offset.js`, 2026-12-21, owner's ask): avoids target symbols and DCB HISTORY dots when any slot can; margin by zoom and density; two refinement sweeps on crowded screens (2026-12-22) |
 | Map rotation (ROT) | CRC | CRC | |
+| Destination of a flight whose route was amended to end at another airport (`...WYNDE3.KORD.EDDF`, plan still EDDF) | issue #351; `docs/notes/sfdps-pipeline.md` | OURS | Shows the airport the route ends at (KORD). The real system shows the plan's destination field until a controller changes it. Owner's choice (2027-01-01): the flight is going there, so every service says so. `RouteDiversion` |

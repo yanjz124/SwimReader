@@ -345,23 +345,37 @@ Server-side in `Program.cs` ProcessFlight():
 3. When matched → handoff complete → clears all handoff fields
 4. Client-side (eram.html) tracks completed handoffs for 60-second O-indicator rotation
 
-## A diversion ERAM holds only in the route (`RouteDiversion`, `divertTo`)
-Issue #351 (2026-12-30): a KDFW-EDDF flight declared an emergency and diverted to KORD, and the
+## Diversions: the destination follows the route (`RouteDiversion`, `divertedFrom`)
+Issue #351: AAL70 KDFW-EDDF on 2026-12-25 declared an emergency and diverted to KORD, and the
 site went on showing EDDF with the route `KDFW./.<FRD>..WYNDE.WYNDE3.KORD.EDDF`. Nothing here
-wrote that: `Destination` is the `arrivalPoint` attribute and `Route` is `nasRouteText`, both as
-sent. The controller amended the route to end at KORD and the plan's destination stayed EDDF, so
-ERAM printed the filed destination after the new airport. **The destination is not rewritten**; a
-real ERAM data block reads EDDF too, and the scope keeps showing it.
+wrote that string: the destination was the `arrivalPoint` attribute and the route is
+`nasRouteText`, both as sent. The controller amended the route to end at KORD while the plan's
+destination stayed EDDF, so ERAM printed the filed destination after the new airport. Later ERAM's
+destination did change: the stored record ends KORD, route `KDFW./.PMM087023..BLUTO..KORD`.
 
-`RouteDiversion.DivertTo` names the airport the route ends at ahead of the destination, sent as
-`divertTo` (flight table: destination in orange with a tooltip, "Route ends at" in the detail;
-Track page and Telegram text the same). It is an inference, so it asks for evidence that the
-airport is not a waypoint (general aviation files airport to airport): an arrival procedure into
-it (`WYNDE3.KORD`), or this record's first route not going there. Known misses, by choice: a
-direct diversion first seen on a downstream center's copy, and three-character airport ids (not
-separable from navaids without NASR). It is recomputed only when a message changes the route or
-the destination, not per broadcast.
+**Owner's rule (2027-01-01): the flight is going to the new airport, so that is the destination
+for every service.** `FlightState.UpdateDestination` sets `Destination` to the airport the route
+ends at when `RouteDiversion.DivertTo` finds one, else to the feed's value. Everything that reads
+`Destination` (ERAM line 4, EDST, FDIO strips, ASDE-X data blocks, flight table, Track, Telegram,
+demand and arrival logic, history) follows without knowing. The feed's own value is kept in
+`SfdpsDestination` (sent on the flight detail only while it differs). This is a deviation from
+real ERAM, which shows the plan's field; it has a row in the ERAM, EDST and ASDE-X ledgers. STARS
+takes its destination from TAIS and is not touched.
 
-Not verified against the live feed: the flight in the issue was not in the stored history for
-2026-12-27 to 30 (searched by origin, destination and route), so the single-dot `KORD.EDDF` form
-comes from the report alone. The rule accepts one or two dots.
+`DivertedFrom` holds the destination a flight had before it changed after departure, by either
+path (route or ERAM's own field). A change before departure is a refiled plan and is not marked;
+the first destination survives a second change; going back to it clears the mark. Shown as an
+orange destination with a tooltip and a "Diverted from" row on the flight table, and on Track and
+Telegram. Saved in the flight cache and in history.
+
+`DivertTo` is an inference, so it asks for evidence that the airport is not a waypoint (general
+aviation files airport to airport): an arrival procedure into it (`WYNDE3.KORD`), or this record's
+first route not going there. Known misses, by choice: a direct diversion first seen on a
+downstream center's copy, and three-character airport ids (not separable from navaids without
+NASR). It runs only when a message changes the route or the arrival point, not per broadcast.
+
+Not verified against the live feed. The messages from AAL70's diversion were gone by the time it
+was identified (history keeps a flight's last 100 events; replay reached back to 12-30), so the
+single-dot `KORD.EDDF` form comes from the report alone; the rule accepts one or two dots. Also
+unmeasured: whether one GUFI ever alternates between two arrival points (copies of a flight under
+different GUFIs do disagree, see `FlightGroups`); if it does, `divertedFrom` would come and go.
